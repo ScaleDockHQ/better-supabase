@@ -32,7 +32,13 @@ export function taskRecord(
 
   return ctx.record({
     type,
-    payload: `jsonb_build_object('organizationId', ${alias}.${w("tenant")}, 'taskId', ${alias}.${w("id")}, 'subjectType', ${sqlString(n.type)}, 'subjectId', ${alias}.${w("id")}::text, 'title', ${alias}.${w("title")}${extra}${actorPayload(n, profile)})`,
+    payload: `jsonb_build_object(
+      'organizationId', ${alias}.${w("tenant")},
+      'taskId', ${alias}.${w("id")},
+      'subjectType', ${sqlString(n.type)},
+      'subjectId', ${alias}.${w("id")}::text,
+      'title', ${alias}.${w("title")}${extra}${actorPayload(n, profile)}
+    )`,
     subject: `'tasks/' || ${alias}.${w("id")}::text`,
     tenant: `${alias}.${w("tenant")}::text`,
     row: alias,

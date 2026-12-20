@@ -352,7 +352,7 @@ async function installedFromFiles(
   files: readonly BlockSqlFile[],
   paint: Paint,
 ): Promise<Installed> {
-  const installed: InstalledBlock[] = [];
+  const installedByModule = new Map<string, InstalledBlock>();
   const stale: string[] = [];
   const diffs: string[] = [];
   const texts: string[] = [];
@@ -380,11 +380,18 @@ async function installedFromFiles(
 
     texts.push(found);
     paths.push({ path: file.path, text: found });
-    installed.push({
-      module: file.instance ?? file.module,
-      ...(file.instance === undefined ? {} : { block: file.module }),
-      version: moduleFileVersion(current)?.version ?? 1,
-    });
+
+    const key = file.instance ?? file.module;
+    const version = moduleFileVersion(current)?.version ?? 1;
+    const existing = installedByModule.get(key);
+
+    if (existing === undefined || version < existing.version) {
+      installedByModule.set(key, {
+        module: key,
+        ...(file.instance === undefined ? {} : { block: file.module }),
+        version,
+      });
+    }
 
     if (!sameBlockFile(current, file.contents)) {
       const shown = display(config.root, file.path);
@@ -393,7 +400,13 @@ async function installedFromFiles(
     }
   }
 
-  return { installed, stale, diffs, text: texts.join("\n"), files: paths };
+  return {
+    installed: [...installedByModule.values()],
+    stale,
+    diffs,
+    text: texts.join("\n"),
+    files: paths,
+  };
 }
 
 /**

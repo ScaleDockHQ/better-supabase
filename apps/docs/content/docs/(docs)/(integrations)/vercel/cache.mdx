@@ -153,6 +153,12 @@ adapters send at most 16 tags per call, the most Vercel accepts, and
 `invalidateByTag` is rate limited per project, so prefer table tags over a
 tag per row for a bulk write.
 
+Runtime Cache expiry is best-effort and regional. Entries can be evicted before
+their TTL under cache pressure, and an `expireTag` call can be rate-limited or
+delayed across regions. Keep authorization checks in your authorizer and RLS
+policies rather than relying on cache invalidation to revoke access, and use
+short TTLs for data where brief staleness is unacceptable.
+
 ### Runtime Cache operations per page view
 
 With `bsb.cached({ durableReads })` a page view makes one Runtime Cache read for each

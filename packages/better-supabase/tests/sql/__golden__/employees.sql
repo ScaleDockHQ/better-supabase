@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:ce0713d1cb56c828847295ee8ff75e1e5293e6e0544f5cf74f902d62f4714c83
+-- @bsb-hash sha256:fe69c8f1d08ec4077b7c8d59618cd11b97a705360f8b924d8318b68da08e9970
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -206,11 +206,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'employmentType' then (x."employment_type")::text when 'teamId' then (x."team_id"::text)::text end) as v
       from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -226,11 +296,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -255,11 +395,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -279,13 +489,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -303,11 +589,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -327,13 +683,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -351,11 +783,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (coalesce(x."start_date", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."start_date", date '0001-01-01') asc, x."id" asc
@@ -375,13 +877,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."start_date", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -394,11 +972,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1029,7 +1677,22 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'preboarding>active' then 'activate' when 'on_leave>active' then 'activate' when 'offboarded>active' then 'activate' when 'preboarding>on_leave' then 'start_leave' when 'active>on_leave' then 'start_leave' when 'offboarded>on_leave' then 'start_leave' when 'active>preboarding' then 'preboard' when 'on_leave>preboarding' then 'preboard' when 'offboarded>preboarding' then 'preboard' when 'preboarding>offboarded' then 'offboard' when 'active>offboarded' then 'offboard' when 'on_leave>offboarded' then 'offboard' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'preboarding>active' then 'activate'
+        when 'on_leave>active' then 'activate'
+        when 'offboarded>active' then 'activate'
+        when 'preboarding>on_leave' then 'start_leave'
+        when 'active>on_leave' then 'start_leave'
+        when 'offboarded>on_leave' then 'start_leave'
+        when 'active>preboarding' then 'preboard'
+        when 'on_leave>preboarding' then 'preboard'
+        when 'offboarded>preboarding' then 'preboard'
+        when 'preboarding>offboarded' then 'offboard'
+        when 'active>offboarded' then 'offboard'
+        when 'on_leave>offboarded' then 'offboard'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -1130,7 +1793,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:50c5b323ef15004311cd75a6ac89ed6529116e3499a743078618ff5703e5dc04
+-- @bsb-hash sha256:e1132eb6ad37a90db0204ccdb7aee0870873a29fe8baa461784a04bf6a873dc5
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1337,11 +2000,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'employmentType' then (x."employment_type")::text when 'teamId' then (x."team_id"::text)::text end) as v
       from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1357,11 +2090,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1386,11 +2189,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1410,13 +2283,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1434,11 +2383,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1458,13 +2477,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1482,11 +2577,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (coalesce(x."start_date", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."start_date", date '0001-01-01') asc, x."id" asc
@@ -1506,13 +2671,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."start_date", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1525,11 +2766,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1646,7 +2957,14 @@ begin
       where x."kind" = 'created_from' and x."source_type" = 'employee' and x."source_id" = v_row."id"::text
     );
   end if;
-  perform "better_supabase".emit_event('employee.created', jsonb_build_object('organizationId', v_row."tenant_id", 'employeeId', v_row."id", 'subjectType', 'employee', 'subjectId', v_row."id"::text, 'name', v_row."name", 'userId', v_row."user_id", 'managerId', v_row."manager_id", 'status', v_row."status"), 'employees/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/employees');
+  perform "better_supabase".emit_event(
+    'employee.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'employeeId', v_row."id", 'subjectType', 'employee', 'subjectId', v_row."id"::text, 'name', v_row."name", 'userId', v_row."user_id", 'managerId', v_row."manager_id", 'status', v_row."status"),
+    'employees/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/employees'
+  );
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_employee_create"(uuid)');
   begin
@@ -1771,7 +3089,14 @@ begin
         end if;
       end if;
       if v_row."manager_id" is distinct from v_was."manager_id" then
-        perform "better_supabase".emit_event('employee.manager_changed', jsonb_build_object('organizationId', v_row."tenant_id", 'employeeId', v_row."id", 'subjectType', 'employee', 'subjectId', v_row."id"::text, 'name', v_row."name", 'userId', v_row."user_id", 'fromManagerId', v_was."manager_id", 'toManagerId', v_row."manager_id"), 'employees/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/employees');
+        perform "better_supabase".emit_event(
+    'employee.manager_changed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'employeeId', v_row."id", 'subjectType', 'employee', 'subjectId', v_row."id"::text, 'name', v_row."name", 'userId', v_row."user_id", 'fromManagerId', v_was."manager_id", 'toManagerId', v_row."manager_id"),
+    'employees/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/employees'
+  );
       end if;
       v_accepted := v_accepted || jsonb_build_array(jsonb_build_object('employeeId', v_id, 'field', v_field));
       v_touched := array_append(v_touched, v_id);
@@ -1797,7 +3122,14 @@ begin
     end;
   end loop;
   for v_row in select * from "better_supabase"."employees" x where x."id" = any (v_touched) loop
-    perform "better_supabase".emit_event('employee.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'employeeId', v_row."id", 'subjectType', 'employee', 'subjectId', v_row."id"::text, 'name', v_row."name", 'userId', v_row."user_id", 'fields', (select jsonb_agg(distinct a ->> 'field') from jsonb_array_elements(v_accepted) a where (a ->> 'employeeId')::uuid = v_row."id")), 'employees/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/employees');
+    perform "better_supabase".emit_event(
+    'employee.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'employeeId', v_row."id", 'subjectType', 'employee', 'subjectId', v_row."id"::text, 'name', v_row."name", 'userId', v_row."user_id", 'fields', (select jsonb_agg(distinct a ->> 'field') from jsonb_array_elements(v_accepted) a where (a ->> 'employeeId')::uuid = v_row."id")),
+    'employees/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/employees'
+  );
   end loop;
   return jsonb_build_object('accepted', v_accepted, 'rejected', v_rejected);
 end;
@@ -1849,11 +3181,25 @@ begin
     update "better_supabase"."employees" x set "manager_id" = v_row."manager_id", "updated_at" = now()
     where x."id" = v_report."id"
     returning * into v_report;
-    perform "better_supabase".emit_event('employee.manager_changed', jsonb_build_object('organizationId', v_report."tenant_id", 'employeeId', v_report."id", 'subjectType', 'employee', 'subjectId', v_report."id"::text, 'name', v_report."name", 'userId', v_report."user_id", 'fromManagerId', v_row."id", 'toManagerId', v_report."manager_id"), 'employees/' || v_report."id"::text, (v_report."tenant_id"::text)::text, null, 'better-supabase/employees');
+    perform "better_supabase".emit_event(
+    'employee.manager_changed',
+    jsonb_build_object('organizationId', v_report."tenant_id", 'employeeId', v_report."id", 'subjectType', 'employee', 'subjectId', v_report."id"::text, 'name', v_report."name", 'userId', v_report."user_id", 'fromManagerId', v_row."id", 'toManagerId', v_report."manager_id"),
+    'employees/' || v_report."id"::text,
+    (v_report."tenant_id"::text)::text,
+    null,
+    'better-supabase/employees'
+  );
   end loop;
   update "better_supabase"."employee_private_details" x set "offboarded_at" = now()
   where x."employee_id" = v_row."id";
-  perform "better_supabase".emit_event('employee.offboarded', jsonb_build_object('organizationId', v_row."tenant_id", 'employeeId', v_row."id", 'subjectType', 'employee', 'subjectId', v_row."id"::text, 'name', v_row."name", 'userId', v_row."user_id", 'endDate', v_row."end_date"), 'employees/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/employees');
+  perform "better_supabase".emit_event(
+    'employee.offboarded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'employeeId', v_row."id", 'subjectType', 'employee', 'subjectId', v_row."id"::text, 'name', v_row."name", 'userId', v_row."user_id", 'endDate', v_row."end_date"),
+    'employees/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/employees'
+  );
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_employee_offboard"(uuid)');
   begin
@@ -1906,14 +3252,28 @@ begin
     update "better_supabase"."employees" x set "manager_id" = v_row."manager_id", "updated_at" = now()
     where x."id" = v_report."id"
     returning * into v_report;
-    perform "better_supabase".emit_event('employee.manager_changed', jsonb_build_object('organizationId', v_report."tenant_id", 'employeeId', v_report."id", 'subjectType', 'employee', 'subjectId', v_report."id"::text, 'name', v_report."name", 'userId', v_report."user_id", 'fromManagerId', v_row."id", 'toManagerId', v_report."manager_id"), 'employees/' || v_report."id"::text, (v_report."tenant_id"::text)::text, null, 'better-supabase/employees');
+    perform "better_supabase".emit_event(
+    'employee.manager_changed',
+    jsonb_build_object('organizationId', v_report."tenant_id", 'employeeId', v_report."id", 'subjectType', 'employee', 'subjectId', v_report."id"::text, 'name', v_report."name", 'userId', v_report."user_id", 'fromManagerId', v_row."id", 'toManagerId', v_report."manager_id"),
+    'employees/' || v_report."id"::text,
+    (v_report."tenant_id"::text)::text,
+    null,
+    'better-supabase/employees'
+  );
   end loop;
   begin
     delete from "better_supabase"."employees" x where x."id" = v_row."id";
   exception when foreign_key_violation then
     raise exception 'other records still refer to this employee' using errcode = '23503', hint = 'EMPLOYEE_IN_USE';
   end;
-  perform "better_supabase".emit_event('employee.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'employeeId', v_row."id", 'subjectType', 'employee', 'subjectId', v_row."id"::text, 'name', v_row."name", 'userId', v_row."user_id"), 'employees/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/employees');
+  perform "better_supabase".emit_event(
+    'employee.purged',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'employeeId', v_row."id", 'subjectType', 'employee', 'subjectId', v_row."id"::text, 'name', v_row."name", 'userId', v_row."user_id"),
+    'employees/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/employees'
+  );
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_employee_purge"(uuid)');
   begin
@@ -2257,7 +3617,14 @@ begin
   exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
     raise exception 'a contract field has an invalid value' using errcode = '22023', hint = 'EMPLOYEE_CONTRACT_INVALID';
   end;
-  perform "better_supabase".emit_event('employee.updated', jsonb_build_object('organizationId', v_employee."tenant_id", 'employeeId', v_employee."id", 'subjectType', 'employee', 'subjectId', v_employee."id"::text, 'name', v_employee."name", 'userId', v_employee."user_id", 'fields', jsonb_build_array('contract')), 'employees/' || v_employee."id"::text, (v_employee."tenant_id"::text)::text, null, 'better-supabase/employees');
+  perform "better_supabase".emit_event(
+    'employee.updated',
+    jsonb_build_object('organizationId', v_employee."tenant_id", 'employeeId', v_employee."id", 'subjectType', 'employee', 'subjectId', v_employee."id"::text, 'name', v_employee."name", 'userId', v_employee."user_id", 'fields', jsonb_build_array('contract')),
+    'employees/' || v_employee."id"::text,
+    (v_employee."tenant_id"::text)::text,
+    null,
+    'better-supabase/employees'
+  );
   return to_jsonb(v_row) || jsonb_build_object('salary', v_row."salary"::text);
 end;
 $$;
@@ -2375,7 +3742,22 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'preboarding>active' then 'activate' when 'on_leave>active' then 'activate' when 'offboarded>active' then 'activate' when 'preboarding>on_leave' then 'start_leave' when 'active>on_leave' then 'start_leave' when 'offboarded>on_leave' then 'start_leave' when 'active>preboarding' then 'preboard' when 'on_leave>preboarding' then 'preboard' when 'offboarded>preboarding' then 'preboard' when 'preboarding>offboarded' then 'offboard' when 'active>offboarded' then 'offboard' when 'on_leave>offboarded' then 'offboard' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'preboarding>active' then 'activate'
+        when 'on_leave>active' then 'activate'
+        when 'offboarded>active' then 'activate'
+        when 'preboarding>on_leave' then 'start_leave'
+        when 'active>on_leave' then 'start_leave'
+        when 'offboarded>on_leave' then 'start_leave'
+        when 'active>preboarding' then 'preboard'
+        when 'on_leave>preboarding' then 'preboard'
+        when 'offboarded>preboarding' then 'preboard'
+        when 'preboarding>offboarded' then 'offboard'
+        when 'active>offboarded' then 'offboard'
+        when 'on_leave>offboarded' then 'offboard'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2407,7 +3789,39 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('employee.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'employee', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'preboarding>active' then 'activate' when 'on_leave>active' then 'activate' when 'offboarded>active' then 'activate' when 'preboarding>on_leave' then 'start_leave' when 'active>on_leave' then 'start_leave' when 'offboarded>on_leave' then 'start_leave' when 'active>preboarding' then 'preboard' when 'on_leave>preboarding' then 'preboard' when 'offboarded>preboarding' then 'preboard' when 'preboarding>offboarded' then 'offboard' when 'active>offboarded' then 'offboard' when 'on_leave>offboarded' then 'offboard' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), ''), 'userId', new."user_id"), 'employees/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/employees');
+  perform "better_supabase".emit_event(
+    'employee.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'employee',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'preboarding>active' then 'activate'
+        when 'on_leave>active' then 'activate'
+        when 'offboarded>active' then 'activate'
+        when 'preboarding>on_leave' then 'start_leave'
+        when 'active>on_leave' then 'start_leave'
+        when 'offboarded>on_leave' then 'start_leave'
+        when 'active>preboarding' then 'preboard'
+        when 'on_leave>preboarding' then 'preboard'
+        when 'offboarded>preboarding' then 'preboard'
+        when 'preboarding>offboarded' then 'offboard'
+        when 'active>offboarded' then 'offboard'
+        when 'on_leave>offboarded' then 'offboard'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), ''),
+      'userId', new."user_id"
+    ),
+    'employees/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/employees'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'employee', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
@@ -2503,7 +3917,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:6a6cb7bcdec7f1972d5b94dd1b1ebda69f69f8e9285adaa282ba93bf13bd1844
+-- @bsb-hash sha256:5757b3f1ebf045fe8c3d6dc982a7238ff863e06e5d188cbc984bd237f358a0a5
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2713,11 +4127,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'employmentType' then (x."employment_type")::text when 'teamId' then (x."team_id"::text)::text end) as v
       from "app_private"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2733,11 +4217,81 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2762,11 +4316,81 @@ begin
     from (
       select * from "app_private"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -2786,13 +4410,89 @@ begin
     from (
       select * from "app_private"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2810,11 +4510,81 @@ begin
     from (
       select * from "app_private"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -2834,13 +4604,89 @@ begin
     from (
       select * from "app_private"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2858,11 +4704,81 @@ begin
     from (
       select * from "app_private"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (coalesce(x."start_date", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."start_date", date '0001-01-01') asc, x."id" asc
@@ -2882,13 +4798,89 @@ begin
     from (
       select * from "app_private"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."start_date", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2901,11 +4893,81 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3536,7 +5598,22 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'preboarding>active' then 'activate' when 'on_leave>active' then 'activate' when 'offboarded>active' then 'activate' when 'preboarding>on_leave' then 'start_leave' when 'active>on_leave' then 'start_leave' when 'offboarded>on_leave' then 'start_leave' when 'active>preboarding' then 'preboard' when 'on_leave>preboarding' then 'preboard' when 'offboarded>preboarding' then 'preboard' when 'preboarding>offboarded' then 'offboard' when 'active>offboarded' then 'offboard' when 'on_leave>offboarded' then 'offboard' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'preboarding>active' then 'activate'
+        when 'on_leave>active' then 'activate'
+        when 'offboarded>active' then 'activate'
+        when 'preboarding>on_leave' then 'start_leave'
+        when 'active>on_leave' then 'start_leave'
+        when 'offboarded>on_leave' then 'start_leave'
+        when 'active>preboarding' then 'preboard'
+        when 'on_leave>preboarding' then 'preboard'
+        when 'offboarded>preboarding' then 'preboard'
+        when 'preboarding>offboarded' then 'offboard'
+        when 'active>offboarded' then 'offboard'
+        when 'on_leave>offboarded' then 'offboard'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -3637,7 +5714,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:d50646545724993f70294bd81a4800f69f3161dfad31d05b09c80e24607f40c9
+-- @bsb-hash sha256:4d839a79d79c367b5ad09451945b3d5ce82c44dd71a90f2cc13859d24b6b563c
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3842,11 +5919,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'employmentType' then (x."employment_type")::text when 'teamId' then (x."team_id"::text)::text end) as v
       from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3862,11 +6009,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3891,11 +6108,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -3915,13 +6202,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3939,11 +6302,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -3963,13 +6396,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3987,11 +6496,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (coalesce(x."start_date", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."start_date", date '0001-01-01') asc, x."id" asc
@@ -4011,13 +6590,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."start_date", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4030,11 +6685,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4665,7 +7390,22 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'preboarding>active' then 'activate' when 'on_leave>active' then 'activate' when 'offboarded>active' then 'activate' when 'preboarding>on_leave' then 'start_leave' when 'active>on_leave' then 'start_leave' when 'offboarded>on_leave' then 'start_leave' when 'active>preboarding' then 'preboard' when 'on_leave>preboarding' then 'preboard' when 'offboarded>preboarding' then 'preboard' when 'preboarding>offboarded' then 'offboard' when 'active>offboarded' then 'offboard' when 'on_leave>offboarded' then 'offboard' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'preboarding>active' then 'activate'
+        when 'on_leave>active' then 'activate'
+        when 'offboarded>active' then 'activate'
+        when 'preboarding>on_leave' then 'start_leave'
+        when 'active>on_leave' then 'start_leave'
+        when 'offboarded>on_leave' then 'start_leave'
+        when 'active>preboarding' then 'preboard'
+        when 'on_leave>preboarding' then 'preboard'
+        when 'offboarded>preboarding' then 'preboard'
+        when 'preboarding>offboarded' then 'offboard'
+        when 'active>offboarded' then 'offboard'
+        when 'on_leave>offboarded' then 'offboard'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -4884,7 +7624,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:9ac23e22b87b348e37b9f4d125e926337ee03caf4fde5dda62767d9bdbe91d64
+-- @bsb-hash sha256:08b0075115391332b30a31d44f923862421029fadfe1e89f21745b5f6fc6ab1b
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5073,11 +7813,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'employmentType' then (x."employment_type")::text when 'teamId' then (x."team_id"::text)::text end) as v
       from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5093,11 +7903,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5122,11 +8002,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -5146,13 +8096,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5170,11 +8196,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -5194,13 +8290,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5218,11 +8390,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (coalesce(x."start_date", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."start_date", date '0001-01-01') asc, x."id" asc
@@ -5242,13 +8484,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."start_date", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5261,11 +8579,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."employees" x
       where x."tenant_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5969,7 +9357,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:3fb38a7ff58c7b1184aacfe83af638d55da35ff5c18e0e5126b5200bff50004a
+-- @bsb-hash sha256:00dd812768ca0ea508f939a2fa559d4b7f39e4f7b8f51512f7bcec202347f206
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6174,11 +9562,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'employmentType' then (x."employment_type")::text when 'teamId' then (x."team_id"::text)::text end) as v
       from "better_supabase"."employees" x
       where x."org_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -6194,11 +9652,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."employees" x
       where x."org_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6223,11 +9751,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."org_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -6247,13 +9845,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."org_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6271,11 +9945,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."org_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -6295,13 +10039,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."org_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6319,11 +10139,81 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."org_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (coalesce(x."start_date", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."start_date", date '0001-01-01') asc, x."id" asc
@@ -6343,13 +10233,89 @@ begin
     from (
       select * from "better_supabase"."employees" x
       where x."org_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
-        and (v_after is null or (coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."start_date", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6362,11 +10328,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."employees" x
       where x."org_id" = page_employees.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'employmentType' is not null and jsonb_typeof(v_filters -> 'employmentType') <> 'null' and not (jsonb_typeof(v_filters -> 'employmentType') = 'array' and jsonb_array_length(v_filters -> 'employmentType') = 0)) or (x."employment_type")::text = any((case when jsonb_typeof(v_filters -> 'employmentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'employmentType')) else array[v_filters ->> 'employmentType'] end)::text[]))
-        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
-        and (not (v_filters -> 'managerId' is not null and jsonb_typeof(v_filters -> 'managerId') <> 'null' and not (jsonb_typeof(v_filters -> 'managerId') = 'array' and jsonb_array_length(v_filters -> 'managerId') = 0)) or x."manager_id" = any((case when jsonb_typeof(v_filters -> 'managerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'managerId')) else array[v_filters ->> 'managerId'] end)::uuid[]))
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id" = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'employmentType' is not null
+        and jsonb_typeof(v_filters -> 'employmentType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'employmentType') = 'array'
+          and jsonb_array_length(v_filters -> 'employmentType') = 0
+        )
+      )
+      or (x."employment_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'employmentType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'employmentType'))
+        else array[v_filters ->> 'employmentType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'teamId' is not null
+        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'teamId') = 'array'
+          and jsonb_array_length(v_filters -> 'teamId') = 0
+        )
+      )
+      or x."team_id" = any((case
+        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
+        else array[v_filters ->> 'teamId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'managerId' is not null
+        and jsonb_typeof(v_filters -> 'managerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'managerId') = 'array'
+          and jsonb_array_length(v_filters -> 'managerId') = 0
+        )
+      )
+      or x."manager_id" = any((case
+        when jsonb_typeof(v_filters -> 'managerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'managerId'))
+        else array[v_filters ->> 'managerId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id" = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::uuid[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6997,7 +11033,22 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'preboarding>active' then 'activate' when 'on_leave>active' then 'activate' when 'offboarded>active' then 'activate' when 'preboarding>on_leave' then 'start_leave' when 'active>on_leave' then 'start_leave' when 'offboarded>on_leave' then 'start_leave' when 'active>preboarding' then 'preboard' when 'on_leave>preboarding' then 'preboard' when 'offboarded>preboarding' then 'preboard' when 'preboarding>offboarded' then 'offboard' when 'active>offboarded' then 'offboard' when 'on_leave>offboarded' then 'offboard' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'preboarding>active' then 'activate'
+        when 'on_leave>active' then 'activate'
+        when 'offboarded>active' then 'activate'
+        when 'preboarding>on_leave' then 'start_leave'
+        when 'active>on_leave' then 'start_leave'
+        when 'offboarded>on_leave' then 'start_leave'
+        when 'active>preboarding' then 'preboard'
+        when 'on_leave>preboarding' then 'preboard'
+        when 'offboarded>preboarding' then 'preboard'
+        when 'preboarding>offboarded' then 'offboard'
+        when 'active>offboarded' then 'offboard'
+        when 'on_leave>offboarded' then 'offboard'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;

@@ -325,8 +325,19 @@ function checkField(
     return;
   }
 
+  const element: FieldSpec = {
+    ...field,
+    array: false,
+    nullable: field.elementNotNull === false,
+    ...field.elementBounds,
+  };
+
   for (const [index, item] of value.entries()) {
-    checkValue(field, item, [name, index], issues, pending);
+    if (item === null && element.nullable) {
+      continue;
+    }
+
+    checkValue(element, item, [name, index], issues, pending);
   }
 }
 

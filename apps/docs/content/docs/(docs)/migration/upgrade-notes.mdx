@@ -9,6 +9,36 @@ they touch your authorization provider, imports or default SQL behaviour.
 Update the package, then run `better-supabase upgrade` as the
 [overview](/docs/migration) describes.
 
+## Generator API 3, manifest ownership, SQL layout and multi-file migrations
+
+1. **Generator plugin API 2 to 3.** Custom generators now target
+   `apiVersion: 3`. `defineGenerator` sets `apiVersion: 3`, `input.provenance`
+   reports `"live"`, `"snapshot"` or `"metadata"`, `input.config.defaultSchema`
+   exposes the default schema, metadata and models are schema-scoped, and
+   domain-backed array columns expose `elementNotNull` and `elementBounds`. See
+   [Generators](/docs/extending/generators#migrating-from-apiversion-2-to-3).
+2. **Atomic multi-task `gen` and manifest v2 ownership.** Selected artifact
+   tasks (`types`, `sql`, `powersync`, `spec` and `seed`) now commit together
+   with `.better-supabase/gen-manifest.json` (version 2) in one atomic plan,
+   rolling back every file if any task or write fails. Commit
+   `.better-supabase/gen-manifest.json` so clean checkouts preserve per-task
+   ownership; the legacy `node_modules/.cache/better-supabase/gen-manifest.json`
+   migrates automatically. See [gen](/docs/cli/gen#ownership-manifest).
+3. **Structured SQL layout and checked conversion.** New `pg-delta` projects
+   default to `database.sql.layout: "structured"`, while existing projects keep
+   their current layout until converted explicitly with
+   `better-supabase upgrade --layout structured --dry-run` followed by
+   `better-supabase upgrade --layout structured`. Conversion refuses collisions
+   and hand-edited files and swaps only confirmed owned paths atomically. See
+   [SQL modules](/docs/blocks/sql#sql-layout-and-conversion).
+4. **Multi-file migrations and strict proofs.** `db diff` emits ordered segment
+   files when a plan needs transaction boundaries, rolls back newly created
+   segments if a later write fails, enforces strict schema DML detection with
+   coded routine-body diagnostics (`invalid_routine_body` and
+   `routine_body_not_validated`), and requires the pinned renderer for
+   non-empty `--prove` runs instead of falling back to joined action SQL. See
+   [db diff](/docs/cli/db#how-it-plans).
+
 ## Release 0.115.0
 
 Release 0.115.0 introduces three breaking changes:

@@ -1,18 +1,20 @@
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:aac33d272934475be88dd95667ee8af140ffaa936ea4292d28b2b090cf429eb9
+-- @bsb-hash sha256:eac85e2e0f27b967d17fd296f7fc6f4427c57cfcc4411c6560d9a22378d8df94
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-create or replace function "better_supabase"."bsb_valid_bsn"(value text)
-returns boolean
-language sql
-immutable
-strict
-parallel safe
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bsb_valid_bsn" (
+  value text
+)
+  returns boolean
+  language sql
+  immutable
+  strict
+  parallel safe
+  set search_path = ''
+  as $$
   select case
     when value !~ '^[0-9]{9}$' or value = '000000000' then false
     else (
@@ -21,16 +23,21 @@ as $$
     ) % 11 = 0
   end
 $$;
+
 revoke execute on function "better_supabase"."bsb_valid_bsn"(text) from public, anon;
+
 grant execute on function "better_supabase"."bsb_valid_bsn"(text) to authenticated, service_role;
-create or replace function "better_supabase"."bsb_valid_iban"(value text)
-returns boolean
-language sql
-immutable
-strict
-parallel safe
-set search_path = ''
-as $$
+
+create or replace function "better_supabase"."bsb_valid_iban" (
+  value text
+)
+  returns boolean
+  language sql
+  immutable
+  strict
+  parallel safe
+  set search_path = ''
+  as $$
   select case
     when value !~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$' then false
     else (
@@ -39,26 +46,45 @@ as $$
     )::numeric % 97 = 1
   end
 $$;
+
 revoke execute on function "better_supabase"."bsb_valid_iban"(text) from public, anon;
+
 grant execute on function "better_supabase"."bsb_valid_iban"(text) to authenticated, service_role;
+
 -- A sensitive value is returned only when the caller holds the field's
 -- permission, or custom_fields.sensitive.read when the field names none.
 -- large_app.field_definitions is the app's table, and it has every column this block needs.
-alter table "large_app"."field_definitions" enable row level security;
-grant select on "large_app"."field_definitions" to authenticated;
-grant all on "large_app"."field_definitions" to service_role;
--- large_app.field_values is the app's table, and it has every column this block needs.
-alter table "large_app"."field_values" enable row level security;
-grant select on "large_app"."field_values" to authenticated;
-grant all on "large_app"."field_values" to service_role;
-create index if not exists field_values_definition_idx on "large_app"."field_values" ("definition_id");
+alter table "large_app"."field_definitions"
+  enable row level security;
 
-create or replace function "better_supabase"."upsert_field_definition"(tenant uuid, entity text, key text, label text, type text, sensitive boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+grant select on "large_app"."field_definitions" to authenticated;
+
+grant all on "large_app"."field_definitions" to service_role;
+
+-- large_app.field_values is the app's table, and it has every column this block needs.
+alter table "large_app"."field_values"
+  enable row level security;
+
+grant select on "large_app"."field_values" to authenticated;
+
+grant all on "large_app"."field_values" to service_role;
+
+create index if not exists field_values_definition_idx
+  on "large_app"."field_values" ("definition_id");
+
+create or replace function "better_supabase"."upsert_field_definition" (
+  tenant    uuid,
+  entity    text,
+  key       text,
+  label     text,
+  type      text,
+  sensitive boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -81,22 +107,47 @@ begin
   do update set "label" = excluded."label", "sensitive" = excluded."sensitive"
   returning "id", xmax = 0 into v_id, v_inserted;
   if v_inserted then
-    perform "better_supabase".emit_event('field_definition.created', jsonb_build_object('organizationId', upsert_field_definition.tenant, 'id', v_id, 'entity', upsert_field_definition.entity), 'custom-fields/' || coalesce(v_id::text, upsert_field_definition.key), (upsert_field_definition.tenant)::text, null, 'domain');
+    perform "better_supabase".emit_event(
+    'field_definition.created',
+    jsonb_build_object('organizationId', upsert_field_definition.tenant, 'id', v_id, 'entity', upsert_field_definition.entity),
+    'custom-fields/' || coalesce(v_id::text, upsert_field_definition.key),
+    (upsert_field_definition.tenant)::text,
+    null,
+    'domain'
+  );
   else
-    perform "better_supabase".emit_event('field_definition.updated', jsonb_build_object('organizationId', upsert_field_definition.tenant, 'id', v_id, 'entity', upsert_field_definition.entity), 'custom-fields/' || coalesce(v_id::text, upsert_field_definition.key), (upsert_field_definition.tenant)::text, null, 'domain');
+    perform "better_supabase".emit_event(
+    'field_definition.updated',
+    jsonb_build_object('organizationId', upsert_field_definition.tenant, 'id', v_id, 'entity', upsert_field_definition.entity),
+    'custom-fields/' || coalesce(v_id::text, upsert_field_definition.key),
+    (upsert_field_definition.tenant)::text,
+    null,
+    'domain'
+  );
   end if;
   return jsonb_build_object('id', v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_field_definition"(uuid, text, text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."upsert_field_definition"(uuid, text, text, text, text, boolean) to authenticated, service_role;
-create or replace function "better_supabase"."get_field_values"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+
+revoke execute
+  on function "better_supabase"."upsert_field_definition"(uuid, text, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_field_definition"(uuid, text, text, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_field_values" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_values jsonb;
 begin
@@ -113,14 +164,25 @@ begin
   return v_values;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_field_values"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."get_field_values"(uuid, text, text) to authenticated, service_role;
-create or replace function "better_supabase"."set_field_value"(tenant uuid, subject_type text, subject_id text, definition uuid, value text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+grant execute
+  on function "better_supabase"."get_field_values"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."set_field_value" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  definition   uuid,
+  value        text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -139,20 +201,36 @@ begin
   on conflict ("tenant_id", "subject_type", "subject_id", "definition_id")
   do update set "value_text" = excluded."value_text"
   returning "id" into v_id;
-  perform "better_supabase".emit_event('field_value.set', jsonb_build_object('organizationId', set_field_value.tenant, 'id', v_id, 'subjectType', set_field_value.subject_type, 'subjectId', set_field_value.subject_id), 'field-values/' || v_id::text, (set_field_value.tenant)::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'field_value.set',
+    jsonb_build_object('organizationId', set_field_value.tenant, 'id', v_id, 'subjectType', set_field_value.subject_type, 'subjectId', set_field_value.subject_id),
+    'field-values/' || v_id::text,
+    (set_field_value.tenant)::text,
+    null,
+    'domain'
+  );
   return jsonb_build_object('id', v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."set_field_value"(uuid, text, text, uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_field_value"(uuid, text, text, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_field_value"(uuid, text, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_field_value"(uuid, text, text, uuid, text)
+  to authenticated, service_role;
 
 -- Changes the value of one field value row. The row's subject and field stay.
-create or replace function "better_supabase"."update_field_value"(value_id uuid, value text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_field_value" (
+  value_id uuid,
+  value    text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_type text;
@@ -179,20 +257,33 @@ begin
   end if;
   update "large_app"."field_values" set "value_text" = update_field_value.value
   where "id" = update_field_value.value_id;
-  perform "better_supabase".emit_event('field_value.set', jsonb_build_object('organizationId', v_tenant, 'id', update_field_value.value_id, 'subjectType', v_type, 'subjectId', v_subject), 'field-values/' || update_field_value.value_id::text, (v_tenant)::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'field_value.set',
+    jsonb_build_object('organizationId', v_tenant, 'id', update_field_value.value_id, 'subjectType', v_type, 'subjectId', v_subject),
+    'field-values/' || update_field_value.value_id::text,
+    (v_tenant)::text,
+    null,
+    'domain'
+  );
   return jsonb_build_object('id', update_field_value.value_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_field_value"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."update_field_value"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_field_value"(uuid, text)
+  to authenticated, service_role;
 
 -- Removes one field value.
-create or replace function "better_supabase"."delete_field_value"(value_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_field_value" (
+  value_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_type text;
@@ -214,22 +305,35 @@ begin
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   delete from "large_app"."field_values" where "id" = delete_field_value.value_id;
-  perform "better_supabase".emit_event('field_value.deleted', jsonb_build_object('organizationId', v_tenant, 'id', delete_field_value.value_id, 'subjectType', v_type, 'subjectId', v_subject), 'field-values/' || delete_field_value.value_id::text, (v_tenant)::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'field_value.deleted',
+    jsonb_build_object('organizationId', v_tenant, 'id', delete_field_value.value_id, 'subjectType', v_type, 'subjectId', v_subject),
+    'field-values/' || delete_field_value.value_id::text,
+    (v_tenant)::text,
+    null,
+    'domain'
+  );
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_field_value"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_field_value"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_field_value"(uuid)
+  to authenticated, service_role;
 
 -- Deletes a field for good with every value stored under it; archive keeps
 -- them. Needs 'custom_fields.manage', which falls back to the manage key.
 
-create or replace function "better_supabase"."purge_field_definition"(definition uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_field_definition" (
+  definition uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -247,23 +351,36 @@ begin
     raise exception 'not allowed to purge custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   delete from "large_app"."field_definitions" where "id" = purge_field_definition.definition;
-  perform "better_supabase".emit_event('field_definition.purged', jsonb_build_object('organizationId', v_tenant, 'id', purge_field_definition.definition), 'custom-fields/' || purge_field_definition.definition::text, (v_tenant)::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'field_definition.purged',
+    jsonb_build_object('organizationId', v_tenant, 'id', purge_field_definition.definition),
+    'custom-fields/' || purge_field_definition.definition::text,
+    (v_tenant)::text,
+    null,
+    'domain'
+  );
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_field_definition"(uuid) from public, anon;
-grant execute on function "better_supabase"."purge_field_definition"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."purge_field_definition"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."purge_field_definition"(uuid)
+  to authenticated, service_role;
 
 -- The definitions of one entity in display order. Archived fields stay out
 -- unless include_archived is true.
-create or replace function "better_supabase"."list_field_definitions"(tenant uuid, entity text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_field_definitions" (
+  tenant uuid,
+  entity text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', d."id",
     'entity', d."entity",
@@ -282,21 +399,28 @@ as $$
     and d."entity" = list_field_definitions.entity
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_field_definitions.tenant, 'custom_fields.read'), false))
 $$;
+
 revoke execute on function "better_supabase"."list_field_definitions"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_field_definitions"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_field_definitions"(uuid, text)
+  to authenticated, service_role;
 
 -- One entity's definitions as a keyset page in display order (ADR 1077).
 -- filters is { entity, type (each a value or a list), sensitive (true keeps
 -- sensitive fields), archived (true adds archived fields), search (key,
 -- label), sort (key, label, type${rank === "" ? "" : ", rank"}), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_field_definitions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_field_definitions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_field_definitions.filters, '{}'::jsonb);
@@ -330,8 +454,36 @@ begin
       select (case v_facet when 'entity' then (d."entity")::text when 'type' then (d."type"::text)::text end) as v
       from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and true
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -349,8 +501,36 @@ begin
     select count(*) into v_total from (
       select 1 from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and true
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -389,8 +569,36 @@ begin
     from (
       select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and true
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -424,12 +632,47 @@ begin
     from (
       select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and true
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by d."entity" desc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -459,8 +702,36 @@ begin
     from (
       select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and true
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -494,12 +765,47 @@ begin
     from (
       select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and true
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by d."entity" desc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -529,8 +835,36 @@ begin
     from (
       select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and true
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -564,12 +898,46 @@ begin
     from (
       select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and true
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (lower(d."label") <= (v_after ->> 0)::text and ((lower(d."label") < (v_after ->> 0)::text) or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(d."label") <= (v_after ->> 0)::text
+          and (
+            (lower(d."label") < (v_after ->> 0)::text)
+            or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(d."label") desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -599,8 +967,36 @@ begin
     from (
       select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and true
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -634,12 +1030,46 @@ begin
     from (
       select * from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and true
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."type"::text <= (v_after ->> 0)::text and ((d."type"::text < (v_after ->> 0)::text) or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          d."type"::text <= (v_after ->> 0)::text
+          and (
+            (d."type"::text < (v_after ->> 0)::text)
+            or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by d."type"::text desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -652,8 +1082,36 @@ begin
     select count(*) into v_total from (
       select 1 from "large_app"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and true
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -665,17 +1123,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_field_definitions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_field_definitions"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_field_definitions"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One definition the caller may read, or null.
-create or replace function "better_supabase"."get_field_definition"(id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_field_definition" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "large_app"."field_definitions"%rowtype;
 begin
@@ -701,20 +1165,28 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_field_definition"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_field_definition"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_field_definition"(uuid)
+  to authenticated, service_role;
 
 -- The ids of the records of one type whose custom fields hold the values in
 -- fields ({ <key>: value or list }, every key must match). Sensitive and
 -- encrypted fields never match. A list filters on this instead of reading the
 -- tables, which only the block's functions can.
-create or replace function "better_supabase"."field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)
-returns setof text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."field_filter_subjects" (
+  tenant       uuid,
+  subject_type text,
+  fields       jsonb
+)
+  returns setof text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_filter_subjects.tenant, 'custom_fields.read'), false)) then
@@ -738,18 +1210,28 @@ begin
   where m.n = (select count(*) from jsonb_each(field_filter_subjects.fields));
 end;
 $$;
-revoke execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- The id of the field a list sorts by, or null when the type has no field with
 -- this key that a list may show: a sensitive or encrypted field is never one.
-create or replace function "better_supabase"."field_sort_definition"(tenant uuid, subject_type text, key text)
-returns uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."field_sort_definition" (
+  tenant       uuid,
+  subject_type text,
+  key          text
+)
+  returns uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -763,19 +1245,30 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."field_sort_definition"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."field_sort_definition"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."field_sort_definition"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."field_sort_definition"(uuid, text, text)
+  to authenticated, service_role;
 
 -- One record's value of a field, for a list that sorts by it. It reads one row
 -- through the key of tenant, record type, record id and field, and answers
 -- null for a sensitive or encrypted field or a caller who may not read fields.
-create or replace function "better_supabase"."field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."field_sort_value" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  definition   uuid
+)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select y."value_text" from "large_app"."field_values" y
   join "large_app"."field_definitions" d on d."id" = y."definition_id"
   where y."tenant_id" = field_sort_value.tenant and y."subject_type" = field_sort_value.subject_type
@@ -784,18 +1277,27 @@ as $$
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_value.tenant, 'custom_fields.read'), false))
   limit 1
 $$;
-revoke execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."field_sort_value"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."field_sort_value"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- Installs a field pack (apiVersion 1): { key, version, subjects: { <type>:
 -- [{ key, label, type, required?, sensitive?, permission? }] } }. A definition
 -- is matched by (pack, key), so a second install changes nothing.
-create or replace function "better_supabase"."install_field_pack"(tenant uuid, pack jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."install_field_pack" (
+  tenant uuid,
+  pack   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_key text := install_field_pack.pack ->> 'key';
@@ -879,7 +1381,14 @@ begin
         values (install_field_pack.tenant, v_entity, v_field_key, v_label, v_type, v_required, v_sensitive, v_permission, v_key, v_version)
         returning "id" into v_id;
         v_created := v_created + 1;
-        perform "better_supabase".emit_event('field_definition.created', jsonb_build_object('organizationId', install_field_pack.tenant, 'id', v_id, 'entity', v_entity), 'custom-fields/' || v_id::text, (install_field_pack.tenant)::text, null, 'domain');
+        perform "better_supabase".emit_event(
+    'field_definition.created',
+    jsonb_build_object('organizationId', install_field_pack.tenant, 'id', v_id, 'entity', v_entity),
+    'custom-fields/' || v_id::text,
+    (install_field_pack.tenant)::text,
+    null,
+    'domain'
+  );
       elsif v_row.pack is distinct from v_key then
         raise exception 'the field already exists and doesn''t belong to this pack' using errcode = '23505', hint = 'CUSTOM_FIELD_PACK_CONFLICT';
       elsif v_row.label = v_label and v_row.type = v_type and v_row.required = v_required and v_row.sensitive = v_sensitive
@@ -890,25 +1399,40 @@ begin
           "permission" = v_permission, "pack_version" = v_version
         where "id" = v_row.id;
         v_updated := v_updated + 1;
-        perform "better_supabase".emit_event('field_definition.updated', jsonb_build_object('organizationId', install_field_pack.tenant, 'id', v_row.id, 'entity', v_entity), 'custom-fields/' || v_row.id::text, (install_field_pack.tenant)::text, null, 'domain');
+        perform "better_supabase".emit_event(
+    'field_definition.updated',
+    jsonb_build_object('organizationId', install_field_pack.tenant, 'id', v_row.id, 'entity', v_entity),
+    'custom-fields/' || v_row.id::text,
+    (install_field_pack.tenant)::text,
+    null,
+    'domain'
+  );
       end if;
     end loop;
   end loop;
   return jsonb_build_object('pack', v_key, 'version', v_version, 'created', v_created, 'updated', v_updated, 'unchanged', v_unchanged);
 end;
 $$;
+
 revoke execute on function "better_supabase"."install_field_pack"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."install_field_pack"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."install_field_pack"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The import target of the field_value entity (ADR 0156). A subject is named by
 -- its external key in the run's source, so the value follows the record the
 -- import record map holds.
-create or replace function "better_supabase"."import_field_value"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_field_value" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid := (import_field_value.item ->> 'tenant')::uuid;
@@ -978,39 +1502,73 @@ begin
     values (v_tenant, v_definition, v_type, v_subject, v_value)
     returning "id" into v_row;
   end if;
-  perform "better_supabase".emit_event('field_value.set', jsonb_build_object('organizationId', v_tenant, 'id', v_row, 'subjectType', v_type, 'subjectId', v_subject), 'field-values/' || v_row::text, (v_tenant)::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'field_value.set',
+    jsonb_build_object('organizationId', v_tenant, 'id', v_row, 'subjectType', v_type, 'subjectId', v_subject),
+    'field-values/' || v_row::text,
+    (v_tenant)::text,
+    null,
+    'domain'
+  );
   return jsonb_build_object('subjectId', v_row::text, 'subjectType', 'field_value');
 end;
 $$;
-revoke execute on function "better_supabase"."import_field_value"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_field_value"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_field_value"(uuid, jsonb, text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "large_app"."field_definitions" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "large_app"."field_definitions"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "large_app"."field_definitions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "large_app"."field_definitions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "large_app"."field_definitions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "large_app"."field_definitions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "large_app"."field_definitions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "large_app"."field_definitions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "large_app"."field_values" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "large_app"."field_values"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
-create policy bsb_tenant_scope_insert on "large_app"."field_values" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "large_app"."field_values"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" in (select better_supabase.member_organization_ids()));
-create policy bsb_tenant_scope_update on "large_app"."field_values" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "large_app"."field_values"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()))
   with check ("tenant_id" in (select better_supabase.member_organization_ids()));
-create policy bsb_tenant_scope_delete on "large_app"."field_values" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "large_app"."field_values"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));

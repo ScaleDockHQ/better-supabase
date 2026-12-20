@@ -1,6 +1,6 @@
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:624438c322a83cb10472a2d5db6bf19d58f1befa0354771475b4c2e6e59f7be0
+-- @bsb-hash sha256:4bdc7fdc4fd1983eeb978a184fbf4f5d173754450dbf4e0042b4c7fc164e4b10
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,75 +11,115 @@
 -- Who has to acknowledge a record: a member, everyone in a team, or everyone
 -- holding a role, with an optional number of days to do it in.
 create table "better_supabase"."acknowledgement_assignments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "principal_type" text not null constraint bsb_acknowledgement_assignments_principal_type_check check ("principal_type" in ('user', 'team', 'role')),
-  "principal_id" text not null constraint bsb_acknowledgement_assignments_principal_id_check check (length("principal_id") >= 1 and length("principal_id") <= 200),
-  "due_in_days" integer constraint bsb_acknowledgement_assignments_due_in_days_check check ("due_in_days" is null or ("due_in_days" >= 1 and "due_in_days" <= 365)),
-  "created_by" uuid default auth.uid(),
-  "created_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "subject_type"   text        not null,
+  "subject_id"     text        not null,
+  "principal_type" text        not null
+    constraint bsb_acknowledgement_assignments_principal_type_check
+    check ("principal_type" in ('user', 'team', 'role')),
+  "principal_id"   text        not null
+    constraint bsb_acknowledgement_assignments_principal_id_check
+    check (length("principal_id") >= 1 and length("principal_id") <= 200),
+  "due_in_days"    integer     constraint bsb_acknowledgement_assignments_due_in_days_check
+    check ("due_in_days" is null or ("due_in_days" >= 1 and "due_in_days" <= 365)),
+  "created_by"     uuid        default auth.uid(),
+  "created_at"     timestamptz not null default now(),
   unique ("tenant_id", "subject_type", "subject_id", "principal_type", "principal_id")
 );
-create index "acknowledgement_assignments_principal_idx" on "better_supabase"."acknowledgement_assignments" ("tenant_id", "principal_type", "principal_id");
-create index "acknowledgement_assignments_subject_idx" on "better_supabase"."acknowledgement_assignments" ("subject_type", "subject_id");
-alter table "better_supabase"."acknowledgement_assignments" enable row level security;
+
+create index "acknowledgement_assignments_principal_idx"
+  on "better_supabase"."acknowledgement_assignments" ("tenant_id", "principal_type", "principal_id");
+
+create index "acknowledgement_assignments_subject_idx"
+  on "better_supabase"."acknowledgement_assignments" ("subject_type", "subject_id");
+
+alter table "better_supabase"."acknowledgement_assignments"
+  enable row level security;
+
 revoke all on "better_supabase"."acknowledgement_assignments" from public, anon, authenticated;
+
 grant select on "better_supabase"."acknowledgement_assignments" to authenticated;
+
 grant all on "better_supabase"."acknowledgement_assignments" to service_role;
-create policy bsb_acknowledgement_assignments_read on "better_supabase"."acknowledgement_assignments"
-  for select to authenticated
+
+create policy bsb_acknowledgement_assignments_read
+  on "better_supabase"."acknowledgement_assignments"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('acknowledgements.read'))));
 
 -- One row per member and version of a record they acknowledged.
 create table "better_supabase"."acknowledgements" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "version_id" uuid not null references "better_supabase"."versions" ("id") on delete restrict,
-  "user_id" uuid not null,
-  "method" text not null default 'click' constraint bsb_acknowledgements_method_check check ("method" in ('click', 'signature')),
-  "signature_id" uuid,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "subject_type"    text        not null,
+  "subject_id"      text        not null,
+  "version_id"      uuid        not null references "better_supabase"."versions" ("id")
+    on delete restrict,
+  "user_id"         uuid        not null,
+  "method"          text        not null default 'click'
+    constraint bsb_acknowledgements_method_check check ("method" in ('click', 'signature')),
+  "signature_id"    uuid,
   "acknowledged_at" timestamptz not null default now(),
   unique ("subject_type", "subject_id", "version_id", "user_id")
 );
-create index "acknowledgements_user_idx" on "better_supabase"."acknowledgements" ("tenant_id", "user_id");
-create index "acknowledgements_version_idx" on "better_supabase"."acknowledgements" ("version_id", "subject_type", "subject_id");
-alter table "better_supabase"."acknowledgements" enable row level security;
+
+create index "acknowledgements_user_idx"
+  on "better_supabase"."acknowledgements" ("tenant_id", "user_id");
+
+create index "acknowledgements_version_idx"
+  on "better_supabase"."acknowledgements" ("version_id", "subject_type", "subject_id");
+
+alter table "better_supabase"."acknowledgements"
+  enable row level security;
+
 revoke all on "better_supabase"."acknowledgements" from public, anon, authenticated;
+
 grant select on "better_supabase"."acknowledgements" to authenticated;
+
 grant all on "better_supabase"."acknowledgements" to service_role;
+
 create policy bsb_acknowledgements_read on "better_supabase"."acknowledgements"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('acknowledgements.read'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('acknowledgements.read'))));
 
 -- Which member notify_due_acknowledgements reminded about which version, so
 -- each overdue version notifies a member once.
 create table "better_supabase"."acknowledgement_notices" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "version_id" uuid not null,
-  "user_id" uuid not null,
-  "notified_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "version_id"   uuid        not null,
+  "user_id"      uuid        not null,
+  "notified_at"  timestamptz not null default now(),
   unique ("subject_type", "subject_id", "version_id", "user_id")
 );
-alter table "better_supabase"."acknowledgement_notices" enable row level security;
+
+alter table "better_supabase"."acknowledgement_notices"
+  enable row level security;
+
 revoke all on "better_supabase"."acknowledgement_notices" from public, anon, authenticated;
+
 grant all on "better_supabase"."acknowledgement_notices" to service_role;
 
 -- The version of a record members acknowledge: the record's version column
 -- (on.<type>.versionColumn), otherwise its latest frozen version.
-create or replace function "better_supabase"."current_acknowledgement_version"(tenant uuid, subject_type text, subject_id text)
-returns uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."current_acknowledgement_version" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if current_acknowledgement_version.subject_type = 'compliance_policy' then
     return (select s."current_version_id"::uuid from "better_supabase"."compliance_policies" s where s."id" = (current_acknowledgement_version.subject_id)::uuid and s."tenant_id" = current_acknowledgement_version.tenant);
@@ -98,18 +138,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."current_acknowledgement_version"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."current_acknowledgement_version"(uuid, text, text)
+  from public, anon, authenticated;
 
 -- Writes an assignment without checking the caller, for assign_acknowledgement
 -- and for blocks that assign their own records after their own check (the
 -- compliance policies). Assigning the same principal again updates its due
 -- period.
-create or replace function "better_supabase"."place_acknowledgement_assignment"(tenant uuid, subject_type text, subject_id text, principal_type text, principal_id text, due_in_days integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."place_acknowledgement_assignment" (
+  tenant         uuid,
+  subject_type   text,
+  subject_id     text,
+  principal_type text,
+  principal_id   text,
+  due_in_days    integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."acknowledgement_assignments"%rowtype;
@@ -129,7 +179,14 @@ begin
   do update set "due_in_days" = excluded."due_in_days"
   returning * into v_row;
   if not v_existed then
-    perform "better_supabase".emit_event('acknowledgement_assignment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"), 'acknowledgement-assignments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/acknowledgements');
+    perform "better_supabase".emit_event(
+    'acknowledgement_assignment.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"),
+    'acknowledgement-assignments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/acknowledgements'
+  );
   perform better_supabase.audit_event(
     event_type => 'acknowledgement_assignment.created',
     category => 'data',
@@ -143,17 +200,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id", 'dueInDays', v_row."due_in_days", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."place_acknowledgement_assignment"(uuid, text, text, text, text, integer) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."place_acknowledgement_assignment"(uuid, text, text, text, text, integer)
+  from public, anon, authenticated;
 
 -- Removes one principal's assignment without checking the caller, for blocks
 -- that manage their own records' assignments. Acknowledgements already given
 -- stay.
-create or replace function "better_supabase"."drop_acknowledgement_assignment"(tenant uuid, subject_type text, subject_id text, principal_type text, principal_id text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drop_acknowledgement_assignment" (
+  tenant         uuid,
+  subject_type   text,
+  subject_id     text,
+  principal_type text,
+  principal_id   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."acknowledgement_assignments"%rowtype;
@@ -168,7 +235,14 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event('acknowledgement_assignment.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"), 'acknowledgement-assignments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/acknowledgements');
+  perform "better_supabase".emit_event(
+    'acknowledgement_assignment.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"),
+    'acknowledgement-assignments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/acknowledgements'
+  );
   perform better_supabase.audit_event(
     event_type => 'acknowledgement_assignment.deleted',
     category => 'data',
@@ -181,17 +255,27 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."drop_acknowledgement_assignment"(uuid, text, text, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drop_acknowledgement_assignment"(uuid, text, text, text, text)
+  from public, anon, authenticated;
 
 -- Asks a member, a team or everyone holding a role to acknowledge a record,
 -- within due_in_days of each new version. Assigning the same principal again
 -- updates its due period.
-create or replace function "better_supabase"."assign_acknowledgement"(tenant uuid, subject_type text, subject_id text, principal_type text, principal_id text, due_in_days integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assign_acknowledgement" (
+  tenant         uuid,
+  subject_type   text,
+  subject_id     text,
+  principal_type text,
+  principal_id   text,
+  due_in_days    integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_assignment jsonb;
@@ -259,16 +343,24 @@ begin
   return v_assignment;
 end;
 $$;
-revoke execute on function "better_supabase"."assign_acknowledgement"(uuid, text, text, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."assign_acknowledgement"(uuid, text, text, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."assign_acknowledgement"(uuid, text, text, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."assign_acknowledgement"(uuid, text, text, text, text, integer)
+  to authenticated, service_role;
 
 -- Removes an assignment. Acknowledgements already given stay.
-create or replace function "better_supabase"."unassign_acknowledgement"(assignment_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unassign_acknowledgement" (
+  assignment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."acknowledgement_assignments"%rowtype;
 begin
@@ -289,7 +381,14 @@ begin
     raise exception 'not allowed to remove acknowledgement assignments on this record' using errcode = '42501', hint = 'ACKNOWLEDGEMENT_FORBIDDEN';
   end if;
   delete from "better_supabase"."acknowledgement_assignments" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('acknowledgement_assignment.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"), 'acknowledgement-assignments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/acknowledgements');
+  perform "better_supabase".emit_event(
+    'acknowledgement_assignment.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"),
+    'acknowledgement-assignments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/acknowledgements'
+  );
   perform better_supabase.audit_event(
     event_type => 'acknowledgement_assignment.deleted',
     category => 'data',
@@ -302,16 +401,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id", 'dueInDays', v_row."due_in_days", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."unassign_acknowledgement"(uuid) from public, anon;
-grant execute on function "better_supabase"."unassign_acknowledgement"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_acknowledgement_assignments"(subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."unassign_acknowledgement"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."unassign_acknowledgement"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_acknowledgement_assignments" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := coalesce(
     (select x."tenant_id" from "better_supabase"."acknowledgement_assignments" x where x."subject_type" = list_acknowledgement_assignments.subject_type and x."subject_id" = list_acknowledgement_assignments.subject_id limit 1),
@@ -340,19 +446,30 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_acknowledgement_assignments"(text, text) from public, anon;
-grant execute on function "better_supabase"."list_acknowledgement_assignments"(text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_acknowledgement_assignments"(text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_acknowledgement_assignments"(text, text)
+  to authenticated, service_role;
 
 -- The caller acknowledges the record's current version. version_id, when
 -- given, must still be the current one; signature_id names the caller's
 -- completed signature on it. A second call keeps the first acknowledgement.
 -- @bsb-human-only
-create or replace function "better_supabase"."acknowledge"(subject_type text, subject_id text, version_id uuid default null, signature_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."acknowledge" (
+  subject_type text,
+  subject_id   text,
+  version_id   uuid default null,
+  signature_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_me uuid := auth.uid();
@@ -425,7 +542,14 @@ begin
   on conflict ("subject_type", "subject_id", "version_id", "user_id") do nothing
   returning * into v_row;
   if found then
-    perform "better_supabase".emit_event('acknowledgement.created', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'userId', v_row."user_id"), 'acknowledgements/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/acknowledgements');
+    perform "better_supabase".emit_event(
+    'acknowledgement.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'userId', v_row."user_id"),
+    'acknowledgements/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/acknowledgements'
+  );
   perform better_supabase.audit_event(
     event_type => 'acknowledgement.created',
     category => 'data',
@@ -451,19 +575,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'userId', v_row."user_id", 'method', v_row."method", 'signatureId', v_row."signature_id", 'acknowledgedAt', v_row."acknowledged_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."acknowledge"(text, text, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."acknowledge"(text, text, uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."acknowledge"(text, text, uuid, uuid)
+  to authenticated, service_role;
 
 -- The records the caller is asked to acknowledge in an organization, with the
 -- current version, its due date and the caller's acknowledgement of it.
 -- pending_only: only the ones the caller hasn't acknowledged yet.
-create or replace function "better_supabase"."list_my_acknowledgements"(tenant uuid, pending_only boolean default true)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_my_acknowledgements" (
+  tenant       uuid,
+  pending_only boolean default true
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_me uuid := auth.uid();
 begin
@@ -517,18 +648,27 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_my_acknowledgements"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_my_acknowledgements"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_my_acknowledgements"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_my_acknowledgements"(uuid, boolean)
+  to authenticated, service_role;
 
 -- How many assigned members acknowledged the record's current version, and
 -- who still has to, with their due date.
-create or replace function "better_supabase"."acknowledgement_status"(subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."acknowledgement_status" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := coalesce(
     (select x."tenant_id" from "better_supabase"."acknowledgement_assignments" x where x."subject_type" = acknowledgement_status.subject_type and x."subject_id" = acknowledgement_status.subject_id limit 1),
@@ -579,17 +719,25 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."acknowledgement_status"(text, text) from public, anon;
-grant execute on function "better_supabase"."acknowledgement_status"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."acknowledgement_status"(text, text)
+  to authenticated, service_role;
 
 -- The acknowledgements of one version of a record, default the current one.
-create or replace function "better_supabase"."acknowledgements_of"(subject_type text, subject_id text, version_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."acknowledgements_of" (
+  subject_type text,
+  subject_id   text,
+  version_id   uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid := coalesce(
@@ -622,18 +770,24 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."acknowledgements_of"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."acknowledgements_of"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."acknowledgements_of"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."acknowledgements_of"(text, text, uuid)
+  to authenticated, service_role;
 
 -- Reports each assigned member past the due date of a record's current
 -- version once per version: an acknowledgement.reminded event and, with
 -- notifications, a notification. Run it daily from a job.
 create or replace function "better_supabase"."notify_due_acknowledgements"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_item record;
   v_claims text;
@@ -677,7 +831,14 @@ begin
     values (v_item.tenant, v_item.subject_type, v_item.subject_id, v_item.version_id, v_item.user_id)
     on conflict ("subject_type", "subject_id", "version_id", "user_id") do nothing;
     if found then
-      perform "better_supabase".emit_event('acknowledgement.reminded', jsonb_build_object('organizationId', v_item.tenant, 'subjectType', v_item.subject_type, 'subjectId', v_item.subject_id, 'versionId', v_item.version_id, 'userId', v_item.user_id, 'dueOn', v_item.due_on), 'acknowledgements/' || v_item.subject_type || '/' || v_item.subject_id, (v_item.tenant)::text, null, 'better-supabase/acknowledgements');
+      perform "better_supabase".emit_event(
+    'acknowledgement.reminded',
+    jsonb_build_object('organizationId', v_item.tenant, 'subjectType', v_item.subject_type, 'subjectId', v_item.subject_id, 'versionId', v_item.version_id, 'userId', v_item.user_id, 'dueOn', v_item.due_on),
+    'acknowledgements/' || v_item.subject_type || '/' || v_item.subject_id,
+    (v_item.tenant)::text,
+    null,
+    'better-supabase/acknowledgements'
+  );
     if better_supabase.import_run() is null then
       v_claims := current_setting('request.jwt.claims', true);
       perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
@@ -700,125 +861,224 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."notify_due_acknowledgements"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notify_due_acknowledgements"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."notify_due_acknowledgements"() to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."acknowledgement_assignments" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."acknowledgement_assignments"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('acknowledgements.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."acknowledgement_assignments" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."acknowledgement_assignments"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."acknowledgement_assignments" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."acknowledgement_assignments"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgement_assignments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgement_assignments"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."acknowledgements" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."acknowledgements"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('acknowledgements.read'))))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('acknowledgements.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."acknowledgements" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."acknowledgements"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."acknowledgements" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."acknowledgements"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgements" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgements"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.acknowledgements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"acknowledgement","event_prefix":"acknowledgement"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.acknowledgement_assignments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"acknowledgement_assignment","event_prefix":"acknowledgement_assignment"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.acknowledgements deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"acknowledgement","event_prefix":"acknowledgement"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.acknowledgement_assignments deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"acknowledgement_assignment","event_prefix":"acknowledgement_assignment"}');
 
 -- blocks.acknowledgements.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."assign_acknowledgement"(tenant uuid, subject_type text, subject_id text, principal_type text, principal_id text, due_in_days integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."assign_acknowledgement"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."assign_acknowledgement"(uuid, text, text, text, text, integer) from public, anon;
-grant execute on function "api"."assign_acknowledgement"(uuid, text, text, text, text, integer) to authenticated, service_role;
+create or replace function "api"."assign_acknowledgement" (
+  tenant         uuid,
+  subject_type   text,
+  subject_id     text,
+  principal_type text,
+  principal_id   text,
+  due_in_days    integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."assign_acknowledgement"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."unassign_acknowledgement"(assignment_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unassign_acknowledgement"($1) $$;
+revoke execute
+  on function "api"."assign_acknowledgement"(uuid, text, text, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."assign_acknowledgement"(uuid, text, text, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."unassign_acknowledgement" (
+  assignment_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unassign_acknowledgement"($1) $$;
+
 revoke execute on function "api"."unassign_acknowledgement"(uuid) from public, anon;
+
 grant execute on function "api"."unassign_acknowledgement"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_acknowledgement_assignments"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_acknowledgement_assignments"($1, $2) $$;
-revoke execute on function "api"."list_acknowledgement_assignments"(text, text) from public, anon;
-grant execute on function "api"."list_acknowledgement_assignments"(text, text) to authenticated, service_role;
+create or replace function "api"."list_acknowledgement_assignments" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_acknowledgement_assignments"($1, $2) $$;
 
-create or replace function "api"."acknowledge"(subject_type text, subject_id text, version_id uuid default null, signature_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."acknowledge"($1, $2, $3, $4) $$;
+revoke execute on function "api"."list_acknowledgement_assignments"(text, text) from public, anon;
+
+grant execute
+  on function "api"."list_acknowledgement_assignments"(text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."acknowledge" (
+  subject_type text,
+  subject_id   text,
+  version_id   uuid default null,
+  signature_id uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."acknowledge"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."acknowledge"(text, text, uuid, uuid) from public, anon;
+
 grant execute on function "api"."acknowledge"(text, text, uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."list_my_acknowledgements"(tenant uuid, pending_only boolean default true)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_my_acknowledgements"($1, $2) $$;
-revoke execute on function "api"."list_my_acknowledgements"(uuid, boolean) from public, anon;
-grant execute on function "api"."list_my_acknowledgements"(uuid, boolean) to authenticated, service_role;
+create or replace function "api"."list_my_acknowledgements" (
+  tenant       uuid,
+  pending_only boolean default true
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_my_acknowledgements"($1, $2) $$;
 
-create or replace function "api"."acknowledgement_status"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."acknowledgement_status"($1, $2) $$;
+revoke execute on function "api"."list_my_acknowledgements"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "api"."list_my_acknowledgements"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."acknowledgement_status" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."acknowledgement_status"($1, $2) $$;
+
 revoke execute on function "api"."acknowledgement_status"(text, text) from public, anon;
+
 grant execute on function "api"."acknowledgement_status"(text, text) to authenticated, service_role;
 
-create or replace function "api"."acknowledgements_of"(subject_type text, subject_id text, version_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."acknowledgements_of"($1, $2, $3) $$;
+create or replace function "api"."acknowledgements_of" (
+  subject_type text,
+  subject_id   text,
+  version_id   uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."acknowledgements_of"($1, $2, $3) $$;
+
 revoke execute on function "api"."acknowledgements_of"(text, text, uuid) from public, anon;
-grant execute on function "api"."acknowledgements_of"(text, text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "api"."acknowledgements_of"(text, text, uuid)
+  to authenticated, service_role;
 
 create or replace function "api"."notify_due_acknowledgements"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notify_due_acknowledgements"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notify_due_acknowledgements"() $$;
+
 revoke execute on function "api"."notify_due_acknowledgements"() from public, anon, authenticated;
+
 grant execute on function "api"."notify_due_acknowledgements"() to service_role;

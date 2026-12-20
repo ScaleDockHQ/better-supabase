@@ -39,6 +39,12 @@ export const SQL_ARGS = {
     description:
       "Write modules whose claim the authorization provider's hook already writes",
   },
+  layout: {
+    type: "string",
+    description:
+      "Convert declarative SQL layout to flat or structured (use --dry-run or --plan to preview)",
+    valueHint: "flat|structured",
+  },
 } as const;
 
 export type SqlFlags = CliOptions<typeof SQL_ARGS>;

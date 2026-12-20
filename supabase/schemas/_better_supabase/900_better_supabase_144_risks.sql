@@ -1,6 +1,6 @@
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:08a5f58b61e56e3314ddd6a3fcfee09e6614a57a427cd21220817f98ad9727a6
+-- @bsb-hash sha256:e8af24026b74e25e4a446578a247ac784d8f8dc5112efc4bfbc2ff38484f317c
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,122 +9,202 @@
 -- matrix, assessed before and after controls, treated, reviewed and closed.
 
 create table "better_supabase"."risk_matrices" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_risk_matrices_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "name" text not null constraint bsb_risk_matrices_name_check check (length("name") >= 1 and length("name") <= 200),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "key"           text        not null constraint bsb_risk_matrices_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "name"          text        not null constraint bsb_risk_matrices_name_check
+    check (length("name") >= 1 and length("name") <= 200),
   -- [{ value, label }] with values 1 to n; upsert_risk_matrix checks the shape.
-  "likelihood_levels" jsonb not null constraint bsb_risk_matrices_likelihood_levels_check check (jsonb_typeof("likelihood_levels") = 'array'),
-  "impact_levels" jsonb not null constraint bsb_risk_matrices_impact_levels_check check (jsonb_typeof("impact_levels") = 'array'),
+  "likelihood_levels" jsonb not null constraint bsb_risk_matrices_likelihood_levels_check
+    check (jsonb_typeof("likelihood_levels") = 'array'),
+  "impact_levels" jsonb       not null constraint bsb_risk_matrices_impact_levels_check
+    check (jsonb_typeof("impact_levels") = 'array'),
   -- [{ key, label, min, max }] covering every score once.
-  "bands" jsonb not null constraint bsb_risk_matrices_bands_check check (jsonb_typeof("bands") = 'array'),
-  "scoring" text not null default 'product' constraint bsb_risk_matrices_scoring_check check ("scoring" in ('product', 'sum')),
-  "is_default" boolean not null default false,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "bands" jsonb not null constraint bsb_risk_matrices_bands_check
+    check (jsonb_typeof("bands") = 'array'),
+  "scoring"       text        not null default 'product' constraint bsb_risk_matrices_scoring_check
+    check ("scoring" in ('product', 'sum')),
+  "is_default"    boolean     not null default false,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   unique ("tenant_id", "key"),
   unique ("tenant_id", "id")
 );
-create unique index "risk_matrices_default_key" on "better_supabase"."risk_matrices" ("tenant_id") where "is_default";
-alter table "better_supabase"."risk_matrices" enable row level security;
+
+create unique index "risk_matrices_default_key" on "better_supabase"."risk_matrices" ("tenant_id")
+  where "is_default";
+
+alter table "better_supabase"."risk_matrices"
+  enable row level security;
+
 revoke all on "better_supabase"."risk_matrices" from public, anon, authenticated;
+
 grant select on "better_supabase"."risk_matrices" to authenticated;
+
 grant all on "better_supabase"."risk_matrices" to service_role;
+
 create policy bsb_risk_matrices_read on "better_supabase"."risk_matrices"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))));
 
 create table "better_supabase"."risks" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"                    uuid        primary key default gen_random_uuid(),
+  "tenant_id"             uuid        not null,
   -- RSK-0001, from the numbering block when it numbers risks.
-  "number" text not null constraint bsb_risks_number_check check (length("number") >= 1 and length("number") <= 100),
-  "sequence" bigint not null,
-  "matrix_id" uuid not null,
-  "title" text not null constraint bsb_risks_title_check check (length("title") >= 1 and length("title") <= 300),
-  "description" text constraint bsb_risks_description_check check ("description" is null or length("description") <= 10000),
+  "number" text not null constraint bsb_risks_number_check
+    check (length("number") >= 1 and length("number") <= 100),
+  "sequence"              bigint      not null,
+  "matrix_id"             uuid        not null,
+  "title"                 text        not null constraint bsb_risks_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "description"           text        constraint bsb_risks_description_check
+    check ("description" is null or length("description") <= 10000),
   -- One of options.categories; the functions check it.
-  "category" text not null constraint bsb_risks_category_check check (length("category") >= 1 and length("category") <= 63),
-  "cause" text constraint bsb_risks_cause_check check ("cause" is null or length("cause") <= 4000),
-  "consequence" text constraint bsb_risks_consequence_check check ("consequence" is null or length("consequence") <= 4000),
-  "owner_id" uuid,
-  "status" text not null default 'identified' constraint bsb_risks_status_check check ("status" in ('identified', 'assessed', 'treating', 'accepted', 'closed')),
-  "treatment" text constraint bsb_risks_treatment_check check ("treatment" is null or "treatment" in ('mitigate', 'accept', 'transfer', 'avoid')),
+  "category" text not null constraint bsb_risks_category_check
+    check (length("category") >= 1 and length("category") <= 63),
+  "cause"                 text        constraint bsb_risks_cause_check
+    check ("cause" is null or length("cause") <= 4000),
+  "consequence"           text        constraint bsb_risks_consequence_check
+    check ("consequence" is null or length("consequence") <= 4000),
+  "owner_id"              uuid,
+  "status"                text        not null default 'identified'
+    constraint bsb_risks_status_check
+    check ("status" in ('identified', 'assessed', 'treating', 'accepted', 'closed')),
+  "treatment"             text        constraint bsb_risks_treatment_check
+    check ("treatment" is null or "treatment" in ('mitigate', 'accept', 'transfer', 'avoid')),
   -- An assessment or a review moves next_review_on this many months ahead (12 when null).
-  "review_interval_months" integer constraint bsb_risks_review_interval_months_check check ("review_interval_months" is null or "review_interval_months" >= 1 and "review_interval_months" <= 120),
-  "next_review_on" date,
-  "reviewed_at" timestamptz,
+  "review_interval_months" integer constraint bsb_risks_review_interval_months_check
+    check
+    ("review_interval_months" is null or "review_interval_months" >= 1 and "review_interval_months"
+    <= 120),
+  "next_review_on"        date,
+  "reviewed_at"           timestamptz,
   -- The review date notify_due_risk_reviews last reported, so each lapse notifies once.
   "review_notified_for" date,
-  "inherent_likelihood" integer constraint bsb_risks_inherent_likelihood_check check ("inherent_likelihood" is null or "inherent_likelihood" >= 1 and "inherent_likelihood" <= 10),
-  "inherent_impact" integer constraint bsb_risks_inherent_impact_check check ("inherent_impact" is null or "inherent_impact" >= 1 and "inherent_impact" <= 10),
-  "inherent_score" integer constraint bsb_risks_inherent_score_check check ("inherent_score" is null or "inherent_score" >= 1 and "inherent_score" <= 100),
-  "inherent_band" text,
-  "residual_likelihood" integer constraint bsb_risks_residual_likelihood_check check ("residual_likelihood" is null or "residual_likelihood" >= 1 and "residual_likelihood" <= 10),
-  "residual_impact" integer constraint bsb_risks_residual_impact_check check ("residual_impact" is null or "residual_impact" >= 1 and "residual_impact" <= 10),
-  "residual_score" integer constraint bsb_risks_residual_score_check check ("residual_score" is null or "residual_score" >= 1 and "residual_score" <= 100),
-  "residual_band" text,
+  "inherent_likelihood"   integer     constraint bsb_risks_inherent_likelihood_check
+    check
+    ("inherent_likelihood" is null or "inherent_likelihood" >= 1 and "inherent_likelihood" <= 10),
+  "inherent_impact"       integer     constraint bsb_risks_inherent_impact_check
+    check ("inherent_impact" is null or "inherent_impact" >= 1 and "inherent_impact" <= 10),
+  "inherent_score"        integer     constraint bsb_risks_inherent_score_check
+    check ("inherent_score" is null or "inherent_score" >= 1 and "inherent_score" <= 100),
+  "inherent_band"         text,
+  "residual_likelihood"   integer     constraint bsb_risks_residual_likelihood_check
+    check
+    ("residual_likelihood" is null or "residual_likelihood" >= 1 and "residual_likelihood" <= 10),
+  "residual_impact"       integer     constraint bsb_risks_residual_impact_check
+    check ("residual_impact" is null or "residual_impact" >= 1 and "residual_impact" <= 10),
+  "residual_score"        integer     constraint bsb_risks_residual_score_check
+    check ("residual_score" is null or "residual_score" >= 1 and "residual_score" <= 100),
+  "residual_band"         text,
   "current_assessment_id" uuid,
-  "closed_at" timestamptz,
-  "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "closed_at"             timestamptz,
+  "archived_at"           timestamptz,
+  "created_by"            uuid,
+  "created_at"            timestamptz not null default now(),
+  "updated_at"            timestamptz not null default now(),
   unique ("tenant_id", "number"),
   unique ("tenant_id", "id"),
   constraint bsb_risks_check check ("status" <> 'closed' or "closed_at" is not null),
-  foreign key ("tenant_id", "matrix_id") references "better_supabase"."risk_matrices" ("tenant_id", "id") on delete restrict
+  foreign key ("tenant_id", "matrix_id")
+    references "better_supabase"."risk_matrices" ("tenant_id", "id") on delete restrict
 );
-create index "risks_tenant_idx" on "better_supabase"."risks" ("tenant_id", "status", "residual_score" desc);
-create index "risks_list_idx" on "better_supabase"."risks" ("tenant_id", (coalesce("residual_score", -1)) desc, "sequence", "id");
+
+create index "risks_tenant_idx"
+  on "better_supabase"."risks" ("tenant_id", "status", "residual_score" desc);
+
+create index "risks_list_idx"
+  on "better_supabase"."risks"
+  ("tenant_id", (coalesce("residual_score", -1)) desc, "sequence", "id");
+
 create index "risks_matrix_idx" on "better_supabase"."risks" ("tenant_id", "matrix_id");
-create index "risks_owner_idx" on "better_supabase"."risks" ("tenant_id", "owner_id") where "owner_id" is not null;
-create index "risks_review_idx" on "better_supabase"."risks" ("next_review_on") where "status" <> 'closed';
-alter table "better_supabase"."risks" enable row level security;
+
+create index "risks_owner_idx" on "better_supabase"."risks" ("tenant_id", "owner_id")
+  where "owner_id" is not null;
+
+create index "risks_review_idx" on "better_supabase"."risks" ("next_review_on")
+  where "status" <> 'closed';
+
+alter table "better_supabase"."risks"
+  enable row level security;
+
 revoke all on "better_supabase"."risks" from public, anon, authenticated;
+
 grant select on "better_supabase"."risks" to authenticated;
+
 grant all on "better_supabase"."risks" to service_role;
+
 create policy bsb_risks_read on "better_supabase"."risks"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))));
 
 create table "better_supabase"."risk_assessments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "risk_id" uuid not null,
-  "inherent_likelihood" integer constraint bsb_risk_assessments_inherent_likelihood_check check ("inherent_likelihood" is null or "inherent_likelihood" >= 1 and "inherent_likelihood" <= 10) not null,
-  "inherent_impact" integer constraint bsb_risk_assessments_inherent_impact_check check ("inherent_impact" is null or "inherent_impact" >= 1 and "inherent_impact" <= 10) not null,
-  "inherent_score" integer constraint bsb_risk_assessments_inherent_score_check check ("inherent_score" is null or "inherent_score" >= 1 and "inherent_score" <= 100) not null,
-  "inherent_band" text not null,
-  "residual_likelihood" integer constraint bsb_risk_assessments_residual_likelihood_check check ("residual_likelihood" is null or "residual_likelihood" >= 1 and "residual_likelihood" <= 10) not null,
-  "residual_impact" integer constraint bsb_risk_assessments_residual_impact_check check ("residual_impact" is null or "residual_impact" >= 1 and "residual_impact" <= 10) not null,
-  "residual_score" integer constraint bsb_risk_assessments_residual_score_check check ("residual_score" is null or "residual_score" >= 1 and "residual_score" <= 100) not null,
-  "residual_band" text not null,
-  "rationale" text constraint bsb_risk_assessments_rationale_check check ("rationale" is null or length("rationale") <= 10000),
-  "version_id" uuid references "better_supabase"."versions" ("id") on delete set null,
-  "assessed_by" uuid,
-  "assessed_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "risk_id") references "better_supabase"."risks" ("tenant_id", "id") on delete cascade
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "risk_id"             uuid        not null,
+  "inherent_likelihood" integer     constraint bsb_risk_assessments_inherent_likelihood_check
+    check
+    ("inherent_likelihood" is null or "inherent_likelihood" >= 1 and "inherent_likelihood" <= 10)
+    not null,
+  "inherent_impact"     integer     constraint bsb_risk_assessments_inherent_impact_check
+    check ("inherent_impact" is null or "inherent_impact" >= 1 and "inherent_impact" <= 10)
+    not null,
+  "inherent_score"      integer     constraint bsb_risk_assessments_inherent_score_check
+    check ("inherent_score" is null or "inherent_score" >= 1 and "inherent_score" <= 100) not null,
+  "inherent_band"       text        not null,
+  "residual_likelihood" integer     constraint bsb_risk_assessments_residual_likelihood_check
+    check
+    ("residual_likelihood" is null or "residual_likelihood" >= 1 and "residual_likelihood" <= 10)
+    not null,
+  "residual_impact"     integer     constraint bsb_risk_assessments_residual_impact_check
+    check ("residual_impact" is null or "residual_impact" >= 1 and "residual_impact" <= 10)
+    not null,
+  "residual_score"      integer     constraint bsb_risk_assessments_residual_score_check
+    check ("residual_score" is null or "residual_score" >= 1 and "residual_score" <= 100) not null,
+  "residual_band"       text        not null,
+  "rationale"           text        constraint bsb_risk_assessments_rationale_check
+    check ("rationale" is null or length("rationale") <= 10000),
+  "version_id"          uuid        references "better_supabase"."versions" ("id") on delete
+    set null,
+  "assessed_by"         uuid,
+  "assessed_at"         timestamptz not null default now(),
+  foreign key ("tenant_id", "risk_id") references "better_supabase"."risks" ("tenant_id", "id")
+    on delete cascade
 );
-create index "risk_assessments_history_idx" on "better_supabase"."risk_assessments" ("tenant_id", "risk_id", "assessed_at" desc);
-create index "risk_assessments_version_idx" on "better_supabase"."risk_assessments" ("version_id") where "version_id" is not null;
-alter table "better_supabase"."risk_assessments" enable row level security;
-revoke all on "better_supabase"."risk_assessments" from public, anon, authenticated;
-grant select on "better_supabase"."risk_assessments" to authenticated;
-grant all on "better_supabase"."risk_assessments" to service_role;
-create policy bsb_risk_assessments_read on "better_supabase"."risk_assessments"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))));
 
+create index "risk_assessments_history_idx"
+  on "better_supabase"."risk_assessments" ("tenant_id", "risk_id", "assessed_at" desc);
+
+create index "risk_assessments_version_idx" on "better_supabase"."risk_assessments" ("version_id")
+  where "version_id" is not null;
+
+alter table "better_supabase"."risk_assessments"
+  enable row level security;
+
+revoke all on "better_supabase"."risk_assessments" from public, anon, authenticated;
+
+grant select on "better_supabase"."risk_assessments" to authenticated;
+
+grant all on "better_supabase"."risk_assessments" to service_role;
+
+create policy bsb_risk_assessments_read on "better_supabase"."risk_assessments"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))));
 
 -- The organization's default matrix, seeded from options.defaultMatrix when it
 -- has no matrix yet. The other functions call it; it is not an entry point.
-create or replace function "better_supabase"."ensure_risk_matrix"(tenant uuid)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ensure_risk_matrix" (
+  tenant uuid
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -154,19 +234,33 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."ensure_risk_matrix"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ensure_risk_matrix"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ensure_risk_matrix"(uuid) to service_role;
 
 -- Creates a matrix or, with matrix_id, changes one. likelihood_levels and
 -- impact_levels are [{ value, label }] with values 1 to n; bands are
 -- [{ key, label, min, max }] covering every score once. A matrix risks use
 -- keeps its level counts, and their scores and bands follow the new rules.
-create or replace function "better_supabase"."upsert_risk_matrix"(tenant uuid, key text, name text, likelihood_levels jsonb, impact_levels jsonb, bands jsonb, scoring text default 'product', is_default boolean default false, matrix_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_risk_matrix" (
+  tenant            uuid,
+  key               text,
+  name              text,
+  likelihood_levels jsonb,
+  impact_levels     jsonb,
+  bands             jsonb,
+  scoring           text    default 'product',
+  is_default        boolean default false,
+  matrix_id         uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risk_matrices";
@@ -271,7 +365,14 @@ begin
     values (upsert_risk_matrix.tenant, upsert_risk_matrix.key, trim(upsert_risk_matrix.name), upsert_risk_matrix.likelihood_levels, upsert_risk_matrix.impact_levels, upsert_risk_matrix.bands, upsert_risk_matrix.scoring,
       upsert_risk_matrix.is_default or not exists (select 1 from "better_supabase"."risk_matrices" y where y."tenant_id" = upsert_risk_matrix.tenant and y."is_default"))
     returning * into v_row;
-    perform "better_supabase".emit_event('risk_matrix.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'isDefault', v_row."is_default"), 'risk-matrices/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/risks');
+    perform "better_supabase".emit_event(
+    'risk_matrix.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'isDefault', v_row."is_default"),
+    'risk-matrices/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/risks'
+  );
   perform better_supabase.audit_event(
     event_type => 'risk_matrix.created',
     category => 'data',
@@ -301,7 +402,14 @@ begin
     "residual_score" = case when x."residual_likelihood" is null then null else (case when v_row."scoring" = 'sum' then x."residual_likelihood" + x."residual_impact" else x."residual_likelihood" * x."residual_impact" end) end,
     "residual_band" = case when x."residual_likelihood" is null then null else (select b ->> 'key' from jsonb_array_elements(v_row."bands") b where (case when v_row."scoring" = 'sum' then x."residual_likelihood" + x."residual_impact" else x."residual_likelihood" * x."residual_impact" end) between (b ->> 'min')::integer and (b ->> 'max')::integer limit 1) end
   where x."tenant_id" = v_row."tenant_id" and x."matrix_id" = v_row."id";
-    perform "better_supabase".emit_event('risk_matrix.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'isDefault', v_row."is_default"), 'risk-matrices/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/risks');
+    perform "better_supabase".emit_event(
+    'risk_matrix.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'isDefault', v_row."is_default"),
+    'risk-matrices/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/risks'
+  );
   perform better_supabase.audit_event(
     event_type => 'risk_matrix.updated',
     category => 'data',
@@ -318,17 +426,29 @@ exception when unique_violation then
   raise exception 'another matrix of this organization has this key' using errcode = '22023', hint = 'RISK_MATRIX_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean,
+    uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean,
+    uuid)
+  to authenticated, service_role;
 
 -- The organization's matrices, the default first. Seeds the default matrix
 -- the first time.
-create or replace function "better_supabase"."list_risk_matrices"(tenant uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_risk_matrices" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_risk_matrices.tenant is not null and coalesce(better_supabase.can('tenant', list_risk_matrices.tenant, 'risks.read'), false))) then
     raise exception 'not allowed to read risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
@@ -340,18 +460,25 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_risk_matrices"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_risk_matrices"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_risk_matrices"(uuid)
+  to authenticated, service_role;
 
 -- A risk the caller writes: input is { title, description, category, cause,
 -- consequence, ownerId, matrixId, reviewIntervalMonths, fields }. It starts
 -- identified, on the organization's default matrix without matrixId.
-create or replace function "better_supabase"."create_risk"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_risk" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -417,7 +544,14 @@ begin
   insert into "better_supabase"."risks" ("tenant_id", "number", "sequence", "matrix_id", "title", "category", "description", "cause", "consequence", "owner_id", "review_interval_months", "created_by")
   values (create_risk.tenant, v_number, v_seq, v_matrix, v_title, v_category, nullif(trim(create_risk.input ->> 'description'), ''), nullif(trim(create_risk.input ->> 'cause'), ''), nullif(trim(create_risk.input ->> 'consequence'), ''), nullif(create_risk.input ->> 'ownerId', '')::uuid, (create_risk.input ->> 'reviewIntervalMonths')::integer, auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('risk.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"), 'risks/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/risks');
+  perform "better_supabase".emit_event(
+    'risk.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"),
+    'risks/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/risks'
+  );
   perform better_supabase.audit_event(
     event_type => 'risk.created',
     category => 'data',
@@ -439,17 +573,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_risk"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_risk"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_risk"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes a risk's title, description, category, cause, consequence, owner,
 -- review interval, extra fields, or its matrix before the first assessment.
-create or replace function "better_supabase"."update_risk"(risk_id uuid, changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_risk" (
+  risk_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -524,7 +665,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('risk.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"), 'risks/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/risks');
+  perform "better_supabase".emit_event(
+    'risk.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"),
+    'risks/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/risks'
+  );
   perform better_supabase.audit_event(
     event_type => 'risk.updated',
     category => 'data',
@@ -538,19 +686,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_risk"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_risk"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."update_risk"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."update_risk"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Scores a risk before (inherent) and after (residual) its controls on its
 -- matrix, records the assessment with a frozen version of the risk, and moves
 -- its next review ahead. An identified risk becomes assessed.
-create or replace function "better_supabase"."assess_risk"(risk_id uuid, inherent_likelihood integer, inherent_impact integer, residual_likelihood integer, residual_impact integer, rationale text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assess_risk" (
+  risk_id             uuid,
+  inherent_likelihood integer,
+  inherent_impact     integer,
+  residual_likelihood integer,
+  residual_impact     integer,
+  rationale           text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -626,7 +784,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('risk.assessed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'assessmentId', v_assessment, 'inherentScore', v_inherent, 'inherentBand', v_inherent_band, 'residualScore', v_residual, 'residualBand', v_residual_band), 'risks/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/risks');
+  perform "better_supabase".emit_event(
+    'risk.assessed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'assessmentId', v_assessment, 'inherentScore', v_inherent, 'inherentBand', v_inherent_band, 'residualScore', v_residual, 'residualBand', v_residual_band),
+    'risks/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/risks'
+  );
   perform better_supabase.audit_event(
     event_type => 'risk.assessed',
     category => 'data',
@@ -648,17 +813,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."assess_risk"(uuid, integer, integer, integer, integer, text) from public, anon;
-grant execute on function "better_supabase"."assess_risk"(uuid, integer, integer, integer, integer, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."assess_risk"(uuid, integer, integer, integer, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."assess_risk"(uuid, integer, integer, integer, integer, text)
+  to authenticated, service_role;
 
 -- Sets how a risk is treated: mitigate and transfer make it treating, accept
 -- makes it accepted (risks.manage) and avoid closes it.
-create or replace function "better_supabase"."set_risk_treatment"(risk_id uuid, treatment text, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_risk_treatment" (
+  risk_id   uuid,
+  treatment text,
+  note      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -695,7 +870,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('risk.treatment_changed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'treatment', set_risk_treatment.treatment, 'note', nullif(trim(set_risk_treatment.note), '')), 'risks/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/risks');
+  perform "better_supabase".emit_event(
+    'risk.treatment_changed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'treatment', set_risk_treatment.treatment, 'note', nullif(trim(set_risk_treatment.note), '')),
+    'risks/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/risks'
+  );
   perform better_supabase.audit_event(
     event_type => 'risk.treatment_changed',
     category => 'data',
@@ -709,18 +891,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_risk_treatment"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."set_risk_treatment"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_risk_treatment"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_risk_treatment"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Records that a risk was reviewed and moves its next review ahead by its
 -- review interval (12 months when unset).
 -- @bsb-human-only
-create or replace function "better_supabase"."review_risk"(risk_id uuid, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."review_risk" (
+  risk_id uuid,
+  note    text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -754,7 +945,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('risk.reviewed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'nextReviewOn', v_row."next_review_on", 'note', nullif(trim(review_risk.note), '')), 'risks/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/risks');
+  perform "better_supabase".emit_event(
+    'risk.reviewed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'nextReviewOn', v_row."next_review_on", 'note', nullif(trim(review_risk.note), '')),
+    'risks/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/risks'
+  );
   perform better_supabase.audit_event(
     event_type => 'risk.reviewed',
     category => 'data',
@@ -768,16 +966,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."review_risk"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."review_risk"(uuid, text) to authenticated, service_role;
 
 -- Closes a risk with a reason. A closed risk takes no more changes.
-create or replace function "better_supabase"."close_risk"(risk_id uuid, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_risk" (
+  risk_id uuid,
+  reason  text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -815,7 +1018,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('risk.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', trim(close_risk.reason)), 'risks/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/risks');
+  perform "better_supabase".emit_event(
+    'risk.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', trim(close_risk.reason)),
+    'risks/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/risks'
+  );
   perform better_supabase.audit_event(
     event_type => 'risk.closed',
     category => 'data',
@@ -837,16 +1047,20 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_risk"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."close_risk"(uuid, text) to authenticated, service_role;
 
 -- Archives a risk of any status: it leaves the lists and the heatmap, and keeps its assessments.
-create or replace function "better_supabase"."archive_risk"(risk_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -872,7 +1086,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('risk.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"), 'risks/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/risks');
+  perform "better_supabase".emit_event(
+    'risk.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"),
+    'risks/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/risks'
+  );
   perform better_supabase.audit_event(
     event_type => 'risk.archived',
     category => 'data',
@@ -886,16 +1107,20 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_risk"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_risk"(uuid) to authenticated, service_role;
 
 -- Restores an archived risk to the lists and the heatmap.
-create or replace function "better_supabase"."restore_risk"(risk_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -921,7 +1146,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('risk.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"), 'risks/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/risks');
+  perform "better_supabase".emit_event(
+    'risk.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"),
+    'risks/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/risks'
+  );
   perform better_supabase.audit_event(
     event_type => 'risk.restored',
     category => 'data',
@@ -935,17 +1167,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_risk"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_risk"(uuid) to authenticated, service_role;
 
 -- A risk with its matrix, its assessments (newest first), its barriers (the
 -- mitigated_by links) and the cases it materialized as.
-create or replace function "better_supabase"."get_risk"(risk_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -977,7 +1213,9 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_risk"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_risk"(uuid) to authenticated, service_role;
 
 -- The organization's risks, the highest residual score first. filters is
@@ -986,12 +1224,15 @@ grant execute on function "better_supabase"."get_risk"(uuid) to authenticated, s
 -- totalCap }; closed risks are left out unless status asks for them. Pages by
 -- keyset (after is the previous nextCursor; there is no offset, ADR 1357). facet returns { facet, values } and count
 -- returns { value, exact } under the same filters (ADR 0749).
-create or replace function "better_supabase"."list_risks"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_risks" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_risks.filters, '{}'::jsonb);
@@ -1029,10 +1270,73 @@ begin
       from "better_supabase"."risks" x
       where x."tenant_id" = list_risks.tenant
         and x."archived_at" is null
-        and (case when (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) else x."status" <> 'closed' end)
-        and (not (v_filters -> 'category' is not null and jsonb_typeof(v_filters -> 'category') <> 'null' and not (jsonb_typeof(v_filters -> 'category') = 'array' and jsonb_array_length(v_filters -> 'category') = 0)) or (x."category")::text = any((case when jsonb_typeof(v_filters -> 'category') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'category')) else array[v_filters ->> 'category'] end)::text[]))
-        and (not (v_filters -> 'band' is not null and jsonb_typeof(v_filters -> 'band') <> 'null' and not (jsonb_typeof(v_filters -> 'band') = 'array' and jsonb_array_length(v_filters -> 'band') = 0)) or (x."residual_band")::text = any((case when jsonb_typeof(v_filters -> 'band') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'band')) else array[v_filters ->> 'band'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
+        and (case when (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    ) else x."status" <> 'closed' end)
+        and (
+      not (
+        v_filters -> 'category' is not null
+        and jsonb_typeof(v_filters -> 'category') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'category') = 'array'
+          and jsonb_array_length(v_filters -> 'category') = 0
+        )
+      )
+      or (x."category")::text = any((case
+        when jsonb_typeof(v_filters -> 'category') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'category'))
+        else array[v_filters ->> 'category']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'band' is not null
+        and jsonb_typeof(v_filters -> 'band') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'band') = 'array'
+          and jsonb_array_length(v_filters -> 'band') = 0
+        )
+      )
+      or (x."residual_band")::text = any((case
+        when jsonb_typeof(v_filters -> 'band') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'band'))
+        else array[v_filters ->> 'band']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or x."next_review_on" <= current_date)
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."cause" ilike v_search or x."consequence" ilike v_search)
       limit v_total_cap + 1
@@ -1050,10 +1354,73 @@ begin
       select 1 from "better_supabase"."risks" x
       where x."tenant_id" = list_risks.tenant
         and x."archived_at" is null
-        and (case when (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) else x."status" <> 'closed' end)
-        and (not (v_filters -> 'category' is not null and jsonb_typeof(v_filters -> 'category') <> 'null' and not (jsonb_typeof(v_filters -> 'category') = 'array' and jsonb_array_length(v_filters -> 'category') = 0)) or (x."category")::text = any((case when jsonb_typeof(v_filters -> 'category') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'category')) else array[v_filters ->> 'category'] end)::text[]))
-        and (not (v_filters -> 'band' is not null and jsonb_typeof(v_filters -> 'band') <> 'null' and not (jsonb_typeof(v_filters -> 'band') = 'array' and jsonb_array_length(v_filters -> 'band') = 0)) or (x."residual_band")::text = any((case when jsonb_typeof(v_filters -> 'band') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'band')) else array[v_filters ->> 'band'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
+        and (case when (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    ) else x."status" <> 'closed' end)
+        and (
+      not (
+        v_filters -> 'category' is not null
+        and jsonb_typeof(v_filters -> 'category') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'category') = 'array'
+          and jsonb_array_length(v_filters -> 'category') = 0
+        )
+      )
+      or (x."category")::text = any((case
+        when jsonb_typeof(v_filters -> 'category') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'category'))
+        else array[v_filters ->> 'category']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'band' is not null
+        and jsonb_typeof(v_filters -> 'band') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'band') = 'array'
+          and jsonb_array_length(v_filters -> 'band') = 0
+        )
+      )
+      or (x."residual_band")::text = any((case
+        when jsonb_typeof(v_filters -> 'band') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'band'))
+        else array[v_filters ->> 'band']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or x."next_review_on" <= current_date)
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."cause" ilike v_search or x."consequence" ilike v_search)
       limit v_total_cap + 1
@@ -1080,10 +1447,73 @@ begin
       select * from "better_supabase"."risks" x
       where x."tenant_id" = list_risks.tenant
         and x."archived_at" is null
-        and (case when (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) else x."status" <> 'closed' end)
-        and (not (v_filters -> 'category' is not null and jsonb_typeof(v_filters -> 'category') <> 'null' and not (jsonb_typeof(v_filters -> 'category') = 'array' and jsonb_array_length(v_filters -> 'category') = 0)) or (x."category")::text = any((case when jsonb_typeof(v_filters -> 'category') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'category')) else array[v_filters ->> 'category'] end)::text[]))
-        and (not (v_filters -> 'band' is not null and jsonb_typeof(v_filters -> 'band') <> 'null' and not (jsonb_typeof(v_filters -> 'band') = 'array' and jsonb_array_length(v_filters -> 'band') = 0)) or (x."residual_band")::text = any((case when jsonb_typeof(v_filters -> 'band') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'band')) else array[v_filters ->> 'band'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
+        and (case when (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    ) else x."status" <> 'closed' end)
+        and (
+      not (
+        v_filters -> 'category' is not null
+        and jsonb_typeof(v_filters -> 'category') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'category') = 'array'
+          and jsonb_array_length(v_filters -> 'category') = 0
+        )
+      )
+      or (x."category")::text = any((case
+        when jsonb_typeof(v_filters -> 'category') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'category'))
+        else array[v_filters ->> 'category']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'band' is not null
+        and jsonb_typeof(v_filters -> 'band') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'band') = 'array'
+          and jsonb_array_length(v_filters -> 'band') = 0
+        )
+      )
+      or (x."residual_band")::text = any((case
+        when jsonb_typeof(v_filters -> 'band') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'band'))
+        else array[v_filters ->> 'band']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or x."next_review_on" <= current_date)
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."cause" ilike v_search or x."consequence" ilike v_search)
         and (v_after is null or (coalesce(x."residual_score", -1), x."sequence", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::bigint, (v_after ->> 2)::uuid))
@@ -1105,13 +1535,83 @@ begin
       select * from "better_supabase"."risks" x
       where x."tenant_id" = list_risks.tenant
         and x."archived_at" is null
-        and (case when (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) else x."status" <> 'closed' end)
-        and (not (v_filters -> 'category' is not null and jsonb_typeof(v_filters -> 'category') <> 'null' and not (jsonb_typeof(v_filters -> 'category') = 'array' and jsonb_array_length(v_filters -> 'category') = 0)) or (x."category")::text = any((case when jsonb_typeof(v_filters -> 'category') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'category')) else array[v_filters ->> 'category'] end)::text[]))
-        and (not (v_filters -> 'band' is not null and jsonb_typeof(v_filters -> 'band') <> 'null' and not (jsonb_typeof(v_filters -> 'band') = 'array' and jsonb_array_length(v_filters -> 'band') = 0)) or (x."residual_band")::text = any((case when jsonb_typeof(v_filters -> 'band') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'band')) else array[v_filters ->> 'band'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
+        and (case when (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    ) else x."status" <> 'closed' end)
+        and (
+      not (
+        v_filters -> 'category' is not null
+        and jsonb_typeof(v_filters -> 'category') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'category') = 'array'
+          and jsonb_array_length(v_filters -> 'category') = 0
+        )
+      )
+      or (x."category")::text = any((case
+        when jsonb_typeof(v_filters -> 'category') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'category'))
+        else array[v_filters ->> 'category']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'band' is not null
+        and jsonb_typeof(v_filters -> 'band') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'band') = 'array'
+          and jsonb_array_length(v_filters -> 'band') = 0
+        )
+      )
+      or (x."residual_band")::text = any((case
+        when jsonb_typeof(v_filters -> 'band') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'band'))
+        else array[v_filters ->> 'band']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or x."next_review_on" <= current_date)
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."cause" ilike v_search or x."consequence" ilike v_search)
-        and (v_after is null or (coalesce(x."residual_score", -1) <= (v_after ->> 0)::integer and ((coalesce(x."residual_score", -1) < (v_after ->> 0)::integer) or (coalesce(x."residual_score", -1) = (v_after ->> 0)::integer and x."sequence" > (v_after ->> 1)::bigint) or (coalesce(x."residual_score", -1) = (v_after ->> 0)::integer and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."residual_score", -1) <= (v_after ->> 0)::integer
+          and (
+            (coalesce(x."residual_score", -1) < (v_after ->> 0)::integer)
+            or (coalesce(x."residual_score", -1) = (v_after ->> 0)::integer and x."sequence" > (v_after ->> 1)::bigint)
+            or (coalesce(x."residual_score", -1) = (v_after ->> 0)::integer and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."residual_score", -1) desc, x."sequence" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1130,10 +1630,73 @@ begin
       select * from "better_supabase"."risks" x
       where x."tenant_id" = list_risks.tenant
         and x."archived_at" is null
-        and (case when (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) else x."status" <> 'closed' end)
-        and (not (v_filters -> 'category' is not null and jsonb_typeof(v_filters -> 'category') <> 'null' and not (jsonb_typeof(v_filters -> 'category') = 'array' and jsonb_array_length(v_filters -> 'category') = 0)) or (x."category")::text = any((case when jsonb_typeof(v_filters -> 'category') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'category')) else array[v_filters ->> 'category'] end)::text[]))
-        and (not (v_filters -> 'band' is not null and jsonb_typeof(v_filters -> 'band') <> 'null' and not (jsonb_typeof(v_filters -> 'band') = 'array' and jsonb_array_length(v_filters -> 'band') = 0)) or (x."residual_band")::text = any((case when jsonb_typeof(v_filters -> 'band') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'band')) else array[v_filters ->> 'band'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
+        and (case when (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    ) else x."status" <> 'closed' end)
+        and (
+      not (
+        v_filters -> 'category' is not null
+        and jsonb_typeof(v_filters -> 'category') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'category') = 'array'
+          and jsonb_array_length(v_filters -> 'category') = 0
+        )
+      )
+      or (x."category")::text = any((case
+        when jsonb_typeof(v_filters -> 'category') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'category'))
+        else array[v_filters ->> 'category']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'band' is not null
+        and jsonb_typeof(v_filters -> 'band') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'band') = 'array'
+          and jsonb_array_length(v_filters -> 'band') = 0
+        )
+      )
+      or (x."residual_band")::text = any((case
+        when jsonb_typeof(v_filters -> 'band') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'band'))
+        else array[v_filters ->> 'band']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or x."next_review_on" <= current_date)
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."cause" ilike v_search or x."consequence" ilike v_search)
         and (v_after is null or (coalesce(x."residual_score", -1), x."sequence", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::bigint, (v_after ->> 2)::uuid))
@@ -1155,13 +1718,83 @@ begin
       select * from "better_supabase"."risks" x
       where x."tenant_id" = list_risks.tenant
         and x."archived_at" is null
-        and (case when (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) else x."status" <> 'closed' end)
-        and (not (v_filters -> 'category' is not null and jsonb_typeof(v_filters -> 'category') <> 'null' and not (jsonb_typeof(v_filters -> 'category') = 'array' and jsonb_array_length(v_filters -> 'category') = 0)) or (x."category")::text = any((case when jsonb_typeof(v_filters -> 'category') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'category')) else array[v_filters ->> 'category'] end)::text[]))
-        and (not (v_filters -> 'band' is not null and jsonb_typeof(v_filters -> 'band') <> 'null' and not (jsonb_typeof(v_filters -> 'band') = 'array' and jsonb_array_length(v_filters -> 'band') = 0)) or (x."residual_band")::text = any((case when jsonb_typeof(v_filters -> 'band') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'band')) else array[v_filters ->> 'band'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
+        and (case when (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    ) else x."status" <> 'closed' end)
+        and (
+      not (
+        v_filters -> 'category' is not null
+        and jsonb_typeof(v_filters -> 'category') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'category') = 'array'
+          and jsonb_array_length(v_filters -> 'category') = 0
+        )
+      )
+      or (x."category")::text = any((case
+        when jsonb_typeof(v_filters -> 'category') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'category'))
+        else array[v_filters ->> 'category']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'band' is not null
+        and jsonb_typeof(v_filters -> 'band') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'band') = 'array'
+          and jsonb_array_length(v_filters -> 'band') = 0
+        )
+      )
+      or (x."residual_band")::text = any((case
+        when jsonb_typeof(v_filters -> 'band') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'band'))
+        else array[v_filters ->> 'band']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or x."next_review_on" <= current_date)
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."cause" ilike v_search or x."consequence" ilike v_search)
-        and (v_after is null or (coalesce(x."residual_score", -1) <= (v_after ->> 0)::integer and ((coalesce(x."residual_score", -1) < (v_after ->> 0)::integer) or (coalesce(x."residual_score", -1) = (v_after ->> 0)::integer and x."sequence" > (v_after ->> 1)::bigint) or (coalesce(x."residual_score", -1) = (v_after ->> 0)::integer and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."residual_score", -1) <= (v_after ->> 0)::integer
+          and (
+            (coalesce(x."residual_score", -1) < (v_after ->> 0)::integer)
+            or (coalesce(x."residual_score", -1) = (v_after ->> 0)::integer and x."sequence" > (v_after ->> 1)::bigint)
+            or (coalesce(x."residual_score", -1) = (v_after ->> 0)::integer and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."residual_score", -1) desc, x."sequence" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1180,10 +1813,73 @@ begin
       select * from "better_supabase"."risks" x
       where x."tenant_id" = list_risks.tenant
         and x."archived_at" is null
-        and (case when (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) else x."status" <> 'closed' end)
-        and (not (v_filters -> 'category' is not null and jsonb_typeof(v_filters -> 'category') <> 'null' and not (jsonb_typeof(v_filters -> 'category') = 'array' and jsonb_array_length(v_filters -> 'category') = 0)) or (x."category")::text = any((case when jsonb_typeof(v_filters -> 'category') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'category')) else array[v_filters ->> 'category'] end)::text[]))
-        and (not (v_filters -> 'band' is not null and jsonb_typeof(v_filters -> 'band') <> 'null' and not (jsonb_typeof(v_filters -> 'band') = 'array' and jsonb_array_length(v_filters -> 'band') = 0)) or (x."residual_band")::text = any((case when jsonb_typeof(v_filters -> 'band') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'band')) else array[v_filters ->> 'band'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
+        and (case when (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    ) else x."status" <> 'closed' end)
+        and (
+      not (
+        v_filters -> 'category' is not null
+        and jsonb_typeof(v_filters -> 'category') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'category') = 'array'
+          and jsonb_array_length(v_filters -> 'category') = 0
+        )
+      )
+      or (x."category")::text = any((case
+        when jsonb_typeof(v_filters -> 'category') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'category'))
+        else array[v_filters ->> 'category']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'band' is not null
+        and jsonb_typeof(v_filters -> 'band') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'band') = 'array'
+          and jsonb_array_length(v_filters -> 'band') = 0
+        )
+      )
+      or (x."residual_band")::text = any((case
+        when jsonb_typeof(v_filters -> 'band') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'band'))
+        else array[v_filters ->> 'band']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or x."next_review_on" <= current_date)
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."cause" ilike v_search or x."consequence" ilike v_search)
         and (v_after is null or (x."sequence", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
@@ -1205,13 +1901,82 @@ begin
       select * from "better_supabase"."risks" x
       where x."tenant_id" = list_risks.tenant
         and x."archived_at" is null
-        and (case when (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) else x."status" <> 'closed' end)
-        and (not (v_filters -> 'category' is not null and jsonb_typeof(v_filters -> 'category') <> 'null' and not (jsonb_typeof(v_filters -> 'category') = 'array' and jsonb_array_length(v_filters -> 'category') = 0)) or (x."category")::text = any((case when jsonb_typeof(v_filters -> 'category') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'category')) else array[v_filters ->> 'category'] end)::text[]))
-        and (not (v_filters -> 'band' is not null and jsonb_typeof(v_filters -> 'band') <> 'null' and not (jsonb_typeof(v_filters -> 'band') = 'array' and jsonb_array_length(v_filters -> 'band') = 0)) or (x."residual_band")::text = any((case when jsonb_typeof(v_filters -> 'band') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'band')) else array[v_filters ->> 'band'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
+        and (case when (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    ) else x."status" <> 'closed' end)
+        and (
+      not (
+        v_filters -> 'category' is not null
+        and jsonb_typeof(v_filters -> 'category') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'category') = 'array'
+          and jsonb_array_length(v_filters -> 'category') = 0
+        )
+      )
+      or (x."category")::text = any((case
+        when jsonb_typeof(v_filters -> 'category') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'category'))
+        else array[v_filters ->> 'category']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'band' is not null
+        and jsonb_typeof(v_filters -> 'band') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'band') = 'array'
+          and jsonb_array_length(v_filters -> 'band') = 0
+        )
+      )
+      or (x."residual_band")::text = any((case
+        when jsonb_typeof(v_filters -> 'band') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'band'))
+        else array[v_filters ->> 'band']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or x."next_review_on" <= current_date)
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."cause" ilike v_search or x."consequence" ilike v_search)
-        and (v_after is null or (x."sequence" <= (v_after ->> 0)::bigint and ((x."sequence" < (v_after ->> 0)::bigint) or (x."sequence" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."sequence" <= (v_after ->> 0)::bigint
+          and (
+            (x."sequence" < (v_after ->> 0)::bigint)
+            or (x."sequence" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1230,10 +1995,73 @@ begin
       select * from "better_supabase"."risks" x
       where x."tenant_id" = list_risks.tenant
         and x."archived_at" is null
-        and (case when (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) else x."status" <> 'closed' end)
-        and (not (v_filters -> 'category' is not null and jsonb_typeof(v_filters -> 'category') <> 'null' and not (jsonb_typeof(v_filters -> 'category') = 'array' and jsonb_array_length(v_filters -> 'category') = 0)) or (x."category")::text = any((case when jsonb_typeof(v_filters -> 'category') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'category')) else array[v_filters ->> 'category'] end)::text[]))
-        and (not (v_filters -> 'band' is not null and jsonb_typeof(v_filters -> 'band') <> 'null' and not (jsonb_typeof(v_filters -> 'band') = 'array' and jsonb_array_length(v_filters -> 'band') = 0)) or (x."residual_band")::text = any((case when jsonb_typeof(v_filters -> 'band') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'band')) else array[v_filters ->> 'band'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
+        and (case when (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    ) else x."status" <> 'closed' end)
+        and (
+      not (
+        v_filters -> 'category' is not null
+        and jsonb_typeof(v_filters -> 'category') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'category') = 'array'
+          and jsonb_array_length(v_filters -> 'category') = 0
+        )
+      )
+      or (x."category")::text = any((case
+        when jsonb_typeof(v_filters -> 'category') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'category'))
+        else array[v_filters ->> 'category']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'band' is not null
+        and jsonb_typeof(v_filters -> 'band') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'band') = 'array'
+          and jsonb_array_length(v_filters -> 'band') = 0
+        )
+      )
+      or (x."residual_band")::text = any((case
+        when jsonb_typeof(v_filters -> 'band') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'band'))
+        else array[v_filters ->> 'band']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or x."next_review_on" <= current_date)
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."cause" ilike v_search or x."consequence" ilike v_search)
         and (v_after is null or (coalesce(x."next_review_on", 'infinity'::date), x."sequence", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::bigint, (v_after ->> 2)::uuid))
@@ -1255,13 +2083,83 @@ begin
       select * from "better_supabase"."risks" x
       where x."tenant_id" = list_risks.tenant
         and x."archived_at" is null
-        and (case when (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) else x."status" <> 'closed' end)
-        and (not (v_filters -> 'category' is not null and jsonb_typeof(v_filters -> 'category') <> 'null' and not (jsonb_typeof(v_filters -> 'category') = 'array' and jsonb_array_length(v_filters -> 'category') = 0)) or (x."category")::text = any((case when jsonb_typeof(v_filters -> 'category') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'category')) else array[v_filters ->> 'category'] end)::text[]))
-        and (not (v_filters -> 'band' is not null and jsonb_typeof(v_filters -> 'band') <> 'null' and not (jsonb_typeof(v_filters -> 'band') = 'array' and jsonb_array_length(v_filters -> 'band') = 0)) or (x."residual_band")::text = any((case when jsonb_typeof(v_filters -> 'band') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'band')) else array[v_filters ->> 'band'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
+        and (case when (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    ) else x."status" <> 'closed' end)
+        and (
+      not (
+        v_filters -> 'category' is not null
+        and jsonb_typeof(v_filters -> 'category') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'category') = 'array'
+          and jsonb_array_length(v_filters -> 'category') = 0
+        )
+      )
+      or (x."category")::text = any((case
+        when jsonb_typeof(v_filters -> 'category') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'category'))
+        else array[v_filters ->> 'category']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'band' is not null
+        and jsonb_typeof(v_filters -> 'band') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'band') = 'array'
+          and jsonb_array_length(v_filters -> 'band') = 0
+        )
+      )
+      or (x."residual_band")::text = any((case
+        when jsonb_typeof(v_filters -> 'band') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'band'))
+        else array[v_filters ->> 'band']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or x."next_review_on" <= current_date)
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."cause" ilike v_search or x."consequence" ilike v_search)
-        and (v_after is null or (coalesce(x."next_review_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."next_review_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."next_review_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" > (v_after ->> 1)::bigint) or (coalesce(x."next_review_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."next_review_on", 'infinity'::date) <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."next_review_on", 'infinity'::date) < (v_after ->> 0)::date)
+            or (coalesce(x."next_review_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" > (v_after ->> 1)::bigint)
+            or (coalesce(x."next_review_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."next_review_on", 'infinity'::date) desc, x."sequence" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1275,10 +2173,73 @@ begin
       select 1 from "better_supabase"."risks" x
       where x."tenant_id" = list_risks.tenant
         and x."archived_at" is null
-        and (case when (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) else x."status" <> 'closed' end)
-        and (not (v_filters -> 'category' is not null and jsonb_typeof(v_filters -> 'category') <> 'null' and not (jsonb_typeof(v_filters -> 'category') = 'array' and jsonb_array_length(v_filters -> 'category') = 0)) or (x."category")::text = any((case when jsonb_typeof(v_filters -> 'category') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'category')) else array[v_filters ->> 'category'] end)::text[]))
-        and (not (v_filters -> 'band' is not null and jsonb_typeof(v_filters -> 'band') <> 'null' and not (jsonb_typeof(v_filters -> 'band') = 'array' and jsonb_array_length(v_filters -> 'band') = 0)) or (x."residual_band")::text = any((case when jsonb_typeof(v_filters -> 'band') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'band')) else array[v_filters ->> 'band'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
+        and (case when (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    ) else x."status" <> 'closed' end)
+        and (
+      not (
+        v_filters -> 'category' is not null
+        and jsonb_typeof(v_filters -> 'category') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'category') = 'array'
+          and jsonb_array_length(v_filters -> 'category') = 0
+        )
+      )
+      or (x."category")::text = any((case
+        when jsonb_typeof(v_filters -> 'category') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'category'))
+        else array[v_filters ->> 'category']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'band' is not null
+        and jsonb_typeof(v_filters -> 'band') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'band') = 'array'
+          and jsonb_array_length(v_filters -> 'band') = 0
+        )
+      )
+      or (x."residual_band")::text = any((case
+        when jsonb_typeof(v_filters -> 'band') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'band'))
+        else array[v_filters ->> 'band']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or x."next_review_on" <= current_date)
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."cause" ilike v_search or x."consequence" ilike v_search)
       limit v_total_cap + 1
@@ -1289,18 +2250,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_risks"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."list_risks"(uuid, jsonb) to authenticated, service_role;
 
 -- The open risks linked to a record (ADR 0822): a relation from the risk to
 -- the record, of any kind. The highest residual score first.
-create or replace function "better_supabase"."list_risks_for_subject"(tenant uuid, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_risks_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_risks_for_subject.tenant is not null and coalesce(better_supabase.can('tenant', list_risks_for_subject.tenant, 'risks.read'), false))) then
@@ -1324,17 +2292,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_risks_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_risks_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_risks_for_subject"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_risks_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
 
 -- A matrix (the default without matrix_id) with one cell per likelihood and
 -- impact: the open risks scored there, on their residual or inherent score.
-create or replace function "better_supabase"."risk_heatmap"(tenant uuid, matrix_id uuid default null, basis text default 'residual')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."risk_heatmap" (
+  tenant    uuid,
+  matrix_id uuid default null,
+  basis     text default 'residual'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_matrix "better_supabase"."risk_matrices";
@@ -1378,18 +2356,22 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."risk_heatmap"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."risk_heatmap"(uuid, uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."risk_heatmap"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Reports each open risk whose review date has come once per date: a
 -- risk.review_date_reached event and, with notifications, a notification to its owner.
 -- Run it daily from a job (the risks.reviews block timer).
 create or replace function "better_supabase"."notify_due_risk_reviews"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."risks"%rowtype;
   v_claims text;
@@ -1402,7 +2384,14 @@ begin
       and x."review_notified_for" is distinct from x."next_review_on"
     for update skip locked
   loop
-    perform "better_supabase".emit_event('risk.review_date_reached', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'ownerId', v_row."owner_id", 'nextReviewOn', v_row."next_review_on"), 'risks/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/risks');
+    perform "better_supabase".emit_event(
+    'risk.review_date_reached',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'ownerId', v_row."owner_id", 'nextReviewOn', v_row."next_review_on"),
+    'risks/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/risks'
+  );
   perform better_supabase.audit_event(
     event_type => 'risk.review_date_reached',
     category => 'data',
@@ -1437,251 +2426,446 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."notify_due_risk_reviews"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notify_due_risk_reviews"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."notify_due_risk_reviews"() to service_role;
 
 -- Seeds the rows every organization starts with for risks. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
-create or replace function "better_supabase"."seed_risks_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."seed_risks_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   insert into "better_supabase"."risk_matrices" ("tenant_id", "key", "name", "likelihood_levels", "impact_levels", "bands", "scoring", "is_default")
   select p_tenant, 'default', 'Default 5x5', '[{"value":1,"label":"Rare"},{"value":2,"label":"Unlikely"},{"value":3,"label":"Possible"},{"value":4,"label":"Likely"},{"value":5,"label":"Almost certain"}]'::jsonb, '[{"value":1,"label":"Insignificant"},{"value":2,"label":"Minor"},{"value":3,"label":"Moderate"},{"value":4,"label":"Major"},{"value":5,"label":"Severe"}]'::jsonb, '[{"key":"low","label":"Low","min":1,"max":4},{"key":"medium","label":"Medium","min":5,"max":9},{"key":"high","label":"High","min":10,"max":16},{"key":"critical","label":"Critical","min":17,"max":25}]'::jsonb, 'product', (not exists (select 1 from "better_supabase"."risk_matrices" d where d."tenant_id" = p_tenant and d."is_default"))
   where not exists (select 1 from "better_supabase"."risk_matrices" x where x."tenant_id" = p_tenant and x."key" is not distinct from 'default');
 end;
 $$;
-revoke execute on function "better_supabase"."seed_risks_defaults"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."seed_risks_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."seed_risks_defaults"(uuid, text, text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."risk_matrices" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."risk_matrices"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."risk_matrices" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."risk_matrices"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."risk_matrices" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."risk_matrices"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."risk_matrices" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."risks" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."risks" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."risks" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."risks" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."risk_assessments" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."risk_assessments" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."risk_assessments" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."risk_assessments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."risk_matrices"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."risk_matrices"
+create policy bsb_tenant_scope_select on "better_supabase"."risks"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."risks"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."risks"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."risks"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."risk_assessments"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."risk_assessments"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."risk_assessments"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."risk_assessments"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."risk_matrices"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."risks"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_risk_index"
   after insert or delete on "better_supabase"."risks"
-  for each row execute function "better_supabase"."search_index_row"('risk', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('risk', 'id');
+
 create trigger "bsb_search_risk_index_u"
-  after update of "id", "tenant_id", "title", "number", "description", "cause", "consequence", "archived_at" on "better_supabase"."risks"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."number" is distinct from new."number" or old."description" is distinct from new."description" or old."cause" is distinct from new."cause" or old."consequence" is distinct from new."consequence" or old."archived_at" is distinct from new."archived_at")
+  after update of "id",
+    "tenant_id",
+    "title",
+    "number", "description", "cause", "consequence", "archived_at" on "better_supabase"."risks"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."number" is distinct from new."number" or
+    old."description" is distinct from new."description" or old."cause" is distinct from new."cause"
+    or old."consequence" is distinct from new."consequence" or old."archived_at" is distinct from
+    new."archived_at")
   execute function "better_supabase"."search_index_row"('risk', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.risks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk","event_prefix":"risk","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.risk_matrices deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_matrix","event_prefix":"risk_matrix"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.risk_assessments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_assessment","event_prefix":"risk_assessment"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.risks deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk","event_prefix":"risk","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.risk_matrices deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_matrix","event_prefix":"risk_matrix"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.risk_assessments deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_assessment","event_prefix":"risk_assessment"}');
 
 -- blocks.risks.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."ensure_risk_matrix"(tenant uuid)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ensure_risk_matrix"($1) $$;
+create or replace function "api"."ensure_risk_matrix" (
+  tenant uuid
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ensure_risk_matrix"($1) $$;
+
 revoke execute on function "api"."ensure_risk_matrix"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."ensure_risk_matrix"(uuid) to service_role;
 
-create or replace function "api"."upsert_risk_matrix"(tenant uuid, key text, name text, likelihood_levels jsonb, impact_levels jsonb, bands jsonb, scoring text default 'product', is_default boolean default false, matrix_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_risk_matrix"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid) from public, anon;
-grant execute on function "api"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_risk_matrix" (
+  tenant            uuid,
+  key               text,
+  name              text,
+  likelihood_levels jsonb,
+  impact_levels     jsonb,
+  bands             jsonb,
+  scoring           text    default 'product',
+  is_default        boolean default false,
+  matrix_id         uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_risk_matrix"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."list_risk_matrices"(tenant uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_risk_matrices"($1) $$;
+revoke execute
+  on function "api"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_risk_matrices" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_risk_matrices"($1) $$;
+
 revoke execute on function "api"."list_risk_matrices"(uuid) from public, anon;
+
 grant execute on function "api"."list_risk_matrices"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_risk"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_risk"($1, $2) $$;
+create or replace function "api"."create_risk" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_risk"($1, $2) $$;
+
 revoke execute on function "api"."create_risk"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_risk"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_risk"(risk_id uuid, changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_risk"($1, $2) $$;
+create or replace function "api"."update_risk" (
+  risk_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_risk"($1, $2) $$;
+
 revoke execute on function "api"."update_risk"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_risk"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."assess_risk"(risk_id uuid, inherent_likelihood integer, inherent_impact integer, residual_likelihood integer, residual_impact integer, rationale text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."assess_risk"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."assess_risk"(uuid, integer, integer, integer, integer, text) from public, anon;
-grant execute on function "api"."assess_risk"(uuid, integer, integer, integer, integer, text) to authenticated, service_role;
+create or replace function "api"."assess_risk" (
+  risk_id             uuid,
+  inherent_likelihood integer,
+  inherent_impact     integer,
+  residual_likelihood integer,
+  residual_impact     integer,
+  rationale           text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."assess_risk"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."set_risk_treatment"(risk_id uuid, treatment text, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_risk_treatment"($1, $2, $3) $$;
+revoke execute
+  on function "api"."assess_risk"(uuid, integer, integer, integer, integer, text)
+  from public, anon;
+
+grant execute
+  on function "api"."assess_risk"(uuid, integer, integer, integer, integer, text)
+  to authenticated, service_role;
+
+create or replace function "api"."set_risk_treatment" (
+  risk_id   uuid,
+  treatment text,
+  note      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_risk_treatment"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_risk_treatment"(uuid, text, text) from public, anon;
-grant execute on function "api"."set_risk_treatment"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."review_risk"(risk_id uuid, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."review_risk"($1, $2) $$;
+grant execute
+  on function "api"."set_risk_treatment"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."review_risk" (
+  risk_id uuid,
+  note    text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."review_risk"($1, $2) $$;
+
 revoke execute on function "api"."review_risk"(uuid, text) from public, anon;
+
 grant execute on function "api"."review_risk"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."close_risk"(risk_id uuid, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_risk"($1, $2) $$;
+create or replace function "api"."close_risk" (
+  risk_id uuid,
+  reason  text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_risk"($1, $2) $$;
+
 revoke execute on function "api"."close_risk"(uuid, text) from public, anon;
+
 grant execute on function "api"."close_risk"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."archive_risk"(risk_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_risk"($1) $$;
+create or replace function "api"."archive_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_risk"($1) $$;
+
 revoke execute on function "api"."archive_risk"(uuid) from public, anon;
+
 grant execute on function "api"."archive_risk"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_risk"(risk_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_risk"($1) $$;
+create or replace function "api"."restore_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_risk"($1) $$;
+
 revoke execute on function "api"."restore_risk"(uuid) from public, anon;
+
 grant execute on function "api"."restore_risk"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_risk"(risk_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_risk"($1) $$;
+create or replace function "api"."get_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_risk"($1) $$;
+
 revoke execute on function "api"."get_risk"(uuid) from public, anon;
+
 grant execute on function "api"."get_risk"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_risks"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_risks"($1, $2) $$;
+create or replace function "api"."list_risks" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_risks"($1, $2) $$;
+
 revoke execute on function "api"."list_risks"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_risks"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_risks_for_subject"(tenant uuid, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_risks_for_subject"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_risks_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "api"."list_risks_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+create or replace function "api"."list_risks_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_risks_for_subject"($1, $2, $3, $4) $$;
 
-create or replace function "api"."risk_heatmap"(tenant uuid, matrix_id uuid default null, basis text default 'residual')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."risk_heatmap"($1, $2, $3) $$;
+revoke execute
+  on function "api"."list_risks_for_subject"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_risks_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."risk_heatmap" (
+  tenant    uuid,
+  matrix_id uuid default null,
+  basis     text default 'residual'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."risk_heatmap"($1, $2, $3) $$;
+
 revoke execute on function "api"."risk_heatmap"(uuid, uuid, text) from public, anon;
+
 grant execute on function "api"."risk_heatmap"(uuid, uuid, text) to authenticated, service_role;
 
 create or replace function "api"."notify_due_risk_reviews"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notify_due_risk_reviews"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notify_due_risk_reviews"() $$;
+
 revoke execute on function "api"."notify_due_risk_reviews"() from public, anon, authenticated;
+
 grant execute on function "api"."notify_due_risk_reviews"() to service_role;
 
-create or replace function "api"."seed_risks_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."seed_risks_defaults"($1, $2, $3) $$;
-revoke execute on function "api"."seed_risks_defaults"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."seed_risks_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."seed_risks_defaults"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."seed_risks_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."seed_risks_defaults"(uuid, text, text) to service_role;

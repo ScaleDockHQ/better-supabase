@@ -1,6 +1,6 @@
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
--- @bsb-hash sha256:80da20ed3a051d1a14f8d8add0d1a33ae65bbe12909760d1223a60a4e90c28c6
+-- @bsb-hash sha256:10f93b6b23714aec5f537ec1d39c807d65f326c7caf32f4ebd74a3a264d49617
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,44 +11,65 @@
 -- The derived versions of a drive file: a thumbnail, a web size. One row per
 -- file and kind; the files live in storage under path.
 create table "better_supabase"."dam_renditions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "node_id" uuid not null,
-  "kind" text not null constraint bsb_dam_renditions_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,40}$'),
-  "status" text not null default 'ready' constraint bsb_dam_renditions_status_check check ("status" in ('pending', 'ready', 'failed')),
-  "format" text,
-  "width" integer constraint bsb_dam_renditions_width_check check ("width" is null or "width" > 0),
-  "height" integer constraint bsb_dam_renditions_height_check check ("height" is null or "height" > 0),
-  "size_bytes" bigint constraint bsb_dam_renditions_size_bytes_check check ("size_bytes" is null or "size_bytes" >= 0),
-  "path" text constraint bsb_dam_renditions_path_check check ("path" is null or length("path") <= 1000),
-  "error" text constraint bsb_dam_renditions_error_check check ("error" is null or length("error") <= 500),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "node_id"    uuid        not null,
+  "kind"       text        not null constraint bsb_dam_renditions_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_]{0,40}$'),
+  "status"     text        not null default 'ready' constraint bsb_dam_renditions_status_check
+    check ("status" in ('pending', 'ready', 'failed')),
+  "format"     text,
+  "width"      integer     constraint bsb_dam_renditions_width_check
+    check ("width" is null or "width" > 0),
+  "height"     integer     constraint bsb_dam_renditions_height_check
+    check ("height" is null or "height" > 0),
+  "size_bytes" bigint      constraint bsb_dam_renditions_size_bytes_check
+    check ("size_bytes" is null or "size_bytes" >= 0),
+  "path"       text        constraint bsb_dam_renditions_path_check
+    check ("path" is null or length("path") <= 1000),
+  "error"      text        constraint bsb_dam_renditions_error_check
+    check ("error" is null or length("error") <= 500),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "node_id", "kind")
 );
+
 -- The rendition's full media type (RFC 6838), such as image/webp.
-alter table "better_supabase"."dam_renditions" add constraint "bsb_dam_renditions_format"
-  check ("format" is null or "format" ~ '^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$');
-alter table "better_supabase"."dam_renditions" enable row level security;
+alter table "better_supabase"."dam_renditions"
+  add constraint "bsb_dam_renditions_format"
+  check
+    ("format" is null or "format" ~
+    '^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$');
+
+alter table "better_supabase"."dam_renditions"
+  enable row level security;
+
 revoke all on "better_supabase"."dam_renditions" from public, anon, authenticated;
+
 grant select on "better_supabase"."dam_renditions" to authenticated;
+
 grant all on "better_supabase"."dam_renditions" to service_role;
+
 create policy bsb_dam_renditions_read on "better_supabase"."dam_renditions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))));
 
 -- Who may use a file, where and until when. A row without territory or channel
 -- covers all of them; one without expires_on never ends. A revoked right stays.
 create table "better_supabase"."dam_usage_rights" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "node_id" uuid not null,
-  "licensee" text not null constraint bsb_dam_usage_rights_licensee_check check (length("licensee") >= 1 and length("licensee") <= 200),
-  "territory" text,
-  "channel" text constraint bsb_dam_usage_rights_channel_check check ("channel" is null or length("channel") >= 1 and length("channel") <= 100),
-  "starts_on" date not null default current_date,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "node_id"    uuid        not null,
+  "licensee"   text        not null constraint bsb_dam_usage_rights_licensee_check
+    check (length("licensee") >= 1 and length("licensee") <= 200),
+  "territory"  text,
+  "channel"    text        constraint bsb_dam_usage_rights_channel_check
+    check ("channel" is null or length("channel") >= 1 and length("channel") <= 100),
+  "starts_on"  date        not null default current_date,
   "expires_on" date,
-  "note" text constraint bsb_dam_usage_rights_note_check check ("note" is null or length("note") <= 2000),
+  "note"       text        constraint bsb_dam_usage_rights_note_check
+    check ("note" is null or length("note") <= 2000),
   "revoked_at" timestamptz,
   -- The expiry date the reminder last went out for.
   "reminded_for" date,
@@ -56,32 +77,54 @@ create table "better_supabase"."dam_usage_rights" (
   "created_at" timestamptz not null default now(),
   constraint bsb_dam_usage_rights_check check ("expires_on" is null or "expires_on" >= "starts_on")
 );
+
 -- A territory is an ISO 3166-1 alpha-2 code or EU. Rights from before the
 -- check keep their text; NOT VALID skips them.
-alter table "better_supabase"."dam_usage_rights" add constraint "bsb_dam_rights_territory"
-  check ("territory" is null or "territory" ~ '^(?:EU|AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BV|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CR|CU|CV|CW|CX|CY|CZ|DE|DJ|DK|DM|DO|DZ|EC|EE|EG|EH|ER|ES|ET|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HM|HN|HR|HT|HU|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|YE|YT|ZA|ZM|ZW)$') not valid;
-create index "dam_usage_rights_list_idx" on "better_supabase"."dam_usage_rights" ("tenant_id", (coalesce("expires_on", 'infinity'::date)), "id");
-create index "dam_usage_rights_node_idx" on "better_supabase"."dam_usage_rights" ("tenant_id", "node_id");
-create index "dam_usage_rights_expiry_idx" on "better_supabase"."dam_usage_rights" ("expires_on") where "revoked_at" is null and "expires_on" is not null;
-alter table "better_supabase"."dam_usage_rights" enable row level security;
-revoke all on "better_supabase"."dam_usage_rights" from public, anon, authenticated;
-grant select on "better_supabase"."dam_usage_rights" to authenticated;
-grant all on "better_supabase"."dam_usage_rights" to service_role;
-create policy bsb_dam_usage_rights_read on "better_supabase"."dam_usage_rights"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))));
+alter table "better_supabase"."dam_usage_rights"
+  add constraint "bsb_dam_rights_territory"
+  check
+    ("territory" is null or "territory" ~
+    '^(?:EU|AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BV|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CR|CU|CV|CW|CX|CY|CZ|DE|DJ|DK|DM|DO|DZ|EC|EE|EG|EH|ER|ES|ET|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HM|HN|HR|HT|HU|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|YE|YT|ZA|ZM|ZW)$') not valid;
 
+create index "dam_usage_rights_list_idx"
+  on "better_supabase"."dam_usage_rights"
+  ("tenant_id", (coalesce("expires_on", 'infinity'::date)), "id");
+
+create index "dam_usage_rights_node_idx"
+  on "better_supabase"."dam_usage_rights" ("tenant_id", "node_id");
+
+create index "dam_usage_rights_expiry_idx" on "better_supabase"."dam_usage_rights" ("expires_on")
+  where "revoked_at" is null and "expires_on" is not null;
+
+alter table "better_supabase"."dam_usage_rights"
+  enable row level security;
+
+revoke all on "better_supabase"."dam_usage_rights" from public, anon, authenticated;
+
+grant select on "better_supabase"."dam_usage_rights" to authenticated;
+
+grant all on "better_supabase"."dam_usage_rights" to service_role;
+
+create policy bsb_dam_usage_rights_read on "better_supabase"."dam_usage_rights"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))));
 
 -- Records one rendition of a file, replacing the one of the same kind. input
 -- is { status: 'pending' | 'ready' | 'failed', format, width, height,
 -- sizeBytes, path, error }. A renderer job calls it as the service role, a
 -- member needs dam.write.
-create or replace function "better_supabase"."record_rendition"(tenant uuid, node_id uuid, kind text, input jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_rendition" (
+  tenant  uuid,
+  node_id uuid,
+  kind    text,
+  input   jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."dam_renditions";
@@ -116,21 +159,37 @@ begin
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
     raise exception 'a rendition has a media type such as image/webp as its format, a width and height above 0, a size of 0 or more and a path of up to 1000 characters' using errcode = '22023', hint = 'DAM_INVALID';
   end;
-  perform "better_supabase".emit_event('dam_rendition.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'kind', v_row."kind", 'status', v_row."status"), 'dam-renditions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dam');
+  perform "better_supabase".emit_event(
+    'dam_rendition.recorded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'kind', v_row."kind", 'status', v_row."status"),
+    'dam-renditions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dam'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'nodeId', v_row."node_id", 'kind', v_row."kind", 'status', v_row."status", 'format', v_row."format", 'width', v_row."width", 'height', v_row."height", 'sizeBytes', v_row."size_bytes", 'path', v_row."path", 'error', v_row."error", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_rendition"(uuid, uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_rendition"(uuid, uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_rendition"(uuid, uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_rendition"(uuid, uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- The renditions of a file, by kind.
-create or replace function "better_supabase"."list_renditions"(tenant uuid, node_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_renditions" (
+  tenant  uuid,
+  node_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_renditions.tenant is not null and coalesce(better_supabase.can('tenant', list_renditions.tenant, 'dam.read'), false))) then
@@ -143,19 +202,26 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_renditions"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."list_renditions"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_renditions"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Grants a usage right on a file. input is { nodeId, licensee, territory,
 -- channel, startsOn, expiresOn, note }. A right without territory or channel
 -- covers every territory or channel; without expiresOn it never expires.
 -- Needs dam.write.
-create or replace function "better_supabase"."grant_usage_right"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."grant_usage_right" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."dam_usage_rights";
@@ -187,7 +253,14 @@ begin
   exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
     raise exception 'a usage right needs a nodeId, a licensee of 1 to 200 characters and an expiresOn on or after startsOn' using errcode = '22023', hint = 'DAM_INVALID';
   end;
-  perform "better_supabase".emit_event('dam_usage_right.granted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"), 'dam-usage-rights/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dam');
+  perform "better_supabase".emit_event(
+    'dam_usage_right.granted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"),
+    'dam-usage-rights/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dam'
+  );
   perform better_supabase.audit_event(
     event_type => 'dam_usage_right.granted',
     category => 'data',
@@ -209,16 +282,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'territory', v_row."territory", 'channel', v_row."channel", 'startsOn', v_row."starts_on", 'expiresOn', v_row."expires_on", 'status', case when v_row."revoked_at" is not null then 'revoked' when v_row."starts_on" > current_date then 'upcoming' when v_row."expires_on" is not null and v_row."expires_on" < current_date then 'expired' else 'active' end, 'note', v_row."note", 'revokedAt', v_row."revoked_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."grant_usage_right"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."grant_usage_right"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."grant_usage_right"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Revokes a usage right. It stays in the history as revoked. Needs dam.write.
-create or replace function "better_supabase"."revoke_usage_right"(right_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_usage_right" (
+  right_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."dam_usage_rights";
@@ -235,7 +314,14 @@ begin
   end if;
   if v_row."revoked_at" is null then
     update "better_supabase"."dam_usage_rights" x set "revoked_at" = now() where x."id" = v_row."id" returning * into v_row;
-    perform "better_supabase".emit_event('dam_usage_right.revoked', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"), 'dam-usage-rights/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dam');
+    perform "better_supabase".emit_event(
+    'dam_usage_right.revoked',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"),
+    'dam-usage-rights/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dam'
+  );
   perform better_supabase.audit_event(
     event_type => 'dam_usage_right.revoked',
     category => 'data',
@@ -250,17 +336,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'territory', v_row."territory", 'channel', v_row."channel", 'startsOn', v_row."starts_on", 'expiresOn', v_row."expires_on", 'status', case when v_row."revoked_at" is not null then 'revoked' when v_row."starts_on" > current_date then 'upcoming' when v_row."expires_on" is not null and v_row."expires_on" < current_date then 'expired' else 'active' end, 'note', v_row."note", 'revokedAt', v_row."revoked_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_usage_right"(uuid) from public, anon;
-grant execute on function "better_supabase"."revoke_usage_right"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."revoke_usage_right"(uuid)
+  to authenticated, service_role;
 
 -- One usage right, as listed. Needs dam.read.
-create or replace function "better_supabase"."get_usage_right"(right_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_usage_right" (
+  right_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."dam_usage_rights";
@@ -272,20 +364,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'territory', v_row."territory", 'channel', v_row."channel", 'startsOn', v_row."starts_on", 'expiresOn', v_row."expires_on", 'status', case when v_row."revoked_at" is not null then 'revoked' when v_row."starts_on" > current_date then 'upcoming' when v_row."expires_on" is not null and v_row."expires_on" < current_date then 'expired' else 'active' end, 'note', v_row."note", 'revokedAt', v_row."revoked_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_usage_right"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_usage_right"(uuid) to authenticated, service_role;
 
 -- Usage rights, soonest expiry first. filters is { nodeId, status: 'upcoming'
 -- | 'active' | 'expired' | 'revoked' (nodeId and status each a value or a list of
 -- them), expiringWithinDays, sort, direction, facet, count, limit, after, paged,
 -- total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_usage_rights"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_usage_rights" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_usage_rights.filters, '{}'::jsonb);
@@ -318,8 +415,36 @@ begin
       select (case v_facet when 'status' then (case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end)::text end) as v
       from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'nodeId' is not null
+        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'nodeId') = 'array'
+          and jsonb_array_length(v_filters -> 'nodeId') = 0
+        )
+      )
+      or x."node_id" = any((case
+        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
+        else array[v_filters ->> 'nodeId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
       limit v_total_cap + 1
     )
@@ -335,8 +460,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'nodeId' is not null
+        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'nodeId') = 'array'
+          and jsonb_array_length(v_filters -> 'nodeId') = 0
+        )
+      )
+      or x."node_id" = any((case
+        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
+        else array[v_filters ->> 'nodeId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
       limit v_total_cap + 1
     ) c;
@@ -361,8 +514,36 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'nodeId' is not null
+        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'nodeId') = 'array'
+          and jsonb_array_length(v_filters -> 'nodeId') = 0
+        )
+      )
+      or x."node_id" = any((case
+        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
+        else array[v_filters ->> 'nodeId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."expires_on", 'infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_on", 'infinity'::date) asc, x."id" asc
@@ -382,10 +563,44 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'nodeId' is not null
+        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'nodeId') = 'array'
+          and jsonb_array_length(v_filters -> 'nodeId') = 0
+        )
+      )
+      or x."node_id" = any((case
+        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
+        else array[v_filters ->> 'nodeId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
-        and (v_after is null or (coalesce(x."expires_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."expires_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."expires_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."expires_on", 'infinity'::date) <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."expires_on", 'infinity'::date) < (v_after ->> 0)::date)
+            or (coalesce(x."expires_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."expires_on", 'infinity'::date) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -403,8 +618,36 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'nodeId' is not null
+        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'nodeId') = 'array'
+          and jsonb_array_length(v_filters -> 'nodeId') = 0
+        )
+      )
+      or x."node_id" = any((case
+        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
+        else array[v_filters ->> 'nodeId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."expires_on", 'infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_on", 'infinity'::date) asc, x."id" asc
@@ -424,10 +667,44 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'nodeId' is not null
+        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'nodeId') = 'array'
+          and jsonb_array_length(v_filters -> 'nodeId') = 0
+        )
+      )
+      or x."node_id" = any((case
+        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
+        else array[v_filters ->> 'nodeId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
-        and (v_after is null or (coalesce(x."expires_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."expires_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."expires_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."expires_on", 'infinity'::date) <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."expires_on", 'infinity'::date) < (v_after ->> 0)::date)
+            or (coalesce(x."expires_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."expires_on", 'infinity'::date) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -445,8 +722,36 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'nodeId' is not null
+        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'nodeId') = 'array'
+          and jsonb_array_length(v_filters -> 'nodeId') = 0
+        )
+      )
+      or x."node_id" = any((case
+        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
+        else array[v_filters ->> 'nodeId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."starts_on", '-infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", '-infinity'::date) asc, x."id" asc
@@ -466,10 +771,44 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'nodeId' is not null
+        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'nodeId') = 'array'
+          and jsonb_array_length(v_filters -> 'nodeId') = 0
+        )
+      )
+      or x."node_id" = any((case
+        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
+        else array[v_filters ->> 'nodeId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
-        and (v_after is null or (coalesce(x."starts_on", '-infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."starts_on", '-infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."starts_on", '-infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."starts_on", '-infinity'::date) <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."starts_on", '-infinity'::date) < (v_after ->> 0)::date)
+            or (coalesce(x."starts_on", '-infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."starts_on", '-infinity'::date) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -482,8 +821,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'nodeId' is not null
+        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'nodeId') = 'array'
+          and jsonb_array_length(v_filters -> 'nodeId') = 0
+        )
+      )
+      or x."node_id" = any((case
+        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
+        else array[v_filters ->> 'nodeId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
       limit v_total_cap + 1
     ) c;
@@ -493,20 +860,28 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_usage_rights"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_usage_rights"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_usage_rights"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Whether a file may be used. filters is { on, territory, channel }: a right
 -- that is active that day and names that territory and channel, or names none,
 -- allows it. Returns { allowed, rightId, expiresOn }. A file without any
 -- right is not allowed.
-create or replace function "better_supabase"."check_usage"(tenant uuid, node_id uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."check_usage" (
+  tenant  uuid,
+  node_id uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(check_usage.filters, '{}'::jsonb);
@@ -529,18 +904,24 @@ begin
   return jsonb_build_object('allowed', true, 'rightId', v_row."id", 'expiresOn', v_row."expires_on");
 end;
 $$;
+
 revoke execute on function "better_supabase"."check_usage"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."check_usage"(uuid, uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."check_usage"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Tells the member who granted a right that it ends within days days, once per
 -- expiry date (changing the date allows a new notice). Run it daily from a job.
 -- Returns how many rights it reported.
-create or replace function "better_supabase"."notify_expiring_usage_rights"(days integer default 30)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."notify_expiring_usage_rights" (
+  days integer default 30
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."dam_usage_rights";
@@ -573,7 +954,14 @@ begin
       end if;
     end if;
     update "better_supabase"."dam_usage_rights" x set "reminded_for" = v_row."expires_on" where x."id" = v_row."id";
-    perform "better_supabase".emit_event('dam_usage_right.expiry_notified', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"), 'dam-usage-rights/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dam');
+    perform "better_supabase".emit_event(
+    'dam_usage_right.expiry_notified',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"),
+    'dam-usage-rights/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dam'
+  );
   perform better_supabase.audit_event(
     event_type => 'dam_usage_right.expiry_notified',
     category => 'data',
@@ -589,136 +977,230 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."notify_expiring_usage_rights"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notify_expiring_usage_rights"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."notify_expiring_usage_rights"(integer) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."dam_usage_rights" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."dam_usage_rights"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."dam_usage_rights" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."dam_usage_rights"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."dam_usage_rights" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."dam_usage_rights"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."dam_usage_rights" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."dam_renditions" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."dam_renditions" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."dam_renditions" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."dam_renditions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."dam_usage_rights"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."dam_renditions"
+create policy bsb_tenant_scope_select on "better_supabase"."dam_renditions"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."dam_renditions"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."dam_renditions"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."dam_renditions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."dam_renditions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_dam_usage_right_index"
   after insert or delete on "better_supabase"."dam_usage_rights"
-  for each row execute function "better_supabase"."search_index_row"('dam_usage_right', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('dam_usage_right', 'id');
+
 create trigger "bsb_search_dam_usage_right_index_u"
   after update of "id", "tenant_id", "licensee" on "better_supabase"."dam_usage_rights"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."licensee" is distinct from new."licensee")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."licensee" is distinct from new."licensee")
   execute function "better_supabase"."search_index_row"('dam_usage_right', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.dam_usage_rights deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dam_usage_right","event_prefix":"dam_usage_right"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.dam_renditions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dam_rendition","event_prefix":"dam_rendition"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.dam_usage_rights deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dam_usage_right","event_prefix":"dam_usage_right"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.dam_renditions deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dam_rendition","event_prefix":"dam_rendition"}');
 
 -- blocks.dam.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."record_rendition"(tenant uuid, node_id uuid, kind text, input jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_rendition"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_rendition"(uuid, uuid, text, jsonb) from public, anon;
-grant execute on function "api"."record_rendition"(uuid, uuid, text, jsonb) to authenticated, service_role;
+create or replace function "api"."record_rendition" (
+  tenant  uuid,
+  node_id uuid,
+  kind    text,
+  input   jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_rendition"($1, $2, $3, $4) $$;
 
-create or replace function "api"."list_renditions"(tenant uuid, node_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_renditions"($1, $2) $$;
+revoke execute on function "api"."record_rendition"(uuid, uuid, text, jsonb) from public, anon;
+
+grant execute
+  on function "api"."record_rendition"(uuid, uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_renditions" (
+  tenant  uuid,
+  node_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_renditions"($1, $2) $$;
+
 revoke execute on function "api"."list_renditions"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."list_renditions"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."grant_usage_right"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."grant_usage_right"($1, $2) $$;
+create or replace function "api"."grant_usage_right" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."grant_usage_right"($1, $2) $$;
+
 revoke execute on function "api"."grant_usage_right"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."grant_usage_right"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."revoke_usage_right"(right_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_usage_right"($1) $$;
+create or replace function "api"."revoke_usage_right" (
+  right_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_usage_right"($1) $$;
+
 revoke execute on function "api"."revoke_usage_right"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_usage_right"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_usage_right"(right_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_usage_right"($1) $$;
+create or replace function "api"."get_usage_right" (
+  right_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_usage_right"($1) $$;
+
 revoke execute on function "api"."get_usage_right"(uuid) from public, anon;
+
 grant execute on function "api"."get_usage_right"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_usage_rights"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_usage_rights"($1, $2) $$;
+create or replace function "api"."list_usage_rights" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_usage_rights"($1, $2) $$;
+
 revoke execute on function "api"."list_usage_rights"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_usage_rights"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."check_usage"(tenant uuid, node_id uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_usage"($1, $2, $3) $$;
+create or replace function "api"."check_usage" (
+  tenant  uuid,
+  node_id uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_usage"($1, $2, $3) $$;
+
 revoke execute on function "api"."check_usage"(uuid, uuid, jsonb) from public, anon;
+
 grant execute on function "api"."check_usage"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."notify_expiring_usage_rights"(days integer default 30)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notify_expiring_usage_rights"($1) $$;
-revoke execute on function "api"."notify_expiring_usage_rights"(integer) from public, anon, authenticated;
+create or replace function "api"."notify_expiring_usage_rights" (
+  days integer default 30
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notify_expiring_usage_rights"($1) $$;
+
+revoke execute
+  on function "api"."notify_expiring_usage_rights"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."notify_expiring_usage_rights"(integer) to service_role;

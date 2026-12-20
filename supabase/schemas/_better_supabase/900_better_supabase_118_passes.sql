@@ -1,6 +1,6 @@
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:52bbe92995930ff209c6db85bc98a049442a24a43771682c7045863b9211b968
+-- @bsb-hash sha256:7f1356737d52875445ca6dc957d281085996b13bfe4ed54d6a8275e63b40ad17
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,74 +12,131 @@
 -- a venue) with a number of uses. The nonce goes in the signed token on the
 -- QR code or NFC tag; only the functions read it.
 create table "better_supabase"."passes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null default 'ticket' constraint bsb_passes_kind_check check ("kind" ~ '^[a-z][a-z0-9_-]{0,39}$'),
-  "holder_id" uuid references auth.users (id) on delete set null,
-  "holder_name" text constraint bsb_passes_holder_name_check check ("holder_name" is null or length("holder_name") >= 1 and length("holder_name") <= 200),
-  "holder_email" text constraint bsb_passes_holder_email_check check ("holder_email" is null or (length("holder_email") >= 3 and length("holder_email") <= 320 and position('@' in "holder_email") > 1)),
-  "subject_type" text constraint bsb_passes_subject_type_check check ("subject_type" is null or "subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "subject_id" text constraint bsb_passes_subject_id_check check ("subject_id" is null or length("subject_id") >= 1 and length("subject_id") <= 200),
-  "booking_id" uuid,
-  "resource_id" uuid,
-  "uses_allowed" integer constraint bsb_passes_uses_allowed_check check ("uses_allowed" is null or "uses_allowed" > 0),
-  "uses" integer not null default 0 constraint bsb_passes_uses_check check ("uses" >= 0),
-  "starts_at" timestamptz not null default now(),
-  "expires_at" timestamptz,
-  "status" text not null default 'active' constraint bsb_passes_status_check check ("status" in ('active', 'revoked')),
-  "nonce" text not null unique,
-  "issued_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  "revoked_at" timestamptz,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "kind"         text        not null default 'ticket' constraint bsb_passes_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_-]{0,39}$'),
+  "holder_id"    uuid        references auth.users (id) on delete set null,
+  "holder_name"  text        constraint bsb_passes_holder_name_check
+    check ("holder_name" is null or length("holder_name") >= 1 and length("holder_name") <= 200),
+  "holder_email" text        constraint bsb_passes_holder_email_check
+    check
+    ("holder_email" is null or (length("holder_email") >= 3 and length("holder_email") <= 320 and
+    position('@' in "holder_email") > 1)),
+  "subject_type" text        constraint bsb_passes_subject_type_check
+    check ("subject_type" is null or "subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "subject_id"   text        constraint bsb_passes_subject_id_check
+    check ("subject_id" is null or length("subject_id") >= 1 and length("subject_id") <= 200),
+  "booking_id"   uuid,
+  "resource_id"  uuid,
+  "uses_allowed" integer     constraint bsb_passes_uses_allowed_check
+    check ("uses_allowed" is null or "uses_allowed" > 0),
+  "uses"         integer     not null default 0 constraint bsb_passes_uses_check
+    check ("uses" >= 0),
+  "starts_at"    timestamptz not null default now(),
+  "expires_at"   timestamptz,
+  "status"       text        not null default 'active' constraint bsb_passes_status_check
+    check ("status" in ('active', 'revoked')),
+  "nonce"        text        not null unique,
+  "issued_by"    uuid,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
+  "revoked_at"   timestamptz,
   constraint bsb_passes_check check (("subject_type" is null) = ("subject_id" is null)),
   constraint bsb_passes_check1 check ("uses_allowed" is null or "uses" <= "uses_allowed"),
   constraint bsb_passes_check2 check ("expires_at" is null or "expires_at" > "starts_at")
 );
-create index "passes_tenant_idx" on "better_supabase"."passes" ("tenant_id", "created_at" desc, "id" desc);
-alter table "better_supabase"."passes" add constraint "bsb_passes_holder_email_lower"
+
+create index "passes_tenant_idx"
+  on "better_supabase"."passes" ("tenant_id", "created_at" desc, "id" desc);
+
+alter table "better_supabase"."passes"
+  add constraint "bsb_passes_holder_email_lower"
   check ("holder_email" = lower("holder_email"));
+
 create index "passes_holder_idx" on "better_supabase"."passes" ("holder_id");
+
 create index "passes_booking_idx" on "better_supabase"."passes" ("booking_id");
+
 create index "passes_resource_idx" on "better_supabase"."passes" ("resource_id");
-create index "passes_subject_idx" on "better_supabase"."passes" ("tenant_id", "subject_type", "subject_id");
-alter table "better_supabase"."passes" enable row level security;
+
+create index "passes_subject_idx"
+  on "better_supabase"."passes" ("tenant_id", "subject_type", "subject_id");
+
+alter table "better_supabase"."passes"
+  enable row level security;
+
 revoke all on "better_supabase"."passes" from public, anon, authenticated;
+
 grant all on "better_supabase"."passes" to service_role;
-alter table "better_supabase"."passes" add constraint "passes_booking_fkey"
+
+alter table "better_supabase"."passes"
+  add constraint "passes_booking_fkey"
   foreign key ("booking_id") references "better_supabase"."bookings" ("id") on delete cascade;
-alter table "better_supabase"."passes" add constraint "passes_resource_fkey"
-  foreign key ("resource_id") references "better_supabase"."booking_resources" ("id") on delete cascade;
+
+alter table "better_supabase"."passes"
+  add constraint "passes_resource_fkey"
+  foreign key ("resource_id") references "better_supabase"."booking_resources" ("id")
+    on delete cascade;
+
 -- Every scan, admitted or not, for the door log and the drop-in count.
 create table "better_supabase"."pass_check_ins" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "pass_id" uuid not null references "better_supabase"."passes" ("id") on delete cascade,
-  "resource_id" uuid,
-  "booking_id" uuid,
-  "gate" text constraint bsb_pass_check_ins_gate_check check ("gate" is null or length("gate") >= 1 and length("gate") <= 100),
-  "method" text not null constraint bsb_pass_check_ins_method_check check ("method" in ('qr', 'nfc', 'manual')),
-  "admitted" boolean not null,
-  "reason" text constraint bsb_pass_check_ins_reason_check check ("reason" is null or "reason" in ('invalid', 'revoked', 'not_yet_valid', 'expired', 'used_up', 'booking_cancelled', 'booking_unconfirmed', 'outside_window', 'wrong_resource', 'full')),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "pass_id"       uuid        not null references "better_supabase"."passes" ("id")
+    on delete cascade,
+  "resource_id"   uuid,
+  "booking_id"    uuid,
+  "gate"          text        constraint bsb_pass_check_ins_gate_check
+    check ("gate" is null or length("gate") >= 1 and length("gate") <= 100),
+  "method"        text        not null constraint bsb_pass_check_ins_method_check
+    check ("method" in ('qr', 'nfc', 'manual')),
+  "admitted"      boolean     not null,
+  "reason"        text        constraint bsb_pass_check_ins_reason_check
+    check
+    ("reason" is null or "reason" in ('invalid', 'revoked', 'not_yet_valid', 'expired', 'used_up',
+    'booking_cancelled', 'booking_unconfirmed', 'outside_window', 'wrong_resource', 'full')),
   "checked_in_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "created_at"    timestamptz not null default now(),
   constraint bsb_pass_check_ins_check check ("admitted" = ("reason" is null))
 );
-create index "pass_check_ins_log_idx" on "better_supabase"."pass_check_ins" ("pass_id", "created_at" desc, "id" desc);
-create index "pass_check_ins_drop_in_idx" on "better_supabase"."pass_check_ins" ("resource_id", "created_at") where "admitted" and "booking_id" is null;
-alter table "better_supabase"."pass_check_ins" enable row level security;
+
+create index "pass_check_ins_log_idx"
+  on "better_supabase"."pass_check_ins" ("pass_id", "created_at" desc, "id" desc);
+
+create index "pass_check_ins_drop_in_idx"
+  on "better_supabase"."pass_check_ins" ("resource_id", "created_at")
+  where "admitted" and "booking_id" is null;
+
+alter table "better_supabase"."pass_check_ins"
+  enable row level security;
+
 revoke all on "better_supabase"."pass_check_ins" from public, anon, authenticated;
+
 grant all on "better_supabase"."pass_check_ins" to service_role;
 
 -- Issues a pass in tenant: a ticket for booking_id (valid until the booking
 -- ends unless expires_at says otherwise), a pass for resource_id, or a pass
 -- for a registered record. Returns the pass with its nonce for the token.
-create or replace function "better_supabase"."issue_pass"(tenant uuid, kind text default 'ticket', holder_user uuid default null, holder_name text default null, holder_email text default null, subject_type text default null, subject_id text default null, booking_id uuid default null, resource_id uuid default null, uses_allowed integer default null, starts_at timestamptz default null, expires_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."issue_pass" (
+  tenant       uuid,
+  kind         text        default 'ticket',
+  holder_user  uuid        default null,
+  holder_name  text        default null,
+  holder_email text        default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  booking_id   uuid        default null,
+  resource_id  uuid        default null,
+  uses_allowed integer     default null,
+  starts_at    timestamptz default null,
+  expires_at   timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."passes"%rowtype;
@@ -205,7 +262,14 @@ begin
     case when issue_pass.booking_id is not null then coalesce(issue_pass.uses_allowed, 1) else issue_pass.uses_allowed end,
     coalesce(issue_pass.starts_at, now()), v_until, encode(extensions.gen_random_bytes(16), 'hex'), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('pass.issued', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'kind', v_row."kind", 'holderUserId', v_row."holder_id", 'bookingId', v_row."booking_id"), 'passes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/passes');
+  perform "better_supabase".emit_event(
+    'pass.issued',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'kind', v_row."kind", 'holderUserId', v_row."holder_id", 'bookingId', v_row."booking_id"),
+    'passes/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/passes'
+  );
   perform better_supabase.audit_event(
     event_type => 'pass.issued',
     category => 'access',
@@ -218,16 +282,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind", 'holderUserId', v_row."holder_id", 'holderName', v_row."holder_name", 'holderEmail', v_row."holder_email", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'bookingId', v_row."booking_id", 'resourceId', v_row."resource_id", 'usesAllowed', v_row."uses_allowed", 'uses', v_row."uses", 'validFrom', v_row."starts_at", 'validUntil', v_row."expires_at", 'status', v_row."status", 'issuedBy', v_row."issued_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'revokedAt', v_row."revoked_at") || jsonb_build_object('nonce', v_row."nonce");
 end;
 $$;
-revoke execute on function "better_supabase"."issue_pass"(uuid, text, uuid, text, text, text, text, uuid, uuid, integer, timestamptz, timestamptz) from public, anon;
-grant execute on function "better_supabase"."issue_pass"(uuid, text, uuid, text, text, text, text, uuid, uuid, integer, timestamptz, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."issue_pass"(uuid, text, uuid, text, text, text, text, uuid, uuid, integer,
+    timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."issue_pass"(uuid, text, uuid, text, text, text, text, uuid, uuid, integer,
+    timestamptz, timestamptz)
+  to authenticated, service_role;
 
 -- Revokes a pass; its token stops admitting.
-create or replace function "better_supabase"."revoke_pass"(pass_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_pass" (
+  pass_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."passes"%rowtype;
@@ -243,7 +319,14 @@ begin
     update "better_supabase"."passes" x set "status" = 'revoked', "revoked_at" = now(), "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
-    perform "better_supabase".emit_event('pass.revoked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"), 'passes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/passes');
+    perform "better_supabase".emit_event(
+    'pass.revoked',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"),
+    'passes/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/passes'
+  );
   perform better_supabase.audit_event(
     event_type => 'pass.revoked',
     category => 'access',
@@ -257,17 +340,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind", 'holderUserId', v_row."holder_id", 'holderName', v_row."holder_name", 'holderEmail', v_row."holder_email", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'bookingId', v_row."booking_id", 'resourceId', v_row."resource_id", 'usesAllowed', v_row."uses_allowed", 'uses', v_row."uses", 'validFrom', v_row."starts_at", 'validUntil', v_row."expires_at", 'status', v_row."status", 'issuedBy', v_row."issued_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'revokedAt', v_row."revoked_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_pass"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."revoke_pass"(uuid) to authenticated, service_role;
 
 -- One pass with its nonce, for the holder or a manager signing its token.
-create or replace function "better_supabase"."get_pass"(pass_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_pass" (
+  pass_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."passes"%rowtype;
@@ -279,19 +366,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind", 'holderUserId', v_row."holder_id", 'holderName', v_row."holder_name", 'holderEmail', v_row."holder_email", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'bookingId', v_row."booking_id", 'resourceId', v_row."resource_id", 'usesAllowed', v_row."uses_allowed", 'uses', v_row."uses", 'validFrom', v_row."starts_at", 'validUntil', v_row."expires_at", 'status', v_row."status", 'issuedBy', v_row."issued_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'revokedAt', v_row."revoked_at") || jsonb_build_object('nonce', v_row."nonce");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_pass"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_pass"(uuid) to authenticated, service_role;
 
 -- Scans a pass at a door. nonce comes from the verified token; a manual
 -- check-in by staff leaves it null. Every scan is logged; an admitted one
 -- uses the pass once. A pass without a booking counts against the
 -- resource's capacity with the bookings and drop-ins there now.
-create or replace function "better_supabase"."check_in_pass"(pass_id uuid, nonce text default null, method text default 'qr', gate text default null, resource_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."check_in_pass" (
+  pass_id     uuid,
+  nonce       text default null,
+  method      text default 'qr',
+  gate        text default null,
+  resource_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_pass "better_supabase"."passes"%rowtype;
@@ -354,26 +449,55 @@ begin
     update "better_supabase"."passes" x set "uses" = x."uses" + 1, "updated_at" = now()
       where x."id" = v_pass."id"
       returning * into v_pass;
-    perform "better_supabase".emit_event('pass.admitted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."pass_id", 'checkInId', v_row."id", 'resourceId', v_row."resource_id", 'bookingId', v_row."booking_id"), 'passes/' || v_row."pass_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/passes');
+    perform "better_supabase".emit_event(
+    'pass.admitted',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."pass_id", 'checkInId', v_row."id", 'resourceId', v_row."resource_id", 'bookingId', v_row."booking_id"),
+    'passes/' || v_row."pass_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/passes'
+  );
   else
-    perform "better_supabase".emit_event('pass.rejected', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."pass_id", 'checkInId', v_row."id", 'resourceId', v_row."resource_id", 'bookingId', v_row."booking_id", 'reason', v_row."reason"), 'passes/' || v_row."pass_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/passes');
+    perform "better_supabase".emit_event(
+    'pass.rejected',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."pass_id", 'checkInId', v_row."id", 'resourceId', v_row."resource_id", 'bookingId', v_row."booking_id", 'reason', v_row."reason"),
+    'passes/' || v_row."pass_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/passes'
+  );
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'passId', v_row."pass_id", 'resourceId', v_row."resource_id", 'bookingId', v_row."booking_id", 'gate', v_row."gate", 'method', v_row."method", 'admitted', v_row."admitted", 'reason', v_row."reason", 'checkedInBy', v_row."checked_in_by", 'createdAt', v_row."created_at") || jsonb_build_object('pass', jsonb_build_object('id', v_pass."id", 'organizationId', v_pass."tenant_id"::text, 'kind', v_pass."kind", 'holderUserId', v_pass."holder_id", 'holderName', v_pass."holder_name", 'holderEmail', v_pass."holder_email", 'subjectType', v_pass."subject_type", 'subjectId', v_pass."subject_id", 'bookingId', v_pass."booking_id", 'resourceId', v_pass."resource_id", 'usesAllowed', v_pass."uses_allowed", 'uses', v_pass."uses", 'validFrom', v_pass."starts_at", 'validUntil', v_pass."expires_at", 'status', v_pass."status", 'issuedBy', v_pass."issued_by", 'createdAt', v_pass."created_at", 'updatedAt', v_pass."updated_at", 'revokedAt', v_pass."revoked_at"));
 end;
 $$;
-revoke execute on function "better_supabase"."check_in_pass"(uuid, text, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."check_in_pass"(uuid, text, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."check_in_pass"(uuid, text, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."check_in_pass"(uuid, text, text, text, uuid)
+  to authenticated, service_role;
 
 -- A tenant's passes, newest first, filtered by holder, record or status.
 -- before and before_id (the last pass's createdAt and id) page back.
 
-create or replace function "better_supabase"."list_passes"(tenant uuid, holder_user uuid default null, subject_type text default null, subject_id text default null, status text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_passes" (
+  tenant       uuid,
+  holder_user  uuid        default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  status       text        default null,
+  before       timestamptz default null,
+  before_id    uuid        default null,
+  page_size    integer     default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_passes.tenant, 'passes.read'), false)) then
@@ -395,19 +519,30 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer)
+  to authenticated, service_role;
 
 -- A tenant's passes as a keyset page, newest first (ADR 0749, 0779). filters is
 -- { holderUserId, status (each a value or a list of them), sort, direction,
 -- facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_passes"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_passes" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_passes.filters, '{}'::jsonb);
@@ -441,8 +576,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -458,8 +621,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -484,10 +675,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -505,8 +730,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -526,10 +779,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -547,8 +834,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -568,10 +883,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."starts_at" >= (v_after ->> 0)::timestamptz and ((x."starts_at" > (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."starts_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."starts_at" > (v_after ->> 0)::timestamptz)
+            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -589,8 +938,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."starts_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" desc, x."id" desc
@@ -610,10 +987,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -631,8 +1042,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) desc, x."id" desc
@@ -647,8 +1086,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -658,17 +1125,21 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_passes"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_passes"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_passes"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The caller's own live passes with their nonces, for a wallet screen.
 create or replace function "better_supabase"."my_passes"()
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id"::text, 'kind', x."kind", 'holderUserId', x."holder_id", 'holderName', x."holder_name", 'holderEmail', x."holder_email", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'bookingId', x."booking_id", 'resourceId', x."resource_id", 'usesAllowed', x."uses_allowed", 'uses', x."uses", 'validFrom', x."starts_at", 'validUntil', x."expires_at", 'status', x."status", 'issuedBy', x."issued_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'revokedAt', x."revoked_at") || jsonb_build_object('nonce', x."nonce") order by x."starts_at", x."id"), '[]'::jsonb)
   from "better_supabase"."passes" x
   where x."holder_id" = auth.uid()
@@ -676,19 +1147,26 @@ as $$
     and (x."expires_at" is null or x."expires_at" > now())
     and not better_supabase.tenant_disabled(x."tenant_id")
 $$;
+
 revoke execute on function "better_supabase"."my_passes"() from public, anon;
+
 grant execute on function "better_supabase"."my_passes"() to authenticated, service_role;
 
 -- A pass's scans, newest first; before and before_id (the last scan's
 -- createdAt and id) page back.
 
-create or replace function "better_supabase"."list_pass_check_ins"(pass_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_pass_check_ins" (
+  pass_id   uuid,
+  before    timestamptz default null,
+  before_id uuid        default null,
+  page_size integer     default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_pass "better_supabase"."passes"%rowtype;
@@ -710,18 +1188,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, uuid, integer)
+  to authenticated, service_role;
 
 -- How full a resource is now: seats taken by bookings and drop-ins admitted
 -- within the drop-in length, for a door display.
-create or replace function "better_supabase"."pass_occupancy"(resource_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pass_occupancy" (
+  resource_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -743,17 +1229,23 @@ begin
     'booked', v_booked, 'dropIns', v_drop_ins, 'free', greatest(v_capacity - v_booked - v_drop_ins, 0));
 end;
 $$;
+
 revoke execute on function "better_supabase"."pass_occupancy"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."pass_occupancy"(uuid) to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."passes_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."passes_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -764,19 +1256,30 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."passes_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."passes_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."passes_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."passes_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Books a class with one credit of a pass: the holder, or a passes manager
 -- for the holder. The pass must be active, valid when the class starts, for
 -- that resource (or any) and have a use left. The booking is confirmed, and
 -- the credit moves from the pass's ledger account to the pool.
-create or replace function "better_supabase"."book_with_credit"(pass_id uuid, service uuid, resource uuid, starts_at timestamptz, customer jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."book_with_credit" (
+  pass_id   uuid,
+  service   uuid,
+  resource  uuid,
+  starts_at timestamptz,
+  customer  jsonb       default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_pass "better_supabase"."passes"%rowtype;
@@ -822,7 +1325,14 @@ begin
       jsonb_build_object('passId', v_pass."id", 'reason', 'booking'));
   update "better_supabase"."passes" x set "uses" = x."uses" + 1, "updated_at" = now()
   where x."id" = v_pass."id";
-  perform "better_supabase".emit_event('pass.credit_used', jsonb_build_object('organizationId', v_pass."tenant_id"::text, 'id', v_pass."id", 'entryId', v_entry, 'bookingId', (v_booking ->> 'id')::uuid), 'passes/' || v_pass."id"::text, (v_pass."tenant_id")::text, null, 'better-supabase/passes');
+  perform "better_supabase".emit_event(
+    'pass.credit_used',
+    jsonb_build_object('organizationId', v_pass."tenant_id"::text, 'id', v_pass."id", 'entryId', v_entry, 'bookingId', (v_booking ->> 'id')::uuid),
+    'passes/' || v_pass."id"::text,
+    (v_pass."tenant_id")::text,
+    null,
+    'better-supabase/passes'
+  );
   perform better_supabase.audit_event(
     event_type => 'pass.credit_used',
     category => 'access',
@@ -835,19 +1345,25 @@ begin
   return (v_booking - 'accessToken') || jsonb_build_object('passId', v_pass."id", 'creditsLeft', v_pass."uses_allowed" - v_pass."uses" - 1);
 end;
 $$;
-revoke execute on function "better_supabase"."book_with_credit"(uuid, uuid, uuid, timestamptz, jsonb) from public, anon;
-grant execute on function "better_supabase"."book_with_credit"(uuid, uuid, uuid, timestamptz, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."book_with_credit"(uuid, uuid, uuid, timestamptz, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."book_with_credit"(uuid, uuid, uuid, timestamptz, jsonb)
+  to authenticated, service_role;
 
 -- Gives the credit back when a credit booking is cancelled at least
 -- 12 hours before it starts; later, the credit is spent. A booking
 -- that moves (cancel reason bs:moving) keeps its credit. The ledger key
 -- refunds a booking once.
 create or replace function "better_supabase"."refund_pass_credit"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_spent record;
   v_entry uuid;
@@ -874,7 +1390,14 @@ begin
       jsonb_build_object('passId', v_spent.pass, 'reason', 'refund'));
     update "better_supabase"."passes" x set "uses" = greatest(x."uses" - 1, 0), "updated_at" = now()
     where x."id" = v_spent.pass;
-    perform "better_supabase".emit_event('pass.credit_refunded', jsonb_build_object('organizationId', v_spent.tenant::text, 'id', v_spent.pass, 'entryId', v_entry, 'bookingId', new."id"), 'passes/' || v_spent.pass::text, (v_spent.tenant)::text, null, 'better-supabase/passes');
+    perform "better_supabase".emit_event(
+    'pass.credit_refunded',
+    jsonb_build_object('organizationId', v_spent.tenant::text, 'id', v_spent.pass, 'entryId', v_entry, 'bookingId', new."id"),
+    'passes/' || v_spent.pass::text,
+    (v_spent.tenant)::text,
+    null,
+    'better-supabase/passes'
+  );
   perform better_supabase.audit_event(
     event_type => 'pass.credit_refunded',
     category => 'access',
@@ -888,20 +1411,25 @@ begin
   return null;
 end;
 $$;
+
 revoke all on function "better_supabase"."refund_pass_credit"() from public, anon, authenticated;
+
 create trigger "bsb_passes_credit_refund"
-after update of "status" on "better_supabase"."bookings"
-for each row execute function "better_supabase"."refund_pass_credit"();
+  after update of "status" on "better_supabase"."bookings"
+  for each row
+  execute function "better_supabase"."refund_pass_credit"();
 
 -- A pass's credit movements on the ledger, newest first: its holder, or a
 -- passes reader.
-create or replace function "better_supabase"."list_pass_credits"(pass_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_pass_credits" (
+  pass_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_pass "better_supabase"."passes"%rowtype;
@@ -922,123 +1450,236 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_pass_credits"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_pass_credits"(uuid) to authenticated, service_role;
 
-create trigger bsb_updated_at before update on "better_supabase"."passes"
+create trigger bsb_updated_at
+  before update on "better_supabase"."passes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.passes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pass","event_prefix":"pass"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.pass_check_ins deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pass_check_in","event_prefix":"pass_check_in"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.passes deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pass","event_prefix":"pass"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.pass_check_ins deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pass_check_in","event_prefix":"pass_check_in"}');
 
 -- blocks.passes.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."issue_pass"(tenant uuid, kind text default 'ticket', holder_user uuid default null, holder_name text default null, holder_email text default null, subject_type text default null, subject_id text default null, booking_id uuid default null, resource_id uuid default null, uses_allowed integer default null, starts_at timestamptz default null, expires_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."issue_pass"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) $$;
-revoke execute on function "api"."issue_pass"(uuid, text, uuid, text, text, text, text, uuid, uuid, integer, timestamptz, timestamptz) from public, anon;
-grant execute on function "api"."issue_pass"(uuid, text, uuid, text, text, text, text, uuid, uuid, integer, timestamptz, timestamptz) to authenticated, service_role;
+create or replace function "api"."issue_pass" (
+  tenant       uuid,
+  kind         text        default 'ticket',
+  holder_user  uuid        default null,
+  holder_name  text        default null,
+  holder_email text        default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  booking_id   uuid        default null,
+  resource_id  uuid        default null,
+  uses_allowed integer     default null,
+  starts_at    timestamptz default null,
+  expires_at   timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."issue_pass"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) $$;
 
-create or replace function "api"."revoke_pass"(pass_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_pass"($1) $$;
+revoke execute
+  on function
+    "api"."issue_pass"(uuid, text, uuid, text, text, text, text, uuid, uuid, integer, timestamptz,
+    timestamptz)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."issue_pass"(uuid, text, uuid, text, text, text, text, uuid, uuid, integer, timestamptz,
+    timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."revoke_pass" (
+  pass_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_pass"($1) $$;
+
 revoke execute on function "api"."revoke_pass"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_pass"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_pass"(pass_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_pass"($1) $$;
+create or replace function "api"."get_pass" (
+  pass_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_pass"($1) $$;
+
 revoke execute on function "api"."get_pass"(uuid) from public, anon;
+
 grant execute on function "api"."get_pass"(uuid) to authenticated, service_role;
 
-create or replace function "api"."check_in_pass"(pass_id uuid, nonce text default null, method text default 'qr', gate text default null, resource_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_in_pass"($1, $2, $3, $4, $5) $$;
+create or replace function "api"."check_in_pass" (
+  pass_id     uuid,
+  nonce       text default null,
+  method      text default 'qr',
+  gate        text default null,
+  resource_id uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_in_pass"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."check_in_pass"(uuid, text, text, text, uuid) from public, anon;
-grant execute on function "api"."check_in_pass"(uuid, text, text, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."list_passes"(tenant uuid, holder_user uuid default null, subject_type text default null, subject_id text default null, status text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_passes"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer) to authenticated, service_role;
+grant execute
+  on function "api"."check_in_pass"(uuid, text, text, text, uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."page_passes"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_passes"($1, $2) $$;
+create or replace function "api"."list_passes" (
+  tenant       uuid,
+  holder_user  uuid        default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  status       text        default null,
+  before       timestamptz default null,
+  before_id    uuid        default null,
+  page_size    integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_passes"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+
+revoke execute
+  on function "api"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_passes" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_passes"($1, $2) $$;
+
 revoke execute on function "api"."page_passes"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_passes"(uuid, jsonb) to authenticated, service_role;
 
 create or replace function "api"."my_passes"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."my_passes"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."my_passes"() $$;
+
 revoke execute on function "api"."my_passes"() from public, anon;
+
 grant execute on function "api"."my_passes"() to authenticated, service_role;
 
-create or replace function "api"."list_pass_check_ins"(pass_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_pass_check_ins"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_pass_check_ins"(uuid, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."list_pass_check_ins"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_pass_check_ins" (
+  pass_id   uuid,
+  before    timestamptz default null,
+  before_id uuid        default null,
+  page_size integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_pass_check_ins"($1, $2, $3, $4) $$;
 
-create or replace function "api"."pass_occupancy"(resource_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pass_occupancy"($1) $$;
+revoke execute
+  on function "api"."list_pass_check_ins"(uuid, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_pass_check_ins"(uuid, timestamptz, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."pass_occupancy" (
+  resource_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pass_occupancy"($1) $$;
+
 revoke execute on function "api"."pass_occupancy"(uuid) from public, anon;
+
 grant execute on function "api"."pass_occupancy"(uuid) to authenticated, service_role;
 
-create or replace function "api"."book_with_credit"(pass_id uuid, service uuid, resource uuid, starts_at timestamptz, customer jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."book_with_credit"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."book_with_credit"(uuid, uuid, uuid, timestamptz, jsonb) from public, anon;
-grant execute on function "api"."book_with_credit"(uuid, uuid, uuid, timestamptz, jsonb) to authenticated, service_role;
+create or replace function "api"."book_with_credit" (
+  pass_id   uuid,
+  service   uuid,
+  resource  uuid,
+  starts_at timestamptz,
+  customer  jsonb       default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."book_with_credit"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."list_pass_credits"(pass_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_pass_credits"($1) $$;
+revoke execute
+  on function "api"."book_with_credit"(uuid, uuid, uuid, timestamptz, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."book_with_credit"(uuid, uuid, uuid, timestamptz, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_pass_credits" (
+  pass_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_pass_credits"($1) $$;
+
 revoke execute on function "api"."list_pass_credits"(uuid) from public, anon;
+
 grant execute on function "api"."list_pass_credits"(uuid) to authenticated, service_role;

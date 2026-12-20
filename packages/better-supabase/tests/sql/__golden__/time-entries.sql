@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:220e45e8fad90ab809f19e2aa8bf7444b21f2a3f96f08fd5fa6e5e893f17744a
+-- @bsb-hash sha256:4844df3926bda2f336fda1a7d2c0e0f6fd22a2e9faa2e6154f6d0fa6f5c84329
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -715,9 +715,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -737,9 +779,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -768,12 +852,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -794,9 +926,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -820,12 +994,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -846,9 +1068,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -872,12 +1136,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ended_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -898,9 +1210,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -924,12 +1278,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint and ((coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint) or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint
+          and (
+            (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint)
+            or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -950,9 +1352,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0), x."id") < ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
@@ -976,12 +1420,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1002,9 +1494,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1023,9 +1557,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -1410,7 +1986,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:23d31ff583a7db4e4709c8dda9cf3fedb9281ba71aa036f29b04c536f31b3b16
+-- @bsb-hash sha256:ea657380b37b2446c74f18363ae70d2c2da351b6b3e01a1e38931ea64fff4663
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1596,7 +2172,14 @@ begin
     where x."tenant_id" = start_timer.tenant and x."user_id" = v_me and x."ended_at" is null
     returning * into v_row;
   if found then
-    perform "better_supabase".emit_event('time_entry.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency"), 'time-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-entries');
+    perform "better_supabase".emit_event(
+    'time_entry.recorded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency"),
+    'time-entries/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   end if;
   v_row := null;
   v_row."id" := gen_random_uuid();
@@ -1628,7 +2211,14 @@ begin
   insert into "better_supabase"."time_entries" ("id", "tenant_id", "user_id", "subject_type", "subject_id", "started_at", "billable", "rate", "rate_currency", "note")
   values (v_row."id", v_row."tenant_id", v_row."user_id", v_row."subject_type", v_row."subject_id", v_row."started_at", v_row."billable", v_row."rate", v_row."rate_currency", v_row."note")
   returning * into v_row;
-  perform "better_supabase".emit_event('time_entry.started', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at"), 'time-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-entries');
+  perform "better_supabase".emit_event(
+    'time_entry.started',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at"),
+    'time-entries/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_time_entry_save"(uuid)');
   begin
@@ -1669,7 +2259,14 @@ begin
   update "better_supabase"."time_entries" x set "ended_at" = v_at, "updated_at" = v_at
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('time_entry.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency"), 'time-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-entries');
+  perform "better_supabase".emit_event(
+    'time_entry.recorded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency"),
+    'time-entries/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_time_entry_save"(uuid)');
   begin
@@ -1787,7 +2384,14 @@ begin
   insert into "better_supabase"."time_entries" ("id", "tenant_id", "user_id", "subject_type", "subject_id", "started_at", "ended_at", "billable", "rate", "rate_currency", "note")
   values (v_row."id", v_row."tenant_id", v_row."user_id", v_row."subject_type", v_row."subject_id", v_row."started_at", v_row."ended_at", v_row."billable", v_row."rate", v_row."rate_currency", v_row."note")
   returning * into v_row;
-  perform "better_supabase".emit_event('time_entry.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency"), 'time-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-entries');
+  perform "better_supabase".emit_event(
+    'time_entry.recorded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency"),
+    'time-entries/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_time_entry_save"(uuid)');
   begin
@@ -1897,7 +2501,14 @@ begin
       "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('time_entry.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'previousStartedAt', v_previous_started_at), 'time-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-entries');
+  perform "better_supabase".emit_event(
+    'time_entry.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'previousStartedAt', v_previous_started_at),
+    'time-entries/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_time_entry_save"(uuid)');
   begin
@@ -1948,7 +2559,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('time_entry.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency"), 'time-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-entries');
+  perform "better_supabase".emit_event(
+    'time_entry.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency"),
+    'time-entries/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
@@ -1995,7 +2613,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('time_entry.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency"), 'time-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-entries');
+  perform "better_supabase".emit_event(
+    'time_entry.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency"),
+    'time-entries/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
@@ -2029,7 +2654,14 @@ begin
     raise exception 'not allowed to purge this entry' using errcode = '42501', hint = 'TIME_FORBIDDEN';
   end if;
   delete from "better_supabase"."time_entries" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('time_entry.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at"), 'time-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-entries');
+  perform "better_supabase".emit_event(
+    'time_entry.purged',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedAt', v_row."started_at"),
+    'time-entries/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
@@ -2124,9 +2756,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -2146,9 +2820,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -2177,12 +2893,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2203,9 +2967,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2229,12 +3035,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2255,9 +3109,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2281,12 +3177,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ended_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2307,9 +3251,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2333,12 +3319,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint and ((coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint) or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint
+          and (
+            (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint)
+            or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2359,9 +3393,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0), x."id") < ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
@@ -2385,12 +3461,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2411,9 +3535,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2432,9 +3598,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -2606,7 +3814,14 @@ begin
   where s."id" = v_sheet."id"
   returning * into v_sheet;
   select * into v_approval from "better_supabase"."approval_requests" x where x."id" = v_sheet."approval_id";
-  perform "better_supabase".emit_event('timesheet.submitted', jsonb_build_object('organizationId', v_sheet."tenant_id", 'id', v_sheet."id", 'userId', v_sheet."user_id", 'week', v_sheet."week", 'approvalId', v_sheet."approval_id"), 'timesheets/' || v_sheet."id"::text, (v_sheet."tenant_id")::text, null, 'better-supabase/time-entries');
+  perform "better_supabase".emit_event(
+    'timesheet.submitted',
+    jsonb_build_object('organizationId', v_sheet."tenant_id", 'id', v_sheet."id", 'userId', v_sheet."user_id", 'week', v_sheet."week", 'approvalId', v_sheet."approval_id"),
+    'timesheets/' || v_sheet."id"::text,
+    (v_sheet."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   perform better_supabase.audit_event(
     event_type => 'timesheet.submitted',
     category => 'data',
@@ -2646,7 +3861,14 @@ begin
     where s."id" = approve_timesheet.timesheet_id and s."approved_at" is null
     returning * into v_sheet;
   if found then
-    perform "better_supabase".emit_event('timesheet.approved', jsonb_build_object('organizationId', v_sheet."tenant_id", 'id', v_sheet."id", 'userId', v_sheet."user_id", 'week', v_sheet."week", 'approvalId', v_sheet."approval_id"), 'timesheets/' || v_sheet."id"::text, (v_sheet."tenant_id")::text, null, 'better-supabase/time-entries');
+    perform "better_supabase".emit_event(
+    'timesheet.approved',
+    jsonb_build_object('organizationId', v_sheet."tenant_id", 'id', v_sheet."id", 'userId', v_sheet."user_id", 'week', v_sheet."week", 'approvalId', v_sheet."approval_id"),
+    'timesheets/' || v_sheet."id"::text,
+    (v_sheet."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   perform better_supabase.audit_event(
     event_type => 'timesheet.approved',
     category => 'data',
@@ -2691,7 +3913,14 @@ begin
   update "better_supabase"."timesheets" s set "approved_at" = null, "approval_id" = null, "submitted_at" = null
     where s."id" = v_sheet."id"
     returning * into v_sheet;
-  perform "better_supabase".emit_event('timesheet.reopened', jsonb_build_object('organizationId', v_sheet."tenant_id", 'id', v_sheet."id", 'userId', v_sheet."user_id", 'week', v_sheet."week", 'approvalId', v_sheet."approval_id"), 'timesheets/' || v_sheet."id"::text, (v_sheet."tenant_id")::text, null, 'better-supabase/time-entries');
+  perform "better_supabase".emit_event(
+    'timesheet.reopened',
+    jsonb_build_object('organizationId', v_sheet."tenant_id", 'id', v_sheet."id", 'userId', v_sheet."user_id", 'week', v_sheet."week", 'approvalId', v_sheet."approval_id"),
+    'timesheets/' || v_sheet."id"::text,
+    (v_sheet."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   perform better_supabase.audit_event(
     event_type => 'timesheet.reopened',
     category => 'data',
@@ -2742,7 +3971,14 @@ begin
   update "better_supabase"."timesheets" s set "submitted_at" = null
     where s."id" = v_sheet."id"
     returning * into v_sheet;
-  perform "better_supabase".emit_event('timesheet.withdrawn', jsonb_build_object('organizationId', v_sheet."tenant_id", 'id', v_sheet."id", 'userId', v_sheet."user_id", 'week', v_sheet."week", 'approvalId', v_sheet."approval_id"), 'timesheets/' || v_sheet."id"::text, (v_sheet."tenant_id")::text, null, 'better-supabase/time-entries');
+  perform "better_supabase".emit_event(
+    'timesheet.withdrawn',
+    jsonb_build_object('organizationId', v_sheet."tenant_id", 'id', v_sheet."id", 'userId', v_sheet."user_id", 'week', v_sheet."week", 'approvalId', v_sheet."approval_id"),
+    'timesheets/' || v_sheet."id"::text,
+    (v_sheet."tenant_id")::text,
+    null,
+    'better-supabase/time-entries'
+  );
   perform better_supabase.audit_event(
     event_type => 'timesheet.withdrawn',
     category => 'data',
@@ -2859,7 +4095,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:1219bf82a31118f5b00ad8926970a25d035d64afa29a4dc90b42999a3604a9af
+-- @bsb-hash sha256:17a1165622ecd1d58bc1fe086ddcb7efc76885b7ff344ebde94ff4a8d755c3e7
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3578,9 +4814,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -3600,9 +4878,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -3631,12 +4951,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3657,9 +5025,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -3683,12 +5093,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3709,9 +5167,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -3735,12 +5235,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ended_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3761,9 +5309,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -3787,12 +5377,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint and ((coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint) or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint
+          and (
+            (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint)
+            or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3813,9 +5451,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0), x."id") < ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
@@ -3839,12 +5519,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3865,9 +5593,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -3886,9 +5656,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -4273,7 +6085,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:fc43402c0385f14640d390a7785544a90ec05403b5391d7ecc45631e2690643c
+-- @bsb-hash sha256:af64a51a3b6e087c9ee866a385c41b79dc0b1df0e9011fb64e1588e74220902e
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4987,9 +6799,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -5009,9 +6863,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -5040,12 +6936,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5066,9 +7010,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -5092,12 +7078,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5118,9 +7152,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -5144,12 +7220,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ended_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5170,9 +7294,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -5196,12 +7362,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint and ((coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint) or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint
+          and (
+            (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint)
+            or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5222,9 +7436,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0), x."id") < ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
@@ -5248,12 +7504,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5274,9 +7578,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -5295,9 +7641,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -5856,7 +8244,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:5694799da524c044666c9ff1a1bd27bec98db4b1f4e907baf9bbc285483456a4
+-- @bsb-hash sha256:5398e8197bf035e82c571eb206d719aadae6c4fc2d21df27e183cafccf5348f8
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6554,9 +8942,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -6576,9 +9006,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -6607,12 +9079,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6633,9 +9153,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -6659,12 +9221,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6685,9 +9295,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -6711,12 +9363,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ended_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6737,9 +9437,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -6763,12 +9505,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint and ((coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint) or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint
+          and (
+            (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint)
+            or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6789,9 +9579,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0), x."id") < ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
@@ -6815,12 +9647,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6841,9 +9721,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -6862,9 +9784,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -7249,7 +10213,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:2a39a112fc81e5f0b1a614cea3cc2c12137e8dc6d6db54343d22838a86c7a8de
+-- @bsb-hash sha256:47bdcefa2c8b0dcf265408fcf962eccc48e32720afb7d63f278b1c32eb9d1832
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7963,9 +10927,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -7985,9 +10991,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1
@@ -8016,12 +11064,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -8042,9 +11138,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -8068,12 +11206,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -8094,9 +11280,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -8120,12 +11348,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ended_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -8146,9 +11422,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -8172,12 +11490,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint and ((coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint) or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint
+          and (
+            (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint)
+            or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -8198,9 +11564,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0), x."id") < ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
@@ -8224,12 +11632,60 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -8250,9 +11706,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -8271,9 +11769,51 @@ begin
         and (v_everyone or x."user_id" = v_user)
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or coalesce(x."ended_at", 'infinity'::timestamptz) > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."started_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'billable' is not null and jsonb_typeof(v_filters -> 'billable') <> 'null' and not (jsonb_typeof(v_filters -> 'billable') = 'array' and jsonb_array_length(v_filters -> 'billable') = 0)) or x."billable"::text = any((case when jsonb_typeof(v_filters -> 'billable') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'billable')) else array[v_filters ->> 'billable'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'billable' is not null
+        and jsonb_typeof(v_filters -> 'billable') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'billable') = 'array'
+          and jsonb_array_length(v_filters -> 'billable') = 0
+        )
+      )
+      or x."billable"::text = any((case
+        when jsonb_typeof(v_filters -> 'billable') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'billable'))
+        else array[v_filters ->> 'billable']
+      end)::text[])
+    )
         and ((x."archived_at" is not null) = coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false))
         and (v_search is null or x."note" ilike v_search)
       limit v_total_cap + 1

@@ -1,6 +1,6 @@
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:60f0e4bb0b21fb1bcba38f51a381157172337f8bcc6ec0bc1ae412d898f46bd6
+-- @bsb-hash sha256:cd3e8b6e717e1ee46691a7b0313601ce9e02ab1623e2347e9954a4bb422f2990
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,99 +13,176 @@
 -- registration and tax numbers, bank details and footer that print on every
 -- document, and the path of the logo in storage.
 create table "better_supabase"."letterheads" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
   "legal_entity_id" uuid,
-  "name" text not null default 'default' constraint bsb_letterheads_name_check check ("name" ~ '^[a-z][a-z0-9_-]{0,63}$'),
-  "logo_path" text constraint bsb_letterheads_logo_path_check check ("logo_path" ~ '^[A-Za-z0-9][A-Za-z0-9._/ -]{0,254}$'),
-  "sender_name" text constraint bsb_letterheads_sender_name_check check (length("sender_name") <= 200),
-  "address" text constraint bsb_letterheads_address_check check (length("address") <= 1000),
-  "registration" text constraint bsb_letterheads_registration_check check (length("registration") <= 200),
-  "tax_id" text constraint bsb_letterheads_tax_id_check check (length("tax_id") <= 100),
-  "bank" text constraint bsb_letterheads_bank_check check (length("bank") <= 500),
-  "footer" text constraint bsb_letterheads_footer_check check (length("footer") <= 2000),
-  "version" integer not null default 1 constraint bsb_letterheads_version_check check ("version" >= 1),
-  "active" boolean not null default true,
-  "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "legal_entity_id") references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict
+  "name"            text        not null default 'default' constraint bsb_letterheads_name_check
+    check ("name" ~ '^[a-z][a-z0-9_-]{0,63}$'),
+  "logo_path"       text        constraint bsb_letterheads_logo_path_check
+    check ("logo_path" ~ '^[A-Za-z0-9][A-Za-z0-9._/ -]{0,254}$'),
+  "sender_name"     text        constraint bsb_letterheads_sender_name_check
+    check (length("sender_name") <= 200),
+  "address"         text        constraint bsb_letterheads_address_check
+    check (length("address") <= 1000),
+  "registration"    text        constraint bsb_letterheads_registration_check
+    check (length("registration") <= 200),
+  "tax_id"          text        constraint bsb_letterheads_tax_id_check
+    check (length("tax_id") <= 100),
+  "bank"            text        constraint bsb_letterheads_bank_check check (length("bank") <= 500),
+  "footer"          text        constraint bsb_letterheads_footer_check
+    check (length("footer") <= 2000),
+  "version"         integer     not null default 1 constraint bsb_letterheads_version_check
+    check ("version" >= 1),
+  "active"          boolean     not null default true,
+  "created_by"      uuid        references auth.users (id) on delete set null default auth.uid(),
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
+  foreign key ("tenant_id", "legal_entity_id")
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict
 );
-create unique index "letterheads_slot_idx" on "better_supabase"."letterheads" ("tenant_id", "name", coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid));
-create index "letterheads_entity_idx" on "better_supabase"."letterheads" ("tenant_id", "legal_entity_id") where "legal_entity_id" is not null;
-create index "letterheads_created_by_idx" on "better_supabase"."letterheads" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."letterheads" enable row level security;
+
+create unique index "letterheads_slot_idx"
+  on "better_supabase"."letterheads"
+  ("tenant_id", "name", coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid));
+
+create index "letterheads_entity_idx"
+  on "better_supabase"."letterheads" ("tenant_id", "legal_entity_id")
+  where "legal_entity_id" is not null;
+
+create index "letterheads_created_by_idx" on "better_supabase"."letterheads" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."letterheads"
+  enable row level security;
+
 revoke all on "better_supabase"."letterheads" from public, anon, authenticated;
+
 grant select on "better_supabase"."letterheads" to authenticated;
+
 grant all on "better_supabase"."letterheads" to service_role;
+
 create policy bsb_letterheads_read on "better_supabase"."letterheads"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('print_formats.read'))));
 
 -- How a document type prints for a legal entity (null for the organization)
 -- and a locale (null for any): the letterhead, the paper, the margins in
 -- millimetres and extra CSS.
 create table "better_supabase"."print_formats" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
   "legal_entity_id" uuid,
-  "document_type" text not null constraint bsb_print_formats_document_type_check check ("document_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "locale" text constraint bsb_print_formats_locale_check check ("locale" is null or "locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
-  "name" text not null default 'default' constraint bsb_print_formats_name_check check ("name" ~ '^[a-z][a-z0-9_-]{0,63}$'),
-  "letterhead_id" uuid references "better_supabase"."letterheads" ("id") on delete restrict,
-  "paper" text not null default 'A4' constraint bsb_print_formats_paper_check check ("paper" in ('A4', 'A5', 'Letter', 'Legal')),
-  "orientation" text not null default 'portrait' constraint bsb_print_formats_orientation_check check ("orientation" in ('portrait', 'landscape')),
-  "margins" jsonb not null default '{"top":20,"right":20,"bottom":20,"left":20}'::jsonb constraint bsb_print_formats_margins_check check (jsonb_typeof("margins") = 'object'),
-  "css" text constraint bsb_print_formats_css_check check (length("css") <= 20000),
-  "version" integer not null default 1 constraint bsb_print_formats_version_check check ("version" >= 1),
-  "active" boolean not null default true,
-  "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "legal_entity_id") references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict
+  "document_type"   text        not null constraint bsb_print_formats_document_type_check
+    check ("document_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "locale"          text        constraint bsb_print_formats_locale_check
+    check ("locale" is null or "locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
+  "name"            text        not null default 'default' constraint bsb_print_formats_name_check
+    check ("name" ~ '^[a-z][a-z0-9_-]{0,63}$'),
+  "letterhead_id"   uuid        references "better_supabase"."letterheads" ("id")
+    on delete restrict,
+  "paper"           text        not null default 'A4' constraint bsb_print_formats_paper_check
+    check ("paper" in ('A4', 'A5', 'Letter', 'Legal')),
+  "orientation"     text        not null default 'portrait'
+    constraint bsb_print_formats_orientation_check
+    check ("orientation" in ('portrait', 'landscape')),
+  "margins"         jsonb
+    not null default '{"top":20,"right":20,"bottom":20,"left":20}'::jsonb
+    constraint bsb_print_formats_margins_check check (jsonb_typeof("margins") = 'object'),
+  "css"             text        constraint bsb_print_formats_css_check
+    check (length("css") <= 20000),
+  "version"         integer     not null default 1 constraint bsb_print_formats_version_check
+    check ("version" >= 1),
+  "active"          boolean     not null default true,
+  "created_by"      uuid        references auth.users (id) on delete set null default auth.uid(),
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
+  foreign key ("tenant_id", "legal_entity_id")
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict
 );
-create unique index "print_formats_slot_idx" on "better_supabase"."print_formats" ("tenant_id", "document_type", "name", coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid), coalesce("locale", ''));
-create index "print_formats_letterhead_idx" on "better_supabase"."print_formats" ("letterhead_id") where "letterhead_id" is not null;
-create index "print_formats_entity_idx" on "better_supabase"."print_formats" ("tenant_id", "legal_entity_id") where "legal_entity_id" is not null;
-create index "print_formats_created_by_idx" on "better_supabase"."print_formats" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."print_formats" enable row level security;
+
+create unique index "print_formats_slot_idx"
+  on "better_supabase"."print_formats"
+  ("tenant_id", "document_type", "name", coalesce("legal_entity_id",
+  '00000000-0000-0000-0000-000000000000'::uuid), coalesce("locale", ''));
+
+create index "print_formats_letterhead_idx" on "better_supabase"."print_formats" ("letterhead_id")
+  where "letterhead_id" is not null;
+
+create index "print_formats_entity_idx"
+  on "better_supabase"."print_formats" ("tenant_id", "legal_entity_id")
+  where "legal_entity_id" is not null;
+
+create index "print_formats_created_by_idx" on "better_supabase"."print_formats" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."print_formats"
+  enable row level security;
+
 revoke all on "better_supabase"."print_formats" from public, anon, authenticated;
+
 grant select on "better_supabase"."print_formats" to authenticated;
+
 grant all on "better_supabase"."print_formats" to service_role;
+
 create policy bsb_print_formats_read on "better_supabase"."print_formats"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('print_formats.read'))));
 
 -- A PDF that was made: the format and letterhead as they were (copies, so a
 -- later edit leaves them alone), the SHA-256 of the HTML and of the PDF, and
 -- the path of the file in storage. Rows never change.
 create table "better_supabase"."printed_documents" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "document_type" text not null constraint bsb_printed_documents_document_type_check check ("document_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "document_id" text not null constraint bsb_printed_documents_document_id_check check (length("document_id") >= 1 and length("document_id") <= 200),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "document_type"   text        not null constraint bsb_printed_documents_document_type_check
+    check ("document_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "document_id"     text        not null constraint bsb_printed_documents_document_id_check
+    check (length("document_id") >= 1 and length("document_id") <= 200),
   "legal_entity_id" uuid,
-  "locale" text constraint bsb_printed_documents_locale_check check ("locale" is null or "locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
-  "format_id" uuid,
-  "format_version" integer not null,
-  "format" jsonb not null constraint bsb_printed_documents_format_check check (jsonb_typeof("format") = 'object'),
-  "letterhead" jsonb constraint bsb_printed_documents_letterhead_check check ("letterhead" is null or jsonb_typeof("letterhead") = 'object'),
-  "html_hash" text not null constraint bsb_printed_documents_html_hash_check check ("html_hash" ~ '^[0-9a-f]{64}$'),
-  "pdf_hash" text not null constraint bsb_printed_documents_pdf_hash_check check ("pdf_hash" ~ '^[0-9a-f]{64}$'),
-  "pdf_path" text constraint bsb_printed_documents_pdf_path_check check ("pdf_path" ~ '^[A-Za-z0-9][A-Za-z0-9._/ -]{0,254}$'),
-  "byte_size" bigint constraint bsb_printed_documents_byte_size_check check ("byte_size" is null or "byte_size" >= 0),
-  "renderer" text constraint bsb_printed_documents_renderer_check check (length("renderer") <= 100),
-  "printed_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "printed_at" timestamptz not null default now()
+  "locale"          text        constraint bsb_printed_documents_locale_check
+    check ("locale" is null or "locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
+  "format_id"       uuid,
+  "format_version"  integer     not null,
+  "format"          jsonb       not null constraint bsb_printed_documents_format_check
+    check (jsonb_typeof("format") = 'object'),
+  "letterhead"      jsonb       constraint bsb_printed_documents_letterhead_check
+    check ("letterhead" is null or jsonb_typeof("letterhead") = 'object'),
+  "html_hash"       text        not null constraint bsb_printed_documents_html_hash_check
+    check ("html_hash" ~ '^[0-9a-f]{64}$'),
+  "pdf_hash"        text        not null constraint bsb_printed_documents_pdf_hash_check
+    check ("pdf_hash" ~ '^[0-9a-f]{64}$'),
+  "pdf_path"        text        constraint bsb_printed_documents_pdf_path_check
+    check ("pdf_path" ~ '^[A-Za-z0-9][A-Za-z0-9._/ -]{0,254}$'),
+  "byte_size"       bigint      constraint bsb_printed_documents_byte_size_check
+    check ("byte_size" is null or "byte_size" >= 0),
+  "renderer"        text        constraint bsb_printed_documents_renderer_check
+    check (length("renderer") <= 100),
+  "printed_by"      uuid        references auth.users (id) on delete set null default auth.uid(),
+  "printed_at"      timestamptz not null default now()
 );
-create index "printed_documents_document_idx" on "better_supabase"."printed_documents" ("tenant_id", "document_type", "document_id", "printed_at" desc);
-create index "printed_documents_printed_by_idx" on "better_supabase"."printed_documents" ("printed_by") where "printed_by" is not null;
-alter table "better_supabase"."printed_documents" enable row level security;
+
+create index "printed_documents_document_idx"
+  on "better_supabase"."printed_documents"
+  ("tenant_id", "document_type", "document_id", "printed_at" desc);
+
+create index "printed_documents_printed_by_idx"
+  on "better_supabase"."printed_documents" ("printed_by")
+  where "printed_by" is not null;
+
+alter table "better_supabase"."printed_documents"
+  enable row level security;
+
 revoke all on "better_supabase"."printed_documents" from public, anon, authenticated;
+
 grant select on "better_supabase"."printed_documents" to authenticated;
+
 grant all on "better_supabase"."printed_documents" to service_role;
+
 create policy bsb_printed_documents_read on "better_supabase"."printed_documents"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('print_formats.read'))));
 
 -- Saves the letterhead of a legal entity (null for the organization) under a
@@ -113,12 +190,17 @@ create policy bsb_printed_documents_read on "better_supabase"."printed_documents
 -- returns the row as it is. fields: { logoPath, senderName, address,
 -- registration, taxId, bank, footer, active, expectedVersion }. expectedVersion
 -- is the updatedAt the caller read; a changed row raises STALE_WRITE.
-create or replace function "better_supabase"."upsert_letterhead"(tenant uuid, name text default 'default', legal_entity_id uuid default null, fields jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_letterhead" (
+  tenant          uuid,
+  name            text  default 'default',
+  legal_entity_id uuid  default null,
+  fields          jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_name text := coalesce(nullif(btrim(upsert_letterhead.name), ''), 'default');
@@ -165,7 +247,14 @@ begin
       "version" = x."version" + 1, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('letterhead.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version"), 'letterheads/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
+    perform "better_supabase".emit_event(
+    'letterhead.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version"),
+    'letterheads/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/print-formats'
+  );
   perform better_supabase.audit_event(
     event_type => 'letterhead.updated',
     category => 'data',
@@ -182,7 +271,14 @@ begin
       nullif(v_fields ->> 'address', ''), nullif(v_fields ->> 'registration', ''), nullif(v_fields ->> 'taxId', ''), nullif(v_fields ->> 'bank', ''),
       nullif(v_fields ->> 'footer', ''), coalesce((v_fields ->> 'active')::boolean, true))
     returning * into v_row;
-    perform "better_supabase".emit_event('letterhead.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version"), 'letterheads/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
+    perform "better_supabase".emit_event(
+    'letterhead.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version"),
+    'letterheads/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/print-formats'
+  );
   perform better_supabase.audit_event(
     event_type => 'letterhead.created',
     category => 'data',
@@ -200,19 +296,32 @@ begin
       'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_letterhead"(uuid, text, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_letterhead"(uuid, text, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_letterhead"(uuid, text, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_letterhead"(uuid, text, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Saves the print format of a slot: a document type, a legal entity (null for
 -- the organization), a locale (null for any) and a name. fields: {
 -- letterheadId, paper, orientation, margins, css, active, expectedVersion }.
 -- expectedVersion is the updatedAt the caller read; a changed row raises STALE_WRITE.
-create or replace function "better_supabase"."upsert_print_format"(tenant uuid, document_type text, fields jsonb default '{}', legal_entity_id uuid default null, locale text default null, name text default 'default')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_print_format" (
+  tenant          uuid,
+  document_type   text,
+  fields          jsonb default '{}',
+  legal_entity_id uuid  default null,
+  locale          text  default null,
+  name            text  default 'default'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_name text := coalesce(nullif(btrim(upsert_print_format.name), ''), 'default');
@@ -258,7 +367,14 @@ begin
       "version" = x."version" + 1, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('print_format.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version"), 'print-formats/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
+    perform "better_supabase".emit_event(
+    'print_format.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version"),
+    'print-formats/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/print-formats'
+  );
   perform better_supabase.audit_event(
     event_type => 'print_format.updated',
     category => 'data',
@@ -276,7 +392,14 @@ begin
       coalesce(v_fields -> 'margins', '{"top":20,"right":20,"bottom":20,"left":20}'::jsonb), nullif(v_fields ->> 'css', ''),
       coalesce((v_fields ->> 'active')::boolean, true))
     returning * into v_row;
-    perform "better_supabase".emit_event('print_format.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version"), 'print-formats/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
+    perform "better_supabase".emit_event(
+    'print_format.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version"),
+    'print-formats/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/print-formats'
+  );
   perform better_supabase.audit_event(
     event_type => 'print_format.created',
     category => 'data',
@@ -294,17 +417,26 @@ begin
       'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_print_format"(uuid, text, jsonb, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_print_format"(uuid, text, jsonb, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_print_format"(uuid, text, jsonb, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_print_format"(uuid, text, jsonb, uuid, text, text)
+  to authenticated, service_role;
 
 -- The letterheads of an organization, entity ones first.
-create or replace function "better_supabase"."list_letterheads"(tenant uuid, legal_entity_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_letterheads" (
+  tenant          uuid,
+  legal_entity_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_letterheads.tenant, 'print_formats.read'), false)) then
@@ -321,17 +453,25 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_letterheads"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."list_letterheads"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_letterheads"(uuid, uuid)
+  to authenticated, service_role;
 
 -- The print formats of an organization by document type, entity and locale.
-create or replace function "better_supabase"."list_print_formats"(tenant uuid, document_type text default null, legal_entity_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_print_formats" (
+  tenant          uuid,
+  document_type   text default null,
+  legal_entity_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_print_formats.tenant, 'print_formats.read'), false)) then
@@ -349,20 +489,32 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_print_formats"(uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."list_print_formats"(uuid, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_print_formats"(uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_print_formats"(uuid, text, uuid)
+  to authenticated, service_role;
 
 -- The format a document prints with, and its letterhead. The entity's own
 -- format beats the organization's, and inside each the exact locale beats a
 -- format for any locale. The letterhead is the format's, else the entity's
 -- 'default' one, else the organization's.
-create or replace function "better_supabase"."resolve_print_format"(tenant uuid, document_type text, legal_entity_id uuid default null, locale text default null, name text default 'default')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_print_format" (
+  tenant          uuid,
+  document_type   text,
+  legal_entity_id uuid default null,
+  locale          text default null,
+  name            text default 'default'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_name text := coalesce(nullif(btrim(resolve_print_format.name), ''), 'default');
@@ -400,19 +552,37 @@ begin
       'createdAt', v_head."created_at", 'updatedAt', v_head."updated_at") end);
 end;
 $$;
-revoke execute on function "better_supabase"."resolve_print_format"(uuid, text, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."resolve_print_format"(uuid, text, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."resolve_print_format"(uuid, text, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."resolve_print_format"(uuid, text, uuid, text, text)
+  to authenticated, service_role;
 
 -- Records a PDF that was made: the format and letterhead as they were, the
 -- hash of the HTML and of the PDF, and where the file is stored (a storage
 -- path, never a URL). The row never changes, so a later edit of the letterhead
 -- leaves it as issued.
-create or replace function "better_supabase"."record_printed_document"(tenant uuid, document_type text, document_id text, html_hash text, pdf_hash text, pdf_path text default null, byte_size bigint default null, renderer text default null, legal_entity_id uuid default null, locale text default null, name text default 'default')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_printed_document" (
+  tenant          uuid,
+  document_type   text,
+  document_id     text,
+  html_hash       text,
+  pdf_hash        text,
+  pdf_path        text   default null,
+  byte_size       bigint default null,
+  renderer        text   default null,
+  legal_entity_id uuid   default null,
+  locale          text   default null,
+  name            text   default 'default'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_resolved jsonb;
@@ -430,7 +600,14 @@ begin
     (v_resolved ->> 'id')::uuid, (v_resolved ->> 'version')::integer, v_resolved - 'letterhead', v_resolved -> 'letterhead',
     record_printed_document.html_hash, record_printed_document.pdf_hash, nullif(record_printed_document.pdf_path, ''), record_printed_document.byte_size, nullif(record_printed_document.renderer, ''))
   returning * into v_row;
-  perform "better_supabase".emit_event('printed_document.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'formatVersion', v_row."format_version", 'pdfHash', v_row."pdf_hash"), 'printed-documents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
+  perform "better_supabase".emit_event(
+    'printed_document.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'formatVersion', v_row."format_version", 'pdfHash', v_row."pdf_hash"),
+    'printed-documents/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/print-formats'
+  );
   perform better_supabase.audit_event(
     event_type => 'printed_document.created',
     category => 'data',
@@ -448,18 +625,33 @@ begin
       'printedBy', v_row."printed_by", 'printedAt', v_row."printed_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_printed_document"(uuid, text, text, text, text, text, bigint, text, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."record_printed_document"(uuid, text, text, text, text, text, bigint, text, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_printed_document"(uuid, text, text, text, text, text, bigint, text,
+    uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."record_printed_document"(uuid, text, text, text, text, text, bigint, text,
+    uuid, text, text)
+  to authenticated, service_role;
 
 -- The PDFs made for a document, latest first. The first one is the issued
 -- document: print it again from its own format and letterhead snapshots.
-create or replace function "better_supabase"."list_printed_documents"(tenant uuid, document_type text default null, document_id text default null, max_rows integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_printed_documents" (
+  tenant        uuid,
+  document_type text    default null,
+  document_id   text    default null,
+  max_rows      integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_printed_documents.tenant, 'print_formats.read'), false)) then
@@ -482,154 +674,309 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_printed_documents"(uuid, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_printed_documents"(uuid, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_printed_documents"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_printed_documents"(uuid, text, text, integer)
+  to authenticated, service_role;
 
 -- Printed documents are append-only.
 create or replace function "better_supabase"."printed_documents_guard"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   raise exception 'printed documents never change: print the document again instead' using errcode = 'PT409', hint = 'PRINT_FORMATS_APPEND_ONLY';
 end;
 $$;
-revoke execute on function "better_supabase"."printed_documents_guard"() from public, anon, authenticated;
-create trigger "bsb_printed_documents_guard" before update or delete on "better_supabase"."printed_documents"
-  for each row execute function "better_supabase"."printed_documents_guard"();
+
+revoke execute
+  on function "better_supabase"."printed_documents_guard"()
+  from public, anon, authenticated;
+
+create trigger "bsb_printed_documents_guard"
+  before update or delete on "better_supabase"."printed_documents"
+  for each row
+  execute function "better_supabase"."printed_documents_guard"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."letterheads" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."letterheads"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('print_formats.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."letterheads" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."letterheads"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."letterheads" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."letterheads"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."letterheads" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."print_formats" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('print_formats.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."print_formats" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."print_formats" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."print_formats" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."printed_documents" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('print_formats.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."printed_documents" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."printed_documents" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."printed_documents" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."letterheads"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."letterheads"
+create policy bsb_tenant_scope_select on "better_supabase"."print_formats"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('print_formats.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."print_formats"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."print_formats"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."print_formats"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."printed_documents"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('print_formats.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."printed_documents"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."printed_documents"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."printed_documents"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."letterheads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."print_formats"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.letterheads deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"letterhead","event_prefix":"letterhead"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.print_formats deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"print_format","event_prefix":"print_format"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.printed_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"printed_document","event_prefix":"printed_document"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.letterheads deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"letterhead","event_prefix":"letterhead"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.print_formats deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"print_format","event_prefix":"print_format"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.printed_documents deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"printed_document","event_prefix":"printed_document"}');
 
 -- blocks.print-formats.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_letterhead"(tenant uuid, name text default 'default', legal_entity_id uuid default null, fields jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_letterhead"($1, $2, $3, $4) $$;
+create or replace function "api"."upsert_letterhead" (
+  tenant          uuid,
+  name            text  default 'default',
+  legal_entity_id uuid  default null,
+  fields          jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_letterhead"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."upsert_letterhead"(uuid, text, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_letterhead"(uuid, text, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."upsert_print_format"(tenant uuid, document_type text, fields jsonb default '{}', legal_entity_id uuid default null, locale text default null, name text default 'default')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_print_format"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."upsert_print_format"(uuid, text, jsonb, uuid, text, text) from public, anon;
-grant execute on function "api"."upsert_print_format"(uuid, text, jsonb, uuid, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."upsert_letterhead"(uuid, text, uuid, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."list_letterheads"(tenant uuid, legal_entity_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_letterheads"($1, $2) $$;
+create or replace function "api"."upsert_print_format" (
+  tenant          uuid,
+  document_type   text,
+  fields          jsonb default '{}',
+  legal_entity_id uuid  default null,
+  locale          text  default null,
+  name            text  default 'default'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_print_format"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."upsert_print_format"(uuid, text, jsonb, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_print_format"(uuid, text, jsonb, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_letterheads" (
+  tenant          uuid,
+  legal_entity_id uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_letterheads"($1, $2) $$;
+
 revoke execute on function "api"."list_letterheads"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."list_letterheads"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."list_print_formats"(tenant uuid, document_type text default null, legal_entity_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_print_formats"($1, $2, $3) $$;
+create or replace function "api"."list_print_formats" (
+  tenant          uuid,
+  document_type   text default null,
+  legal_entity_id uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_print_formats"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_print_formats"(uuid, text, uuid) from public, anon;
-grant execute on function "api"."list_print_formats"(uuid, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."resolve_print_format"(tenant uuid, document_type text, legal_entity_id uuid default null, locale text default null, name text default 'default')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resolve_print_format"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."resolve_print_format"(uuid, text, uuid, text, text) from public, anon;
-grant execute on function "api"."resolve_print_format"(uuid, text, uuid, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."list_print_formats"(uuid, text, uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."record_printed_document"(tenant uuid, document_type text, document_id text, html_hash text, pdf_hash text, pdf_path text default null, byte_size bigint default null, renderer text default null, legal_entity_id uuid default null, locale text default null, name text default 'default')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_printed_document"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
-revoke execute on function "api"."record_printed_document"(uuid, text, text, text, text, text, bigint, text, uuid, text, text) from public, anon;
-grant execute on function "api"."record_printed_document"(uuid, text, text, text, text, text, bigint, text, uuid, text, text) to authenticated, service_role;
+create or replace function "api"."resolve_print_format" (
+  tenant          uuid,
+  document_type   text,
+  legal_entity_id uuid default null,
+  locale          text default null,
+  name            text default 'default'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resolve_print_format"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."list_printed_documents"(tenant uuid, document_type text default null, document_id text default null, max_rows integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_printed_documents"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_printed_documents"(uuid, text, text, integer) from public, anon;
-grant execute on function "api"."list_printed_documents"(uuid, text, text, integer) to authenticated, service_role;
+revoke execute
+  on function "api"."resolve_print_format"(uuid, text, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."resolve_print_format"(uuid, text, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."record_printed_document" (
+  tenant          uuid,
+  document_type   text,
+  document_id     text,
+  html_hash       text,
+  pdf_hash        text,
+  pdf_path        text   default null,
+  byte_size       bigint default null,
+  renderer        text   default null,
+  legal_entity_id uuid   default null,
+  locale          text   default null,
+  name            text   default 'default'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_printed_document"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
+
+revoke execute
+  on function
+    "api"."record_printed_document"(uuid, text, text, text, text, text, bigint, text, uuid, text,
+    text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."record_printed_document"(uuid, text, text, text, text, text, bigint, text, uuid, text,
+    text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_printed_documents" (
+  tenant        uuid,
+  document_type text    default null,
+  document_id   text    default null,
+  max_rows      integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_printed_documents"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."list_printed_documents"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_printed_documents"(uuid, text, text, integer)
+  to authenticated, service_role;

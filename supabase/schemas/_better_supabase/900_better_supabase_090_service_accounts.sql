@@ -1,6 +1,6 @@
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:3658db15151709da45f0127bff9abbe85286446977baeeef2e9574675000ab68
+-- @bsb-hash sha256:f6a50b86f9d3eaebf28333b243c84cc010c7c2f46280b31b18e8d3a273dbc941
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,27 +11,40 @@
 -- membership like any member. Organization-owned workflow versions and
 -- service webhook endpoints run as the tenant's default principal.
 create table "better_supabase"."service_principals" (
-  "id" uuid primary key references auth.users (id) on delete cascade,
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_service_principals_name_check check (length("name") >= 1 and length("name") <= 120),
-  "role" text not null constraint bsb_service_principals_role_check check (length("role") >= 1 and length("role") <= 200),
-  "is_default" boolean not null default false,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
+  "id"          uuid        primary key references auth.users (id) on delete cascade,
+  "tenant_id"   uuid        not null,
+  "name"        text        not null constraint bsb_service_principals_name_check
+    check (length("name") >= 1 and length("name") <= 120),
+  "role"        text        not null constraint bsb_service_principals_role_check
+    check (length("role") >= 1 and length("role") <= 200),
+  "is_default"  boolean     not null default false,
+  "created_by"  uuid        references auth.users (id) on delete set null,
+  "created_at"  timestamptz not null default now(),
   "disabled_at" timestamptz,
   unique ("tenant_id", "name")
 );
+
 create index service_principals_tenant_idx on "better_supabase"."service_principals" ("tenant_id");
-create index service_principals_created_by_idx on "better_supabase"."service_principals" ("created_by");
-create unique index service_principals_default_idx on "better_supabase"."service_principals" ("tenant_id")
+
+create index service_principals_created_by_idx
+  on "better_supabase"."service_principals" ("created_by");
+
+create unique index service_principals_default_idx
+  on "better_supabase"."service_principals" ("tenant_id")
   where "is_default" and "disabled_at" is null;
-alter table "better_supabase"."service_principals" enable row level security;
+
+alter table "better_supabase"."service_principals"
+  enable row level security;
+
 revoke all on "better_supabase"."service_principals" from public, anon, authenticated;
+
 grant select on "better_supabase"."service_principals" to authenticated;
+
 grant all on "better_supabase"."service_principals" to service_role;
 
 create policy bsb_service_principals_read on "better_supabase"."service_principals"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('service_accounts.read'))));
 
 -- Registers an auth.users row the service created for a principal and adds
@@ -40,12 +53,19 @@ create policy bsb_service_principals_read on "better_supabase"."service_principa
 -- never becomes one. With created_by, that member needs the manage
 -- permission and may assign role. Service role only.
 
-create or replace function "better_supabase"."register_service_principal"(principal uuid, tenant uuid, name text, role text, is_default boolean default false, created_by uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."register_service_principal" (
+  principal  uuid,
+  tenant     uuid,
+  name       text,
+  role       text,
+  is_default boolean default false,
+  created_by uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
@@ -80,7 +100,14 @@ begin
     register_service_principal.role, coalesce(register_service_principal.is_default, false), register_service_principal.created_by);
   insert into "public"."memberships" ("organization_id", "user_id", "role")
   values (register_service_principal.tenant, register_service_principal.principal, (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((register_service_principal.role)::text, (null::"better_supabase"."roles")."id") or r."key" = (register_service_principal.role)::text) order by coalesce(r."id" = better_supabase.try_column_type((register_service_principal.role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1));
-  perform "better_supabase".emit_event('service_principal.created', jsonb_build_object('organizationId', register_service_principal.tenant::text, 'id', register_service_principal.principal, 'name', register_service_principal.name, 'role', register_service_principal.role), 'service-principals/' || register_service_principal.principal::text, (register_service_principal.tenant)::text, null, 'better-supabase/service-accounts');
+  perform "better_supabase".emit_event(
+    'service_principal.created',
+    jsonb_build_object('organizationId', register_service_principal.tenant::text, 'id', register_service_principal.principal, 'name', register_service_principal.name, 'role', register_service_principal.role),
+    'service-principals/' || register_service_principal.principal::text,
+    (register_service_principal.tenant)::text,
+    null,
+    'better-supabase/service-accounts'
+  );
   perform better_supabase.audit_event(
     event_type => 'service_principal.created',
     category => 'access',
@@ -96,17 +123,27 @@ begin
     'isDefault', coalesce(register_service_principal.is_default, false));
 end;
 $$;
-revoke execute on function "better_supabase"."register_service_principal"(uuid, uuid, text, text, boolean, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."register_service_principal"(uuid, uuid, text, text, boolean, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."register_service_principal"(uuid, uuid, text, text, boolean, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."register_service_principal"(uuid, uuid, text, text, boolean, uuid)
+  to service_role;
 
 -- Changes a principal's role and its membership. Service role only; with
 -- created_by, that member needs the manage permission and may assign role.
-create or replace function "better_supabase"."set_service_principal_role"(principal uuid, role text, created_by uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_service_principal_role" (
+  principal  uuid,
+  role       text,
+  created_by uuid default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."service_principals";
@@ -133,7 +170,14 @@ begin
   update "better_supabase"."service_principals" set "role" = set_service_principal_role.role where "id" = v_row."id";
   update "public"."memberships" set "role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((set_service_principal_role.role)::text, (null::"better_supabase"."roles")."id") or r."key" = (set_service_principal_role.role)::text) order by coalesce(r."id" = better_supabase.try_column_type((set_service_principal_role.role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
   where "organization_id" = v_row."tenant_id" and "user_id" = v_row."id";
-  perform "better_supabase".emit_event('service_principal.role_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'role', set_service_principal_role.role), 'service-principals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/service-accounts');
+  perform "better_supabase".emit_event(
+    'service_principal.role_changed',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'role', set_service_principal_role.role),
+    'service-principals/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/service-accounts'
+  );
   perform better_supabase.audit_event(
     event_type => 'service_principal.role_changed',
     category => 'access',
@@ -147,18 +191,27 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."set_service_principal_role"(uuid, text, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_service_principal_role"(uuid, text, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."set_service_principal_role"(uuid, text, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_service_principal_role"(uuid, text, uuid)
+  to service_role;
 
 -- Switches a principal off: it loses its membership and stops being the
 -- default, so workflow steps and deliveries that resolve to it are refused.
 -- The auth.users row stays for the audit trail. Service role only.
-create or replace function "better_supabase"."disable_service_principal"(principal uuid, created_by uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."disable_service_principal" (
+  principal  uuid,
+  created_by uuid default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."service_principals";
@@ -178,7 +231,14 @@ begin
   end if;
   update "better_supabase"."service_principals" set "disabled_at" = now(), "is_default" = false where "id" = v_row."id";
   delete from "public"."memberships" where "organization_id" = v_row."tenant_id" and "user_id" = v_row."id";
-  perform "better_supabase".emit_event('service_principal.disabled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"), 'service-principals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/service-accounts');
+  perform "better_supabase".emit_event(
+    'service_principal.disabled',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"),
+    'service-principals/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/service-accounts'
+  );
   perform better_supabase.audit_event(
     event_type => 'service_principal.disabled',
     category => 'access',
@@ -192,32 +252,44 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."disable_service_principal"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."disable_service_principal"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."disable_service_principal"(uuid, uuid) to service_role;
 
 -- The tenant's default principal, or null. Workflow builder and webhook
 -- delivery resolve organization-owned work to it.
-create or replace function "better_supabase"."default_service_principal"(tenant uuid)
-returns uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."default_service_principal" (
+  tenant uuid
+)
+  returns uuid
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select p."id" from "better_supabase"."service_principals" p
   where p."tenant_id" = default_service_principal.tenant and p."is_default" and p."disabled_at" is null
 $$;
-revoke execute on function "better_supabase"."default_service_principal"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."default_service_principal"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."default_service_principal"(uuid) to service_role;
 
 -- The tenant's principals the caller may read, through the read policy.
-create or replace function "better_supabase"."service_principals_list"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."service_principals_list" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', p."id", 'name', p."name", 'role', p."role", 'isDefault', p."is_default",
     'createdBy', p."created_by", 'createdAt', p."created_at", 'disabledAt', p."disabled_at"
@@ -225,17 +297,24 @@ as $$
   from "better_supabase"."service_principals" p
   where p."tenant_id" = service_principals_list.tenant
 $$;
+
 revoke execute on function "better_supabase"."service_principals_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."service_principals_list"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."service_principals_list"(uuid)
+  to authenticated, service_role;
 
 -- The tenant's principals the caller may read, as a keyset page, by name (ADR 1077). filters is { role, isDefault, disabled (each a value or a list), search, sort (name, createdAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_service_principals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_service_principals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_service_principals.filters, '{}'::jsonb);
@@ -267,9 +346,51 @@ begin
       select (case v_facet when 'role' then (x."role"::text)::text when 'isDefault' then (x."is_default"::text)::text when 'disabled' then ((x."disabled_at" is not null)::text)::text end) as v
       from "better_supabase"."service_principals" x
       where x."tenant_id" = page_service_principals.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or x."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (not (v_filters -> 'disabled' is not null and jsonb_typeof(v_filters -> 'disabled') <> 'null' and not (jsonb_typeof(v_filters -> 'disabled') = 'array' and jsonb_array_length(v_filters -> 'disabled') = 0)) or (x."disabled_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'disabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'disabled')) else array[v_filters ->> 'disabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or x."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'disabled' is not null
+        and jsonb_typeof(v_filters -> 'disabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'disabled') = 'array'
+          and jsonb_array_length(v_filters -> 'disabled') = 0
+        )
+      )
+      or (x."disabled_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'disabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'disabled'))
+        else array[v_filters ->> 'disabled']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -285,9 +406,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."service_principals" x
       where x."tenant_id" = page_service_principals.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or x."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (not (v_filters -> 'disabled' is not null and jsonb_typeof(v_filters -> 'disabled') <> 'null' and not (jsonb_typeof(v_filters -> 'disabled') = 'array' and jsonb_array_length(v_filters -> 'disabled') = 0)) or (x."disabled_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'disabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'disabled')) else array[v_filters ->> 'disabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or x."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'disabled' is not null
+        and jsonb_typeof(v_filters -> 'disabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'disabled') = 'array'
+          and jsonb_array_length(v_filters -> 'disabled') = 0
+        )
+      )
+      or (x."disabled_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'disabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'disabled'))
+        else array[v_filters ->> 'disabled']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -315,9 +478,51 @@ begin
     from (
       select * from "better_supabase"."service_principals" x
       where x."tenant_id" = page_service_principals.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or x."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (not (v_filters -> 'disabled' is not null and jsonb_typeof(v_filters -> 'disabled') <> 'null' and not (jsonb_typeof(v_filters -> 'disabled') = 'array' and jsonb_array_length(v_filters -> 'disabled') = 0)) or (x."disabled_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'disabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'disabled')) else array[v_filters ->> 'disabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or x."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'disabled' is not null
+        and jsonb_typeof(v_filters -> 'disabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'disabled') = 'array'
+          and jsonb_array_length(v_filters -> 'disabled') = 0
+        )
+      )
+      or (x."disabled_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'disabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'disabled'))
+        else array[v_filters ->> 'disabled']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -340,11 +545,59 @@ begin
     from (
       select * from "better_supabase"."service_principals" x
       where x."tenant_id" = page_service_principals.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or x."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (not (v_filters -> 'disabled' is not null and jsonb_typeof(v_filters -> 'disabled') <> 'null' and not (jsonb_typeof(v_filters -> 'disabled') = 'array' and jsonb_array_length(v_filters -> 'disabled') = 0)) or (x."disabled_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'disabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'disabled')) else array[v_filters ->> 'disabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or x."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'disabled' is not null
+        and jsonb_typeof(v_filters -> 'disabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'disabled') = 'array'
+          and jsonb_array_length(v_filters -> 'disabled') = 0
+        )
+      )
+      or (x."disabled_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'disabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'disabled'))
+        else array[v_filters ->> 'disabled']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -365,9 +618,51 @@ begin
     from (
       select * from "better_supabase"."service_principals" x
       where x."tenant_id" = page_service_principals.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or x."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (not (v_filters -> 'disabled' is not null and jsonb_typeof(v_filters -> 'disabled') <> 'null' and not (jsonb_typeof(v_filters -> 'disabled') = 'array' and jsonb_array_length(v_filters -> 'disabled') = 0)) or (x."disabled_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'disabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'disabled')) else array[v_filters ->> 'disabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or x."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'disabled' is not null
+        and jsonb_typeof(v_filters -> 'disabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'disabled') = 'array'
+          and jsonb_array_length(v_filters -> 'disabled') = 0
+        )
+      )
+      or (x."disabled_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'disabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'disabled'))
+        else array[v_filters ->> 'disabled']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -390,11 +685,59 @@ begin
     from (
       select * from "better_supabase"."service_principals" x
       where x."tenant_id" = page_service_principals.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or x."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (not (v_filters -> 'disabled' is not null and jsonb_typeof(v_filters -> 'disabled') <> 'null' and not (jsonb_typeof(v_filters -> 'disabled') = 'array' and jsonb_array_length(v_filters -> 'disabled') = 0)) or (x."disabled_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'disabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'disabled')) else array[v_filters ->> 'disabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or x."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'disabled' is not null
+        and jsonb_typeof(v_filters -> 'disabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'disabled') = 'array'
+          and jsonb_array_length(v_filters -> 'disabled') = 0
+        )
+      )
+      or (x."disabled_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'disabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'disabled'))
+        else array[v_filters ->> 'disabled']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -415,9 +758,51 @@ begin
     from (
       select * from "better_supabase"."service_principals" x
       where x."tenant_id" = page_service_principals.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or x."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (not (v_filters -> 'disabled' is not null and jsonb_typeof(v_filters -> 'disabled') <> 'null' and not (jsonb_typeof(v_filters -> 'disabled') = 'array' and jsonb_array_length(v_filters -> 'disabled') = 0)) or (x."disabled_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'disabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'disabled')) else array[v_filters ->> 'disabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or x."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'disabled' is not null
+        and jsonb_typeof(v_filters -> 'disabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'disabled') = 'array'
+          and jsonb_array_length(v_filters -> 'disabled') = 0
+        )
+      )
+      or (x."disabled_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'disabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'disabled'))
+        else array[v_filters ->> 'disabled']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -440,11 +825,59 @@ begin
     from (
       select * from "better_supabase"."service_principals" x
       where x."tenant_id" = page_service_principals.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or x."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (not (v_filters -> 'disabled' is not null and jsonb_typeof(v_filters -> 'disabled') <> 'null' and not (jsonb_typeof(v_filters -> 'disabled') = 'array' and jsonb_array_length(v_filters -> 'disabled') = 0)) or (x."disabled_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'disabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'disabled')) else array[v_filters ->> 'disabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or x."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'disabled' is not null
+        and jsonb_typeof(v_filters -> 'disabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'disabled') = 'array'
+          and jsonb_array_length(v_filters -> 'disabled') = 0
+        )
+      )
+      or (x."disabled_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'disabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'disabled'))
+        else array[v_filters ->> 'disabled']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -457,9 +890,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."service_principals" x
       where x."tenant_id" = page_service_principals.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or x."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (not (v_filters -> 'disabled' is not null and jsonb_typeof(v_filters -> 'disabled') <> 'null' and not (jsonb_typeof(v_filters -> 'disabled') = 'array' and jsonb_array_length(v_filters -> 'disabled') = 0)) or (x."disabled_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'disabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'disabled')) else array[v_filters ->> 'disabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or x."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'disabled' is not null
+        and jsonb_typeof(v_filters -> 'disabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'disabled') = 'array'
+          and jsonb_array_length(v_filters -> 'disabled') = 0
+        )
+      )
+      or (x."disabled_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'disabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'disabled'))
+        else array[v_filters ->> 'disabled']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -469,86 +944,147 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_service_principals"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_service_principals"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_service_principals"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_service_principals"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."service_principals" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."service_principals"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('service_accounts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."service_principals" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."service_principals"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."service_principals" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."service_principals"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."service_principals"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.service-accounts.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."register_service_principal"(principal uuid, tenant uuid, name text, role text, is_default boolean default false, created_by uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."register_service_principal"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."register_service_principal"(uuid, uuid, text, text, boolean, uuid) from public, anon, authenticated;
-grant execute on function "api"."register_service_principal"(uuid, uuid, text, text, boolean, uuid) to service_role;
+create or replace function "api"."register_service_principal" (
+  principal  uuid,
+  tenant     uuid,
+  name       text,
+  role       text,
+  is_default boolean default false,
+  created_by uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."register_service_principal"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."set_service_principal_role"(principal uuid, role text, created_by uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_service_principal_role"($1, $2, $3) $$;
-revoke execute on function "api"."set_service_principal_role"(uuid, text, uuid) from public, anon, authenticated;
+revoke execute
+  on function "api"."register_service_principal"(uuid, uuid, text, text, boolean, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."register_service_principal"(uuid, uuid, text, text, boolean, uuid)
+  to service_role;
+
+create or replace function "api"."set_service_principal_role" (
+  principal  uuid,
+  role       text,
+  created_by uuid default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_service_principal_role"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."set_service_principal_role"(uuid, text, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."set_service_principal_role"(uuid, text, uuid) to service_role;
 
-create or replace function "api"."disable_service_principal"(principal uuid, created_by uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."disable_service_principal"($1, $2) $$;
-revoke execute on function "api"."disable_service_principal"(uuid, uuid) from public, anon, authenticated;
+create or replace function "api"."disable_service_principal" (
+  principal  uuid,
+  created_by uuid default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."disable_service_principal"($1, $2) $$;
+
+revoke execute
+  on function "api"."disable_service_principal"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."disable_service_principal"(uuid, uuid) to service_role;
 
-create or replace function "api"."default_service_principal"(tenant uuid)
-returns uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."default_service_principal"($1) $$;
+create or replace function "api"."default_service_principal" (
+  tenant uuid
+)
+  returns uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."default_service_principal"($1) $$;
+
 revoke execute on function "api"."default_service_principal"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."default_service_principal"(uuid) to service_role;
 
-create or replace function "api"."service_principals_list"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."service_principals_list"($1) $$;
+create or replace function "api"."service_principals_list" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."service_principals_list"($1) $$;
+
 revoke execute on function "api"."service_principals_list"(uuid) from public, anon;
+
 grant execute on function "api"."service_principals_list"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_service_principals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_service_principals"($1, $2) $$;
+create or replace function "api"."page_service_principals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_service_principals"($1, $2) $$;
+
 revoke execute on function "api"."page_service_principals"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_service_principals"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "api"."page_service_principals"(uuid, jsonb)
+  to authenticated, service_role;

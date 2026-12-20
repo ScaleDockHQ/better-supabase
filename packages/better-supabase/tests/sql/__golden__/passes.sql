@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:1c63809c3ae25bb6e2c1d7bda80836381dd6a543bd3c4b2601d3c5b31d1b5147
+-- @bsb-hash sha256:f9136ad6a818954546e3694c1f36924a62123ddbc2b40451b650cfce64c7a32f
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -303,8 +303,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -320,8 +348,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -346,10 +402,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -367,8 +457,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -388,10 +506,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -409,8 +561,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -430,10 +610,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."starts_at" >= (v_after ->> 0)::timestamptz and ((x."starts_at" > (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."starts_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."starts_at" > (v_after ->> 0)::timestamptz)
+            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -451,8 +665,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."starts_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" desc, x."id" desc
@@ -472,10 +714,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -493,8 +769,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) desc, x."id" desc
@@ -509,8 +813,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -596,7 +928,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:d6396b64a3b39b6f6b7313cd90104ccec84def378aeb133f2cb599da89a505a5
+-- @bsb-hash sha256:24b4a1c123343c18da6b8769700e2bcf572b789c412dadc183d88e1784b30de3
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -730,7 +1062,14 @@ begin
     case when issue_pass.booking_id is not null then coalesce(issue_pass.uses_allowed, 1) else issue_pass.uses_allowed end,
     coalesce(issue_pass.starts_at, now()), v_until, encode(extensions.gen_random_bytes(16), 'hex'), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('pass.issued', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'kind', v_row."kind", 'holderUserId', v_row."holder_id", 'bookingId', v_row."booking_id"), 'passes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/passes');
+  perform "better_supabase".emit_event(
+    'pass.issued',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'kind', v_row."kind", 'holderUserId', v_row."holder_id", 'bookingId', v_row."booking_id"),
+    'passes/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/passes'
+  );
   perform better_supabase.audit_event(
     event_type => 'pass.issued',
     category => 'access',
@@ -768,7 +1107,14 @@ begin
     update "better_supabase"."passes" x set "status" = 'revoked', "revoked_at" = now(), "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
-    perform "better_supabase".emit_event('pass.revoked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"), 'passes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/passes');
+    perform "better_supabase".emit_event(
+    'pass.revoked',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"),
+    'passes/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/passes'
+  );
   perform better_supabase.audit_event(
     event_type => 'pass.revoked',
     category => 'access',
@@ -879,9 +1225,23 @@ begin
     update "better_supabase"."passes" x set "uses" = x."uses" + 1, "updated_at" = now()
       where x."id" = v_pass."id"
       returning * into v_pass;
-    perform "better_supabase".emit_event('pass.admitted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."pass_id", 'checkInId', v_row."id", 'resourceId', v_row."resource_id", 'bookingId', v_row."booking_id"), 'passes/' || v_row."pass_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/passes');
+    perform "better_supabase".emit_event(
+    'pass.admitted',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."pass_id", 'checkInId', v_row."id", 'resourceId', v_row."resource_id", 'bookingId', v_row."booking_id"),
+    'passes/' || v_row."pass_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/passes'
+  );
   else
-    perform "better_supabase".emit_event('pass.rejected', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."pass_id", 'checkInId', v_row."id", 'resourceId', v_row."resource_id", 'bookingId', v_row."booking_id", 'reason', v_row."reason"), 'passes/' || v_row."pass_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/passes');
+    perform "better_supabase".emit_event(
+    'pass.rejected',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."pass_id", 'checkInId', v_row."id", 'resourceId', v_row."resource_id", 'bookingId', v_row."booking_id", 'reason', v_row."reason"),
+    'passes/' || v_row."pass_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/passes'
+  );
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'passId', v_row."pass_id", 'resourceId', v_row."resource_id", 'bookingId', v_row."booking_id", 'gate', v_row."gate", 'method', v_row."method", 'admitted', v_row."admitted", 'reason', v_row."reason", 'checkedInBy', v_row."checked_in_by", 'createdAt', v_row."created_at") || jsonb_build_object('pass', jsonb_build_object('id', v_pass."id", 'organizationId', v_pass."tenant_id"::text, 'kind', v_pass."kind", 'holderUserId', v_pass."holder_id", 'holderName', v_pass."holder_name", 'holderEmail', v_pass."holder_email", 'subjectType', v_pass."subject_type", 'subjectId', v_pass."subject_id", 'bookingId', v_pass."booking_id", 'resourceId', v_pass."resource_id", 'usesAllowed', v_pass."uses_allowed", 'uses', v_pass."uses", 'validFrom', v_pass."starts_at", 'validUntil', v_pass."expires_at", 'status', v_pass."status", 'issuedBy', v_pass."issued_by", 'createdAt', v_pass."created_at", 'updatedAt', v_pass."updated_at", 'revokedAt', v_pass."revoked_at"));
 end;
@@ -966,8 +1326,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -983,8 +1371,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1009,10 +1425,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1030,8 +1480,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -1051,10 +1529,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1072,8 +1584,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -1093,10 +1633,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."starts_at" >= (v_after ->> 0)::timestamptz and ((x."starts_at" > (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."starts_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."starts_at" > (v_after ->> 0)::timestamptz)
+            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1114,8 +1688,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."starts_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" desc, x."id" desc
@@ -1135,10 +1737,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1156,8 +1792,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) desc, x."id" desc
@@ -1172,8 +1836,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1296,7 +1988,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:eca8b9313b67792789d346f448951fc4f39260a39781b4427502613bff994fcd
+-- @bsb-hash sha256:d8550414f3ccf32b0b1743cb5bc03c14190c8f13c2880ea267489e229acb7c61
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1603,8 +2295,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "app_private"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -1620,8 +2340,36 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1646,10 +2394,44 @@ begin
     from (
       select * from "app_private"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1667,8 +2449,36 @@ begin
     from (
       select * from "app_private"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -1688,10 +2498,44 @@ begin
     from (
       select * from "app_private"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1709,8 +2553,36 @@ begin
     from (
       select * from "app_private"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -1730,10 +2602,44 @@ begin
     from (
       select * from "app_private"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."starts_at" >= (v_after ->> 0)::timestamptz and ((x."starts_at" > (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."starts_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."starts_at" > (v_after ->> 0)::timestamptz)
+            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1751,8 +2657,36 @@ begin
     from (
       select * from "app_private"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."starts_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" desc, x."id" desc
@@ -1772,10 +2706,44 @@ begin
     from (
       select * from "app_private"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1793,8 +2761,36 @@ begin
     from (
       select * from "app_private"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) desc, x."id" desc
@@ -1809,8 +2805,36 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1896,7 +2920,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:40042f5be1ba2816074d374976ee289276eb051b3d6a870ddb8cae05b5719e50
+-- @bsb-hash sha256:7df96d5c41711048170784c395a5aedcc2496574d15431f32dbf2adcc6fd10f2
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2198,8 +3222,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -2215,8 +3267,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2241,10 +3321,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2262,8 +3376,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2283,10 +3425,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2304,8 +3480,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2325,10 +3529,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."starts_at" >= (v_after ->> 0)::timestamptz and ((x."starts_at" > (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."starts_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."starts_at" > (v_after ->> 0)::timestamptz)
+            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2346,8 +3584,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."starts_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" desc, x."id" desc
@@ -2367,10 +3633,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2388,8 +3688,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) desc, x."id" desc
@@ -2404,8 +3732,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2572,7 +3928,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:04cfd377a61685a16ece55d0bb7c4981f4e581f59d565746e171e6d6a6f06371
+-- @bsb-hash sha256:91526eedb898edd7e105bcca9ef82100ecbe1eb51648a03524ab650cfcadc1ff
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2867,8 +4223,36 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text end) as v
       from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -2884,8 +4268,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2910,10 +4322,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2931,8 +4377,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2952,10 +4426,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2973,8 +4481,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2994,10 +4530,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."starts_at" >= (v_after ->> 0)::timestamptz and ((x."starts_at" > (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."starts_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."starts_at" > (v_after ->> 0)::timestamptz)
+            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3015,8 +4585,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."starts_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" desc, x."id" desc
@@ -3036,10 +4634,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3057,8 +4689,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) desc, x."id" desc
@@ -3073,8 +4733,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."tenant_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3160,7 +4848,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:3971183dfefb886ea658272a920bf023502210c17d8a58aab280293ab08fbd7d
+-- @bsb-hash sha256:7ec071d378d3115d423b46b421e4cdbf3735efc62077a0bafd475abb1c055963
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3462,8 +5150,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."passes" x
       where x."org_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -3479,8 +5195,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."org_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3505,10 +5249,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."org_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3526,8 +5304,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."org_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -3547,10 +5353,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."org_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3568,8 +5408,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."org_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -3589,10 +5457,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."org_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (x."starts_at" >= (v_after ->> 0)::timestamptz and ((x."starts_at" > (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."starts_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."starts_at" > (v_after ->> 0)::timestamptz)
+            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3610,8 +5512,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."org_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."starts_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" desc, x."id" desc
@@ -3631,10 +5561,44 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."org_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
-        and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3652,8 +5616,36 @@ begin
     from (
       select * from "better_supabase"."passes" x
       where x."org_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) desc, x."id" desc
@@ -3668,8 +5660,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."passes" x
       where x."org_id" = page_passes.tenant
-        and (not (v_filters -> 'holderUserId' is not null and jsonb_typeof(v_filters -> 'holderUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'holderUserId') = 'array' and jsonb_array_length(v_filters -> 'holderUserId') = 0)) or x."holder_id" = any((case when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'holderUserId')) else array[v_filters ->> 'holderUserId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'holderUserId' is not null
+        and jsonb_typeof(v_filters -> 'holderUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'holderUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'holderUserId') = 0
+        )
+      )
+      or x."holder_id" = any((case
+        when jsonb_typeof(v_filters -> 'holderUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'holderUserId'))
+        else array[v_filters ->> 'holderUserId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
       limit v_total_cap + 1
     ) c;

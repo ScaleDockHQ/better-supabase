@@ -880,4 +880,124 @@ describe("db diff", () => {
     expect(missingFile.code).toBe(1);
     expect(missingFile.stderr).toContain("missing.sql");
   });
+
+  it("rolls back newly created migration segments when a later segment write fails", async () => {
+    const migrationsDir = join(root, "supabase/migrations");
+    await mkdir(migrationsDir, { recursive: true });
+    const preExisting = join(migrationsDir, "20260101000000_existing.sql");
+    await writeFile(preExisting, "select 1;\n");
+
+    let count = 0;
+
+    const h = deps({ code: 0 }, "select 1;\n", {
+      files: [
+        {
+          suffix: "_1",
+          contents: "create table public.t1 (id int);\n",
+          transactional: true,
+          actionCount: 1,
+        },
+        {
+          suffix: "_2",
+          contents: "create index concurrently idx_t1 on public.t1 (id);\n",
+          transactional: false,
+          actionCount: 1,
+        },
+      ],
+    });
+
+    await expect(
+      diff(["-f", "rollback_test"], {
+        ...h,
+        deps: {
+          ...h.deps,
+          writeSegment: async (path, contents) => {
+            count += 1;
+
+            if (count === 2) {
+              throw new Error("simulated disk full on segment 2");
+            }
+
+            await writeFile(path, contents, { flag: "wx" });
+          },
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: "failed",
+      message: expect.stringContaining("rolled back 1 newly created file(s)"),
+    });
+
+    // Only the pre-existing migration remains; segment 1 was rolled back cleanly.
+    const remaining = await readdir(migrationsDir);
+
+    expect(remaining).toEqual(["20260101000000_existing.sql"]);
+  });
+
+  it("emits matching text and JSON routine diagnostics on fresh and cached plans", async () => {
+    const sharedWarnings = [
+      {
+        code: "invalid_routine_body",
+        severity: "warning" as const,
+        message: "column nope does not exist",
+        file: "supabase/schemas/fn.sql",
+        line: 9,
+        routineState: "invalid" as const,
+      },
+      {
+        code: "routine_body_not_validated",
+        severity: "warning" as const,
+        message: "could not validate dynamic sql",
+        file: "supabase/schemas/fn2.sql",
+        line: 3,
+        routineState: "unvalidated" as const,
+      },
+    ];
+
+    const sharedDiagnostics = sharedWarnings.map((warning) => ({
+      code: warning.code,
+      severity: warning.severity,
+      message: warning.message,
+      context: { file: warning.file, line: warning.line },
+    }));
+
+    const freshHarness = deps(
+      { code: 0 },
+      "create table public.ok (id int);\n",
+      {
+        cache: "miss",
+        warnings: sharedWarnings,
+        diagnostics: sharedDiagnostics,
+      },
+    );
+
+    const fresh = await diff([], freshHarness);
+
+    const cachedHarness = deps(
+      { code: 0 },
+      "create table public.ok (id int);\n",
+      {
+        cache: "hit",
+        warnings: sharedWarnings,
+        diagnostics: sharedDiagnostics,
+      },
+    );
+
+    const cached = await diff([], cachedHarness);
+
+    expect(fresh.code).toBe(0);
+    expect(cached.code).toBe(0);
+    expect(freshHarness.lines).toEqual([
+      "[invalid_routine_body (invalid)] supabase/schemas/fn.sql:9: column nope does not exist",
+      "[routine_body_not_validated (unvalidated)] supabase/schemas/fn2.sql:3: could not validate dynamic sql",
+    ]);
+    expect(cachedHarness.lines.filter((line) => line.startsWith("["))).toEqual(
+      freshHarness.lines,
+    );
+    expect((cached.data as { warnings: unknown }).warnings).toEqual(
+      (fresh.data as { warnings: unknown }).warnings,
+    );
+    expect((cached.data as { diagnostics: unknown }).diagnostics).toEqual(
+      (fresh.data as { diagnostics: unknown }).diagnostics,
+    );
+  });
 });

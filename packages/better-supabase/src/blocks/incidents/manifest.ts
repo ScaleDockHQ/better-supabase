@@ -8,6 +8,7 @@ import { incidentListSurface } from "./lists.ts";
 import {
   incidentChangesSchema,
   incidentInputSchema,
+  incidentOutputSchema,
   postmortemInputSchema,
   statusComponentInputSchema,
   statusPageInputSchema,
@@ -23,7 +24,11 @@ export const incidentsBlock: BlockOf<
   sql: ["incidents"],
   events: incidentsEvents,
   schemas: {
-    incident: { input: incidentInputSchema, change: incidentChangesSchema },
+    incident: {
+      input: incidentInputSchema,
+      change: incidentChangesSchema,
+      output: incidentOutputSchema,
+    },
     status_component: { input: statusComponentInputSchema },
     incident_postmortem: { input: postmortemInputSchema },
     status_page: { input: statusPageInputSchema },

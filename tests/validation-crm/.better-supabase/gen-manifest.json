@@ -1367,9 +1367,94 @@
       "task": "types"
     },
     {
+      "path": "supabase/better-supabase-data/900_better_supabase_001_updated_at.sql",
+      "hash": "sha256:0d4e56693e34d7ffc62666e620f7c34706c32a1a0bdb5ac1ecf4bd959b400b15",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_004_memberships.sql",
+      "hash": "sha256:bee12f1c7d8892ff60255d6b3bd819e95159d8fa6357d44faf81513a6b4bee4d",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_014_read_sets.sql",
+      "hash": "sha256:f5a9f8b6818ffd4b8f75c90e288bde1de81f27dd4e2774c6ba89d630a8991e61",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_019_permissions.sql",
+      "hash": "sha256:2780896740ca27daaaaca720f906f5c7ddcb9a883e14fb868785da8e6ffbe9c3",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_021_organizations.sql",
+      "hash": "sha256:620b08978d7eba83c3449c687e8fdcb11bdf9f792860b3af8e8cb08cedc193cf",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_022_profiles.sql",
+      "hash": "sha256:625e0d82563c78e1df781983fa3eb090dcb632b750208bf8612dfe64d3183aa0",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_058_teams.sql",
+      "hash": "sha256:2573198a2c8e05784d2852a20feedfc3119e96c464d3f29b2969101cbcdd7e86",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_177_seeds.sql",
+      "hash": "sha256:75bc9b7fe134a1e49cb18915097d2569e34004f6efee9d2e7286cd336caa9667",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_000_prelude.sql",
+      "hash": "sha256:b2ca55e513b8f1fc1d1bed904509ae3216a08c983e31c425d06a33f7f33dd8a1",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_001_updated_at.sql",
+      "hash": "sha256:5ec7e578cbadfdbda48d88f6c8d7323124441fec65c43784c6a8cc37c09c6dd8",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_004_memberships.sql",
+      "hash": "sha256:46f9f976df83a52ff8c13c367c2cb06a54e0a640635fb89a20e495ad1955b630",
+      "task": "sql"
+    },
+    {
       "path": "supabase/schemas/900_better_supabase_014_read_sets.sql",
-      "hash": "sha256:85c58bf5950f56cad7a3b7d983a0cbdda829839fcc8346b60aa7b3dbbf10e6c3",
-      "task": "types"
+      "hash": "sha256:0cd28cf136dfbfb28756c8b7bd74f65a89da38585cd38640580bcd966701b3f1",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_019_permissions.sql",
+      "hash": "sha256:cf0e36375b8f77a397e7eedeffdda7a1c61eaf311aba3ef74954d2c072ff396e",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_021_organizations.sql",
+      "hash": "sha256:75e48e0bb668a2df9656c4b9474e70bc849a1b1e5b98c25fd2453c78f4c39e86",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_022_profiles.sql",
+      "hash": "sha256:0c9efca04bef47251358e906a4b1bc5e164f677df2ce05757ab4cfca001d078f",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_058_teams.sql",
+      "hash": "sha256:370a2cc2071ac2fda42e7fa949b85ec1d9e1b9593c1150d0602c9b636474bc1d",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_177_seeds.sql",
+      "hash": "sha256:b92f2f7a09f4d013f8d2408810f2e117608726e69d956b5d78161c5f333cdb9d",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_999_unscoped.sql",
+      "hash": "sha256:094261216178e80da1172c5c62f1f57fe8513e8f6d03501bb7072e8dc9a34e89",
+      "task": "sql"
     }
   ]
 }

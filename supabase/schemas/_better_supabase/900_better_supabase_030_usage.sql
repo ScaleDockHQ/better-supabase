@@ -1,92 +1,138 @@
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:8ca601d8d79f4c4ad60ec864300f688da87b208d6a5a5fbfdf703731dfe6bdb3
+-- @bsb-hash sha256:ce0d641aaf5dad2c5017ad700e0b8edae59cf89787e62b36c0ef2692a1f8afbe
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Usage per tenant, meter and UTC day. Quotas sum the days of their period.
 create table "better_supabase"."usage_counters" (
-  "tenant_id" uuid not null,
-  "meter" text not null constraint bsb_usage_counters_meter_check check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$'),
-  "day" date not null,
-  "value" numeric not null default 0 constraint bsb_usage_counters_value_check check ("value" >= 0),
-  "reported_value" numeric not null default 0 constraint bsb_usage_counters_reported_value_check check ("reported_value" >= 0),
-  "updated_at" timestamptz not null default now(),
+  "tenant_id"      uuid        not null,
+  "meter"          text        not null constraint bsb_usage_counters_meter_check
+    check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$'),
+  "day"            date        not null,
+  "value"          numeric     not null default 0 constraint bsb_usage_counters_value_check
+    check ("value" >= 0),
+  "reported_value" numeric     not null default 0 constraint bsb_usage_counters_reported_value_check
+    check ("reported_value" >= 0),
+  "updated_at"     timestamptz not null default now(),
   primary key ("tenant_id", "meter", "day")
 );
+
 -- Quantities are numeric, so a meter can count fractions (GB-hours, credits).
-alter table "better_supabase"."usage_counters" alter column "value" type numeric;
-alter table "better_supabase"."usage_counters" alter column "reported_value" type numeric;
+alter table "better_supabase"."usage_counters"
+  alter column "value" type numeric;
+
+alter table "better_supabase"."usage_counters"
+  alter column "reported_value" type numeric;
+
 create index usage_counters_unreported_idx on "better_supabase"."usage_counters" ("day")
   where "value" > "reported_value";
-alter table "better_supabase"."usage_counters" enable row level security;
+
+alter table "better_supabase"."usage_counters"
+  enable row level security;
+
 revoke all on "better_supabase"."usage_counters" from public, anon, authenticated;
+
 grant select on "better_supabase"."usage_counters" to authenticated;
+
 grant all on "better_supabase"."usage_counters" to service_role;
+
 create policy bsb_usage_counters_read on "better_supabase"."usage_counters"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('usage.read'))));
 
 -- One row per idempotency key, so a retried increment counts once.
 create table "better_supabase"."usage_events" (
-  "tenant_id" uuid not null,
-  "meter" text not null,
-  "idempotency_key" text not null,
-  "quantity" numeric not null,
-  "recorded_at" timestamptz not null default now(),
+  "tenant_id"       uuid        not null,
+  "meter"           text        not null,
+  "idempotency_key" text        not null,
+  "quantity"        numeric     not null,
+  "recorded_at"     timestamptz not null default now(),
   primary key ("tenant_id", "meter", "idempotency_key")
 );
-alter table "better_supabase"."usage_events" alter column "quantity" type numeric;
+
+alter table "better_supabase"."usage_events"
+  alter column "quantity" type numeric;
 
 -- options.history: one row per recorded quantity, with who (actor_id) and
 -- what (source, metadata) used it, for a usage page.
 create table "better_supabase"."usage_history" (
-  "id" bigint generated always as identity primary key,
-  "tenant_id" uuid not null,
-  "meter" text not null,
-  "quantity" numeric not null,
-  "actor_id" uuid,
-  "source" text constraint bsb_usage_history_source_check check (length("source") <= 200),
-  "metadata" jsonb not null default '{}',
+  "id"          bigint      generated always as identity primary key,
+  "tenant_id"   uuid        not null,
+  "meter"       text        not null,
+  "quantity"    numeric     not null,
+  "actor_id"    uuid,
+  "source"      text        constraint bsb_usage_history_source_check
+    check (length("source") <= 200),
+  "metadata"    jsonb       not null default '{}',
   "recorded_at" timestamptz not null default now()
 );
-create index usage_history_tenant_idx on "better_supabase"."usage_history" ("tenant_id", "recorded_at" desc, "id" desc);
-alter table "better_supabase"."usage_history" enable row level security;
+
+create index usage_history_tenant_idx
+  on "better_supabase"."usage_history" ("tenant_id", "recorded_at" desc, "id" desc);
+
+alter table "better_supabase"."usage_history"
+  enable row level security;
+
 revoke all on "better_supabase"."usage_history" from public, anon, authenticated;
+
 grant select on "better_supabase"."usage_history" to authenticated;
+
 grant all on "better_supabase"."usage_history" to service_role;
+
 create policy bsb_usage_history_read on "better_supabase"."usage_history"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('usage.read'))));
 
 create index usage_events_recorded_at_idx on "better_supabase"."usage_events" ("recorded_at");
-alter table "better_supabase"."usage_events" enable row level security;
+
+alter table "better_supabase"."usage_events"
+  enable row level security;
+
 revoke all on "better_supabase"."usage_events" from public, anon, authenticated;
+
 grant all on "better_supabase"."usage_events" to service_role;
 
 -- A tenant row overrides the plan rows; of several plan rows the highest
 -- limit wins. A null limit is unlimited, so it wins over every limit.
 create table "better_supabase"."usage_quotas" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "plan" text,
-  "meter" text not null constraint bsb_usage_quotas_meter_check check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$'),
-  "limit" numeric constraint bsb_usage_quotas_limit_check check ("limit" >= 0),
-  "period" text not null default 'month' constraint bsb_usage_quotas_period_check check ("period" in ('day', 'week', 'month', 'year', 'billing')),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid,
+  "plan"       text,
+  "meter"      text        not null constraint bsb_usage_quotas_meter_check
+    check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$'),
+  "limit"      numeric     constraint bsb_usage_quotas_limit_check check ("limit" >= 0),
+  "period"     text        not null default 'month' constraint bsb_usage_quotas_period_check
+    check ("period" in ('day', 'week', 'month', 'year', 'billing')),
   "created_at" timestamptz not null default now(),
   constraint bsb_usage_quotas_check check (("tenant_id" is null) <> ("plan" is null)),
   unique nulls not distinct ("tenant_id", "plan", "meter")
 );
-alter table "better_supabase"."usage_quotas" alter column "limit" type numeric;
-alter table "better_supabase"."usage_quotas" alter column "limit" drop not null;
-alter table "better_supabase"."usage_quotas" enable row level security;
+
+alter table "better_supabase"."usage_quotas"
+  alter column "limit" type numeric;
+
+alter table "better_supabase"."usage_quotas"
+  alter column "limit" drop not null;
+
+alter table "better_supabase"."usage_quotas"
+  enable row level security;
+
 revoke all on "better_supabase"."usage_quotas" from public, anon, authenticated;
+
 grant select on "better_supabase"."usage_quotas" to authenticated;
+
 grant all on "better_supabase"."usage_quotas" to service_role;
+
 create policy bsb_usage_quotas_read on "better_supabase"."usage_quotas"
-  for select to authenticated
-  using ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('usage.read'))));
+  for select
+  to authenticated
+  using
+    ("tenant_id" is null or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('usage.read'))));
 
 -- The quota that applies to each pair of tenants and meters that has one. It
 -- resolves each distinct tenant's plans once, then picks a quota per pair in
@@ -94,13 +140,21 @@ create policy bsb_usage_quotas_read on "better_supabase"."usage_quotas"
 -- limit, where a null (unlimited) limit is highest. A tenant's entitlements
 -- and plans are read only when a plan quota on these meters exists, as
 -- usage_quota did before.
-create or replace function "better_supabase"."usage_quotas_for"(tenants uuid[], meters text[])
-returns table (tenant uuid, meter text, quota_limit numeric, period text)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."usage_quotas_for" (
+  tenants uuid[],
+  meters  text[]
+)
+  RETURNS TABLE (
+    tenant      uuid,
+    meter       text,
+    quota_limit numeric,
+    period      text
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with t as materialized (
     select d.tenant, case when exists (select 1 from "better_supabase"."usage_quotas" pq where pq."meter" = any (usage_quotas_for.meters) and pq."tenant_id" is null and pq."plan" <> '*') then better_supabase.tenant_entitlements(d.tenant)::text[] end as entitled, case when exists (select 1 from "better_supabase"."usage_quotas" pq where pq."meter" = any (usage_quotas_for.meters) and pq."tenant_id" is null and pq."plan" <> '*') then better_supabase.tenant_plans(d.tenant)::text[] end as plans
     from (select distinct u.tenant from unnest(usage_quotas_for.tenants) u(tenant) where u.tenant is not null) d
@@ -114,31 +168,37 @@ $$;
 
 -- The quota that applies to tenant and meter, or no row. An unlimited quota
 -- is a row with a null quota_limit.
-create or replace function "better_supabase"."usage_quota"(tenant uuid, meter text)
-returns table (quota_limit numeric, period text)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."usage_quota" (
+  tenant uuid,
+  meter  text
+)
+  RETURNS TABLE (
+    quota_limit numeric,
+    period      text
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select q.quota_limit, q.period
   from "better_supabase"."usage_quotas_for"(array[usage_quota.tenant], array[usage_quota.meter]) q
 $$;
 
 -- Sets the quota of one tenant or one plan (exactly one of them) on a meter;
 -- a null quota_limit is unlimited. A tenant quota overrides the plan's.
-create or replace function "better_supabase"."set_usage_quota"(
-  tenant uuid,
-  plan text,
-  meter text,
+create or replace function "better_supabase"."set_usage_quota" (
+  tenant      uuid,
+  plan        text,
+  meter       text,
   quota_limit numeric,
-  period text default 'month'
+  period      text    default 'month'
 )
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   changed integer;
@@ -159,12 +219,16 @@ end
 $$;
 
 -- Removes the quota of one tenant or plan on a meter; true when there was one.
-create or replace function "better_supabase"."delete_usage_quota"(tenant uuid, plan text, meter text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_usage_quota" (
+  tenant uuid,
+  plan   text,
+  meter  text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if (tenant is null) = (plan is null) then
@@ -181,13 +245,19 @@ $$;
 -- The window of a period for tenant: the current UTC day, week, month or
 -- year, or with 'billing' the app's usage_billing_period(tenant) (the
 -- subscription's current period, say), falling back to the month.
-create or replace function "better_supabase"."usage_window"(tenant uuid, period text default 'month')
-returns table (starts_at timestamptz, ends_at timestamptz)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."usage_window" (
+  tenant uuid,
+  period text default 'month'
+)
+  RETURNS TABLE (
+    starts_at timestamptz,
+    ends_at   timestamptz
+  )
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_period text := coalesce(usage_window.period, 'month');
   v_start timestamptz;
@@ -215,13 +285,17 @@ $$;
 -- The first UTC day of the window of period that holds day, which can be
 -- in an earlier window than now. Earlier billing periods are assumed to be as
 -- long as the current one; past 120 of them it falls back to the month.
-create or replace function "better_supabase"."usage_window_start"(tenant uuid, period text, day date)
-returns date
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."usage_window_start" (
+  tenant uuid,
+  period text,
+  day    date
+)
+  returns date
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_start timestamptz;
   v_end timestamptz;
@@ -249,13 +323,17 @@ end;
 $$;
 
 -- Usage of meter in the current window of period, counted by UTC day.
-create or replace function "better_supabase"."usage_used"(tenant uuid, meter text, period text default 'month')
-returns numeric
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."usage_used" (
+  tenant uuid,
+  meter  text,
+  period text default 'month'
+)
+  returns numeric
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(sum(c."value"), 0)::numeric
   from "better_supabase"."usage_counters" c, "better_supabase"."usage_window"(usage_used.tenant, usage_used.period) w
   where c."tenant_id" = usage_used.tenant
@@ -266,11 +344,11 @@ $$;
 
 -- The meter catalog (options.meters): meter to { unit, category, label }.
 create or replace function "better_supabase"."usage_meters"()
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select '{}'::jsonb
 $$;
 
@@ -278,13 +356,16 @@ $$;
 -- limit and remaining are null without a quota and for an unlimited one. The
 -- quota, the window and the used sum are one query. Needs usage.read, like
 -- usage_overview.
-create or replace function "better_supabase"."usage_status"(tenant uuid, meter text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."usage_status" (
+  tenant uuid,
+  meter  text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'usage.read'), false)) then
     raise exception 'Not allowed to read usage in this tenant' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
@@ -329,13 +410,16 @@ end;
 $$;
 
 -- { used, limit, remaining, resets_at } for one meter, without the catalog.
-create or replace function "better_supabase"."usage_remaining"(tenant uuid, meter text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."usage_remaining" (
+  tenant uuid,
+  meter  text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'usage.read'), false)) then
     raise exception 'Not allowed to read usage in this tenant' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
@@ -378,13 +462,15 @@ $$;
 -- One row per meter: the tenant's plans and entitlements read once, the quota
 -- resolved once, the window once per distinct period, and the counters summed
 -- in one grouped join. The catalog is read once.
-create or replace function "better_supabase"."usage_overview"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."usage_overview" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'usage.read'), false)) then
     raise exception 'Not allowed to read usage in this tenant' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
@@ -466,13 +552,17 @@ $$;
 -- For policies: whether quantity more fits the tenant's quota. False for a
 -- caller outside the tenant, so it can't probe another tenant's usage.
 --   with check (better_supabase.within_quota(organization_id, 'projects'))
-create or replace function "better_supabase"."within_quota"(tenant uuid, meter text, quantity bigint default 1)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."within_quota" (
+  tenant   uuid,
+  meter    text,
+  quantity bigint default 1
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   quota record;
 begin
@@ -492,20 +582,20 @@ $$;
 -- before, used is the usage in the quota's period and today the UTC day's. With options.history, also keeps
 -- who (the caller, or actor for the service role) and what (source,
 -- metadata) used it.
-create or replace function "better_supabase"."record_usage"(
-  tenant uuid,
-  meter text,
-  quantity numeric default 1,
-  idempotency_key text default null,
-  source text default null,
-  metadata jsonb default null,
-  actor uuid default null
+create or replace function "better_supabase"."record_usage" (
+  tenant          uuid,
+  meter           text,
+  quantity        numeric default 1,
+  idempotency_key text    default null,
+  source          text    default null,
+  metadata        jsonb   default null,
+  actor           uuid    default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   today date := (now() at time zone 'utc')::date;
@@ -551,20 +641,20 @@ $$;
 -- (SQLSTATE BSQ29) without recording when quantity does not fit. A transaction
 -- lock per tenant and meter, not today's counter row, serializes the calls, so
 -- calls on either side of UTC midnight cannot both take the last unit.
-create or replace function "better_supabase"."consume_quota"(
-  tenant uuid,
-  meter text,
-  quantity numeric default 1,
-  idempotency_key text default null,
-  source text default null,
-  metadata jsonb default null,
-  actor uuid default null
+create or replace function "better_supabase"."consume_quota" (
+  tenant          uuid,
+  meter           text,
+  quantity        numeric default 1,
+  idempotency_key text    default null,
+  source          text    default null,
+  metadata        jsonb   default null,
+  actor           uuid    default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   today date := (now() at time zone 'utc')::date;
@@ -637,20 +727,20 @@ $$;
 -- each checked against its quota first when check is true (a quota_exceeded
 -- on one records nothing). idempotency_key is per batch. Returns { recorded,
 -- used: { meter: usage in its quota period }, today: { meter: today's usage } }.
-create or replace function "better_supabase"."record_usage_batch"(
-  tenant uuid,
-  entries jsonb,
-  idempotency_key text default null,
+create or replace function "better_supabase"."record_usage_batch" (
+  tenant          uuid,
+  entries         jsonb,
+  idempotency_key text  default null,
   "check" boolean default false,
-  source text default null,
-  metadata jsonb default null,
-  actor uuid default null
+  source          text  default null,
+  metadata        jsonb default null,
+  actor           uuid  default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   entry jsonb;
   outcome jsonb;
@@ -691,17 +781,17 @@ $$;
 -- usage of the earlier days of that quota's window (window_before), so the
 -- report can send only the overage. skip_meters and skip_tenants leave out
 -- counters the report can't send yet, so they don't fill every batch.
-create or replace function "better_supabase"."unreported_usage"(
-  max_rows integer default 500,
-  skip_meters text[] default '{}',
-  skip_tenants uuid[] default '{}'
+create or replace function "better_supabase"."unreported_usage" (
+  max_rows     integer default 500,
+  skip_meters  text[]  default '{}',
+  skip_tenants uuid[]  default '{}'
 )
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with c as materialized (
     select * from "better_supabase"."usage_counters" c
     where c."value" > c."reported_value"
@@ -752,12 +842,17 @@ as $$
 $$;
 
 -- Marks a counter as reported up to value; never moves it backwards.
-create or replace function "better_supabase"."mark_usage_reported"(tenant uuid, meter text, day date, value numeric)
-returns boolean
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_usage_reported" (
+  tenant uuid,
+  meter  text,
+  day    date,
+  value  numeric
+)
+  returns boolean
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   with updated as (
     update "better_supabase"."usage_counters" c set "reported_value" = greatest(c."reported_value", mark_usage_reported.value)
     where c."tenant_id" = mark_usage_reported.tenant
@@ -768,18 +863,18 @@ as $$
   select exists (select 1 from updated)
 $$;
 
-create or replace function "better_supabase"."reportable_usage"(
-  max_rows integer default 500,
-  meters text[] default null,
-  tenants uuid[] default null,
+create or replace function "better_supabase"."reportable_usage" (
+  max_rows     integer default 500,
+  meters       text[]  default null,
+  tenants      uuid[]  default null,
   max_age_days integer default 34
 )
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   oldest date := current_date - greatest(coalesce(reportable_usage.max_age_days, 34), 0);
   report jsonb;
@@ -875,13 +970,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."unreported_usage_scope"(max_age_days integer default 34)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unreported_usage_scope" (
+  max_age_days integer default 34
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with pending as materialized (
     select c."tenant_id" as tenant, c."meter" as meter, c."day" as day
     from "better_supabase"."usage_counters" c
@@ -897,12 +994,14 @@ as $$
   )
 $$;
 
-create or replace function "better_supabase"."mark_usage_reported_batch"(entries jsonb)
-returns integer
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_usage_reported_batch" (
+  entries jsonb
+)
+  returns integer
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   with e as (
     select x.organization_id as tenant, x.meter, x.day, max(x.value) as value
     from jsonb_to_recordset(
@@ -926,13 +1025,18 @@ $$;
 
 -- A tenant's usage history, newest first, of one meter when given, before
 -- before_id for the next page. [] without options.history. Needs usage.read.
-create or replace function "better_supabase"."usage_history"(tenant uuid, meter text default null, max_rows integer default 100, before_id bigint default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."usage_history" (
+  tenant    uuid,
+  meter     text    default null,
+  max_rows  integer default 100,
+  before_id bigint  default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'usage.read'), false)) then
     raise exception 'Not allowed to read usage in this tenant' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
@@ -957,13 +1061,16 @@ $$;
 
 -- Who and what used a meter in the current window of its quota period:
 -- [{ actor, source, quantity }], largest first. [] without options.history.
-create or replace function "better_supabase"."usage_breakdown"(tenant uuid, meter text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."usage_breakdown" (
+  tenant uuid,
+  meter  text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   quota record;
   win record;
@@ -987,12 +1094,15 @@ end;
 $$;
 
 -- Deletes up to batch history rows older than older_than; returns how many.
-create or replace function "better_supabase"."purge_usage_history"(older_than interval default '400 days', batch integer default 10000)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_usage_history" (
+  older_than interval default '400 days',
+  batch      integer  default 10000
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   purged integer;
 begin
@@ -1014,12 +1124,15 @@ $$;
 -- Deletes up to batch idempotency keys older than older_than; returns how
 -- many. A retry with a purged key counts again, so keep them longer than
 -- any client retries.
-create or replace function "better_supabase"."purge_usage_events"(older_than interval default '30 days', batch integer default 10000)
-returns integer
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_usage_events" (
+  older_than interval default '30 days',
+  batch      integer  default 10000
+)
+  returns integer
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   with gone as (
     delete from "better_supabase"."usage_events" x
     where (x."tenant_id", x."meter", x."idempotency_key") in (
@@ -1036,45 +1149,60 @@ $$;
 -- charging or reserving quota; settle or the expiry sweep records once via
 -- record_usage.
 create table "better_supabase"."usage_leases" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "meter" text not null constraint bsb_usage_leases_meter_check check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$'),
-  "idempotency_key" text not null constraint bsb_usage_leases_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
-  "cap_quantity" bigint not null constraint bsb_usage_leases_cap_quantity_check check ("cap_quantity" > 0),
-  "status" text not null default 'open' constraint bsb_usage_leases_status_check check ("status" in ('open', 'settled', 'expired')),
-  "settled_quantity" bigint constraint bsb_usage_leases_settled_quantity_check check ("settled_quantity" is null or "settled_quantity" >= 0),
-  "started_at" timestamptz not null default now(),
-  "expires_at" timestamptz not null constraint bsb_usage_leases_check check ("expires_at" > "started_at"),
-  "settled_at" timestamptz,
-  "source" text,
-  "metadata" jsonb not null default '{}'::jsonb constraint bsb_usage_leases_metadata_check check (jsonb_typeof("metadata") = 'object'),
-  "actor_id" uuid references auth.users (id) on delete set null,
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "meter"            text        not null constraint bsb_usage_leases_meter_check
+    check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$'),
+  "idempotency_key"  text        not null constraint bsb_usage_leases_idempotency_key_check
+    check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
+  "cap_quantity"     bigint      not null constraint bsb_usage_leases_cap_quantity_check
+    check ("cap_quantity" > 0),
+  "status"           text        not null default 'open' constraint bsb_usage_leases_status_check
+    check ("status" in ('open', 'settled', 'expired')),
+  "settled_quantity" bigint      constraint bsb_usage_leases_settled_quantity_check
+    check ("settled_quantity" is null or "settled_quantity" >= 0),
+  "started_at"       timestamptz not null default now(),
+  "expires_at"       timestamptz not null constraint bsb_usage_leases_check
+    check ("expires_at" > "started_at"),
+  "settled_at"       timestamptz,
+  "source"           text,
+  "metadata"         jsonb       not null default '{}'::jsonb
+    constraint bsb_usage_leases_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "actor_id"         uuid        references auth.users (id) on delete set null,
   unique ("tenant_id", "meter", "idempotency_key")
 );
-create index usage_leases_open_expires_idx on "better_supabase"."usage_leases" ("expires_at") where "status" = 'open';
-create index usage_leases_actor_idx on "better_supabase"."usage_leases" ("actor_id") where "actor_id" is not null;
-alter table "better_supabase"."usage_leases" enable row level security;
+
+create index usage_leases_open_expires_idx on "better_supabase"."usage_leases" ("expires_at")
+  where "status" = 'open';
+
+create index usage_leases_actor_idx on "better_supabase"."usage_leases" ("actor_id")
+  where "actor_id" is not null;
+
+alter table "better_supabase"."usage_leases"
+  enable row level security;
+
 revoke all on "better_supabase"."usage_leases" from public, anon, authenticated;
+
 grant all on "better_supabase"."usage_leases" to service_role;
 
 -- Opens a durable metering lease for an additive counter meter (service role).
 -- Does not charge or reserve quota. Retrying with the same (tenant, meter,
 -- idempotency_key) returns the original lease without extending its expiry.
-create or replace function "better_supabase"."start_usage_lease"(
-  tenant uuid,
-  meter text,
-  cap_quantity bigint,
-  expires_at timestamptz,
+create or replace function "better_supabase"."start_usage_lease" (
+  tenant          uuid,
+  meter           text,
+  cap_quantity    bigint,
+  expires_at      timestamptz,
   idempotency_key text,
-  source text default null,
-  metadata jsonb default null,
-  actor uuid default null
+  source          text        default null,
+  metadata        jsonb       default null,
+  actor           uuid        default null
 )
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."usage_leases"%rowtype;
@@ -1127,15 +1255,15 @@ $$;
 -- lease first, then checks database time: before expires_at it records
 -- actual_quantity (0..cap_quantity); at or after expires_at it records
 -- cap_quantity even if the sweep has not run. Replays return the stored outcome.
-create or replace function "better_supabase"."settle_usage_lease"(
-  lease_id uuid,
+create or replace function "better_supabase"."settle_usage_lease" (
+  lease_id        uuid,
   actual_quantity bigint default null
 )
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."usage_leases"%rowtype;
@@ -1212,12 +1340,14 @@ end;
 $$;
 
 -- Settles up to batch expired open leases at their cap_quantity (service role).
-create or replace function "better_supabase"."sweep_expired_usage_leases"(batch integer default 500)
-returns integer
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sweep_expired_usage_leases" (
+  batch integer default 500
+)
+  returns integer
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -1241,96 +1371,239 @@ begin
 end;
 $$;
 
-revoke execute on function "better_supabase"."usage_history"(uuid, text, integer, bigint) from public, anon;
+revoke execute
+  on function "better_supabase"."usage_history"(uuid, text, integer, bigint)
+  from public, anon;
+
 revoke execute on function "better_supabase"."usage_breakdown"(uuid, text) from public, anon;
-revoke execute on function "better_supabase"."purge_usage_history"(interval, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."usage_history"(uuid, text, integer, bigint) to authenticated, service_role;
-grant execute on function "better_supabase"."usage_breakdown"(uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."purge_usage_history"(interval, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."usage_history"(uuid, text, integer, bigint)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."usage_breakdown"(uuid, text)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."purge_usage_history"(interval, integer) to service_role;
-revoke execute on function "better_supabase"."purge_usage_events"(interval, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_usage_events"(interval, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_usage_events"(interval, integer) to service_role;
-revoke execute on function "better_supabase"."usage_window"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."usage_window"(uuid, text)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."usage_meters"() from public;
+
 grant execute on function "better_supabase"."usage_window"(uuid, text) to service_role;
-revoke execute on function "better_supabase"."usage_window_start"(uuid, text, date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."usage_window_start"(uuid, text, date)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."usage_window_start"(uuid, text, date) to service_role;
+
 grant execute on function "better_supabase"."usage_meters"() to anon, authenticated, service_role;
-revoke execute on function "better_supabase"."usage_quota"(uuid, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."usage_used"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."usage_quota"(uuid, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."usage_used"(uuid, text, text)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."usage_status"(uuid, text) from public, anon;
+
 revoke execute on function "better_supabase"."usage_remaining"(uuid, text) from public, anon;
+
 revoke execute on function "better_supabase"."usage_overview"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."usage_overview"(uuid) to authenticated, service_role;
+
 revoke execute on function "better_supabase"."within_quota"(uuid, text, bigint) from public, anon;
-revoke execute on function "better_supabase"."record_usage"(uuid, text, numeric, text, text, jsonb, uuid) from public, anon;
-revoke execute on function "better_supabase"."consume_quota"(uuid, text, numeric, text, text, jsonb, uuid) from public, anon;
-revoke execute on function "better_supabase"."record_usage_batch"(uuid, jsonb, text, boolean, text, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."record_usage_batch"(uuid, jsonb, text, boolean, text, jsonb, uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."unreported_usage"(integer, text[], uuid[]) from public, anon, authenticated;
-revoke execute on function "better_supabase"."mark_usage_reported"(uuid, text, date, numeric) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_usage"(uuid, text, numeric, text, text, jsonb, uuid)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."consume_quota"(uuid, text, numeric, text, text, jsonb, uuid)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."record_usage_batch"(uuid, jsonb, text, boolean, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_usage_batch"(uuid, jsonb, text, boolean, text, jsonb, uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."unreported_usage"(integer, text[], uuid[])
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."mark_usage_reported"(uuid, text, date, numeric)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."usage_quota"(uuid, text) to service_role;
-revoke execute on function "better_supabase"."usage_quotas_for"(uuid[], text[]) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."usage_quotas_for"(uuid[], text[])
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."usage_quotas_for"(uuid[], text[]) to service_role;
-revoke execute on function "better_supabase"."set_usage_quota"(uuid, text, text, numeric, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."delete_usage_quota"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_usage_quota"(uuid, text, text, numeric, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."set_usage_quota"(uuid, text, text, numeric, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."delete_usage_quota"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_usage_quota"(uuid, text, text, numeric, text)
+  to service_role;
+
 grant execute on function "better_supabase"."delete_usage_quota"(uuid, text, text) to service_role;
+
 grant execute on function "better_supabase"."usage_used"(uuid, text, text) to service_role;
-grant execute on function "better_supabase"."usage_status"(uuid, text) to authenticated, service_role;
-grant execute on function "better_supabase"."usage_remaining"(uuid, text) to authenticated, service_role;
-grant execute on function "better_supabase"."within_quota"(uuid, text, bigint) to authenticated, service_role;
-grant execute on function "better_supabase"."record_usage"(uuid, text, numeric, text, text, jsonb, uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."consume_quota"(uuid, text, numeric, text, text, jsonb, uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."unreported_usage"(integer, text[], uuid[]) to service_role;
-grant execute on function "better_supabase"."mark_usage_reported"(uuid, text, date, numeric) to service_role;
-revoke execute on function "better_supabase"."reportable_usage"(integer, text[], uuid[], integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."reportable_usage"(integer, text[], uuid[], integer) to service_role;
-revoke execute on function "better_supabase"."unreported_usage_scope"(integer) from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."usage_status"(uuid, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."usage_remaining"(uuid, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."within_quota"(uuid, text, bigint)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."record_usage"(uuid, text, numeric, text, text, jsonb, uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."consume_quota"(uuid, text, numeric, text, text, jsonb, uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."unreported_usage"(integer, text[], uuid[])
+  to service_role;
+
+grant execute
+  on function "better_supabase"."mark_usage_reported"(uuid, text, date, numeric)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."reportable_usage"(integer, text[], uuid[], integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."reportable_usage"(integer, text[], uuid[], integer)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."unreported_usage_scope"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."unreported_usage_scope"(integer) to service_role;
-revoke execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."mark_usage_reported_batch"(jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) to service_role;
-revoke execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) to service_role;
-revoke execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."settle_usage_lease"(uuid, bigint)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) to service_role;
-revoke execute on function "better_supabase"."sweep_expired_usage_leases"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sweep_expired_usage_leases"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."sweep_expired_usage_leases"(integer) to service_role;
 
 -- What one unit of a meter costs: unit_amount in minor units of currency
 -- (ADR 0024), and how many units each billing period includes for free.
 create table "better_supabase"."usage_meter_prices" (
-  "meter" text not null constraint bsb_usage_meter_prices_meter_check check (length("meter") >= 1 and length("meter") <= 100),
-  "currency" text not null constraint bsb_usage_meter_prices_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "unit_amount" bigint not null constraint bsb_usage_meter_prices_unit_amount_check check ("unit_amount" >= 0),
-  "included" numeric not null default 0 constraint bsb_usage_meter_prices_included_check check ("included" >= 0),
-  "label" text constraint bsb_usage_meter_prices_label_check check (length("label") <= 200),
+  "meter"       text    not null constraint bsb_usage_meter_prices_meter_check
+    check (length("meter") >= 1 and length("meter") <= 100),
+  "currency"    text    not null constraint bsb_usage_meter_prices_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "unit_amount" bigint  not null constraint bsb_usage_meter_prices_unit_amount_check
+    check ("unit_amount" >= 0),
+  "included"    numeric not null default 0 constraint bsb_usage_meter_prices_included_check
+    check ("included" >= 0),
+  "label"       text    constraint bsb_usage_meter_prices_label_check
+    check (length("label") <= 200),
   primary key ("meter", "currency")
 );
-alter table "better_supabase"."usage_meter_prices" enable row level security;
+
+alter table "better_supabase"."usage_meter_prices"
+  enable row level security;
+
 revoke all on "better_supabase"."usage_meter_prices" from public, anon, authenticated;
+
 grant all on "better_supabase"."usage_meter_prices" to service_role;
 
 -- One row per tenant and billed period, so billing a period twice returns the
 -- first invoice.
 create table "better_supabase"."usage_billed_periods" (
-  "tenant_id" uuid not null,
-  "period_start" date not null,
-  "period_end" date not null,
-  "invoice_id" uuid not null,
-  "billed_at" timestamptz not null default now(),
-  constraint "bsb_usage_billed_periods_period_key" primary key ("tenant_id", "period_start", "period_end")
+  "tenant_id"    uuid        not null,
+  "period_start" date        not null,
+  "period_end"   date        not null,
+  "invoice_id"   uuid        not null,
+  "billed_at"    timestamptz not null default now(),
+  constraint "bsb_usage_billed_periods_period_key" primary key
+    ("tenant_id", "period_start", "period_end")
 );
-alter table "better_supabase"."usage_billed_periods" enable row level security;
+
+alter table "better_supabase"."usage_billed_periods"
+  enable row level security;
+
 revoke all on "better_supabase"."usage_billed_periods" from public, anon, authenticated;
+
 grant all on "better_supabase"."usage_billed_periods" to service_role;
 
 -- Sets the price of one meter in one currency; service role only.
-create or replace function "better_supabase"."set_usage_price"(meter text, currency text, unit_amount bigint, included numeric default 0, label text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_usage_price" (
+  meter       text,
+  currency    text,
+  unit_amount bigint,
+  included    numeric default 0,
+  label       text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
@@ -1353,12 +1626,18 @@ $$;
 -- period again returns the first invoice with created = false; a period with
 -- nothing to bill returns invoice_id = null. attrs adds invoice fields
 -- (company, contact, termsDays); service role only.
-create or replace function "better_supabase"."bill_usage_period"(tenant uuid, period_start date, period_end date, currency text default 'EUR', attrs jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bill_usage_period" (
+  tenant       uuid,
+  period_start date,
+  period_end   date,
+  currency     text  default 'EUR',
+  attrs        jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_currency text := upper(coalesce(bill_usage_period.currency, 'EUR'));
   v_existing uuid;
@@ -1411,19 +1690,30 @@ begin
 end;
 $$;
 
-revoke execute on function "better_supabase"."set_usage_price"(text, text, bigint, numeric, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_usage_price"(text, text, bigint, numeric, text) to service_role;
-revoke execute on function "better_supabase"."bill_usage_period"(uuid, date, date, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."bill_usage_period"(uuid, date, date, text, jsonb) to service_role;
+revoke execute
+  on function "better_supabase"."set_usage_price"(text, text, bigint, numeric, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_usage_price"(text, text, bigint, numeric, text)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."bill_usage_period"(uuid, date, date, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."bill_usage_period"(uuid, date, date, text, jsonb)
+  to service_role;
 
 -- The usage_lease status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_usage_lease_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -1431,7 +1721,12 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'open>settled' then 'settle'
+        when 'open>expired' then 'expire'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -1445,17 +1740,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_usage_lease_status"() from public, anon, authenticated;
-create trigger "bsb_usage_lease_status_guard" after update on "better_supabase"."usage_leases"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_usage_lease_status"();
+
+revoke execute
+  on function "better_supabase"."guard_usage_lease_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_usage_lease_status_guard"
+  after update on "better_supabase"."usage_leases"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_usage_lease_status"();
+
 -- Records each usage_lease status change. An import records none.
 create or replace function "better_supabase"."record_usage_lease_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -1463,349 +1765,645 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('usage_lease.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'usage_lease', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'usage-leases/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/usage');
+  perform "better_supabase".emit_event(
+    'usage_lease.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'usage_lease',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'open>settled' then 'settle'
+        when 'open>expired' then 'expire'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'usage-leases/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/usage'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'usage_lease', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_usage_lease_status"() from public, anon, authenticated;
-create trigger "bsb_usage_lease_status_record" after update on "better_supabase"."usage_leases"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_usage_lease_status"();
+
+revoke execute
+  on function "better_supabase"."record_usage_lease_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_usage_lease_status_record"
+  after update on "better_supabase"."usage_leases"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_usage_lease_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."usage_counters" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."usage_counters"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('usage.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."usage_counters" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."usage_counters"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."usage_counters" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."usage_counters"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."usage_counters" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."usage_history" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('usage.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."usage_history" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."usage_history" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."usage_history" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."usage_quotas" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('usage.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."usage_quotas" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."usage_quotas" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."usage_quotas" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."usage_counters"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."usage_counters"
+create policy bsb_tenant_scope_select on "better_supabase"."usage_history"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('usage.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."usage_history"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."usage_history"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."usage_history"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."usage_quotas"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("tenant_id" is null or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('usage.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."usage_quotas"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."usage_quotas"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."usage_quotas"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."usage_counters"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.usage.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."usage_history"(tenant uuid, meter text default null, max_rows integer default 100, before_id bigint default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."usage_history"($1, $2, $3, $4) $$;
-revoke execute on function "api"."usage_history"(uuid, text, integer, bigint) from public, anon;
-grant execute on function "api"."usage_history"(uuid, text, integer, bigint) to authenticated, service_role;
+create or replace function "api"."usage_history" (
+  tenant    uuid,
+  meter     text    default null,
+  max_rows  integer default 100,
+  before_id bigint  default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."usage_history"($1, $2, $3, $4) $$;
 
-create or replace function "api"."usage_breakdown"(tenant uuid, meter text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."usage_breakdown"($1, $2) $$;
+revoke execute on function "api"."usage_history"(uuid, text, integer, bigint) from public, anon;
+
+grant execute
+  on function "api"."usage_history"(uuid, text, integer, bigint)
+  to authenticated, service_role;
+
+create or replace function "api"."usage_breakdown" (
+  tenant uuid,
+  meter  text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."usage_breakdown"($1, $2) $$;
+
 revoke execute on function "api"."usage_breakdown"(uuid, text) from public, anon;
+
 grant execute on function "api"."usage_breakdown"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."purge_usage_history"(older_than interval default '400 days', batch integer default 10000)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_usage_history"($1, $2) $$;
-revoke execute on function "api"."purge_usage_history"(interval, integer) from public, anon, authenticated;
+create or replace function "api"."purge_usage_history" (
+  older_than interval default '400 days',
+  batch      integer  default 10000
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_usage_history"($1, $2) $$;
+
+revoke execute
+  on function "api"."purge_usage_history"(interval, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."purge_usage_history"(interval, integer) to service_role;
 
-create or replace function "api"."purge_usage_events"(older_than interval default '30 days', batch integer default 10000)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_usage_events"($1, $2) $$;
-revoke execute on function "api"."purge_usage_events"(interval, integer) from public, anon, authenticated;
+create or replace function "api"."purge_usage_events" (
+  older_than interval default '30 days',
+  batch      integer  default 10000
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_usage_events"($1, $2) $$;
+
+revoke execute
+  on function "api"."purge_usage_events"(interval, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."purge_usage_events"(interval, integer) to service_role;
 
-create or replace function "api"."usage_window"(tenant uuid, period text default 'month')
-returns table (starts_at timestamptz, ends_at timestamptz)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."usage_window"($1, $2) $$;
+create or replace function "api"."usage_window" (
+  tenant uuid,
+  period text default 'month'
+)
+  RETURNS TABLE (
+    starts_at timestamptz,
+    ends_at   timestamptz
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."usage_window"($1, $2) $$;
+
 revoke execute on function "api"."usage_window"(uuid, text) from public, anon, authenticated;
+
 grant execute on function "api"."usage_window"(uuid, text) to service_role;
 
-create or replace function "api"."usage_window_start"(tenant uuid, period text, day date)
-returns date
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."usage_window_start"($1, $2, $3) $$;
-revoke execute on function "api"."usage_window_start"(uuid, text, date) from public, anon, authenticated;
+create or replace function "api"."usage_window_start" (
+  tenant uuid,
+  period text,
+  day    date
+)
+  returns date
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."usage_window_start"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."usage_window_start"(uuid, text, date)
+  from public, anon, authenticated;
+
 grant execute on function "api"."usage_window_start"(uuid, text, date) to service_role;
 
 create or replace function "api"."usage_meters"()
-returns jsonb
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."usage_meters"() $$;
+  returns jsonb
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."usage_meters"() $$;
+
 revoke execute on function "api"."usage_meters"() from public;
+
 grant execute on function "api"."usage_meters"() to anon, authenticated, service_role;
 
-create or replace function "api"."usage_overview"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."usage_overview"($1) $$;
+create or replace function "api"."usage_overview" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."usage_overview"($1) $$;
+
 revoke execute on function "api"."usage_overview"(uuid) from public, anon;
+
 grant execute on function "api"."usage_overview"(uuid) to authenticated, service_role;
 
-create or replace function "api"."record_usage_batch"(tenant uuid, entries jsonb, idempotency_key text default null, "check" boolean default false, source text default null, metadata jsonb default null, actor uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_usage_batch"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."record_usage_batch"(uuid, jsonb, text, boolean, text, jsonb, uuid) from public, anon;
-grant execute on function "api"."record_usage_batch"(uuid, jsonb, text, boolean, text, jsonb, uuid) to authenticated, service_role;
+create or replace function "api"."record_usage_batch" (
+  tenant          uuid,
+  entries         jsonb,
+  idempotency_key text  default null,
+  "check" boolean default false,
+  source          text  default null,
+  metadata        jsonb default null,
+  actor           uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_usage_batch"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."usage_quota"(tenant uuid, meter text)
-returns table (quota_limit numeric, period text)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."usage_quota"($1, $2) $$;
+revoke execute
+  on function "api"."record_usage_batch"(uuid, jsonb, text, boolean, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."record_usage_batch"(uuid, jsonb, text, boolean, text, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."usage_quota" (
+  tenant uuid,
+  meter  text
+)
+  RETURNS TABLE (
+    quota_limit numeric,
+    period      text
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."usage_quota"($1, $2) $$;
+
 revoke execute on function "api"."usage_quota"(uuid, text) from public, anon, authenticated;
+
 grant execute on function "api"."usage_quota"(uuid, text) to service_role;
 
-create or replace function "api"."usage_quotas_for"(tenants uuid[], meters text[])
-returns table (tenant uuid, meter text, quota_limit numeric, period text)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."usage_quotas_for"($1, $2) $$;
+create or replace function "api"."usage_quotas_for" (
+  tenants uuid[],
+  meters  text[]
+)
+  RETURNS TABLE (
+    tenant      uuid,
+    meter       text,
+    quota_limit numeric,
+    period      text
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."usage_quotas_for"($1, $2) $$;
+
 revoke execute on function "api"."usage_quotas_for"(uuid[], text[]) from public, anon, authenticated;
+
 grant execute on function "api"."usage_quotas_for"(uuid[], text[]) to service_role;
 
-create or replace function "api"."set_usage_quota"(tenant uuid, plan text, meter text, quota_limit numeric, period text default 'month')
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_usage_quota"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."set_usage_quota"(uuid, text, text, numeric, text) from public, anon, authenticated;
+create or replace function "api"."set_usage_quota" (
+  tenant      uuid,
+  plan        text,
+  meter       text,
+  quota_limit numeric,
+  period      text    default 'month'
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_usage_quota"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."set_usage_quota"(uuid, text, text, numeric, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."set_usage_quota"(uuid, text, text, numeric, text) to service_role;
 
-create or replace function "api"."delete_usage_quota"(tenant uuid, plan text, meter text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_usage_quota"($1, $2, $3) $$;
-revoke execute on function "api"."delete_usage_quota"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."delete_usage_quota" (
+  tenant uuid,
+  plan   text,
+  meter  text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_usage_quota"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."delete_usage_quota"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."delete_usage_quota"(uuid, text, text) to service_role;
 
-create or replace function "api"."usage_used"(tenant uuid, meter text, period text default 'month')
-returns numeric
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."usage_used"($1, $2, $3) $$;
+create or replace function "api"."usage_used" (
+  tenant uuid,
+  meter  text,
+  period text default 'month'
+)
+  returns numeric
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."usage_used"($1, $2, $3) $$;
+
 revoke execute on function "api"."usage_used"(uuid, text, text) from public, anon, authenticated;
+
 grant execute on function "api"."usage_used"(uuid, text, text) to service_role;
 
-create or replace function "api"."usage_status"(tenant uuid, meter text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."usage_status"($1, $2) $$;
+create or replace function "api"."usage_status" (
+  tenant uuid,
+  meter  text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."usage_status"($1, $2) $$;
+
 revoke execute on function "api"."usage_status"(uuid, text) from public, anon;
+
 grant execute on function "api"."usage_status"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."usage_remaining"(tenant uuid, meter text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."usage_remaining"($1, $2) $$;
+create or replace function "api"."usage_remaining" (
+  tenant uuid,
+  meter  text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."usage_remaining"($1, $2) $$;
+
 revoke execute on function "api"."usage_remaining"(uuid, text) from public, anon;
+
 grant execute on function "api"."usage_remaining"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."within_quota"(tenant uuid, meter text, quantity bigint default 1)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."within_quota"($1, $2, $3) $$;
+create or replace function "api"."within_quota" (
+  tenant   uuid,
+  meter    text,
+  quantity bigint default 1
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."within_quota"($1, $2, $3) $$;
+
 revoke execute on function "api"."within_quota"(uuid, text, bigint) from public, anon;
+
 grant execute on function "api"."within_quota"(uuid, text, bigint) to authenticated, service_role;
 
-create or replace function "api"."record_usage"(tenant uuid, meter text, quantity numeric default 1, idempotency_key text default null, source text default null, metadata jsonb default null, actor uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_usage"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."record_usage"(uuid, text, numeric, text, text, jsonb, uuid) from public, anon;
-grant execute on function "api"."record_usage"(uuid, text, numeric, text, text, jsonb, uuid) to authenticated, service_role;
+create or replace function "api"."record_usage" (
+  tenant          uuid,
+  meter           text,
+  quantity        numeric default 1,
+  idempotency_key text    default null,
+  source          text    default null,
+  metadata        jsonb   default null,
+  actor           uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_usage"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."consume_quota"(tenant uuid, meter text, quantity numeric default 1, idempotency_key text default null, source text default null, metadata jsonb default null, actor uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."consume_quota"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."consume_quota"(uuid, text, numeric, text, text, jsonb, uuid) from public, anon;
-grant execute on function "api"."consume_quota"(uuid, text, numeric, text, text, jsonb, uuid) to authenticated, service_role;
+revoke execute
+  on function "api"."record_usage"(uuid, text, numeric, text, text, jsonb, uuid)
+  from public, anon;
 
-create or replace function "api"."unreported_usage"(max_rows integer default 500, skip_meters text[] default '{}', skip_tenants uuid[] default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unreported_usage"($1, $2, $3) $$;
-revoke execute on function "api"."unreported_usage"(integer, text[], uuid[]) from public, anon, authenticated;
+grant execute
+  on function "api"."record_usage"(uuid, text, numeric, text, text, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."consume_quota" (
+  tenant          uuid,
+  meter           text,
+  quantity        numeric default 1,
+  idempotency_key text    default null,
+  source          text    default null,
+  metadata        jsonb   default null,
+  actor           uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."consume_quota"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."consume_quota"(uuid, text, numeric, text, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."consume_quota"(uuid, text, numeric, text, text, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."unreported_usage" (
+  max_rows     integer default 500,
+  skip_meters  text[]  default '{}',
+  skip_tenants uuid[]  default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unreported_usage"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."unreported_usage"(integer, text[], uuid[])
+  from public, anon, authenticated;
+
 grant execute on function "api"."unreported_usage"(integer, text[], uuid[]) to service_role;
 
-create or replace function "api"."mark_usage_reported"(tenant uuid, meter text, day date, value numeric)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_usage_reported"($1, $2, $3, $4) $$;
-revoke execute on function "api"."mark_usage_reported"(uuid, text, date, numeric) from public, anon, authenticated;
+create or replace function "api"."mark_usage_reported" (
+  tenant uuid,
+  meter  text,
+  day    date,
+  value  numeric
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_usage_reported"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."mark_usage_reported"(uuid, text, date, numeric)
+  from public, anon, authenticated;
+
 grant execute on function "api"."mark_usage_reported"(uuid, text, date, numeric) to service_role;
 
-create or replace function "api"."reportable_usage"(max_rows integer default 500, meters text[] default null, tenants uuid[] default null, max_age_days integer default 34)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reportable_usage"($1, $2, $3, $4) $$;
-revoke execute on function "api"."reportable_usage"(integer, text[], uuid[], integer) from public, anon, authenticated;
+create or replace function "api"."reportable_usage" (
+  max_rows     integer default 500,
+  meters       text[]  default null,
+  tenants      uuid[]  default null,
+  max_age_days integer default 34
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reportable_usage"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."reportable_usage"(integer, text[], uuid[], integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."reportable_usage"(integer, text[], uuid[], integer) to service_role;
 
-create or replace function "api"."unreported_usage_scope"(max_age_days integer default 34)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unreported_usage_scope"($1) $$;
+create or replace function "api"."unreported_usage_scope" (
+  max_age_days integer default 34
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unreported_usage_scope"($1) $$;
+
 revoke execute on function "api"."unreported_usage_scope"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."unreported_usage_scope"(integer) to service_role;
 
-create or replace function "api"."mark_usage_reported_batch"(entries jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_usage_reported_batch"($1) $$;
+create or replace function "api"."mark_usage_reported_batch" (
+  entries jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_usage_reported_batch"($1) $$;
+
 revoke execute on function "api"."mark_usage_reported_batch"(jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."mark_usage_reported_batch"(jsonb) to service_role;
 
-create or replace function "api"."start_usage_lease"(tenant uuid, meter text, cap_quantity bigint, expires_at timestamptz, idempotency_key text, source text default null, metadata jsonb default null, actor uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_usage_lease"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) from public, anon, authenticated;
-grant execute on function "api"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) to service_role;
+create or replace function "api"."start_usage_lease" (
+  tenant          uuid,
+  meter           text,
+  cap_quantity    bigint,
+  expires_at      timestamptz,
+  idempotency_key text,
+  source          text        default null,
+  metadata        jsonb       default null,
+  actor           uuid        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_usage_lease"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."settle_usage_lease"(lease_id uuid, actual_quantity bigint default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."settle_usage_lease"($1, $2) $$;
+revoke execute
+  on function "api"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid)
+  to service_role;
+
+create or replace function "api"."settle_usage_lease" (
+  lease_id        uuid,
+  actual_quantity bigint default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."settle_usage_lease"($1, $2) $$;
+
 revoke execute on function "api"."settle_usage_lease"(uuid, bigint) from public, anon, authenticated;
+
 grant execute on function "api"."settle_usage_lease"(uuid, bigint) to service_role;
 
-create or replace function "api"."sweep_expired_usage_leases"(batch integer default 500)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sweep_expired_usage_leases"($1) $$;
-revoke execute on function "api"."sweep_expired_usage_leases"(integer) from public, anon, authenticated;
+create or replace function "api"."sweep_expired_usage_leases" (
+  batch integer default 500
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sweep_expired_usage_leases"($1) $$;
+
+revoke execute
+  on function "api"."sweep_expired_usage_leases"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."sweep_expired_usage_leases"(integer) to service_role;
 
-create or replace function "api"."set_usage_price"(meter text, currency text, unit_amount bigint, included numeric default 0, label text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_usage_price"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."set_usage_price"(text, text, bigint, numeric, text) from public, anon, authenticated;
+create or replace function "api"."set_usage_price" (
+  meter       text,
+  currency    text,
+  unit_amount bigint,
+  included    numeric default 0,
+  label       text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_usage_price"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."set_usage_price"(text, text, bigint, numeric, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."set_usage_price"(text, text, bigint, numeric, text) to service_role;
 
-create or replace function "api"."bill_usage_period"(tenant uuid, period_start date, period_end date, currency text default 'EUR', attrs jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bill_usage_period"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."bill_usage_period"(uuid, date, date, text, jsonb) from public, anon, authenticated;
+create or replace function "api"."bill_usage_period" (
+  tenant       uuid,
+  period_start date,
+  period_end   date,
+  currency     text  default 'EUR',
+  attrs        jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bill_usage_period"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."bill_usage_period"(uuid, date, date, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."bill_usage_period"(uuid, date, date, text, jsonb) to service_role;

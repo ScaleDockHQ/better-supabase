@@ -1,6 +1,6 @@
 -- better-supabase module: credentials
 -- @bsb-block credentials@1 managed
--- @bsb-hash sha256:4b0f692f1548176eba2dc5e98bab477920c7a4dad14c5b2746b66800b2d06cbf
+-- @bsb-hash sha256:741ed8cdd0da50f6426a3751655d6daa537e7815ba9677b6c2f7fb4abbd758df
 -- Third-party tokens and API keys in Supabase Vault as bs:cred:<provider>:<name>, behind security definer credential_get, credential_set and credential_delete functions only the service role may call. vaultCredentials() in better-supabase/credentials resolves credential references through them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,13 +8,16 @@
 -- Third-party credentials live in Vault as bs:cred:<provider>:<name>; tables
 -- keep a credential_ref that names them, never the secret. Only the service
 -- role reads or writes them.
-create or replace function "better_supabase"."credential_get"(provider text, name text)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credential_get" (
+  provider text,
+  name     text
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role reads and writes credentials'
@@ -30,16 +33,25 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."credential_get"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credential_get"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."credential_get"(text, text) to service_role;
 
 -- Stores or replaces a credential; returns its Vault id.
-create or replace function "better_supabase"."credential_set"(provider text, name text, secret text, description text default null)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credential_set" (
+  provider    text,
+  name        text,
+  secret      text,
+  description text default null
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -65,7 +77,14 @@ begin
   else
     perform vault.update_secret(v_id, credential_set.secret);
   end if;
-  perform "better_supabase".emit_event('credential.updated', jsonb_build_object('provider', credential_set.provider, 'name', credential_set.name), 'credentials/' || credential_set.provider || '/' || credential_set.name, null, null, 'better-supabase/credentials');
+  perform "better_supabase".emit_event(
+    'credential.updated',
+    jsonb_build_object('provider', credential_set.provider, 'name', credential_set.name),
+    'credentials/' || credential_set.provider || '/' || credential_set.name,
+    null,
+    null,
+    'better-supabase/credentials'
+  );
   perform better_supabase.audit_event(
     event_type => 'credential.updated',
     category => 'security',
@@ -76,16 +95,23 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."credential_set"(text, text, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credential_set"(text, text, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."credential_set"(text, text, text, text) to service_role;
 
 -- Deletes a credential; false when there was none.
-create or replace function "better_supabase"."credential_delete"(provider text, name text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credential_delete" (
+  provider text,
+  name     text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role reads and writes credentials'
@@ -99,7 +125,14 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event('credential.deleted', jsonb_build_object('provider', credential_delete.provider, 'name', credential_delete.name), 'credentials/' || credential_delete.provider || '/' || credential_delete.name, null, null, 'better-supabase/credentials');
+  perform "better_supabase".emit_event(
+    'credential.deleted',
+    jsonb_build_object('provider', credential_delete.provider, 'name', credential_delete.name),
+    'credentials/' || credential_delete.provider || '/' || credential_delete.name,
+    null,
+    null,
+    'better-supabase/credentials'
+  );
   perform better_supabase.audit_event(
     event_type => 'credential.deleted',
     category => 'security',
@@ -110,37 +143,61 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."credential_delete"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credential_delete"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."credential_delete"(text, text) to service_role;
 
 -- blocks.credentials.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."credential_get"(provider text, name text)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."credential_get"($1, $2) $$;
+create or replace function "api"."credential_get" (
+  provider text,
+  name     text
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."credential_get"($1, $2) $$;
+
 revoke execute on function "api"."credential_get"(text, text) from public, anon, authenticated;
+
 grant execute on function "api"."credential_get"(text, text) to service_role;
 
-create or replace function "api"."credential_set"(provider text, name text, secret text, description text default null)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."credential_set"($1, $2, $3, $4) $$;
-revoke execute on function "api"."credential_set"(text, text, text, text) from public, anon, authenticated;
+create or replace function "api"."credential_set" (
+  provider    text,
+  name        text,
+  secret      text,
+  description text default null
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."credential_set"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."credential_set"(text, text, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."credential_set"(text, text, text, text) to service_role;
 
-create or replace function "api"."credential_delete"(provider text, name text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."credential_delete"($1, $2) $$;
+create or replace function "api"."credential_delete" (
+  provider text,
+  name     text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."credential_delete"($1, $2) $$;
+
 revoke execute on function "api"."credential_delete"(text, text) from public, anon, authenticated;
+
 grant execute on function "api"."credential_delete"(text, text) to service_role;

@@ -1,6 +1,6 @@
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:79e233792e96d8a13e8e1c264255c2bc3c9a4d1da01b2686f16c1a859dbe8965
+-- @bsb-hash sha256:c3eeed7ec266dd754be7c69151429d9f49909c7ad476a121b93c4b7ee27a5a8d
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,27 +15,43 @@
 -- account. reference is the provider's account id, never a key: a tenant's
 -- own API key lives in the credentials block and credential_ref names it.
 create table "better_supabase"."payment_accounts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "provider" text not null constraint bsb_payment_accounts_provider_check check (length("provider") >= 1 and length("provider") <= 40),
-  "reference" text not null constraint bsb_payment_accounts_reference_check check (length("reference") >= 1 and length("reference") <= 255),
-  "status" text not null default 'pending' constraint bsb_payment_accounts_status_check check ("status" in ('pending', 'active', 'restricted', 'disabled')),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "provider"       text        not null constraint bsb_payment_accounts_provider_check
+    check (length("provider") >= 1 and length("provider") <= 40),
+  "reference"      text        not null constraint bsb_payment_accounts_reference_check
+    check (length("reference") >= 1 and length("reference") <= 255),
+  "status"         text        not null default 'pending'
+    constraint bsb_payment_accounts_status_check
+    check ("status" in ('pending', 'active', 'restricted', 'disabled')),
   -- The provider's capabilities, such as { "card_payments": "active" }.
   "capabilities" jsonb not null default '{}'::jsonb,
-  "is_default" boolean not null default false,
+  "is_default"     boolean     not null default false,
   "credential_ref" text,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
   unique ("provider", "reference")
 );
-create index "payment_accounts_tenant_idx" on "better_supabase"."payment_accounts" ("tenant_id", "provider");
-create unique index "payment_accounts_default_idx" on "better_supabase"."payment_accounts" ("tenant_id", "provider") where "is_default";
-alter table "better_supabase"."payment_accounts" enable row level security;
+
+create index "payment_accounts_tenant_idx"
+  on "better_supabase"."payment_accounts" ("tenant_id", "provider");
+
+create unique index "payment_accounts_default_idx"
+  on "better_supabase"."payment_accounts" ("tenant_id", "provider")
+  where "is_default";
+
+alter table "better_supabase"."payment_accounts"
+  enable row level security;
+
 revoke all on "better_supabase"."payment_accounts" from public, anon, authenticated;
+
 grant select on "better_supabase"."payment_accounts" to authenticated;
+
 grant all on "better_supabase"."payment_accounts" to service_role;
+
 create policy bsb_payment_accounts_read on "better_supabase"."payment_accounts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- A payment for a payable record (subject_type, subject_id): an invoice, an
@@ -44,174 +60,290 @@ create policy bsb_payment_accounts_read on "better_supabase"."payment_accounts"
 -- webhooks. Money is minor units (ADR 0037). The client secret is never
 -- stored.
 create table "better_supabase"."payments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "account_id" uuid references "better_supabase"."payment_accounts" ("id") on delete restrict,
-  "provider" text not null constraint bsb_payments_provider_check check (length("provider") >= 1 and length("provider") <= 40),
-  "reference" text constraint bsb_payments_reference_check check ("reference" is null or length("reference") >= 1 and length("reference") <= 255),
-  "idempotency_key" text not null constraint bsb_payments_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
-  "amount" bigint not null constraint bsb_payments_amount_check check ("amount" > 0),
-  "currency" char(3) not null constraint bsb_payments_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "captured" bigint not null default 0 constraint bsb_payments_captured_check check ("captured" >= 0),
-  "refunded" bigint not null default 0 constraint bsb_payments_refunded_check check ("refunded" >= 0),
-  "status" text not null default 'requires_action' constraint bsb_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled')),
-  "capture_method" text not null default 'automatic' constraint bsb_payments_capture_method_check check ("capture_method" in ('automatic', 'manual')),
-  "customer" text constraint bsb_payments_customer_check check ("customer" is null or length("customer") <= 255),
-  "failure_code" text constraint bsb_payments_failure_code_check check ("failure_code" is null or length("failure_code") <= 100),
-  "failure_reason" text constraint bsb_payments_failure_reason_check check ("failure_reason" is null or length("failure_reason") <= 100),
-  "description" text constraint bsb_payments_description_check check ("description" is null or length("description") <= 1000),
-  "metadata" jsonb not null default '{}'::jsonb,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "subject_type"    text        not null,
+  "subject_id"      text        not null,
+  "account_id"      uuid        references "better_supabase"."payment_accounts" ("id")
+    on delete restrict,
+  "provider"        text        not null constraint bsb_payments_provider_check
+    check (length("provider") >= 1 and length("provider") <= 40),
+  "reference"       text        constraint bsb_payments_reference_check
+    check ("reference" is null or length("reference") >= 1 and length("reference") <= 255),
+  "idempotency_key" text        not null constraint bsb_payments_idempotency_key_check
+    check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
+  "amount"          bigint      not null constraint bsb_payments_amount_check check ("amount" > 0),
+  "currency"        char(3)     not null constraint bsb_payments_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "captured"        bigint      not null default 0 constraint bsb_payments_captured_check
+    check ("captured" >= 0),
+  "refunded"        bigint      not null default 0 constraint bsb_payments_refunded_check
+    check ("refunded" >= 0),
+  "status"          text        not null default 'requires_action'
+    constraint bsb_payments_status_check
+    check
+    ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed',
+    'cancelled')),
+  "capture_method"  text        not null default 'automatic'
+    constraint bsb_payments_capture_method_check
+    check ("capture_method" in ('automatic', 'manual')),
+  "customer"        text        constraint bsb_payments_customer_check
+    check ("customer" is null or length("customer") <= 255),
+  "failure_code"    text        constraint bsb_payments_failure_code_check
+    check ("failure_code" is null or length("failure_code") <= 100),
+  "failure_reason"  text        constraint bsb_payments_failure_reason_check
+    check ("failure_reason" is null or length("failure_reason") <= 100),
+  "description"     text        constraint bsb_payments_description_check
+    check ("description" is null or length("description") <= 1000),
+  "metadata"        jsonb       not null default '{}'::jsonb,
   -- When the payable's own block recorded the payment (an invoice payment,
   -- an order's paid total).
   "settled_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_by"      uuid,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   unique ("tenant_id", "idempotency_key"),
   constraint bsb_payments_check check ("refunded" <= "captured")
 );
-create unique index "payments_reference_idx" on "better_supabase"."payments" ("provider", "reference") where "reference" is not null;
-create index "payments_subject_idx" on "better_supabase"."payments" ("tenant_id", "subject_type", "subject_id");
-create index "payments_tenant_idx" on "better_supabase"."payments" ("tenant_id", "status", "created_at" desc);
-create index "payments_account_idx" on "better_supabase"."payments" ("account_id") where "account_id" is not null;
-alter table "better_supabase"."payments" enable row level security;
+
+create unique index "payments_reference_idx"
+  on "better_supabase"."payments" ("provider", "reference")
+  where "reference" is not null;
+
+create index "payments_subject_idx"
+  on "better_supabase"."payments" ("tenant_id", "subject_type", "subject_id");
+
+create index "payments_tenant_idx"
+  on "better_supabase"."payments" ("tenant_id", "status", "created_at" desc);
+
+create index "payments_account_idx" on "better_supabase"."payments" ("account_id")
+  where "account_id" is not null;
+
+alter table "better_supabase"."payments"
+  enable row level security;
+
 revoke all on "better_supabase"."payments" from public, anon, authenticated;
+
 grant select on "better_supabase"."payments" to authenticated;
+
 grant all on "better_supabase"."payments" to service_role;
+
 create policy bsb_payments_read on "better_supabase"."payments"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- A refund of a payment. reference is the provider's refund id.
 create table "better_supabase"."payment_refunds" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "payment_id" uuid not null references "better_supabase"."payments" ("id") on delete cascade,
-  "reference" text constraint bsb_payment_refunds_reference_check check ("reference" is null or length("reference") >= 1 and length("reference") <= 255),
-  "idempotency_key" text not null constraint bsb_payment_refunds_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
-  "amount" bigint not null constraint bsb_payment_refunds_amount_check check ("amount" > 0),
-  "currency" char(3) not null constraint bsb_payment_refunds_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "status" text not null default 'pending' constraint bsb_payment_refunds_status_check check ("status" in ('pending', 'succeeded', 'failed', 'cancelled')),
-  "reason" text constraint bsb_payment_refunds_reason_check check ("reason" is null or length("reason") <= 1000),
-  "settled_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "payment_id"      uuid        not null references "better_supabase"."payments" ("id")
+    on delete cascade,
+  "reference"       text        constraint bsb_payment_refunds_reference_check
+    check ("reference" is null or length("reference") >= 1 and length("reference") <= 255),
+  "idempotency_key" text        not null constraint bsb_payment_refunds_idempotency_key_check
+    check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
+  "amount"          bigint      not null constraint bsb_payment_refunds_amount_check
+    check ("amount" > 0),
+  "currency"        char(3)     not null constraint bsb_payment_refunds_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "status"          text        not null default 'pending'
+    constraint bsb_payment_refunds_status_check
+    check ("status" in ('pending', 'succeeded', 'failed', 'cancelled')),
+  "reason"          text        constraint bsb_payment_refunds_reason_check
+    check ("reason" is null or length("reason") <= 1000),
+  "settled_at"      timestamptz,
+  "created_by"      uuid,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   unique ("tenant_id", "idempotency_key")
 );
-create unique index "payment_refunds_reference_idx" on "better_supabase"."payment_refunds" ("payment_id", "reference") where "reference" is not null;
+
+create unique index "payment_refunds_reference_idx"
+  on "better_supabase"."payment_refunds" ("payment_id", "reference")
+  where "reference" is not null;
+
 create index "payment_refunds_parent_idx" on "better_supabase"."payment_refunds" ("payment_id");
-alter table "better_supabase"."payment_refunds" enable row level security;
+
+alter table "better_supabase"."payment_refunds"
+  enable row level security;
+
 revoke all on "better_supabase"."payment_refunds" from public, anon, authenticated;
+
 grant select on "better_supabase"."payment_refunds" to authenticated;
+
 grant all on "better_supabase"."payment_refunds" to service_role;
+
 create policy bsb_payment_refunds_read on "better_supabase"."payment_refunds"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- A dispute (chargeback) the payer opened with their bank. reference is the
 -- provider's dispute id.
 create table "better_supabase"."payment_disputes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "payment_id" uuid not null references "better_supabase"."payments" ("id") on delete cascade,
-  "reference" text not null constraint bsb_payment_disputes_reference_check check (length("reference") >= 1 and length("reference") <= 255),
-  "amount" bigint not null constraint bsb_payment_disputes_amount_check check ("amount" >= 0),
-  "currency" char(3) not null constraint bsb_payment_disputes_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "status" text not null default 'needs_response' constraint bsb_payment_disputes_status_check check ("status" in ('needs_response', 'under_review', 'won', 'lost')),
-  "reason" text constraint bsb_payment_disputes_reason_check check ("reason" is null or length("reason") <= 100),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "payment_id"      uuid        not null references "better_supabase"."payments" ("id")
+    on delete cascade,
+  "reference"       text        not null constraint bsb_payment_disputes_reference_check
+    check (length("reference") >= 1 and length("reference") <= 255),
+  "amount"          bigint      not null constraint bsb_payment_disputes_amount_check
+    check ("amount" >= 0),
+  "currency"        char(3)     not null constraint bsb_payment_disputes_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "status"          text        not null default 'needs_response'
+    constraint bsb_payment_disputes_status_check
+    check ("status" in ('needs_response', 'under_review', 'won', 'lost')),
+  "reason"          text        constraint bsb_payment_disputes_reason_check
+    check ("reason" is null or length("reason") <= 100),
   "evidence_due_at" timestamptz,
-  "closed_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "closed_at"       timestamptz,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   unique ("payment_id", "reference")
 );
-create index "payment_disputes_tenant_idx" on "better_supabase"."payment_disputes" ("tenant_id", "status");
-alter table "better_supabase"."payment_disputes" enable row level security;
+
+create index "payment_disputes_tenant_idx"
+  on "better_supabase"."payment_disputes" ("tenant_id", "status");
+
+alter table "better_supabase"."payment_disputes"
+  enable row level security;
+
 revoke all on "better_supabase"."payment_disputes" from public, anon, authenticated;
+
 grant select on "better_supabase"."payment_disputes" to authenticated;
+
 grant all on "better_supabase"."payment_disputes" to service_role;
+
 create policy bsb_payment_disputes_read on "better_supabase"."payment_disputes"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- A payment method saved with the provider for a payer (a registered
 -- subject): only the provider's reference and what a list shows (brand, last
 -- four digits, expiry) and, for a debit, its mandate. Never card data.
 create table "better_supabase"."payment_methods" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "payer_type" text not null,
-  "payer_id" text not null,
-  "provider" text not null constraint bsb_payment_methods_provider_check check (length("provider") >= 1 and length("provider") <= 40),
-  "customer" text constraint bsb_payment_methods_customer_check check ("customer" is null or length("customer") <= 255),
-  "reference" text not null constraint bsb_payment_methods_reference_check check (length("reference") >= 1 and length("reference") <= 255),
-  "type" text not null constraint bsb_payment_methods_type_check check ("type" ~ '^[a-z][a-z0-9_]{0,39}$'),
-  "brand" text constraint bsb_payment_methods_brand_check check ("brand" is null or length("brand") <= 40),
-  "last4" text constraint bsb_payment_methods_last4_check check ("last4" is null or "last4" ~ '^[0-9A-Za-z]{4}$'),
-  "expires" text constraint bsb_payment_methods_expires_check check ("expires" is null or "expires" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
-  "mandate_reference" text constraint bsb_payment_methods_mandate_reference_check check ("mandate_reference" is null or length("mandate_reference") <= 255),
-  "mandate_status" text constraint bsb_payment_methods_mandate_status_check check ("mandate_status" is null or "mandate_status" in ('pending', 'active', 'inactive')),
-  "is_default" boolean not null default false,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "payer_type"        text        not null,
+  "payer_id"          text        not null,
+  "provider"          text        not null constraint bsb_payment_methods_provider_check
+    check (length("provider") >= 1 and length("provider") <= 40),
+  "customer"          text        constraint bsb_payment_methods_customer_check
+    check ("customer" is null or length("customer") <= 255),
+  "reference"         text        not null constraint bsb_payment_methods_reference_check
+    check (length("reference") >= 1 and length("reference") <= 255),
+  "type"              text        not null constraint bsb_payment_methods_type_check
+    check ("type" ~ '^[a-z][a-z0-9_]{0,39}$'),
+  "brand"             text        constraint bsb_payment_methods_brand_check
+    check ("brand" is null or length("brand") <= 40),
+  "last4"             text        constraint bsb_payment_methods_last4_check
+    check ("last4" is null or "last4" ~ '^[0-9A-Za-z]{4}$'),
+  "expires"           text        constraint bsb_payment_methods_expires_check
+    check ("expires" is null or "expires" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  "mandate_reference" text        constraint bsb_payment_methods_mandate_reference_check
+    check ("mandate_reference" is null or length("mandate_reference") <= 255),
+  "mandate_status"    text        constraint bsb_payment_methods_mandate_status_check
+    check ("mandate_status" is null or "mandate_status" in ('pending', 'active', 'inactive')),
+  "is_default"        boolean     not null default false,
+  "created_by"        uuid,
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now(),
   unique ("provider", "reference")
 );
-create index "payment_methods_payer_idx" on "better_supabase"."payment_methods" ("tenant_id", "payer_type", "payer_id");
-create unique index "payment_methods_default_idx" on "better_supabase"."payment_methods" ("tenant_id", "payer_type", "payer_id") where "is_default";
-alter table "better_supabase"."payment_methods" enable row level security;
+
+create index "payment_methods_payer_idx"
+  on "better_supabase"."payment_methods" ("tenant_id", "payer_type", "payer_id");
+
+create unique index "payment_methods_default_idx"
+  on "better_supabase"."payment_methods" ("tenant_id", "payer_type", "payer_id")
+  where "is_default";
+
+alter table "better_supabase"."payment_methods"
+  enable row level security;
+
 revoke all on "better_supabase"."payment_methods" from public, anon, authenticated;
+
 grant select on "better_supabase"."payment_methods" to authenticated;
+
 grant all on "better_supabase"."payment_methods" to service_role;
+
 create policy bsb_payment_methods_read on "better_supabase"."payment_methods"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- Provider webhook events applied once: a redelivered event id changes
 -- nothing. Only the service role reads it.
 create table "better_supabase"."payment_provider_events" (
-  "provider" text not null,
-  "event_id" text not null constraint bsb_payment_provider_events_event_id_check check (length("event_id") >= 1 and length("event_id") <= 255),
-  "type" text not null,
-  "payment_id" uuid references "better_supabase"."payments" ("id") on delete cascade,
-  "outcome" text not null constraint bsb_payment_provider_events_outcome_check check ("outcome" in ('applied', 'ignored')),
+  "provider"    text        not null,
+  "event_id"    text        not null constraint bsb_payment_provider_events_event_id_check
+    check (length("event_id") >= 1 and length("event_id") <= 255),
+  "type"        text        not null,
+  "payment_id"  uuid        references "better_supabase"."payments" ("id") on delete cascade,
+  "outcome"     text        not null constraint bsb_payment_provider_events_outcome_check
+    check ("outcome" in ('applied', 'ignored')),
   "received_at" timestamptz not null default now(),
   primary key ("provider", "event_id")
 );
-create index "payment_provider_events_target_idx" on "better_supabase"."payment_provider_events" ("payment_id") where "payment_id" is not null;
-alter table "better_supabase"."payment_provider_events" enable row level security;
+
+create index "payment_provider_events_target_idx"
+  on "better_supabase"."payment_provider_events" ("payment_id")
+  where "payment_id" is not null;
+
+alter table "better_supabase"."payment_provider_events"
+  enable row level security;
+
 revoke all on "better_supabase"."payment_provider_events" from public, anon, authenticated;
+
 grant all on "better_supabase"."payment_provider_events" to service_role;
 
 -- Provider payouts to a tenant's bank account (stored from payout.* webhooks;
 -- bank-feed matching is handled separately by the outbound/banking layer).
 create table "better_supabase"."payment_payouts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "account_id" uuid references "better_supabase"."payment_accounts" ("id") on delete set null,
-  "provider" text not null constraint bsb_payment_payouts_provider_check check (length("provider") >= 1 and length("provider") <= 40),
-  "reference" text not null constraint bsb_payment_payouts_reference_check check (length("reference") >= 1 and length("reference") <= 255),
-  "amount" bigint not null,
-  "currency" char(3) not null constraint bsb_payment_payouts_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "status" text not null default 'pending' constraint bsb_payment_payouts_status_check check ("status" in ('pending', 'in_transit', 'paid', 'failed', 'cancelled')),
-  "arrival_date" date,
-  "failure_code" text constraint bsb_payment_payouts_failure_code_check check ("failure_code" is null or length("failure_code") <= 100),
-  "failure_reason" text constraint bsb_payment_payouts_failure_reason_check check ("failure_reason" is null or length("failure_reason") <= 1000),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "account_id"     uuid        references "better_supabase"."payment_accounts" ("id") on delete
+    set null,
+  "provider"       text        not null constraint bsb_payment_payouts_provider_check
+    check (length("provider") >= 1 and length("provider") <= 40),
+  "reference"      text        not null constraint bsb_payment_payouts_reference_check
+    check (length("reference") >= 1 and length("reference") <= 255),
+  "amount"         bigint      not null,
+  "currency"       char(3)     not null constraint bsb_payment_payouts_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "status"         text        not null default 'pending'
+    constraint bsb_payment_payouts_status_check
+    check ("status" in ('pending', 'in_transit', 'paid', 'failed', 'cancelled')),
+  "arrival_date"   date,
+  "failure_code"   text        constraint bsb_payment_payouts_failure_code_check
+    check ("failure_code" is null or length("failure_code") <= 100),
+  "failure_reason" text        constraint bsb_payment_payouts_failure_reason_check
+    check ("failure_reason" is null or length("failure_reason") <= 1000),
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
   unique ("provider", "reference")
 );
-create index "payment_payouts_tenant_idx" on "better_supabase"."payment_payouts" ("tenant_id", "status", "created_at" desc);
+
+create index "payment_payouts_tenant_idx"
+  on "better_supabase"."payment_payouts" ("tenant_id", "status", "created_at" desc);
+
 create index "payment_payouts_account_idx" on "better_supabase"."payment_payouts" ("account_id");
-alter table "better_supabase"."payment_payouts" enable row level security;
+
+alter table "better_supabase"."payment_payouts"
+  enable row level security;
+
 revoke all on "better_supabase"."payment_payouts" from public, anon, authenticated;
+
 grant select on "better_supabase"."payment_payouts" to authenticated;
+
 grant all on "better_supabase"."payment_payouts" to service_role;
+
 create policy bsb_payment_payouts_read on "better_supabase"."payment_payouts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
@@ -222,60 +354,97 @@ create policy bsb_payment_payouts_read on "better_supabase"."payment_payouts"
 -- the policy after a reversal (storno): retry_after_days days after it, at
 -- most retry_max_attempts times, then request_due asks for a payment request.
 create table "better_supabase"."payment_mandates" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "payer_type" text not null,
-  "payer_id" text not null,
-  "provider" text constraint bsb_payment_mandates_provider_check check ("provider" is null or length("provider") >= 1 and length("provider") <= 40),
-  "reference" text not null constraint bsb_payment_mandates_reference_check check (length("reference") >= 1 and length("reference") <= 35
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "payer_type"         text        not null,
+  "payer_id"           text        not null,
+  "provider"           text        constraint bsb_payment_mandates_provider_check
+    check ("provider" is null or length("provider") >= 1 and length("provider") <= 40),
+  "reference"          text        not null constraint bsb_payment_mandates_reference_check
+    check (length("reference") >= 1 and length("reference") <= 35
     and "reference" ~ '^[A-Za-z0-9/?:().,''+-]+$' and "reference" !~ '^/|/$|//'),
-  "scheme" text not null default 'sepa_core' constraint bsb_payment_mandates_scheme_check check ("scheme" in ('sepa_core', 'sepa_b2b')),
-  "signed_on" date not null,
-  "debtor_name" text not null constraint bsb_payment_mandates_debtor_name_check check (length("debtor_name") >= 1 and length("debtor_name") <= 70),
-  "debtor_iban" text not null constraint bsb_payment_mandates_debtor_iban_check check ("debtor_iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
-  "debtor_bic" text constraint bsb_payment_mandates_debtor_bic_check check ("debtor_bic" is null or "debtor_bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
-  "one_off" boolean not null default false,
-  "status" text not null default 'pending' constraint bsb_payment_mandates_status_check check ("status" in ('pending', 'active', 'revoked', 'completed')),
-  "collections" integer not null default 0 constraint bsb_payment_mandates_collections_check check ("collections" >= 0),
-  "last_collected_on" date,
-  "final" boolean not null default false,
-  "capture_id" uuid references "better_supabase"."payments" ("id") on delete set null,
-  "activated_at" timestamptz,
-  "revoked_on" date,
-  "revoked_reason" text constraint bsb_payment_mandates_revoked_reason_check check ("revoked_reason" is null or length("revoked_reason") <= 1000),
-  "retry_after_days" integer not null default 3 constraint bsb_payment_mandates_retry_after_days_check check ("retry_after_days" >= 1 and "retry_after_days" <= 60),
-  "retry_max_attempts" integer not null default 3 constraint bsb_payment_mandates_retry_max_attempts_check check ("retry_max_attempts" >= 0 and "retry_max_attempts" <= 10),
-  "retry_attempts" integer not null default 0 constraint bsb_payment_mandates_retry_attempts_check check ("retry_attempts" >= 0),
-  "reversed_on" date,
-  "next_retry_on" date,
-  "request_due" boolean not null default false,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "scheme"             text        not null default 'sepa_core'
+    constraint bsb_payment_mandates_scheme_check check ("scheme" in ('sepa_core', 'sepa_b2b')),
+  "signed_on"          date        not null,
+  "debtor_name"        text        not null constraint bsb_payment_mandates_debtor_name_check
+    check (length("debtor_name") >= 1 and length("debtor_name") <= 70),
+  "debtor_iban"        text        not null constraint bsb_payment_mandates_debtor_iban_check
+    check ("debtor_iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
+  "debtor_bic"         text        constraint bsb_payment_mandates_debtor_bic_check
+    check ("debtor_bic" is null or "debtor_bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
+  "one_off"            boolean     not null default false,
+  "status"             text        not null default 'pending'
+    constraint bsb_payment_mandates_status_check
+    check ("status" in ('pending', 'active', 'revoked', 'completed')),
+  "collections"        integer     not null default 0
+    constraint bsb_payment_mandates_collections_check check ("collections" >= 0),
+  "last_collected_on"  date,
+  "final"              boolean     not null default false,
+  "capture_id"         uuid        references "better_supabase"."payments" ("id") on delete
+    set null,
+  "activated_at"       timestamptz,
+  "revoked_on"         date,
+  "revoked_reason"     text        constraint bsb_payment_mandates_revoked_reason_check
+    check ("revoked_reason" is null or length("revoked_reason") <= 1000),
+  "retry_after_days"   integer     not null default 3
+    constraint bsb_payment_mandates_retry_after_days_check
+    check ("retry_after_days" >= 1 and "retry_after_days" <= 60),
+  "retry_max_attempts" integer     not null default 3
+    constraint bsb_payment_mandates_retry_max_attempts_check
+    check ("retry_max_attempts" >= 0 and "retry_max_attempts" <= 10),
+  "retry_attempts"     integer     not null default 0
+    constraint bsb_payment_mandates_retry_attempts_check check ("retry_attempts" >= 0),
+  "reversed_on"        date,
+  "next_retry_on"      date,
+  "request_due"        boolean     not null default false,
+  "created_by"         uuid,
+  "created_at"         timestamptz not null default now(),
+  "updated_at"         timestamptz not null default now(),
   unique ("tenant_id", "reference")
 );
-create index "payment_mandates_payer_idx" on "better_supabase"."payment_mandates" ("tenant_id", "payer_type", "payer_id");
-create index "payment_mandates_retry_idx" on "better_supabase"."payment_mandates" ("tenant_id", "next_retry_on") where "next_retry_on" is not null;
-create index "payment_mandates_capture_idx" on "better_supabase"."payment_mandates" ("capture_id") where "capture_id" is not null;
-alter table "better_supabase"."payment_mandates" enable row level security;
+
+create index "payment_mandates_payer_idx"
+  on "better_supabase"."payment_mandates" ("tenant_id", "payer_type", "payer_id");
+
+create index "payment_mandates_retry_idx"
+  on "better_supabase"."payment_mandates" ("tenant_id", "next_retry_on")
+  where "next_retry_on" is not null;
+
+create index "payment_mandates_capture_idx" on "better_supabase"."payment_mandates" ("capture_id")
+  where "capture_id" is not null;
+
+alter table "better_supabase"."payment_mandates"
+  enable row level security;
+
 revoke all on "better_supabase"."payment_mandates" from public, anon, authenticated;
+
 grant select on "better_supabase"."payment_mandates" to authenticated;
+
 grant all on "better_supabase"."payment_mandates" to service_role;
+
 create policy bsb_payment_mandates_read on "better_supabase"."payment_mandates"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- Connects or updates a tenant's provider account, such as a Stripe Connect
 -- account: reference is the provider's account id, credential_ref names a
 -- key in the credentials block for a tenant that brings its own. The first
 -- account of a provider, or one with is_default, is the one payments use.
-create or replace function "better_supabase"."save_payment_account"(tenant uuid, provider text, reference text, status text default 'pending',
-  capabilities jsonb default null, is_default boolean default null, credential_ref text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_payment_account" (
+  tenant         uuid,
+  provider       text,
+  reference      text,
+  status         text    default 'pending',
+  capabilities   jsonb   default null,
+  is_default     boolean default null,
+  credential_ref text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."payment_accounts"%rowtype;
@@ -321,7 +490,14 @@ begin
     "updated_at" = now()
   returning * into v_row;
   if v_old."id" is null then
-    perform "better_supabase".emit_event('payment_account.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'provider', v_row."provider", 'reference', v_row."reference", 'status', v_row."status"), 'payment-accounts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+    perform "better_supabase".emit_event(
+    'payment_account.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'provider', v_row."provider", 'reference', v_row."reference", 'status', v_row."status"),
+    'payment-accounts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_account.created',
     category => 'configuration',
@@ -334,7 +510,14 @@ begin
   );
   elsif v_old."status" is distinct from v_row."status" or v_old."capabilities" is distinct from v_row."capabilities"
     or v_old."is_default" is distinct from v_row."is_default" or v_old."credential_ref" is distinct from v_row."credential_ref" then
-    perform "better_supabase".emit_event('payment_account.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'provider', v_row."provider", 'reference', v_row."reference", 'status', v_row."status"), 'payment-accounts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+    perform "better_supabase".emit_event(
+    'payment_account.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'provider', v_row."provider", 'reference', v_row."reference", 'status', v_row."status"),
+    'payment-accounts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_account.updated',
     category => 'configuration',
@@ -352,17 +535,25 @@ begin
       'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."save_payment_account"(uuid, text, text, text, jsonb, boolean, text) from public, anon;
-grant execute on function "better_supabase"."save_payment_account"(uuid, text, text, text, jsonb, boolean, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."save_payment_account"(uuid, text, text, text, jsonb, boolean, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."save_payment_account"(uuid, text, text, text, jsonb, boolean, text)
+  to authenticated, service_role;
 
 -- The tenant's provider accounts, the default ones first.
-create or replace function "better_supabase"."list_payment_accounts"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_payment_accounts" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_accounts.tenant, 'payments.read'), false)) then
     raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
@@ -374,8 +565,12 @@ begin
     from "better_supabase"."payment_accounts" x where x."tenant_id" = list_payment_accounts.tenant), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_payment_accounts"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_payment_accounts"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_payment_accounts"(uuid)
+  to authenticated, service_role;
 
 -- Opens a payment of amount (minor units) in currency for the payable record
 -- subject_type/subject_id. The same idempotency_key returns the payment it
@@ -384,14 +579,25 @@ grant execute on function "better_supabase"."list_payment_accounts"(uuid) to aut
 -- (the platform's own account). The TypeScript client then creates the
 -- provider's payment and calls sync_payment.
 
-create or replace function "better_supabase"."open_payment"(tenant uuid, subject_type text, subject_id text, amount bigint, currency text,
-  idempotency_key text, provider text, account_id uuid default null, capture_method text default 'automatic',
-  customer text default null, description text default null, metadata jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_payment" (
+  tenant          uuid,
+  subject_type    text,
+  subject_id      text,
+  amount          bigint,
+  currency        text,
+  idempotency_key text,
+  provider        text,
+  account_id      uuid   default null,
+  capture_method  text   default 'automatic',
+  customer        text   default null,
+  description     text   default null,
+  metadata        jsonb  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."payments"%rowtype;
@@ -533,7 +739,14 @@ begin
     nullif(trim(open_payment.description), ''), coalesce(open_payment.metadata, '{}'::jsonb), auth.uid())
   returning * into v_row;
   perform "better_supabase"."record_document_flow"(v_row."tenant_id", v_row."subject_type", v_row."subject_id", 'payment', v_row."id"::text, null, 'lineage', null);
-  perform "better_supabase".emit_event('payment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'provider', v_row."provider", 'reference', v_row."reference", 'amount', v_row."amount"::text, 'captured', v_row."captured"::text, 'currency', v_row."currency", 'status', v_row."status"), 'payments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'provider', v_row."provider", 'reference', v_row."reference", 'amount', v_row."amount"::text, 'captured', v_row."captured"::text, 'currency', v_row."currency", 'status', v_row."status"),
+    'payments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment.created',
     category => 'billing',
@@ -554,8 +767,18 @@ begin
       'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."open_payment"(uuid, text, text, bigint, text, text, text, uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."open_payment"(uuid, text, text, bigint, text, text, text, uuid, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."open_payment"(uuid, text, text, bigint, text, text, text, uuid, text, text,
+    text, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."open_payment"(uuid, text, text, bigint, text, text, text, uuid, text, text,
+    text, jsonb)
+  to authenticated, service_role;
 
 -- Mirrors what the provider reports for payment_id: its reference (set once),
 -- status, captured and refunded amounts and why it failed. A succeeded or
@@ -563,13 +786,20 @@ grant execute on function "better_supabase"."open_payment"(uuid, text, text, big
 -- grow. A succeeded payment on an invoice or an order is recorded there, once,
 -- when the service role applies it. Internal: sync_payment and
 -- apply_payment_event call it.
-create or replace function "better_supabase"."payment_apply"(payment_id uuid, reference text, status text, captured bigint,
-  refunded bigint, failure_code text, failure_reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."payment_apply" (
+  payment_id     uuid,
+  reference      text,
+  status         text,
+  captured       bigint,
+  refunded       bigint,
+  failure_code   text,
+  failure_reason text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."payments"%rowtype;
@@ -614,13 +844,41 @@ begin
   if v_row."status" is distinct from v_old."status" then
     case v_row."status"
       when 'authorized' then
-        perform "better_supabase".emit_event('payment.authorized', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'provider', v_row."provider", 'reference', v_row."reference", 'amount', v_row."amount"::text, 'captured', v_row."captured"::text, 'currency', v_row."currency", 'status', v_row."status"), 'payments/' || v_row."id"::text, (v_row."tenant_id")::text, 'payment.authorized:' || v_row."id"::text, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment.authorized',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'provider', v_row."provider", 'reference', v_row."reference", 'amount', v_row."amount"::text, 'captured', v_row."captured"::text, 'currency', v_row."currency", 'status', v_row."status"),
+    'payments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    'payment.authorized:' || v_row."id"::text,
+    'better-supabase/payments'
+  );
       when 'succeeded' then
-        perform "better_supabase".emit_event('payment.succeeded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'provider', v_row."provider", 'reference', v_row."reference", 'amount', v_row."amount"::text, 'captured', v_row."captured"::text, 'currency', v_row."currency", 'status', v_row."status"), 'payments/' || v_row."id"::text, (v_row."tenant_id")::text, 'payment.succeeded:' || v_row."id"::text, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment.succeeded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'provider', v_row."provider", 'reference', v_row."reference", 'amount', v_row."amount"::text, 'captured', v_row."captured"::text, 'currency', v_row."currency", 'status', v_row."status"),
+    'payments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    'payment.succeeded:' || v_row."id"::text,
+    'better-supabase/payments'
+  );
       when 'failed' then
-        perform "better_supabase".emit_event('payment.failed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'provider', v_row."provider", 'reference', v_row."reference", 'amount', v_row."amount"::text, 'captured', v_row."captured"::text, 'currency', v_row."currency", 'status', v_row."status"), 'payments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment.failed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'provider', v_row."provider", 'reference', v_row."reference", 'amount', v_row."amount"::text, 'captured', v_row."captured"::text, 'currency', v_row."currency", 'status', v_row."status"),
+    'payments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
       when 'cancelled' then
-        perform "better_supabase".emit_event('payment.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'provider', v_row."provider", 'reference', v_row."reference", 'amount', v_row."amount"::text, 'captured', v_row."captured"::text, 'currency', v_row."currency", 'status', v_row."status"), 'payments/' || v_row."id"::text, (v_row."tenant_id")::text, 'payment.cancelled:' || v_row."id"::text, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'provider', v_row."provider", 'reference', v_row."reference", 'amount', v_row."amount"::text, 'captured', v_row."captured"::text, 'currency', v_row."currency", 'status', v_row."status"),
+    'payments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    'payment.cancelled:' || v_row."id"::text,
+    'better-supabase/payments'
+  );
       else
         null;
     end case;
@@ -632,7 +890,14 @@ begin
       update "better_supabase"."payment_mandates" m set "status" = 'active', "activated_at" = now(), "updated_at" = now()
         where m."id" = v_mandate."id"
         returning * into v_mandate;
-      perform "better_supabase".emit_event('payment_mandate.activated', jsonb_build_object('organizationId', v_mandate."tenant_id", 'id', v_mandate."id", 'payerType', v_mandate."payer_type", 'payerId', v_mandate."payer_id", 'reference', v_mandate."reference", 'status', v_mandate."status", 'collections', v_mandate."collections", 'retryAttempts', v_mandate."retry_attempts", 'nextRetryOn', v_mandate."next_retry_on", 'requestDue', v_mandate."request_due"), 'payment-mandates/' || v_mandate."id"::text, (v_mandate."tenant_id")::text, null, 'better-supabase/payments');
+      perform "better_supabase".emit_event(
+    'payment_mandate.activated',
+    jsonb_build_object('organizationId', v_mandate."tenant_id", 'id', v_mandate."id", 'payerType', v_mandate."payer_type", 'payerId', v_mandate."payer_id", 'reference', v_mandate."reference", 'status', v_mandate."status", 'collections', v_mandate."collections", 'retryAttempts', v_mandate."retry_attempts", 'nextRetryOn', v_mandate."next_retry_on", 'requestDue', v_mandate."request_due"),
+    'payment-mandates/' || v_mandate."id"::text,
+    (v_mandate."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_mandate.activated',
     category => 'billing',
@@ -672,17 +937,27 @@ begin
       'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('changed', v_row."status" is distinct from v_old."status");
 end;
 $$;
-revoke execute on function "better_supabase"."payment_apply"(uuid, text, text, bigint, bigint, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."payment_apply"(uuid, text, text, bigint, bigint, text, text)
+  from public, anon, authenticated;
 
 -- What the provider answered for a payment the caller opened: its reference,
 -- status and amounts. Takes payments.write.
-create or replace function "better_supabase"."sync_payment"(payment_id uuid, reference text, status text, captured bigint default null,
-  refunded bigint default null, failure_code text default null, failure_reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sync_payment" (
+  payment_id     uuid,
+  reference      text,
+  status         text,
+  captured       bigint default null,
+  refunded       bigint default null,
+  failure_code   text   default null,
+  failure_reason text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -695,16 +970,24 @@ begin
     sync_payment.refunded, sync_payment.failure_code, sync_payment.failure_reason);
 end;
 $$;
-revoke execute on function "better_supabase"."sync_payment"(uuid, text, text, bigint, bigint, text, text) from public, anon;
-grant execute on function "better_supabase"."sync_payment"(uuid, text, text, bigint, bigint, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_payment"(payment_id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."sync_payment"(uuid, text, text, bigint, bigint, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."sync_payment"(uuid, text, text, bigint, bigint, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_payment" (
+  payment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."payments"%rowtype;
 begin
@@ -723,20 +1006,25 @@ begin
       'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_payment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_payment"(uuid) to authenticated, service_role;
 
 -- Payments, latest first. filters is { status, provider, subjectType,
 -- subjectId (each a value or a list), search (the provider reference or the
 -- description), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_payments"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_payments" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_payments.filters, '{}'::jsonb);
@@ -770,10 +1058,66 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'provider' then (x."provider")::text end) as v
       from "better_supabase"."payments" x
       where x."tenant_id" = list_payments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -789,10 +1133,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."payments" x
       where x."tenant_id" = list_payments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -825,10 +1225,66 @@ begin
     from (
       select * from "better_supabase"."payments" x
       where x."tenant_id" = list_payments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -856,12 +1312,74 @@ begin
     from (
       select * from "better_supabase"."payments" x
       where x."tenant_id" = list_payments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -887,10 +1405,66 @@ begin
     from (
       select * from "better_supabase"."payments" x
       where x."tenant_id" = list_payments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -918,12 +1492,74 @@ begin
     from (
       select * from "better_supabase"."payments" x
       where x."tenant_id" = list_payments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -936,10 +1572,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."payments" x
       where x."tenant_id" = list_payments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -949,21 +1641,29 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_payments"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_payments"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_payments"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Opens a refund of a succeeded payment: amount null refunds what is left
 -- after the refunds so far and those still pending. The same
 -- idempotency_key returns the refund it opened first. The TypeScript client
 -- then asks the provider and calls sync_payment_refund.
 -- @bsb-human-only
-create or replace function "better_supabase"."open_payment_refund"(payment_id uuid, amount bigint default null, reason text default null,
-  idempotency_key text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_payment_refund" (
+  payment_id      uuid,
+  amount          bigint default null,
+  reason          text   default null,
+  idempotency_key text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."payments"%rowtype;
@@ -1008,7 +1708,14 @@ begin
   values (v_row."tenant_id", v_row."id", coalesce(open_payment_refund.idempotency_key, gen_random_uuid()::text), v_amount,
     v_row."currency", left(nullif(trim(open_payment_refund.reason), ''), 1000), auth.uid())
   returning * into v_refund;
-  perform "better_supabase".emit_event('payment_refund.created', jsonb_build_object('organizationId', v_refund."tenant_id", 'id', v_refund."id", 'paymentId', v_refund."payment_id", 'amount', v_refund."amount"::text, 'currency', v_refund."currency", 'status', v_refund."status"), 'payment-refunds/' || v_refund."id"::text, (v_refund."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment_refund.created',
+    jsonb_build_object('organizationId', v_refund."tenant_id", 'id', v_refund."id", 'paymentId', v_refund."payment_id", 'amount', v_refund."amount"::text, 'currency', v_refund."currency", 'status', v_refund."status"),
+    'payment-refunds/' || v_refund."id"::text,
+    (v_refund."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_refund.created',
     category => 'billing',
@@ -1025,19 +1732,29 @@ begin
       'updatedAt', v_refund."updated_at") || jsonb_build_object('provider', v_row."provider", 'paymentReference', v_row."reference");
 end;
 $$;
-revoke execute on function "better_supabase"."open_payment_refund"(uuid, bigint, text, text) from public, anon;
-grant execute on function "better_supabase"."open_payment_refund"(uuid, bigint, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."open_payment_refund"(uuid, bigint, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."open_payment_refund"(uuid, bigint, text, text)
+  to authenticated, service_role;
 
 -- Mirrors the provider's answer for a refund: its reference (set once) and
 -- status. A finished refund keeps its status. A succeeded refund adds to the
 -- payment's refunded amount and, when the payment was recorded on an invoice
 -- or an order, is recorded there too. Internal.
-create or replace function "better_supabase"."payment_refund_apply"(refund_id uuid, reference text, status text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."payment_refund_apply" (
+  refund_id uuid,
+  reference text,
+  status    text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_refund "better_supabase"."payment_refunds"%rowtype;
@@ -1072,9 +1789,23 @@ begin
   end if;
   if v_refund."status" is distinct from v_old."status" then
     if v_refund."status" = 'succeeded' then
-      perform "better_supabase".emit_event('payment_refund.succeeded', jsonb_build_object('organizationId', v_refund."tenant_id", 'id', v_refund."id", 'paymentId', v_refund."payment_id", 'amount', v_refund."amount"::text, 'currency', v_refund."currency", 'status', v_refund."status"), 'payment-refunds/' || v_refund."id"::text, (v_refund."tenant_id")::text, 'payment_refund.succeeded:' || v_refund."id"::text, 'better-supabase/payments');
+      perform "better_supabase".emit_event(
+    'payment_refund.succeeded',
+    jsonb_build_object('organizationId', v_refund."tenant_id", 'id', v_refund."id", 'paymentId', v_refund."payment_id", 'amount', v_refund."amount"::text, 'currency', v_refund."currency", 'status', v_refund."status"),
+    'payment-refunds/' || v_refund."id"::text,
+    (v_refund."tenant_id")::text,
+    'payment_refund.succeeded:' || v_refund."id"::text,
+    'better-supabase/payments'
+  );
     elsif v_refund."status" in ('failed', 'cancelled') then
-      perform "better_supabase".emit_event('payment_refund.failed', jsonb_build_object('organizationId', v_refund."tenant_id", 'id', v_refund."id", 'paymentId', v_refund."payment_id", 'amount', v_refund."amount"::text, 'currency', v_refund."currency", 'status', v_refund."status"), 'payment-refunds/' || v_refund."id"::text, (v_refund."tenant_id")::text, 'payment_refund.failed:' || v_refund."id"::text, 'better-supabase/payments');
+      perform "better_supabase".emit_event(
+    'payment_refund.failed',
+    jsonb_build_object('organizationId', v_refund."tenant_id", 'id', v_refund."id", 'paymentId', v_refund."payment_id", 'amount', v_refund."amount"::text, 'currency', v_refund."currency", 'status', v_refund."status"),
+    'payment-refunds/' || v_refund."id"::text,
+    (v_refund."tenant_id")::text,
+    'payment_refund.failed:' || v_refund."id"::text,
+    'better-supabase/payments'
+  );
     end if;
   end if;
   if v_refund."status" = 'succeeded' and v_refund."settled_at" is null and v_row."settled_at" is not null and coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
@@ -1100,14 +1831,21 @@ begin
       'updatedAt', v_refund."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."payment_refund_apply"(uuid, text, text) from public, anon, authenticated;
 
-create or replace function "better_supabase"."sync_payment_refund"(refund_id uuid, reference text, status text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."payment_refund_apply"(uuid, text, text)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."sync_payment_refund" (
+  refund_id uuid,
+  reference text,
+  status    text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -1119,16 +1857,24 @@ begin
   return "better_supabase"."payment_refund_apply"(sync_payment_refund.refund_id, sync_payment_refund.reference, sync_payment_refund.status);
 end;
 $$;
-revoke execute on function "better_supabase"."sync_payment_refund"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."sync_payment_refund"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_payment_refunds"(payment_id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."sync_payment_refund"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."sync_payment_refund"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_payment_refunds" (
+  payment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."payments"%rowtype;
 begin
@@ -1144,17 +1890,24 @@ begin
     from "better_supabase"."payment_refunds" x where x."payment_id" = v_row."id"), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_payment_refunds"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_payment_refunds"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_payment_refunds"(uuid)
+  to authenticated, service_role;
 
 -- The tenant's disputes, newest first, optionally of one status.
-create or replace function "better_supabase"."list_payment_disputes"(tenant uuid, status text default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_payment_disputes" (
+  tenant uuid,
+  status text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_disputes.tenant, 'payments.read'), false)) then
     raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
@@ -1167,17 +1920,24 @@ begin
       and (list_payment_disputes.status is null or x."status" = list_payment_disputes.status)), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_payment_disputes"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_payment_disputes"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_payment_disputes"(uuid, text)
+  to authenticated, service_role;
 
 -- The tenant's payouts, newest first, optionally of one status.
-create or replace function "better_supabase"."list_payment_payouts"(tenant uuid, status text default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_payment_payouts" (
+  tenant uuid,
+  status text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_payouts.tenant, 'payments.read'), false)) then
     raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
@@ -1187,19 +1947,29 @@ begin
       and (list_payment_payouts.status is null or x."status" = list_payment_payouts.status)), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_payment_payouts"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_payment_payouts"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_payment_payouts"(uuid, text)
+  to authenticated, service_role;
 
 -- Saves a payment method the provider holds for a payer (a registered
 -- subject). method: { reference, type, customer, brand, last4, expires
 -- (YYYY-MM), mandateReference, mandateStatus, isDefault }. Only references and
 -- display fields: never a card number. The same provider reference updates.
-create or replace function "better_supabase"."save_payment_method"(tenant uuid, payer_type text, payer_id text, provider text, method jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_payment_method" (
+  tenant     uuid,
+  payer_type text,
+  payer_id   text,
+  provider   text,
+  method     jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_method jsonb := coalesce(save_payment_method.method, '{}'::jsonb);
@@ -1320,7 +2090,14 @@ begin
     "is_default" = excluded."is_default", "updated_at" = now()
   returning * into v_row;
   if v_old."id" is null then
-    perform "better_supabase".emit_event('payment_method.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'provider', v_row."provider", 'type', v_row."type"), 'payment-methods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+    perform "better_supabase".emit_event(
+    'payment_method.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'provider', v_row."provider", 'type', v_row."type"),
+    'payment-methods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_method.created',
     category => 'billing',
@@ -1338,17 +2115,27 @@ begin
       'isDefault', v_row."is_default", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."save_payment_method"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."save_payment_method"(uuid, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."save_payment_method"(uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."save_payment_method"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
 
 -- A tenant's saved methods, of one payer when payer_type and payer_id are set.
-create or replace function "better_supabase"."list_payment_methods"(tenant uuid, payer_type text default null, payer_id text default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_payment_methods" (
+  tenant     uuid,
+  payer_type text default null,
+  payer_id   text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_methods.tenant, 'payments.read'), false)) then
     raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
@@ -1363,16 +2150,24 @@ begin
       and (list_payment_methods.payer_id is null or x."payer_id" = list_payment_methods.payer_id)), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_payment_methods"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."list_payment_methods"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_payment_methods"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_payment_methods"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Forgets a saved method. Detaching it at the provider is the caller's step.
-create or replace function "better_supabase"."delete_payment_method"(method_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_payment_method" (
+  method_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."payment_methods"%rowtype;
@@ -1385,7 +2180,14 @@ begin
     raise exception 'no such payment method you can change' using errcode = 'P0002', hint = 'PAYMENT_METHOD_NOT_FOUND';
   end if;
   delete from "better_supabase"."payment_methods" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('payment_method.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'provider', v_row."provider", 'type', v_row."type"), 'payment-methods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment_method.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'provider', v_row."provider", 'type', v_row."type"),
+    'payment-methods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_method.deleted',
     category => 'billing',
@@ -1402,8 +2204,12 @@ begin
       'isDefault', v_row."is_default", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_payment_method"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_payment_method"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_payment_method"(uuid)
+  to authenticated, service_role;
 
 -- Applies one provider webhook event, once per provider and event id: a
 -- redelivery returns outcome duplicate and changes nothing. event: { id,
@@ -1415,12 +2221,15 @@ grant execute on function "better_supabase"."delete_payment_method"(uuid) to aut
 -- payment.failed, payment.canceled, refund.succeeded, refund.failed,
 -- dispute.created, dispute.updated, dispute.closed and account.updated;
 -- others are ignored. Service role only: the webhook inbox worker calls it.
-create or replace function "better_supabase"."apply_payment_event"(provider text, event jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."apply_payment_event" (
+  provider text,
+  event    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id text := apply_payment_event.event ->> 'id';
@@ -1472,7 +2281,14 @@ begin
       where x."id" = v_old_account."id"
       returning * into v_account;
       if v_account."status" is distinct from v_old_account."status" or v_account."capabilities" is distinct from v_old_account."capabilities" then
-        perform "better_supabase".emit_event('payment_account.updated', jsonb_build_object('organizationId', v_account."tenant_id", 'id', v_account."id", 'provider', v_account."provider", 'reference', v_account."reference", 'status', v_account."status"), 'payment-accounts/' || v_account."id"::text, (v_account."tenant_id")::text, null, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment_account.updated',
+    jsonb_build_object('organizationId', v_account."tenant_id", 'id', v_account."id", 'provider', v_account."provider", 'reference', v_account."reference", 'status', v_account."status"),
+    'payment-accounts/' || v_account."id"::text,
+    (v_account."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_account.updated',
     category => 'configuration',
@@ -1556,15 +2372,50 @@ begin
         "updated_at" = now()
       returning * into v_payout;
       if v_type = 'payout.created' then
-        perform "better_supabase".emit_event('payment_payout.created', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment_payout.created',
+    jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"),
+    'payment-payouts/' || v_payout."id"::text,
+    (v_payout."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
       elsif v_type = 'payout.updated' then
-        perform "better_supabase".emit_event('payment_payout.updated', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment_payout.updated',
+    jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"),
+    'payment-payouts/' || v_payout."id"::text,
+    (v_payout."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
       elsif v_type = 'payout.paid' then
-        perform "better_supabase".emit_event('payment_payout.paid', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment_payout.paid',
+    jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"),
+    'payment-payouts/' || v_payout."id"::text,
+    (v_payout."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
       elsif v_type = 'payout.failed' then
-        perform "better_supabase".emit_event('payment_payout.failed', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment_payout.failed',
+    jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"),
+    'payment-payouts/' || v_payout."id"::text,
+    (v_payout."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
       elsif v_type = 'payout.canceled' then
-        perform "better_supabase".emit_event('payment_payout.cancelled', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment_payout.cancelled',
+    jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"),
+    'payment-payouts/' || v_payout."id"::text,
+    (v_payout."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
       end if;
       v_result := jsonb_build_object('id', v_payout."id", 'tenantId', v_payout."tenant_id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount", 'currency', v_payout."currency", 'status', v_payout."status", 'arrivalDate', v_payout."arrival_date", 'failureCode', v_payout."failure_code", 'failureReason', v_payout."failure_reason", 'createdAt', v_payout."created_at", 'updatedAt', v_payout."updated_at");
     end if;
@@ -1605,7 +2456,14 @@ begin
           values (v_row."tenant_id", v_row."id", apply_payment_event.event ->> 'refundId',
             left(apply_payment_event.provider || ':' || (apply_payment_event.event ->> 'refundId'), 255), v_amount, v_row."currency")
           returning * into v_refund;
-          perform "better_supabase".emit_event('payment_refund.created', jsonb_build_object('organizationId', v_refund."tenant_id", 'id', v_refund."id", 'paymentId', v_refund."payment_id", 'amount', v_refund."amount"::text, 'currency', v_refund."currency", 'status', v_refund."status"), 'payment-refunds/' || v_refund."id"::text, (v_refund."tenant_id")::text, null, 'better-supabase/payments');
+          perform "better_supabase".emit_event(
+    'payment_refund.created',
+    jsonb_build_object('organizationId', v_refund."tenant_id", 'id', v_refund."id", 'paymentId', v_refund."payment_id", 'amount', v_refund."amount"::text, 'currency', v_refund."currency", 'status', v_refund."status"),
+    'payment-refunds/' || v_refund."id"::text,
+    (v_refund."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_refund.created',
     category => 'billing',
@@ -1640,12 +2498,33 @@ begin
         "updated_at" = now()
       returning * into v_dispute;
       if v_old_dispute."id" is null then
-        perform "better_supabase".emit_event('payment_dispute.created', jsonb_build_object('organizationId', v_dispute."tenant_id", 'id', v_dispute."id", 'paymentId', v_dispute."payment_id", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency", 'status', v_dispute."status", 'reason', v_dispute."reason"), 'payment-disputes/' || v_dispute."id"::text, (v_dispute."tenant_id")::text, null, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment_dispute.created',
+    jsonb_build_object('organizationId', v_dispute."tenant_id", 'id', v_dispute."id", 'paymentId', v_dispute."payment_id", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency", 'status', v_dispute."status", 'reason', v_dispute."reason"),
+    'payment-disputes/' || v_dispute."id"::text,
+    (v_dispute."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
       end if;
       if v_dispute."status" in ('won', 'lost') and v_old_dispute."status" is distinct from v_dispute."status" then
-        perform "better_supabase".emit_event('payment_dispute.closed', jsonb_build_object('organizationId', v_dispute."tenant_id", 'id', v_dispute."id", 'paymentId', v_dispute."payment_id", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency", 'status', v_dispute."status", 'reason', v_dispute."reason"), 'payment-disputes/' || v_dispute."id"::text, (v_dispute."tenant_id")::text, 'payment_dispute.closed:' || v_dispute."id"::text, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment_dispute.closed',
+    jsonb_build_object('organizationId', v_dispute."tenant_id", 'id', v_dispute."id", 'paymentId', v_dispute."payment_id", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency", 'status', v_dispute."status", 'reason', v_dispute."reason"),
+    'payment-disputes/' || v_dispute."id"::text,
+    (v_dispute."tenant_id")::text,
+    'payment_dispute.closed:' || v_dispute."id"::text,
+    'better-supabase/payments'
+  );
       elsif v_old_dispute."id" is not null and v_old_dispute."status" is distinct from v_dispute."status" then
-        perform "better_supabase".emit_event('payment_dispute.updated', jsonb_build_object('organizationId', v_dispute."tenant_id", 'id', v_dispute."id", 'paymentId', v_dispute."payment_id", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency", 'status', v_dispute."status", 'reason', v_dispute."reason"), 'payment-disputes/' || v_dispute."id"::text, (v_dispute."tenant_id")::text, null, 'better-supabase/payments');
+        perform "better_supabase".emit_event(
+    'payment_dispute.updated',
+    jsonb_build_object('organizationId', v_dispute."tenant_id", 'id', v_dispute."id", 'paymentId', v_dispute."payment_id", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency", 'status', v_dispute."status", 'reason', v_dispute."reason"),
+    'payment-disputes/' || v_dispute."id"::text,
+    (v_dispute."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
       end if;
       v_result := jsonb_build_object('id', v_dispute."id", 'organizationId', v_dispute."tenant_id", 'paymentId', v_dispute."payment_id",
       'reference', v_dispute."reference", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency",
@@ -1660,7 +2539,11 @@ begin
   return jsonb_build_object('outcome', v_outcome, 'eventId', v_id, 'type', v_type, 'paymentId', v_row."id", 'result', v_result);
 end;
 $$;
-revoke execute on function "better_supabase"."apply_payment_event"(text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."apply_payment_event"(text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) to service_role;
 
 -- Saves a SEPA mandate for a payer (a registered subject). mandate:
@@ -1671,12 +2554,17 @@ grant execute on function "better_supabase"."apply_payment_event"(text, jsonb) t
 -- retryMaxAttempts (3) }. The reference is unique per tenant; saving the same
 -- reference again for the same payer and account returns the mandate saved first.
 -- @bsb-human-only
-create or replace function "better_supabase"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_payment_mandate" (
+  tenant     uuid,
+  payer_type text,
+  payer_id   text,
+  mandate    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_mandate jsonb := coalesce(create_payment_mandate.mandate, '{}'::jsonb);
@@ -1828,7 +2716,14 @@ begin
       end if;
       raise exception 'this mandate reference is already used' using errcode = 'PT409', hint = 'PAYMENT_MANDATE_TAKEN';
   end;
-  perform "better_supabase".emit_event('payment_mandate.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment_mandate.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"),
+    'payment-mandates/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_mandate.created',
     category => 'billing',
@@ -1854,17 +2749,26 @@ begin
       'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_payment_mandate"(uuid, text, text, jsonb)
+  to authenticated, service_role;
 
 -- Names the online payment that captures a pending mandate. The mandate turns
 -- active when that payment succeeds, or at once when it already has.
-create or replace function "better_supabase"."link_payment_mandate"(mandate_id uuid, payment_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."link_payment_mandate" (
+  mandate_id uuid,
+  payment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."payment_mandates"%rowtype;
@@ -1895,7 +2799,14 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if v_row."status" = 'active' then
-    perform "better_supabase".emit_event('payment_mandate.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+    perform "better_supabase".emit_event(
+    'payment_mandate.activated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"),
+    'payment-mandates/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_mandate.activated',
     category => 'billing',
@@ -1922,16 +2833,22 @@ begin
       'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_payment_mandate"(mandate_id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."link_payment_mandate"(uuid, uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."link_payment_mandate"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_payment_mandate" (
+  mandate_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."payment_mandates"%rowtype;
 begin
@@ -1954,19 +2871,26 @@ begin
       'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_payment_mandate"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_payment_mandate"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_payment_mandate"(uuid)
+  to authenticated, service_role;
 
 -- A tenant's mandates, newest first. filters is { payerType, payerId, status,
 -- retryDueOn (a date: the mandates whose retry is due on or before it),
 -- requestDue (true: those that wait for a payment request), limit }.
-create or replace function "better_supabase"."list_payment_mandates"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_payment_mandates" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_payment_mandates.filters, '{}'::jsonb);
@@ -2007,17 +2931,25 @@ begin
       limit v_limit) s), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_payment_mandates"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_payment_mandates"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Revokes a mandate from a day on (default today): no collection on or after
 -- it, and no retry. A revoked or completed mandate is a conflict.
-create or replace function "better_supabase"."revoke_payment_mandate"(mandate_id uuid, revoked_on date default null, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_payment_mandate" (
+  mandate_id uuid,
+  revoked_on date default null,
+  reason     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."payment_mandates"%rowtype;
@@ -2037,7 +2969,14 @@ begin
     "next_retry_on" = null, "request_due" = false, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('payment_mandate.revoked', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment_mandate.revoked',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"),
+    'payment-mandates/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_mandate.revoked',
     category => 'billing',
@@ -2063,19 +3002,29 @@ begin
       'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) from public, anon;
-grant execute on function "better_supabase"."revoke_payment_mandate"(uuid, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."revoke_payment_mandate"(uuid, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."revoke_payment_mandate"(uuid, date, text)
+  to authenticated, service_role;
 
 -- Counts a collection under an active mandate, as directDebitBatch does once
 -- the bank accepts the file: the next sequence is RCUR, or the mandate
 -- completes on a one-off or a final collection. A collection made while a
 -- retry waits is that retry; any other collection starts the retry count over.
-create or replace function "better_supabase"."record_payment_mandate_collection"(mandate_id uuid, collected_on date default null, final boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_payment_mandate_collection" (
+  mandate_id   uuid,
+  collected_on date    default null,
+  final        boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."payment_mandates"%rowtype;
@@ -2101,7 +3050,14 @@ begin
     "next_retry_on" = null, "request_due" = false, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('payment_mandate.collected', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment_mandate.collected',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"),
+    'payment-mandates/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'payerType', v_row."payer_type",
       'payerId', v_row."payer_id", 'provider', v_row."provider", 'reference', v_row."reference",
       'scheme', v_row."scheme", 'signedOn', v_row."signed_on", 'debtorName', v_row."debtor_name",
@@ -2117,20 +3073,30 @@ begin
       'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) from public, anon;
-grant execute on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_payment_mandate_collection"(uuid, date, boolean)
+  to authenticated, service_role;
 
 -- A collection came back (a storno). While retryable is true, the mandate is
 -- active and fewer than retry_max_attempts retries were made, the next try is
 -- retry_after_days after reversed_on (next_retry_on). Past that, or for a
 -- reason a retry can't fix (retryable false: no mandate, closed account),
 -- request_due is set: the payer is asked to pay online instead.
-create or replace function "better_supabase"."reverse_payment_mandate_collection"(mandate_id uuid, reversed_on date default null, retryable boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reverse_payment_mandate_collection" (
+  mandate_id  uuid,
+  reversed_on date    default null,
+  retryable   boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."payment_mandates"%rowtype;
@@ -2155,7 +3121,14 @@ begin
     "request_due" = not v_retry, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('payment_mandate.reversed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"), 'payment-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment_mandate.reversed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'payerType', v_row."payer_type", 'payerId', v_row."payer_id", 'reference', v_row."reference", 'status', v_row."status", 'collections', v_row."collections", 'retryAttempts', v_row."retry_attempts", 'nextRetryOn', v_row."next_retry_on", 'requestDue', v_row."request_due"),
+    'payment-mandates/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_mandate.reversed',
     category => 'billing',
@@ -2181,17 +3154,27 @@ begin
       'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) from public, anon;
-grant execute on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."reverse_payment_mandate_collection"(uuid, date, boolean)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."payments_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."payments_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -2204,17 +3187,22 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."payments_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."payments_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."payments_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."payments_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- The payment status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_payment_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2222,7 +3210,30 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'processing>requires_action' then 'require_action' when 'authorized>requires_action' then 'require_action' when 'failed>requires_action' then 'require_action' when 'requires_action>processing' then 'process' when 'authorized>processing' then 'process' when 'failed>processing' then 'process' when 'requires_action>authorized' then 'authorize' when 'processing>authorized' then 'authorize' when 'failed>authorized' then 'authorize' when 'requires_action>succeeded' then 'succeed' when 'processing>succeeded' then 'succeed' when 'authorized>succeeded' then 'succeed' when 'failed>succeeded' then 'succeed' when 'requires_action>failed' then 'fail' when 'processing>failed' then 'fail' when 'authorized>failed' then 'fail' when 'requires_action>cancelled' then 'cancel' when 'processing>cancelled' then 'cancel' when 'authorized>cancelled' then 'cancel' when 'failed>cancelled' then 'cancel' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'processing>requires_action' then 'require_action'
+        when 'authorized>requires_action' then 'require_action'
+        when 'failed>requires_action' then 'require_action'
+        when 'requires_action>processing' then 'process'
+        when 'authorized>processing' then 'process'
+        when 'failed>processing' then 'process'
+        when 'requires_action>authorized' then 'authorize'
+        when 'processing>authorized' then 'authorize'
+        when 'failed>authorized' then 'authorize'
+        when 'requires_action>succeeded' then 'succeed'
+        when 'processing>succeeded' then 'succeed'
+        when 'authorized>succeeded' then 'succeed'
+        when 'failed>succeeded' then 'succeed'
+        when 'requires_action>failed' then 'fail'
+        when 'processing>failed' then 'fail'
+        when 'authorized>failed' then 'fail'
+        when 'requires_action>cancelled' then 'cancel'
+        when 'processing>cancelled' then 'cancel'
+        when 'authorized>cancelled' then 'cancel'
+        when 'failed>cancelled' then 'cancel'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2236,17 +3247,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_payment_status"() from public, anon, authenticated;
-create trigger "bsb_payment_status_guard" after update on "better_supabase"."payments"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_payment_status"();
+
+revoke execute
+  on function "better_supabase"."guard_payment_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_status_guard"
+  after update on "better_supabase"."payments"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_payment_status"();
+
 -- Records each payment status change. An import records none.
 create or replace function "better_supabase"."record_payment_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2254,25 +3272,70 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('payment.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payment', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'processing>requires_action' then 'require_action' when 'authorized>requires_action' then 'require_action' when 'failed>requires_action' then 'require_action' when 'requires_action>processing' then 'process' when 'authorized>processing' then 'process' when 'failed>processing' then 'process' when 'requires_action>authorized' then 'authorize' when 'processing>authorized' then 'authorize' when 'failed>authorized' then 'authorize' when 'requires_action>succeeded' then 'succeed' when 'processing>succeeded' then 'succeed' when 'authorized>succeeded' then 'succeed' when 'failed>succeeded' then 'succeed' when 'requires_action>failed' then 'fail' when 'processing>failed' then 'fail' when 'authorized>failed' then 'fail' when 'requires_action>cancelled' then 'cancel' when 'processing>cancelled' then 'cancel' when 'authorized>cancelled' then 'cancel' when 'failed>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payments/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'payment',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'processing>requires_action' then 'require_action'
+        when 'authorized>requires_action' then 'require_action'
+        when 'failed>requires_action' then 'require_action'
+        when 'requires_action>processing' then 'process'
+        when 'authorized>processing' then 'process'
+        when 'failed>processing' then 'process'
+        when 'requires_action>authorized' then 'authorize'
+        when 'processing>authorized' then 'authorize'
+        when 'failed>authorized' then 'authorize'
+        when 'requires_action>succeeded' then 'succeed'
+        when 'processing>succeeded' then 'succeed'
+        when 'authorized>succeeded' then 'succeed'
+        when 'failed>succeeded' then 'succeed'
+        when 'requires_action>failed' then 'fail'
+        when 'processing>failed' then 'fail'
+        when 'authorized>failed' then 'fail'
+        when 'requires_action>cancelled' then 'cancel'
+        when 'processing>cancelled' then 'cancel'
+        when 'authorized>cancelled' then 'cancel'
+        when 'failed>cancelled' then 'cancel'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'payments/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'payment', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_payment_status"() from public, anon, authenticated;
-create trigger "bsb_payment_status_record" after update on "better_supabase"."payments"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_payment_status"();
+
+revoke execute
+  on function "better_supabase"."record_payment_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_status_record"
+  after update on "better_supabase"."payments"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_payment_status"();
 
 -- The payment_refund status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_payment_refund_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2280,7 +3343,13 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>succeeded' then 'succeed' when 'pending>failed' then 'fail' when 'pending>cancelled' then 'cancel' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>succeeded' then 'succeed'
+        when 'pending>failed' then 'fail'
+        when 'pending>cancelled' then 'cancel'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2294,17 +3363,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_payment_refund_status"() from public, anon, authenticated;
-create trigger "bsb_payment_refund_status_guard" after update on "better_supabase"."payment_refunds"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_payment_refund_status"();
+
+revoke execute
+  on function "better_supabase"."guard_payment_refund_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_refund_status_guard"
+  after update on "better_supabase"."payment_refunds"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_payment_refund_status"();
+
 -- Records each payment_refund status change. An import records none.
 create or replace function "better_supabase"."record_payment_refund_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2312,25 +3388,53 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('payment_refund.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payment_refund', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>succeeded' then 'succeed' when 'pending>failed' then 'fail' when 'pending>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payment-refunds/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment_refund.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'payment_refund',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'pending>succeeded' then 'succeed'
+        when 'pending>failed' then 'fail'
+        when 'pending>cancelled' then 'cancel'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'payment-refunds/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'payment_refund', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_payment_refund_status"() from public, anon, authenticated;
-create trigger "bsb_payment_refund_status_record" after update on "better_supabase"."payment_refunds"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_payment_refund_status"();
+
+revoke execute
+  on function "better_supabase"."record_payment_refund_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_refund_status_record"
+  after update on "better_supabase"."payment_refunds"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_payment_refund_status"();
 
 -- The payment_dispute status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_payment_dispute_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2338,7 +3442,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'needs_response>under_review' then 'review' when 'under_review>needs_response' then 'ask' when 'needs_response>won' then 'win' when 'under_review>won' then 'win' when 'needs_response>lost' then 'lose' when 'under_review>lost' then 'lose' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'needs_response>under_review' then 'review'
+        when 'under_review>needs_response' then 'ask'
+        when 'needs_response>won' then 'win'
+        when 'under_review>won' then 'win'
+        when 'needs_response>lost' then 'lose'
+        when 'under_review>lost' then 'lose'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2352,17 +3465,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_payment_dispute_status"() from public, anon, authenticated;
-create trigger "bsb_payment_dispute_status_guard" after update on "better_supabase"."payment_disputes"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_payment_dispute_status"();
+
+revoke execute
+  on function "better_supabase"."guard_payment_dispute_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_dispute_status_guard"
+  after update on "better_supabase"."payment_disputes"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_payment_dispute_status"();
+
 -- Records each payment_dispute status change. An import records none.
 create or replace function "better_supabase"."record_payment_dispute_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2370,25 +3490,56 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('payment_dispute.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payment_dispute', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'needs_response>under_review' then 'review' when 'under_review>needs_response' then 'ask' when 'needs_response>won' then 'win' when 'under_review>won' then 'win' when 'needs_response>lost' then 'lose' when 'under_review>lost' then 'lose' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payment-disputes/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment_dispute.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'payment_dispute',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'needs_response>under_review' then 'review'
+        when 'under_review>needs_response' then 'ask'
+        when 'needs_response>won' then 'win'
+        when 'under_review>won' then 'win'
+        when 'needs_response>lost' then 'lose'
+        when 'under_review>lost' then 'lose'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'payment-disputes/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'payment_dispute', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_payment_dispute_status"() from public, anon, authenticated;
-create trigger "bsb_payment_dispute_status_record" after update on "better_supabase"."payment_disputes"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_payment_dispute_status"();
+
+revoke execute
+  on function "better_supabase"."record_payment_dispute_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_dispute_status_record"
+  after update on "better_supabase"."payment_disputes"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_payment_dispute_status"();
 
 -- The payment_mandate status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_payment_mandate_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2396,7 +3547,14 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>active' then 'activate' when 'pending>revoked' then 'revoke' when 'active>revoked' then 'revoke' when 'active>completed' then 'complete' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>active' then 'activate'
+        when 'pending>revoked' then 'revoke'
+        when 'active>revoked' then 'revoke'
+        when 'active>completed' then 'complete'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2410,17 +3568,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_payment_mandate_status"() from public, anon, authenticated;
-create trigger "bsb_payment_mandate_status_guard" after update on "better_supabase"."payment_mandates"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_payment_mandate_status"();
+
+revoke execute
+  on function "better_supabase"."guard_payment_mandate_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_mandate_status_guard"
+  after update on "better_supabase"."payment_mandates"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_payment_mandate_status"();
+
 -- Records each payment_mandate status change. An import records none.
 create or replace function "better_supabase"."record_payment_mandate_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2428,25 +3593,54 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('payment_mandate.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payment_mandate', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>active' then 'activate' when 'pending>revoked' then 'revoke' when 'active>revoked' then 'revoke' when 'active>completed' then 'complete' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payment-mandates/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment_mandate.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'payment_mandate',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'pending>active' then 'activate'
+        when 'pending>revoked' then 'revoke'
+        when 'active>revoked' then 'revoke'
+        when 'active>completed' then 'complete'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'payment-mandates/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'payment_mandate', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_payment_mandate_status"() from public, anon, authenticated;
-create trigger "bsb_payment_mandate_status_record" after update on "better_supabase"."payment_mandates"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_payment_mandate_status"();
+
+revoke execute
+  on function "better_supabase"."record_payment_mandate_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_mandate_status_record"
+  after update on "better_supabase"."payment_mandates"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_payment_mandate_status"();
 
 -- The payment_payout status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_payment_payout_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2454,7 +3648,17 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>in_transit' then 'transit' when 'pending>paid' then 'pay' when 'in_transit>paid' then 'pay' when 'pending>failed' then 'fail' when 'in_transit>failed' then 'fail' when 'pending>cancelled' then 'cancel' when 'in_transit>cancelled' then 'cancel' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>in_transit' then 'transit'
+        when 'pending>paid' then 'pay'
+        when 'in_transit>paid' then 'pay'
+        when 'pending>failed' then 'fail'
+        when 'in_transit>failed' then 'fail'
+        when 'pending>cancelled' then 'cancel'
+        when 'in_transit>cancelled' then 'cancel'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2468,17 +3672,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_payment_payout_status"() from public, anon, authenticated;
-create trigger "bsb_payment_payout_status_guard" after update on "better_supabase"."payment_payouts"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_payment_payout_status"();
+
+revoke execute
+  on function "better_supabase"."guard_payment_payout_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_payout_status_guard"
+  after update on "better_supabase"."payment_payouts"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_payment_payout_status"();
+
 -- Records each payment_payout status change. An import records none.
 create or replace function "better_supabase"."record_payment_payout_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2486,371 +3697,728 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('payment_payout.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payment_payout', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>in_transit' then 'transit' when 'pending>paid' then 'pay' when 'in_transit>paid' then 'pay' when 'pending>failed' then 'fail' when 'in_transit>failed' then 'fail' when 'pending>cancelled' then 'cancel' when 'in_transit>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payment-payouts/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/payments');
+  perform "better_supabase".emit_event(
+    'payment_payout.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'payment_payout',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'pending>in_transit' then 'transit'
+        when 'pending>paid' then 'pay'
+        when 'in_transit>paid' then 'pay'
+        when 'pending>failed' then 'fail'
+        when 'in_transit>failed' then 'fail'
+        when 'pending>cancelled' then 'cancel'
+        when 'in_transit>cancelled' then 'cancel'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'payment-payouts/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/payments'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'payment_payout', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_payment_payout_status"() from public, anon, authenticated;
-create trigger "bsb_payment_payout_status_record" after update on "better_supabase"."payment_payouts"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_payment_payout_status"();
+
+revoke execute
+  on function "better_supabase"."record_payment_payout_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_payout_status_record"
+  after update on "better_supabase"."payment_payouts"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_payment_payout_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."payment_accounts" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."payment_accounts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."payment_accounts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_accounts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payment_accounts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."payment_accounts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payment_accounts" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."payments" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."payments" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payments" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payments" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."payment_refunds" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."payment_refunds" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payment_refunds" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payment_refunds" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."payment_disputes" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."payment_disputes" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payment_disputes" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payment_disputes" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."payment_payouts" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."payment_payouts" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payment_payouts" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payment_payouts" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."payment_methods" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."payment_methods" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payment_methods" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payment_methods" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."payment_mandates" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."payment_mandates" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payment_mandates" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payment_mandates" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_accounts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."payment_accounts"
+create policy bsb_tenant_scope_select on "better_supabase"."payments"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payments"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."payments"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payments"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."payment_refunds"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_refunds"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."payment_refunds"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_refunds"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."payment_disputes"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_disputes"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."payment_disputes"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_disputes"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."payment_payouts"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_payouts"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."payment_payouts"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_payouts"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."payment_methods"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_methods"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."payment_methods"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_methods"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."payment_mandates"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_mandates"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."payment_mandates"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_mandates"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."payment_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."payments"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."payments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."payment_refunds"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."payment_refunds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."payment_disputes"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."payment_disputes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."payment_payouts"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."payment_payouts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."payment_methods"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."payment_methods"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."payment_mandates"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."payment_mandates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.payments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment","event_prefix":"payment"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_refunds deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_refund","event_prefix":"payment_refund"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_disputes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_dispute","event_prefix":"payment_dispute"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_account","event_prefix":"payment_account"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_methods deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_method","event_prefix":"payment_method"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_mandates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_mandate","event_prefix":"payment_mandate"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_payouts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_payout","event_prefix":"payment_payout"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.payments deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment","event_prefix":"payment"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.payment_refunds deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_refund","event_prefix":"payment_refund"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.payment_disputes deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_dispute","event_prefix":"payment_dispute"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.payment_accounts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_account","event_prefix":"payment_account"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.payment_methods deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_method","event_prefix":"payment_method"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.payment_mandates deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_mandate","event_prefix":"payment_mandate"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.payment_payouts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_payout","event_prefix":"payment_payout"}');
 
 -- blocks.payments.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."save_payment_account"(tenant uuid, provider text, reference text, status text default 'pending', capabilities jsonb default null, is_default boolean default null, credential_ref text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_payment_account"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."save_payment_account"(uuid, text, text, text, jsonb, boolean, text) from public, anon;
-grant execute on function "api"."save_payment_account"(uuid, text, text, text, jsonb, boolean, text) to authenticated, service_role;
+create or replace function "api"."save_payment_account" (
+  tenant         uuid,
+  provider       text,
+  reference      text,
+  status         text    default 'pending',
+  capabilities   jsonb   default null,
+  is_default     boolean default null,
+  credential_ref text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_payment_account"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."list_payment_accounts"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_payment_accounts"($1) $$;
+revoke execute
+  on function "api"."save_payment_account"(uuid, text, text, text, jsonb, boolean, text)
+  from public, anon;
+
+grant execute
+  on function "api"."save_payment_account"(uuid, text, text, text, jsonb, boolean, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_payment_accounts" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_payment_accounts"($1) $$;
+
 revoke execute on function "api"."list_payment_accounts"(uuid) from public, anon;
+
 grant execute on function "api"."list_payment_accounts"(uuid) to authenticated, service_role;
 
-create or replace function "api"."open_payment"(tenant uuid, subject_type text, subject_id text, amount bigint, currency text, idempotency_key text, provider text, account_id uuid default null, capture_method text default 'automatic', customer text default null, description text default null, metadata jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_payment"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) $$;
-revoke execute on function "api"."open_payment"(uuid, text, text, bigint, text, text, text, uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."open_payment"(uuid, text, text, bigint, text, text, text, uuid, text, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."open_payment" (
+  tenant          uuid,
+  subject_type    text,
+  subject_id      text,
+  amount          bigint,
+  currency        text,
+  idempotency_key text,
+  provider        text,
+  account_id      uuid   default null,
+  capture_method  text   default 'automatic',
+  customer        text   default null,
+  description     text   default null,
+  metadata        jsonb  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_payment"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) $$;
 
-create or replace function "api"."sync_payment"(payment_id uuid, reference text, status text, captured bigint default null, refunded bigint default null, failure_code text default null, failure_reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sync_payment"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."sync_payment"(uuid, text, text, bigint, bigint, text, text) from public, anon;
-grant execute on function "api"."sync_payment"(uuid, text, text, bigint, bigint, text, text) to authenticated, service_role;
+revoke execute
+  on function
+    "api"."open_payment"(uuid, text, text, bigint, text, text, text, uuid, text, text, text, jsonb)
+  from public, anon;
 
-create or replace function "api"."get_payment"(payment_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_payment"($1) $$;
+grant execute
+  on function
+    "api"."open_payment"(uuid, text, text, bigint, text, text, text, uuid, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."sync_payment" (
+  payment_id     uuid,
+  reference      text,
+  status         text,
+  captured       bigint default null,
+  refunded       bigint default null,
+  failure_code   text   default null,
+  failure_reason text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sync_payment"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."sync_payment"(uuid, text, text, bigint, bigint, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."sync_payment"(uuid, text, text, bigint, bigint, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_payment" (
+  payment_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_payment"($1) $$;
+
 revoke execute on function "api"."get_payment"(uuid) from public, anon;
+
 grant execute on function "api"."get_payment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_payments"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_payments"($1, $2) $$;
+create or replace function "api"."list_payments" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_payments"($1, $2) $$;
+
 revoke execute on function "api"."list_payments"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_payments"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."open_payment_refund"(payment_id uuid, amount bigint default null, reason text default null, idempotency_key text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_payment_refund"($1, $2, $3, $4) $$;
+create or replace function "api"."open_payment_refund" (
+  payment_id      uuid,
+  amount          bigint default null,
+  reason          text   default null,
+  idempotency_key text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_payment_refund"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."open_payment_refund"(uuid, bigint, text, text) from public, anon;
-grant execute on function "api"."open_payment_refund"(uuid, bigint, text, text) to authenticated, service_role;
 
-create or replace function "api"."sync_payment_refund"(refund_id uuid, reference text, status text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sync_payment_refund"($1, $2, $3) $$;
+grant execute
+  on function "api"."open_payment_refund"(uuid, bigint, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."sync_payment_refund" (
+  refund_id uuid,
+  reference text,
+  status    text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sync_payment_refund"($1, $2, $3) $$;
+
 revoke execute on function "api"."sync_payment_refund"(uuid, text, text) from public, anon;
-grant execute on function "api"."sync_payment_refund"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_payment_refunds"(payment_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_payment_refunds"($1) $$;
+grant execute
+  on function "api"."sync_payment_refund"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_payment_refunds" (
+  payment_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_payment_refunds"($1) $$;
+
 revoke execute on function "api"."list_payment_refunds"(uuid) from public, anon;
+
 grant execute on function "api"."list_payment_refunds"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_payment_disputes"(tenant uuid, status text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_payment_disputes"($1, $2) $$;
+create or replace function "api"."list_payment_disputes" (
+  tenant uuid,
+  status text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_payment_disputes"($1, $2) $$;
+
 revoke execute on function "api"."list_payment_disputes"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_payment_disputes"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_payment_payouts"(tenant uuid, status text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_payment_payouts"($1, $2) $$;
+create or replace function "api"."list_payment_payouts" (
+  tenant uuid,
+  status text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_payment_payouts"($1, $2) $$;
+
 revoke execute on function "api"."list_payment_payouts"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_payment_payouts"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."save_payment_method"(tenant uuid, payer_type text, payer_id text, provider text, method jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_payment_method"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."save_payment_method"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."save_payment_method"(uuid, text, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."save_payment_method" (
+  tenant     uuid,
+  payer_type text,
+  payer_id   text,
+  provider   text,
+  method     jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_payment_method"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."list_payment_methods"(tenant uuid, payer_type text default null, payer_id text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_payment_methods"($1, $2, $3) $$;
+revoke execute
+  on function "api"."save_payment_method"(uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."save_payment_method"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_payment_methods" (
+  tenant     uuid,
+  payer_type text default null,
+  payer_id   text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_payment_methods"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_payment_methods"(uuid, text, text) from public, anon;
-grant execute on function "api"."list_payment_methods"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."delete_payment_method"(method_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_payment_method"($1) $$;
+grant execute
+  on function "api"."list_payment_methods"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_payment_method" (
+  method_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_payment_method"($1) $$;
+
 revoke execute on function "api"."delete_payment_method"(uuid) from public, anon;
+
 grant execute on function "api"."delete_payment_method"(uuid) to authenticated, service_role;
 
-create or replace function "api"."apply_payment_event"(provider text, event jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."apply_payment_event"($1, $2) $$;
+create or replace function "api"."apply_payment_event" (
+  provider text,
+  event    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."apply_payment_event"($1, $2) $$;
+
 revoke execute on function "api"."apply_payment_event"(text, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."apply_payment_event"(text, jsonb) to service_role;
 
-create or replace function "api"."create_payment_mandate"(tenant uuid, payer_type text, payer_id text, mandate jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_payment_mandate"($1, $2, $3, $4) $$;
-revoke execute on function "api"."create_payment_mandate"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "api"."create_payment_mandate"(uuid, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."create_payment_mandate" (
+  tenant     uuid,
+  payer_type text,
+  payer_id   text,
+  mandate    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_payment_mandate"($1, $2, $3, $4) $$;
 
-create or replace function "api"."link_payment_mandate"(mandate_id uuid, payment_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."link_payment_mandate"($1, $2) $$;
+revoke execute on function "api"."create_payment_mandate"(uuid, text, text, jsonb) from public, anon;
+
+grant execute
+  on function "api"."create_payment_mandate"(uuid, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."link_payment_mandate" (
+  mandate_id uuid,
+  payment_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."link_payment_mandate"($1, $2) $$;
+
 revoke execute on function "api"."link_payment_mandate"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."link_payment_mandate"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."get_payment_mandate"(mandate_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_payment_mandate"($1) $$;
+create or replace function "api"."get_payment_mandate" (
+  mandate_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_payment_mandate"($1) $$;
+
 revoke execute on function "api"."get_payment_mandate"(uuid) from public, anon;
+
 grant execute on function "api"."get_payment_mandate"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_payment_mandates"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_payment_mandates"($1, $2) $$;
+create or replace function "api"."list_payment_mandates" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_payment_mandates"($1, $2) $$;
+
 revoke execute on function "api"."list_payment_mandates"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_payment_mandates"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."revoke_payment_mandate"(mandate_id uuid, revoked_on date default null, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_payment_mandate"($1, $2, $3) $$;
+create or replace function "api"."revoke_payment_mandate" (
+  mandate_id uuid,
+  revoked_on date default null,
+  reason     text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_payment_mandate"($1, $2, $3) $$;
+
 revoke execute on function "api"."revoke_payment_mandate"(uuid, date, text) from public, anon;
-grant execute on function "api"."revoke_payment_mandate"(uuid, date, text) to authenticated, service_role;
 
-create or replace function "api"."record_payment_mandate_collection"(mandate_id uuid, collected_on date default null, final boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_payment_mandate_collection"($1, $2, $3) $$;
-revoke execute on function "api"."record_payment_mandate_collection"(uuid, date, boolean) from public, anon;
-grant execute on function "api"."record_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+grant execute
+  on function "api"."revoke_payment_mandate"(uuid, date, text)
+  to authenticated, service_role;
 
-create or replace function "api"."reverse_payment_mandate_collection"(mandate_id uuid, reversed_on date default null, retryable boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reverse_payment_mandate_collection"($1, $2, $3) $$;
-revoke execute on function "api"."reverse_payment_mandate_collection"(uuid, date, boolean) from public, anon;
-grant execute on function "api"."reverse_payment_mandate_collection"(uuid, date, boolean) to authenticated, service_role;
+create or replace function "api"."record_payment_mandate_collection" (
+  mandate_id   uuid,
+  collected_on date    default null,
+  final        boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_payment_mandate_collection"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."record_payment_mandate_collection"(uuid, date, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."record_payment_mandate_collection"(uuid, date, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."reverse_payment_mandate_collection" (
+  mandate_id  uuid,
+  reversed_on date    default null,
+  retryable   boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reverse_payment_mandate_collection"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."reverse_payment_mandate_collection"(uuid, date, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."reverse_payment_mandate_collection"(uuid, date, boolean)
+  to authenticated, service_role;

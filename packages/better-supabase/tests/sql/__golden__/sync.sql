@@ -990,7 +990,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:b470af351c1251c2b7ba31b40518e3f00022b2942726367d64eb50be6b16422e
+-- @bsb-hash sha256:fbe86bf0c8de4a85b36a42e9e406c118a12a147f12e9039aaf675683be820808
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1196,7 +1196,14 @@ begin
   end if;
   select * into v_row from "better_supabase"."sync_connections" where "id" = v_id;
   if v_inserted then
-    perform "better_supabase".emit_event('sync_connection.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'provider', v_row."provider", 'name', v_row."name", 'status', v_row."status"), 'sync-connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sync');
+    perform "better_supabase".emit_event(
+    'sync_connection.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'provider', v_row."provider", 'name', v_row."name", 'status', v_row."status"),
+    'sync-connections/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sync'
+  );
   perform better_supabase.audit_event(
     event_type => 'sync_connection.created',
     category => 'integration',
@@ -1207,7 +1214,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'provider', v_row."provider", 'name', v_row."name", 'status', v_row."status")
   );
   else
-    perform "better_supabase".emit_event('sync_connection.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'provider', v_row."provider", 'name', v_row."name", 'status', v_row."status"), 'sync-connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sync');
+    perform "better_supabase".emit_event(
+    'sync_connection.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'provider', v_row."provider", 'name', v_row."name", 'status', v_row."status"),
+    'sync-connections/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sync'
+  );
   perform better_supabase.audit_event(
     event_type => 'sync_connection.updated',
     category => 'integration',
@@ -1261,7 +1275,14 @@ begin
     "updated_at" = now()
   where "id" = v_conn."id"
   returning * into v_conn;
-  perform "better_supabase".emit_event('sync_connection.updated', jsonb_build_object('organizationId', v_conn."tenant_id", 'id', v_conn."id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status"), 'sync-connections/' || v_conn."id"::text, (v_conn."tenant_id")::text, null, 'better-supabase/sync');
+  perform "better_supabase".emit_event(
+    'sync_connection.updated',
+    jsonb_build_object('organizationId', v_conn."tenant_id", 'id', v_conn."id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status"),
+    'sync-connections/' || v_conn."id"::text,
+    (v_conn."tenant_id")::text,
+    null,
+    'better-supabase/sync'
+  );
   perform better_supabase.audit_event(
     event_type => 'sync_connection.updated',
     category => 'integration',
@@ -1300,7 +1321,14 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   delete from "better_supabase"."sync_connections" where "id" = v_conn."id";
-  perform "better_supabase".emit_event('sync_connection.deleted', jsonb_build_object('organizationId', v_conn."tenant_id", 'id', v_conn."id", 'provider', v_conn."provider"), 'sync-connections/' || v_conn."id"::text, (v_conn."tenant_id")::text, null, 'better-supabase/sync');
+  perform "better_supabase".emit_event(
+    'sync_connection.deleted',
+    jsonb_build_object('organizationId', v_conn."tenant_id", 'id', v_conn."id", 'provider', v_conn."provider"),
+    'sync-connections/' || v_conn."id"::text,
+    (v_conn."tenant_id")::text,
+    null,
+    'better-supabase/sync'
+  );
   perform better_supabase.audit_event(
     event_type => 'sync_connection.deleted',
     category => 'integration',
@@ -1539,7 +1567,14 @@ begin
   where "id" = v_row."id" returning * into v_row;
   update "better_supabase"."sync_connections" set "last_synced_at" = now(), "last_error" = null where "id" = v_row."connection_id";
   if not v_again then
-    perform "better_supabase".emit_event('sync_state.synced', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'connectionId', v_row."connection_id", 'entity', v_row."entity", 'localId', v_row."local_id", 'remoteId', v_row."remote_id"), 'sync-states/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sync');
+    perform "better_supabase".emit_event(
+    'sync_state.synced',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'connectionId', v_row."connection_id", 'entity', v_row."entity", 'localId', v_row."local_id", 'remoteId', v_row."remote_id"),
+    'sync-states/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sync'
+  );
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'connectionId', v_row."connection_id", 'entity', v_row."entity", 'localId', v_row."local_id", 'direction', v_row."direction", 'status', v_row."status", 'payloadHash', v_row."payload_hash", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'nextAttemptAt', v_row."next_attempt_at", 'remoteId', v_row."remote_id", 'lastError', v_row."last_error", 'lastErrorCode', v_row."last_error_code", 'syncedAt', v_row."synced_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
@@ -1593,7 +1628,14 @@ begin
     update "better_supabase"."sync_states" set "status" = 'pending', "attempts" = greatest("attempts" - 1, 0), "next_attempt_at" = now(),
       "claim" = null, "lease_expires_at" = null, "last_error" = v_error, "last_error_code" = fail_sync_state.code, "updated_at" = now()
     where "id" = v_row."id" returning * into v_row;
-    perform "better_supabase".emit_event('sync_connection.updated', jsonb_build_object('organizationId', v_conn."tenant_id", 'id', v_conn."id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status"), 'sync-connections/' || v_conn."id"::text, (v_conn."tenant_id")::text, null, 'better-supabase/sync');
+    perform "better_supabase".emit_event(
+    'sync_connection.updated',
+    jsonb_build_object('organizationId', v_conn."tenant_id", 'id', v_conn."id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status"),
+    'sync-connections/' || v_conn."id"::text,
+    (v_conn."tenant_id")::text,
+    null,
+    'better-supabase/sync'
+  );
   perform better_supabase.audit_event(
     event_type => 'sync_connection.updated',
     category => 'integration',
@@ -1607,12 +1649,26 @@ begin
     update "better_supabase"."sync_states" set "status" = 'conflict', "claim" = null, "lease_expires_at" = null,
       "last_error" = v_error, "last_error_code" = fail_sync_state.code, "updated_at" = now()
     where "id" = v_row."id" returning * into v_row;
-    perform "better_supabase".emit_event('sync_state.conflicted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'connectionId', v_row."connection_id", 'entity', v_row."entity", 'localId', v_row."local_id", 'code', v_row."last_error_code", 'error', v_row."last_error"), 'sync-states/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sync');
+    perform "better_supabase".emit_event(
+    'sync_state.conflicted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'connectionId', v_row."connection_id", 'entity', v_row."entity", 'localId', v_row."local_id", 'code', v_row."last_error_code", 'error', v_row."last_error"),
+    'sync-states/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sync'
+  );
   elsif fail_sync_state.kind = 'permanent' or v_row."attempts" >= v_row."max_attempts" then
     update "better_supabase"."sync_states" set "status" = 'failed', "claim" = null, "lease_expires_at" = null,
       "last_error" = v_error, "last_error_code" = fail_sync_state.code, "updated_at" = now()
     where "id" = v_row."id" returning * into v_row;
-    perform "better_supabase".emit_event('sync_state.failed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'connectionId', v_row."connection_id", 'entity', v_row."entity", 'localId', v_row."local_id", 'code', v_row."last_error_code", 'error', v_row."last_error"), 'sync-states/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sync');
+    perform "better_supabase".emit_event(
+    'sync_state.failed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'connectionId', v_row."connection_id", 'entity', v_row."entity", 'localId', v_row."local_id", 'code', v_row."last_error_code", 'error', v_row."last_error"),
+    'sync-states/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sync'
+  );
   else
     update "better_supabase"."sync_states" set "status" = 'pending', "next_attempt_at" = now() + make_interval(secs => v_delay),
       "claim" = null, "lease_expires_at" = null, "last_error" = v_error, "last_error_code" = fail_sync_state.code, "updated_at" = now()
@@ -1660,7 +1716,14 @@ begin
     "updated_at" = now()
   where "id" = v_conn."id" returning * into v_conn;
   if report_sync_connection_error.kind = 'unauthorized' then
-    perform "better_supabase".emit_event('sync_connection.updated', jsonb_build_object('organizationId', v_conn."tenant_id", 'id', v_conn."id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status"), 'sync-connections/' || v_conn."id"::text, (v_conn."tenant_id")::text, null, 'better-supabase/sync');
+    perform "better_supabase".emit_event(
+    'sync_connection.updated',
+    jsonb_build_object('organizationId', v_conn."tenant_id", 'id', v_conn."id", 'provider', v_conn."provider", 'name', v_conn."name", 'status', v_conn."status"),
+    'sync-connections/' || v_conn."id"::text,
+    (v_conn."tenant_id")::text,
+    null,
+    'better-supabase/sync'
+  );
   perform better_supabase.audit_event(
     event_type => 'sync_connection.updated',
     category => 'integration',

@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:7406f703a5da7e2070d1d7531cd6a672aa1a2d0c22b18badf6f36b228fc74cdf
+-- @bsb-hash sha256:817941c4a583fc50a6abb9a018c67a38a8589e435132779cfdc21e46f6bb464b
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,38 +10,48 @@ grant usage on schema better_supabase to supabase_auth_admin;
 -- Disabled tenants and users get no permissions and no membership claims
 -- (blocks.permissions.disabled; with the managed organizations module, its
 -- disabled_at and deleted_at columns).
-create or replace function better_supabase.tenant_disabled(tenant uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.tenant_disabled (
+  tenant uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select false
 $$;
 
-create or replace function better_supabase.user_disabled(user_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.user_disabled (
+  user_id uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select false
 $$;
 
 revoke execute on function better_supabase.tenant_disabled(uuid) from public, anon, authenticated;
+
 revoke execute on function better_supabase.user_disabled(uuid) from public, anon, authenticated;
+
 grant execute on function better_supabase.tenant_disabled(uuid) to service_role, supabase_auth_admin;
+
 grant execute on function better_supabase.user_disabled(uuid) to service_role, supabase_auth_admin;
 
 -- `*` grants every key and `prefix.*` every key under prefix.
-create or replace function better_supabase.permission_matches(granted text, wanted text)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.permission_matches (
+  granted text,
+  wanted  text
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select granted = '*' or granted = wanted
     or (right(granted, 2) = '.*' and starts_with(wanted, left(granted, -1)))
 $$;
@@ -50,11 +60,11 @@ $$;
 -- key (api_key), an OAuth client (client_id) and an act chain (an agent, a
 -- delegation, support or impersonation).
 create or replace function better_supabase.interactive_session()
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$
+  returns boolean
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select auth.jwt() is null
     or (auth.jwt() -> 'api_key' is null
       and coalesce(auth.jwt() ->> 'client_id', '') = ''
@@ -65,35 +75,41 @@ $$;
 -- interactive-only operations, authorization.delegation.interactiveOnly and
 -- blocks.permissions.interactiveOnly): cap_allows refuses them to every
 -- other session, whatever its scopes.
-create or replace function better_supabase.interactive_only(permission text)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.interactive_only (
+  permission text
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select coalesce(permission = any (array['organization.delete', 'organization.transfer_ownership']::text[]), false)
 $$;
 
 -- The roles only a signed-in user grants or takes away: the organization
 -- owner role. can_assign refuses them to every other session.
-create or replace function better_supabase.interactive_only_role(role text)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.interactive_only_role (
+  role text
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select coalesce(role = 'owner', false)
 $$;
 
 -- The permission keys an OAuth scope grants a delegated token
 -- (authorization.delegation.scopes, blocks.permissions.scopes). A scope
 -- without an entry grants the key with its own name.
-create or replace function better_supabase.scope_permissions(scope text)
-returns text[]
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.scope_permissions (
+  scope text
+)
+  returns text[]
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select array[scope]
 $$;
 
@@ -102,13 +118,15 @@ $$;
 -- without the key, an API key (api_key) or a delegated token whose scopes
 -- don't map to it. An API key without scopes holds no permission. True
 -- for every other token, the service role included.
-create or replace function better_supabase.cap_allows(permission text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function better_supabase.cap_allows (
+  permission text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select case
     when jwt is null then true
     when better_supabase.interactive_only(cap_allows.permission)
@@ -152,12 +170,14 @@ $$;
 -- The permission key an operation (<module>.<action>, or a name in
 -- authorization.operations) checks, after renames and the provider's table.
 -- Null for an operation nobody declared, which callers refuse.
-create or replace function better_supabase.operation_permission(op text)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.operation_permission (
+  op text
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case op
     when 'organizations.delete' then 'organization.delete'
     when 'organizations.listMembers' then 'members.read'
@@ -173,12 +193,14 @@ as $$
 $$;
 
 -- The roles model (blocks.permissions.roles): each role's permission keys.
-create or replace function better_supabase.role_permissions(role text)
-returns text[]
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.role_permissions (
+  role text
+)
+  returns text[]
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case role
     when 'owner' then array['*']::text[]
     when 'admin' then array['organization.read', 'organization.update', 'members.*', 'audit.read', 'audit.revert', 'webhooks.*', 'notifications.*', 'billing.*', 'api_keys.*', 'settings.*', 'usage.*', 'timeline.read', 'attachments.*', 'data_lifecycle.export', 'onboarding.*', 'inbox.*', 'ai_chat.*', 'agents.*', 'ai_files.*', 'ai_keys.*', 'ai_schedules.*', 'connectors.*', 'knowledge.*', 'memory.*', 'tags.*', 'teams.*', 'subjects.*', 'custom_fields.*', 'field_encryption.*', 'share_links.*', 'reminders.*', 'imports.*', 'saved_views.*', 'relations.*', 'bulk_actions.*', 'search.*', 'metrics.*', 'calendar.*', 'bookings.*', 'versions.*', 'trash.*', 'reactions.*', 'approvals.*', 'access_requests.*', 'documents.*', 'drive.*', 'forms.*', 'signatures.*', 'templates.*', 'time_entries.*', 'service_accounts.*', 'pipelines.*', 'option_sets.*', 'contacts.*', 'activities.*', 'deals.*', 'tasks.*', 'quotes.*', 'invoices.*', 'sla.*', 'goals.*', 'hiring.*', 'employees.*', 'collections.*', 'messages.*', 'channels.*', 'mail_sync.*', 'legal_entities.*', 'document_templates.*', 'segments.*', 'campaigns.*', 'telephony.*', 'assignment.*', 'enrichment.*', 'forecasts.*', 'field_history.*', 'domains.*', 'automations.*', 'reviews.*', 'leave.*', 'ledger.*', 'assets.*', 'scores.*', 'moderation.*', 'enrollments.*', 'guests.*', 'passes.*', 'billable_time.*', 'leases.*', 'rentals.*', 'financing.*', 'payments.*', 'connections.*', 'subscriptions.*', 'stored_value.*', 'credits.read', 'credits.manage', 'document_lifecycle.*', 'document_links.*', 'print_formats.*', 'reports.*', 'sync.*', 'row_scopes.*', 'time_rules.*', 'public_holidays.*', 'attendance.*', 'sick_leave.*', 'project_budgets.*', 'expenses.*', 'donations.*', 'dispatch.*', 'shipments.*', 'contracts.*', 'compliance.*', 'acknowledgements.*', 'duplicates.*', 'incidents.*', 'courses.*', 'sequences.*', 'posts.*', 'content.*', 'qualifications.*', 'risks.*', 'advisories.*', 'shifts.*', 'consents.*', 'waitlist.invite', 'accounting.*', 'observations.*', 'medications.*', 'care_plans.*', 'cases.*', 'inspections.*', 'meetings.*', 'maintenance.*', 'dam.*', 'lims.*', 'appraisals.*', 'warehouse.*', 'rfqs.*', 'tills.*', 'periods.*', 'deadlines.*', 'commissions.*', 'referrals.*', 'agent_checkout.*', 'clinical_decision_support.*', 'e_prescribing.*', 'manufacturing.*', 'banking.*', 'tax.*', 'funding.*', 'payroll_export.*', 'warranty.*', 'numbering.*', 'initiatives.*', 'custom_objects.*']::text[]
@@ -188,29 +210,44 @@ as $$
   end
 $$;
 
-create or replace function better_supabase.role_grants(role text, permission text)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.role_grants (
+  role       text,
+  permission text
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select exists (
     select 1 from unnest(better_supabase.role_permissions(role)) g(key)
     where better_supabase.permission_matches(g.key, permission)
   )
 $$;
-revoke execute on function better_supabase.role_permissions(text) from public, anon, authenticated;
-revoke execute on function better_supabase.role_grants(text, text) from public, anon, authenticated;
-grant execute on function better_supabase.role_permissions(text) to service_role, supabase_auth_admin;
-grant execute on function better_supabase.role_grants(text, text) to service_role, supabase_auth_admin;
 
-create or replace function better_supabase.member_can(member uuid, tenant uuid, permission text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function better_supabase.role_permissions(text) from public, anon, authenticated;
+
+revoke execute on function better_supabase.role_grants(text, text) from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.role_permissions(text)
+  to service_role, supabase_auth_admin;
+
+grant execute
+  on function better_supabase.role_grants(text, text)
+  to service_role, supabase_auth_admin;
+
+create or replace function better_supabase.member_can (
+  member     uuid,
+  tenant     uuid,
+  permission text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select member is not null
     and not better_supabase.user_disabled(member)
     and not better_supabase.tenant_disabled(tenant)
@@ -223,17 +260,20 @@ as $$
     )
 $$;
 
-
 -- member_can without the disabled-tenant check, for the actions a member
 -- takes while the tenant waits to be purged, such as cancelling the deletion.
 
-create or replace function better_supabase.member_can_while_deleting(member uuid, tenant uuid, permission text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.member_can_while_deleting (
+  member     uuid,
+  tenant     uuid,
+  permission text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select member is not null
     and not better_supabase.user_disabled(member)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can_while_deleting.permission))
@@ -246,26 +286,32 @@ as $$
 $$;
 
 -- The permission keys a member holds in a tenant (wildcards as configured).
-create or replace function better_supabase.member_permissions(member uuid, tenant uuid)
-returns text[]
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.member_permissions (
+  member uuid,
+  tenant uuid
+)
+  returns text[]
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce((
       select better_supabase.role_permissions(m."role") from "public"."memberships" m
       where m."organization_id" = member_permissions.tenant and m."user_id" = member_permissions.member
     ), '{}'::text[])
 $$;
 
-create or replace function better_supabase.platform_can(member uuid, permission text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.platform_can (
+  member     uuid,
+  permission text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select member is not null
     and (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null)
     and not (select better_supabase.support_platform_suppressed())
@@ -283,14 +329,16 @@ as $$
   )))
 $$;
 
-create or replace function better_supabase.tenant_ids_with(permission text)
-returns setof uuid
-language sql
-rows 1
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.tenant_ids_with (
+  permission text
+)
+  returns setof uuid
+  language sql
+  rows 1
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select m."organization_id"
   from "public"."memberships" m
   where m."user_id" = (select auth.uid())
@@ -305,16 +353,19 @@ as $$
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
 
-
 -- Why a member does or doesn't hold one key in a tenant: the answer member_can
 -- gives, the roles the member holds, the granted keys that match and a reason.
-create or replace function better_supabase.explain_permission(tenant uuid, member uuid, permission text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.explain_permission (
+  tenant     uuid,
+  member     uuid,
+  permission text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_allowed boolean;
   v_member boolean;
@@ -358,18 +409,26 @@ begin
   );
 end;
 $$;
+
 revoke execute on function better_supabase.explain_permission(uuid, uuid, text) from public, anon;
-grant execute on function better_supabase.explain_permission(uuid, uuid, text) to authenticated, service_role;
+
+grant execute
+  on function better_supabase.explain_permission(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Members assign roles up to their own permissions: every key the role
 -- grants must be one the member holds in the tenant.
-create or replace function better_supabase.can_assign_as(member uuid, tenant uuid, role text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.can_assign_as (
+  member uuid,
+  tenant uuid,
+  role   text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select member is not null
     and exists (
       select 1 from "public"."memberships" m
@@ -381,24 +440,28 @@ as $$
     )
 $$;
 
-create or replace function better_supabase.can_assign(tenant uuid, role text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.can_assign (
+  tenant uuid,
+  role   text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(auth.jwt() ->> 'role', '') = 'service_role' or ((better_supabase.interactive_session() or not better_supabase.interactive_only_role(can_assign.role)) and better_supabase.can_assign_as(auth.uid(), can_assign.tenant, can_assign.role))
 $$;
 
-
-create or replace function better_supabase.permission_claims(user_id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.permission_claims (
+  user_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(m."organization_id"::text, to_jsonb(better_supabase.member_permissions(m."user_id", m."organization_id"))), '{}'::jsonb)
   from "public"."memberships" m
   where m."user_id" = permission_claims.user_id
@@ -413,14 +476,18 @@ $$;
 --   using (organization_id = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
 -- can() with a column argument runs once per row, even inside (select ...);
 -- keep it for checks on one row and inside functions.
-create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
-returns boolean
-language sql
-stable
-security definer
-cost 1000
-set search_path = ''
-as $$
+create or replace function better_supabase.can (
+  scope      text,
+  scope_id   uuid,
+  permission text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  cost 1000
+  set search_path = ''
+  as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
@@ -435,26 +502,35 @@ $$;
 -- can() for minting: whether the caller could hold the permission on some
 -- row, through a share or a row condition as well as a role. The api-keys
 -- module refuses a key scope the creator can't reach.
-create or replace function better_supabase.can_reach(scope text, scope_id uuid, permission text)
-returns boolean
-language sql
-stable
-security definer
-cost 1000
-set search_path = ''
-as $$
+create or replace function better_supabase.can_reach (
+  scope      text,
+  scope_id   uuid,
+  permission text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  cost 1000
+  set search_path = ''
+  as $$
   select better_supabase.can(can_reach.scope, can_reach.scope_id, can_reach.permission)
 $$;
 
 -- The same question for another user, for checks such as an inviter's
 -- authority at accept time. Null when the model can't answer for others.
-create or replace function better_supabase.can_user(member uuid, scope text, scope_id uuid, permission text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.can_user (
+  member     uuid,
+  scope      text,
+  scope_id   uuid,
+  permission text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select case
     when can_user.scope = 'platform' then better_supabase.platform_can(can_user.member, can_user.permission)
     when can_user.scope in ('organization', 'tenant') then better_supabase.member_can(can_user.member, can_user.scope_id, can_user.permission)
@@ -462,25 +538,30 @@ as $$
   end
 $$;
 
-create or replace function better_supabase.is_platform(permission text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.is_platform (
+  permission text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(better_supabase.platform_can(auth.uid(), is_platform.permission), false)
 $$;
 
 -- { [tenant]: permission keys } for one tenant, the active one; {} without a
 -- tenant or when the model can't answer.
-create or replace function better_supabase.permission_claims(user_id uuid, tenant uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.permission_claims (
+  user_id uuid,
+  tenant  uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select case
     when permission_claims.tenant is null then '{}'::jsonb
     else coalesce(jsonb_strip_nulls(jsonb_build_object(permission_claims.tenant::text, to_jsonb(better_supabase.member_permissions(permission_claims.user_id, permission_claims.tenant)))), '{}'::jsonb)
@@ -491,13 +572,16 @@ $$;
 -- the ones can() grants: every model answers, including a provider and
 -- delegated tokens. Without them, the keys the model lists for the member,
 -- wildcards as granted (the custom model lists none).
-create or replace function better_supabase.my_permissions(tenant uuid, keys text[] default null)
-returns text[]
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.my_permissions (
+  tenant uuid,
+  keys   text[] default null
+)
+  returns text[]
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select case
     when auth.uid() is null or my_permissions.tenant is null then '{}'::text[]
     when my_permissions.keys is not null then coalesce((
@@ -512,13 +596,18 @@ as $$
       where better_supabase.cap_allows(p)
     ), '{}'::text[])
   end
-$$;-- Compact permissions for the caller: keys once, then a bitset per tenant.
-create or replace function better_supabase.permission_bitset(all_keys text[], held text[])
-returns text
-language plpgsql
-immutable
-set search_path = ''
-as $$
+$$;
+
+-- Compact permissions for the caller: keys once, then a bitset per tenant.
+create or replace function better_supabase.permission_bitset (
+  all_keys text[],
+  held     text[]
+)
+  returns text
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   width integer := ceil(coalesce(cardinality(all_keys), 0) / 8.0);
   bytes bytea;
@@ -544,15 +633,17 @@ begin
 end;
 $$;
 
-revoke execute on function better_supabase.permission_bitset(text[], text[]) from public, anon, authenticated;
+revoke execute
+  on function better_supabase.permission_bitset(text[], text[])
+  from public, anon, authenticated;
 
 create or replace function better_supabase.bootstrap_permissions()
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with keys as (
     select coalesce(array_agg(distinct key order by key), '{}'::text[]) as keys
     from better_supabase.member_organization_ids(null) as tenant(id),
@@ -583,50 +674,136 @@ as $$
 $$;
 
 revoke execute on function better_supabase.bootstrap_permissions() from public, anon;
+
 grant execute on function better_supabase.bootstrap_permissions() to authenticated;
 
 revoke execute on function better_supabase.permission_matches(text, text) from public;
-grant execute on function better_supabase.permission_matches(text, text) to anon, authenticated, service_role;
+
+grant execute
+  on function better_supabase.permission_matches(text, text)
+  to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.scope_permissions(text) from public;
-grant execute on function better_supabase.scope_permissions(text) to anon, authenticated, service_role;
+
+grant execute
+  on function better_supabase.scope_permissions(text)
+  to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.cap_allows(text) from public;
+
 grant execute on function better_supabase.cap_allows(text) to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.interactive_session() from public;
+
 grant execute on function better_supabase.interactive_session() to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.interactive_only(text) from public;
-grant execute on function better_supabase.interactive_only(text) to anon, authenticated, service_role;
+
+grant execute
+  on function better_supabase.interactive_only(text)
+  to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.interactive_only_role(text) from public;
-grant execute on function better_supabase.interactive_only_role(text) to anon, authenticated, service_role;
+
+grant execute
+  on function better_supabase.interactive_only_role(text)
+  to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.operation_permission(text) from public;
-grant execute on function better_supabase.operation_permission(text) to anon, authenticated, service_role;
+
+grant execute
+  on function better_supabase.operation_permission(text)
+  to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.can(text, uuid, text) from public;
+
 grant execute on function better_supabase.can(text, uuid, text) to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.can_reach(text, uuid, text) from public;
-grant execute on function better_supabase.can_reach(text, uuid, text) to anon, authenticated, service_role;
+
+grant execute
+  on function better_supabase.can_reach(text, uuid, text)
+  to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.tenant_ids_with(text) from public;
+
 grant execute on function better_supabase.tenant_ids_with(text) to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.is_platform(text) from public;
+
 grant execute on function better_supabase.is_platform(text) to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.can_assign(uuid, text) from public;
-grant execute on function better_supabase.can_assign(uuid, text) to anon, authenticated, service_role;
+
+grant execute
+  on function better_supabase.can_assign(uuid, text)
+  to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.my_permissions(uuid, text[]) from public;
-grant execute on function better_supabase.my_permissions(uuid, text[]) to anon, authenticated, service_role;
-revoke execute on function better_supabase.member_can(uuid, uuid, text) from public, anon, authenticated;
-grant execute on function better_supabase.member_can(uuid, uuid, text) to service_role, supabase_auth_admin;
-revoke execute on function better_supabase.member_can_while_deleting(uuid, uuid, text) from public, anon, authenticated;
-grant execute on function better_supabase.member_can_while_deleting(uuid, uuid, text) to service_role, supabase_auth_admin;
-revoke execute on function better_supabase.member_permissions(uuid, uuid) from public, anon, authenticated;
-grant execute on function better_supabase.member_permissions(uuid, uuid) to service_role, supabase_auth_admin;
+
+grant execute
+  on function better_supabase.my_permissions(uuid, text[])
+  to anon, authenticated, service_role;
+
+revoke execute
+  on function better_supabase.member_can(uuid, uuid, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.member_can(uuid, uuid, text)
+  to service_role, supabase_auth_admin;
+
+revoke execute
+  on function better_supabase.member_can_while_deleting(uuid, uuid, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.member_can_while_deleting(uuid, uuid, text)
+  to service_role, supabase_auth_admin;
+
+revoke execute
+  on function better_supabase.member_permissions(uuid, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.member_permissions(uuid, uuid)
+  to service_role, supabase_auth_admin;
+
 revoke execute on function better_supabase.platform_can(uuid, text) from public, anon, authenticated;
-grant execute on function better_supabase.platform_can(uuid, text) to service_role, supabase_auth_admin;
-revoke execute on function better_supabase.can_user(uuid, text, uuid, text) from public, anon, authenticated;
-grant execute on function better_supabase.can_user(uuid, text, uuid, text) to service_role, supabase_auth_admin;
+
+grant execute
+  on function better_supabase.platform_can(uuid, text)
+  to service_role, supabase_auth_admin;
+
+revoke execute
+  on function better_supabase.can_user(uuid, text, uuid, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.can_user(uuid, text, uuid, text)
+  to service_role, supabase_auth_admin;
+
 revoke execute on function better_supabase.permission_claims(uuid) from public, anon, authenticated;
-grant execute on function better_supabase.permission_claims(uuid) to service_role, supabase_auth_admin;
-revoke execute on function better_supabase.permission_claims(uuid, uuid) from public, anon, authenticated;
-grant execute on function better_supabase.permission_claims(uuid, uuid) to service_role, supabase_auth_admin;
-revoke execute on function better_supabase.can_assign_as(uuid, uuid, text) from public, anon, authenticated;
-grant execute on function better_supabase.can_assign_as(uuid, uuid, text) to service_role, supabase_auth_admin;
+
+grant execute
+  on function better_supabase.permission_claims(uuid)
+  to service_role, supabase_auth_admin;
+
+revoke execute
+  on function better_supabase.permission_claims(uuid, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.permission_claims(uuid, uuid)
+  to service_role, supabase_auth_admin;
+
+revoke execute
+  on function better_supabase.can_assign_as(uuid, uuid, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.can_assign_as(uuid, uuid, text)
+  to service_role, supabase_auth_admin;
 
 -- The permission claim: { [tenant id]: permission keys }, for the access
 -- token hook when the app checks permissions from the token. Write the

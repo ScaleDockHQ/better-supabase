@@ -1,6 +1,6 @@
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
--- @bsb-hash sha256:c527e5cebe701cbf049b2d5ec3781a866b96aff3c6e25a7a8e2e8b77cefea937
+-- @bsb-hash sha256:84e9364e0f6938cbde84758679c78410efdac890d2770b607f8fd7b2993a1fd7
 -- People outside the organization (clients, contractors) invited by email who read, comment on and upload to the records they are granted, and see the invoices and bookings of the party they act for. Never members, never through an authorization library.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,69 +10,109 @@
 -- A guest is never a member; policies add them through ctx.scope.guest.
 
 create table "better_supabase"."guests" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "email" text not null constraint bsb_guests_email_check check (length("email") >= 3 and length("email") <= 320 and position('@' in "email") > 1),
-  "name" text constraint bsb_guests_name_check check ("name" is null or length("name") >= 1 and length("name") <= 200),
-  "user_id" uuid references auth.users (id) on delete set null,
-  "party_type" text,
-  "party_id" text,
-  "status" text not null default 'invited' constraint bsb_guests_status_check check ("status" in ('invited', 'active', 'revoked')),
-  "token_hash" text unique,
-  "invited_by" uuid,
-  "expires_at" timestamptz,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "email"       text        not null constraint bsb_guests_email_check
+    check (length("email") >= 3 and length("email") <= 320 and position('@' in "email") > 1),
+  "name"        text        constraint bsb_guests_name_check
+    check ("name" is null or length("name") >= 1 and length("name") <= 200),
+  "user_id"     uuid        references auth.users (id) on delete set null,
+  "party_type"  text,
+  "party_id"    text,
+  "status"      text        not null default 'invited' constraint bsb_guests_status_check
+    check ("status" in ('invited', 'active', 'revoked')),
+  "token_hash"  text        unique,
+  "invited_by"  uuid,
+  "expires_at"  timestamptz,
   "accepted_at" timestamptz,
-  "revoked_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "revoked_at"  timestamptz,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   constraint bsb_guests_check check (("party_type" is null) = ("party_id" is null)),
   constraint bsb_guests_check1 check ("status" <> 'active' or "user_id" is not null)
 );
+
 create unique index "guests_email_idx" on "better_supabase"."guests" ("tenant_id", lower("email"));
-create unique index "guests_user_idx" on "better_supabase"."guests" ("tenant_id", "user_id") where "user_id" is not null;
+
+create unique index "guests_user_idx" on "better_supabase"."guests" ("tenant_id", "user_id")
+  where "user_id" is not null;
+
 create index "guests_user_id_idx" on "better_supabase"."guests" ("user_id");
-create index "guests_created_idx" on "better_supabase"."guests" ("tenant_id", "created_at" desc, "id" desc);
-alter table "better_supabase"."guests" enable row level security;
+
+create index "guests_created_idx"
+  on "better_supabase"."guests" ("tenant_id", "created_at" desc, "id" desc);
+
+alter table "better_supabase"."guests"
+  enable row level security;
+
 revoke all on "better_supabase"."guests" from public, anon, authenticated;
+
 grant select on "better_supabase"."guests" to authenticated;
+
 grant all on "better_supabase"."guests" to service_role;
+
 create policy bsb_guests_read on "better_supabase"."guests"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('guests.read'))) or "user_id" = (select auth.uid()));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('guests.read'))) or "user_id" =
+    (select auth.uid()));
 
 create table "better_supabase"."guest_grants" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "guest_id" uuid not null references "better_supabase"."guests" ("id") on delete cascade,
-  "subject_type" text not null constraint bsb_guest_grants_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "subject_id" text not null constraint bsb_guest_grants_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200),
-  "actions" text[] not null constraint bsb_guest_grants_actions_check check (cardinality("actions") > 0 and "actions" <@ array['read', 'comment', 'upload']::text[] and 'read' = any("actions")),
-  "granted_by" uuid,
-  "expires_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "guest_id"     uuid        not null references "better_supabase"."guests" ("id")
+    on delete cascade,
+  "subject_type" text        not null constraint bsb_guest_grants_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "subject_id"   text        not null constraint bsb_guest_grants_subject_id_check
+    check (length("subject_id") >= 1 and length("subject_id") <= 200),
+  "actions"      text[]      not null constraint bsb_guest_grants_actions_check
+    check
+    (cardinality("actions") > 0 and "actions" <@ array['read', 'comment', 'upload']::text[] and
+    'read' = any("actions")),
+  "granted_by"   uuid,
+  "expires_at"   timestamptz,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique ("guest_id", "subject_type", "subject_id")
 );
-create index "guest_grants_subject_idx" on "better_supabase"."guest_grants" ("tenant_id", "subject_type", "subject_id");
-alter table "better_supabase"."guest_grants" enable row level security;
+
+create index "guest_grants_subject_idx"
+  on "better_supabase"."guest_grants" ("tenant_id", "subject_type", "subject_id");
+
+alter table "better_supabase"."guest_grants"
+  enable row level security;
+
 revoke all on "better_supabase"."guest_grants" from public, anon, authenticated;
+
 grant select on "better_supabase"."guest_grants" to authenticated;
+
 grant all on "better_supabase"."guest_grants" to service_role;
+
 create policy bsb_guest_grants_read on "better_supabase"."guest_grants"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('guests.read')))
-    or "guest_id" in (select x."id" from "better_supabase"."guests" x where x."user_id" = (select auth.uid())));
+    or "guest_id" in (select x."id" from "better_supabase"."guests" x
+      where x."user_id" = (select auth.uid())));
 
 -- The records the caller reaches as a guest for action (read, comment or
 -- upload). A guest is not a member: can() stays false for them, and policies
 -- add this set through ctx.scope.guest.
-create or replace function better_supabase.portal_subjects(action text)
-returns table (tenant text, subject_type text, subject_id text)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.portal_subjects (
+  action text
+)
+  RETURNS TABLE (
+    tenant       text,
+    subject_type text,
+    subject_id   text
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."tenant_id"::text, y."subject_type", y."subject_id"
   from "better_supabase"."guest_grants" y
   join "better_supabase"."guests" x on x."id" = y."guest_id"
@@ -80,51 +120,74 @@ as $$
     and portal_subjects.action = any(y."actions")
     and (y."expires_at" is null or y."expires_at" > now())
 $$;
+
 revoke execute on function better_supabase.portal_subjects(text) from public, anon;
+
 grant execute on function better_supabase.portal_subjects(text) to authenticated, service_role;
 
 -- The parties (a company, a person) the caller acts for as a guest, for
 -- portal reads such as a customer's own invoices.
 create or replace function better_supabase.portal_parties()
-returns table (tenant text, party_type text, party_id text)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    tenant     text,
+    party_type text,
+    party_id   text
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."tenant_id"::text, x."party_type", x."party_id"
   from "better_supabase"."guests" x
   where x."status" = 'active' and x."user_id" = auth.uid() and not better_supabase.tenant_disabled(x."tenant_id") and not better_supabase.user_disabled(auth.uid()) and x."party_type" is not null
 $$;
+
 revoke execute on function better_supabase.portal_parties() from public, anon;
+
 grant execute on function better_supabase.portal_parties() to authenticated, service_role;
 
 -- Whether the caller reaches subject_type/subject_id as a guest for action.
-create or replace function "better_supabase"."guest_can"(subject_type text, subject_id text, action text default 'read')
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."guest_can" (
+  subject_type text,
+  subject_id   text,
+  action       text default 'read'
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from better_supabase.portal_subjects(guest_can.action) s
     where s.subject_type = guest_can.subject_type and s.subject_id = guest_can.subject_id
   )
 $$;
+
 revoke execute on function "better_supabase"."guest_can"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."guest_can"(text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."guest_can"(text, text, text)
+  to authenticated, service_role;
 
 -- Invites email as a guest of tenant, acting for party_type/party_id (a
 -- customer company or person) when set. Returns the guest with a one-time
 -- token for the invite link. Inviting an email again issues a new token,
 -- unless the guest has already accepted.
-create or replace function "better_supabase"."invite_guest"(tenant uuid, email text, name text default null, party_type text default null, party_id text default null, expires_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invite_guest" (
+  tenant     uuid,
+  email      text,
+  name       text        default null,
+  party_type text        default null,
+  party_id   text        default null,
+  expires_at timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."guests"%rowtype;
@@ -251,7 +314,14 @@ begin
     values (invite_guest.tenant, v_email, invite_guest.name, invite_guest.party_type, invite_guest.party_id, encode(extensions.digest(convert_to(v_token, 'utf8'), 'sha256'), 'hex'), auth.uid(), invite_guest.expires_at)
     returning * into v_row;
   end if;
-  perform "better_supabase".emit_event('guest.invited', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'email', v_row."email", 'partyType', v_row."party_type", 'partyId', v_row."party_id"), 'guests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/guests');
+  perform "better_supabase".emit_event(
+    'guest.invited',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'email', v_row."email", 'partyType', v_row."party_type", 'partyId', v_row."party_id"),
+    'guests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/guests'
+  );
   perform better_supabase.audit_event(
     event_type => 'guest.invited',
     category => 'access',
@@ -265,17 +335,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'email', v_row."email", 'name', v_row."name", 'userId', v_row."user_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'invitedBy', v_row."invited_by", 'expiresAt', v_row."expires_at", 'acceptedAt', v_row."accepted_at", 'revokedAt', v_row."revoked_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('token', v_token);
 end;
 $$;
-revoke execute on function "better_supabase"."invite_guest"(uuid, text, text, text, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."invite_guest"(uuid, text, text, text, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."invite_guest"(uuid, text, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."invite_guest"(uuid, text, text, text, text, timestamptz)
+  to authenticated, service_role;
 
 -- The signed-in invitee accepts with the token. Their confirmed email must
 -- match the invite, so a forwarded link doesn't let someone else in.
-create or replace function "better_supabase"."accept_guest_invite"(token text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accept_guest_invite" (
+  token text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."guests"%rowtype;
@@ -314,7 +392,14 @@ begin
     "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('guest.accepted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'userId', v_row."user_id"), 'guests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/guests');
+  perform "better_supabase".emit_event(
+    'guest.accepted',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'userId', v_row."user_id"),
+    'guests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/guests'
+  );
   perform better_supabase.audit_event(
     event_type => 'guest.accepted',
     category => 'access',
@@ -328,17 +413,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'email', v_row."email", 'name', v_row."name", 'userId', v_row."user_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'invitedBy', v_row."invited_by", 'expiresAt', v_row."expires_at", 'acceptedAt', v_row."accepted_at", 'revokedAt', v_row."revoked_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."accept_guest_invite"(text) from public, anon;
-grant execute on function "better_supabase"."accept_guest_invite"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."accept_guest_invite"(text)
+  to authenticated, service_role;
 
 -- Revokes a guest: their grants stop counting and the invite token is
 -- dropped. Inviting the email again restores them.
-create or replace function "better_supabase"."revoke_guest"(guest_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_guest" (
+  guest_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."guests"%rowtype;
@@ -358,7 +449,14 @@ begin
       "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
-    perform "better_supabase".emit_event('guest.revoked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"), 'guests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/guests');
+    perform "better_supabase".emit_event(
+    'guest.revoked',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"),
+    'guests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/guests'
+  );
   perform better_supabase.audit_event(
     event_type => 'guest.revoked',
     category => 'access',
@@ -373,18 +471,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'email', v_row."email", 'name', v_row."name", 'userId', v_row."user_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'invitedBy', v_row."invited_by", 'expiresAt', v_row."expires_at", 'acceptedAt', v_row."accepted_at", 'revokedAt', v_row."revoked_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_guest"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."revoke_guest"(uuid) to authenticated, service_role;
 
 -- Lets a guest reach one record: read always, and comment or upload when
 -- actions names them. Granting the same record again replaces the actions
 -- and the expiry.
-create or replace function "better_supabase"."grant_guest_access"(guest_id uuid, subject_type text, subject_id text, actions text[] default array['read'], expires_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."grant_guest_access" (
+  guest_id     uuid,
+  subject_type text,
+  subject_id   text,
+  actions      text[]      default array['read'],
+  expires_at   timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_guest "better_supabase"."guests"%rowtype;
@@ -495,7 +601,14 @@ begin
     "expires_at" = excluded."expires_at",
     "updated_at" = now()
   returning * into v_row;
-  perform "better_supabase".emit_event('guest_grant.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'guestId', v_row."guest_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'actions', to_jsonb(v_row."actions")), 'guest-grants/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/guests');
+  perform "better_supabase".emit_event(
+    'guest_grant.created',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'guestId', v_row."guest_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'actions', to_jsonb(v_row."actions")),
+    'guest-grants/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/guests'
+  );
   perform better_supabase.audit_event(
     event_type => 'guest_grant.created',
     category => 'access',
@@ -508,15 +621,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'guestId', v_row."guest_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'actions', to_jsonb(v_row."actions"), 'grantedBy', v_row."granted_by", 'expiresAt', v_row."expires_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."grant_guest_access"(uuid, text, text, text[], timestamptz) from public, anon;
-grant execute on function "better_supabase"."grant_guest_access"(uuid, text, text, text[], timestamptz) to authenticated, service_role;
 
-create or replace function "better_supabase"."revoke_guest_access"(grant_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."grant_guest_access"(uuid, text, text, text[], timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."grant_guest_access"(uuid, text, text, text[], timestamptz)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."revoke_guest_access" (
+  grant_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."guest_grants"%rowtype;
@@ -529,7 +650,14 @@ begin
     return false;
   end if;
   delete from "better_supabase"."guest_grants" y where y."id" = v_row."id";
-  perform "better_supabase".emit_event('guest_grant.revoked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'guestId', v_row."guest_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'actions', to_jsonb(v_row."actions")), 'guest-grants/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/guests');
+  perform "better_supabase".emit_event(
+    'guest_grant.revoked',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'guestId', v_row."guest_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'actions', to_jsonb(v_row."actions")),
+    'guest-grants/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/guests'
+  );
   perform better_supabase.audit_event(
     event_type => 'guest_grant.revoked',
     category => 'access',
@@ -542,19 +670,29 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_guest_access"(uuid) from public, anon;
-grant execute on function "better_supabase"."revoke_guest_access"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."revoke_guest_access"(uuid)
+  to authenticated, service_role;
 
 -- A tenant's guests, newest first. status filters; before and before_id (the
 -- last guest's created_at and id) page back.
 
-create or replace function "better_supabase"."list_guests"(tenant uuid, status text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_guests" (
+  tenant    uuid,
+  status    text        default null,
+  before    timestamptz default null,
+  before_id uuid        default null,
+  page_size integer     default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_guests.tenant, 'guests.read'), false)) then
@@ -574,19 +712,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_guests"(uuid, text, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_guests"(uuid, text, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_guests"(uuid, text, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_guests"(uuid, text, timestamptz, uuid, integer)
+  to authenticated, service_role;
 
 -- A tenant's guests as a keyset page (ADR 0749, 0949). filters is { status (a
 -- value or a list of them), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap }. Needs guests.read.
-create or replace function "better_supabase"."page_guests"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_guests" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_filters jsonb := coalesce(page_guests.filters, '{}'::jsonb);
@@ -620,7 +767,21 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -636,7 +797,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -661,9 +836,29 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -681,7 +876,21 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -701,9 +910,29 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -721,7 +950,21 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -741,7 +984,21 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."email", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."email" asc, x."id" asc
@@ -761,9 +1018,29 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."email" <= (v_after ->> 0)::text and ((x."email" < (v_after ->> 0)::text) or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."email" <= (v_after ->> 0)::text
+          and (
+            (x."email" < (v_after ->> 0)::text)
+            or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."email" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -776,7 +1053,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -786,17 +1077,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_guests"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_guests"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_guests"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One guest by id. Needs guests.read.
-create or replace function "better_supabase"."get_guest"(guest_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_guest" (
+  guest_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."guests"%rowtype;
@@ -808,18 +1105,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'email', v_row."email", 'name', v_row."name", 'userId', v_row."user_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'invitedBy', v_row."invited_by", 'expiresAt', v_row."expires_at", 'acceptedAt', v_row."accepted_at", 'revokedAt', v_row."revoked_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_guest"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_guest"(uuid) to authenticated, service_role;
 
 -- The guests who reach one record, with their grant, for the record's
 -- sharing panel.
-create or replace function "better_supabase"."list_guest_grants"(subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_guest_grants" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant text := (case list_guest_grants.subject_type
@@ -912,18 +1214,22 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_guest_grants"(text, text) from public, anon;
-grant execute on function "better_supabase"."list_guest_grants"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_guest_grants"(text, text)
+  to authenticated, service_role;
 
 -- What the caller reaches as a guest, per organization, for a portal's home
 -- page: the party they act for and their live grants.
 create or replace function "better_supabase"."my_guest_access"()
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id"::text, 'email', x."email", 'name', x."name", 'userId', x."user_id", 'partyType', x."party_type", 'partyId', x."party_id", 'status', x."status", 'invitedBy', x."invited_by", 'expiresAt', x."expires_at", 'acceptedAt', x."accepted_at", 'revokedAt', x."revoked_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('grants', (
     select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id"::text, 'guestId', y."guest_id", 'subjectType', y."subject_type", 'subjectId', y."subject_id", 'actions', to_jsonb(y."actions"), 'grantedBy', y."granted_by", 'expiresAt', y."expires_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."created_at", y."id"), '[]'::jsonb)
     from "better_supabase"."guest_grants" y
@@ -932,17 +1238,23 @@ as $$
   from "better_supabase"."guests" x
   where x."status" = 'active' and x."user_id" = auth.uid() and not better_supabase.tenant_disabled(x."tenant_id") and not better_supabase.user_disabled(auth.uid())
 $$;
+
 revoke execute on function "better_supabase"."my_guest_access"() from public, anon;
+
 grant execute on function "better_supabase"."my_guest_access"() to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."guests_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."guests_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -954,182 +1266,317 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."guests_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."guests_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."guests_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."guests_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."guests" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."guests"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('guests.read'))) or "user_id" = (select auth.uid()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('guests.read'))) or "user_id"
+      = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."guests" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."guests"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."guests" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."guests"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."guests" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."guests"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."guest_grants" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."guest_grants"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('guests.read')))
-    or "guest_id" in (select x."id" from "better_supabase"."guests" x where x."user_id" = (select auth.uid())))
+    or "guest_id" in (select x."id" from "better_supabase"."guests" x
+      where x."user_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."guest_grants" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."guest_grants"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."guest_grants" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."guest_grants"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."guest_grants" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."guest_grants"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."guests"
+create trigger bsb_updated_at
+  before update on "better_supabase"."guests"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."guest_grants"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."guest_grants"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.guests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"guest","event_prefix":"guest"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.guest_grants deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"guest_grant","event_prefix":"guest_grant"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.guests deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"guest","event_prefix":"guest"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.guest_grants deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"guest_grant","event_prefix":"guest_grant"}');
 
 -- blocks.guests.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."portal_subjects"(action text)
-returns table (tenant text, subject_type text, subject_id text)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."portal_subjects"($1) $$;
+create or replace function "api"."portal_subjects" (
+  action text
+)
+  RETURNS TABLE (
+    tenant       text,
+    subject_type text,
+    subject_id   text
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."portal_subjects"($1) $$;
+
 revoke execute on function "api"."portal_subjects"(text) from public, anon;
+
 grant execute on function "api"."portal_subjects"(text) to authenticated, service_role;
 
 create or replace function "api"."portal_parties"()
-returns table (tenant text, party_type text, party_id text)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."portal_parties"() $$;
+  RETURNS TABLE (
+    tenant     text,
+    party_type text,
+    party_id   text
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."portal_parties"() $$;
+
 revoke execute on function "api"."portal_parties"() from public, anon;
+
 grant execute on function "api"."portal_parties"() to authenticated, service_role;
 
-create or replace function "api"."guest_can"(subject_type text, subject_id text, action text default 'read')
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."guest_can"($1, $2, $3) $$;
+create or replace function "api"."guest_can" (
+  subject_type text,
+  subject_id   text,
+  action       text default 'read'
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."guest_can"($1, $2, $3) $$;
+
 revoke execute on function "api"."guest_can"(text, text, text) from public, anon;
+
 grant execute on function "api"."guest_can"(text, text, text) to authenticated, service_role;
 
-create or replace function "api"."invite_guest"(tenant uuid, email text, name text default null, party_type text default null, party_id text default null, expires_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invite_guest"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."invite_guest"(uuid, text, text, text, text, timestamptz) from public, anon;
-grant execute on function "api"."invite_guest"(uuid, text, text, text, text, timestamptz) to authenticated, service_role;
+create or replace function "api"."invite_guest" (
+  tenant     uuid,
+  email      text,
+  name       text        default null,
+  party_type text        default null,
+  party_id   text        default null,
+  expires_at timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invite_guest"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."accept_guest_invite"(token text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."accept_guest_invite"($1) $$;
+revoke execute
+  on function "api"."invite_guest"(uuid, text, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."invite_guest"(uuid, text, text, text, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."accept_guest_invite" (
+  token text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."accept_guest_invite"($1) $$;
+
 revoke execute on function "api"."accept_guest_invite"(text) from public, anon;
+
 grant execute on function "api"."accept_guest_invite"(text) to authenticated, service_role;
 
-create or replace function "api"."revoke_guest"(guest_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_guest"($1) $$;
+create or replace function "api"."revoke_guest" (
+  guest_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_guest"($1) $$;
+
 revoke execute on function "api"."revoke_guest"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_guest"(uuid) to authenticated, service_role;
 
-create or replace function "api"."grant_guest_access"(guest_id uuid, subject_type text, subject_id text, actions text[] default array['read'], expires_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."grant_guest_access"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."grant_guest_access"(uuid, text, text, text[], timestamptz) from public, anon;
-grant execute on function "api"."grant_guest_access"(uuid, text, text, text[], timestamptz) to authenticated, service_role;
+create or replace function "api"."grant_guest_access" (
+  guest_id     uuid,
+  subject_type text,
+  subject_id   text,
+  actions      text[]      default array['read'],
+  expires_at   timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."grant_guest_access"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."revoke_guest_access"(grant_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_guest_access"($1) $$;
+revoke execute
+  on function "api"."grant_guest_access"(uuid, text, text, text[], timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."grant_guest_access"(uuid, text, text, text[], timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."revoke_guest_access" (
+  grant_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_guest_access"($1) $$;
+
 revoke execute on function "api"."revoke_guest_access"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_guest_access"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_guests"(tenant uuid, status text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_guests"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_guests"(uuid, text, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."list_guests"(uuid, text, timestamptz, uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_guests" (
+  tenant    uuid,
+  status    text        default null,
+  before    timestamptz default null,
+  before_id uuid        default null,
+  page_size integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_guests"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."page_guests"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_guests"($1, $2) $$;
+revoke execute
+  on function "api"."list_guests"(uuid, text, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_guests"(uuid, text, timestamptz, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_guests" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_guests"($1, $2) $$;
+
 revoke execute on function "api"."page_guests"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_guests"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_guest"(guest_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_guest"($1) $$;
+create or replace function "api"."get_guest" (
+  guest_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_guest"($1) $$;
+
 revoke execute on function "api"."get_guest"(uuid) from public, anon;
+
 grant execute on function "api"."get_guest"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_guest_grants"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_guest_grants"($1, $2) $$;
+create or replace function "api"."list_guest_grants" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_guest_grants"($1, $2) $$;
+
 revoke execute on function "api"."list_guest_grants"(text, text) from public, anon;
+
 grant execute on function "api"."list_guest_grants"(text, text) to authenticated, service_role;
 
 create or replace function "api"."my_guest_access"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."my_guest_access"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."my_guest_access"() $$;
+
 revoke execute on function "api"."my_guest_access"() from public, anon;
+
 grant execute on function "api"."my_guest_access"() to authenticated, service_role;

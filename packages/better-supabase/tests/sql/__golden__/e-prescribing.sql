@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:36e151d7a003b7f7554f4c7f2e7a17e1dad3b5e2fa334af635e741744559d316
+-- @bsb-hash sha256:945c5f7cf8d3d6b5e2c45e01b28d417475834b5c5ea87370a7a56d722c682e1e
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -378,7 +378,14 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_prescriptions.tenant is not null and coalesce(better_supabase.can('tenant', list_prescriptions.tenant, 'e_prescribing.read'), false))) then
     raise exception 'not allowed to read prescriptions' using errcode = '42501', hint = 'E_PRESCRIBING_FORBIDDEN';
   end if;
-  if (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) and exists (
+  if (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) and exists (
     select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'status') = 'array' then v_filters -> 'status' else jsonb_build_array(v_filters ->> 'status') end) s(v)
     where s.v not in ('draft', 'signed', 'sent', 'dispensed', 'cancelled')
   ) then
@@ -395,11 +402,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -414,11 +491,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -442,11 +589,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -465,12 +682,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -488,11 +781,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -511,12 +874,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -534,11 +973,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) asc, x."id" asc
       limit v_limit + 1
@@ -557,12 +1066,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -575,11 +1160,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -632,7 +1287,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:cae5d580b425a8af5de7c11b96ef5b61a8a2c9c964d115a118a54538f2cb0413
+-- @bsb-hash sha256:547bce91a49873e547d902495dfd9da33a0a815ea8e3e07454f9e9912d6127fd
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -754,7 +1409,14 @@ begin
   exception when unique_violation then
     raise exception 'this order already has a prescription that is not cancelled' using errcode = '55000', hint = 'E_PRESCRIBING_STATUS';
   end;
-  perform "better_supabase".emit_event('prescription.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'prescriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/e-prescribing');
+  perform "better_supabase".emit_event(
+    'prescription.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'prescriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/e-prescribing'
+  );
   perform better_supabase.audit_event(
     event_type => 'prescription.created',
     category => 'data',
@@ -821,7 +1483,14 @@ begin
     "snapshot" = "better_supabase"."prescription_order_snapshot"(v_row."tenant_id", v_row."order_id"), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('prescription.signed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'prescriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/e-prescribing');
+  perform "better_supabase".emit_event(
+    'prescription.signed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'prescriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/e-prescribing'
+  );
   perform better_supabase.audit_event(
     event_type => 'prescription.signed',
     category => 'data',
@@ -885,7 +1554,14 @@ begin
     update "better_supabase"."prescriptions" x set "gateway" = v_gateway, "delivery_error" = v_error, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('prescription.delivery_failed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'prescriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/e-prescribing');
+    perform "better_supabase".emit_event(
+    'prescription.delivery_failed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'prescriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/e-prescribing'
+  );
   perform better_supabase.audit_event(
     event_type => 'prescription.delivery_failed',
     category => 'data',
@@ -901,7 +1577,14 @@ begin
       "sent_at" = now(), "delivery_error" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('prescription.sent', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'prescriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/e-prescribing');
+    perform "better_supabase".emit_event(
+    'prescription.sent',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'prescriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/e-prescribing'
+  );
   perform better_supabase.audit_event(
     event_type => 'prescription.sent',
     category => 'data',
@@ -947,7 +1630,14 @@ begin
   update "better_supabase"."prescriptions" x set "status" = 'dispensed', "dispensed_at" = coalesce(record_prescription_dispense.dispensed_at, now()), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('prescription.dispensed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'prescriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/e-prescribing');
+  perform "better_supabase".emit_event(
+    'prescription.dispensed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'prescriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/e-prescribing'
+  );
   perform better_supabase.audit_event(
     event_type => 'prescription.dispensed',
     category => 'data',
@@ -999,7 +1689,14 @@ begin
   update "better_supabase"."prescriptions" x set "status" = 'cancelled', "cancelled_at" = now(), "cancel_reason" = v_reason, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('prescription.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'prescriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/e-prescribing');
+  perform "better_supabase".emit_event(
+    'prescription.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'prescriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/e-prescribing'
+  );
   perform better_supabase.audit_event(
     event_type => 'prescription.cancelled',
     category => 'data',
@@ -1069,7 +1766,14 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_prescriptions.tenant is not null and coalesce(better_supabase.can('tenant', list_prescriptions.tenant, 'e_prescribing.read'), false))) then
     raise exception 'not allowed to read prescriptions' using errcode = '42501', hint = 'E_PRESCRIBING_FORBIDDEN';
   end if;
-  if (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) and exists (
+  if (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) and exists (
     select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'status') = 'array' then v_filters -> 'status' else jsonb_build_array(v_filters ->> 'status') end) s(v)
     where s.v not in ('draft', 'signed', 'sent', 'dispensed', 'cancelled')
   ) then
@@ -1086,11 +1790,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1105,11 +1879,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1133,11 +1977,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -1156,12 +2070,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1179,11 +2169,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -1202,12 +2262,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1225,11 +2361,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) asc, x."id" asc
       limit v_limit + 1
@@ -1248,12 +2454,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1266,11 +2548,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1326,7 +2678,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:0946d628858101dd717b56af70432e2707b86dcdded9a75cd099d8f9f063d25d
+-- @bsb-hash sha256:7d20b2d84fe21b81a91232cb1f20d5a7be2206d8bf4c3eb71b7fcb79228dc525
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1708,7 +3060,14 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_prescriptions.tenant is not null and coalesce(better_supabase.can('tenant', list_prescriptions.tenant, 'e_prescribing.read'), false))) then
     raise exception 'not allowed to read prescriptions' using errcode = '42501', hint = 'E_PRESCRIBING_FORBIDDEN';
   end if;
-  if (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) and exists (
+  if (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) and exists (
     select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'status') = 'array' then v_filters -> 'status' else jsonb_build_array(v_filters ->> 'status') end) s(v)
     where s.v not in ('draft', 'signed', 'sent', 'dispensed', 'cancelled')
   ) then
@@ -1725,11 +3084,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "app_private"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1744,11 +3173,81 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1772,11 +3271,81 @@ begin
     from (
       select * from "app_private"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -1795,12 +3364,88 @@ begin
     from (
       select * from "app_private"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1818,11 +3463,81 @@ begin
     from (
       select * from "app_private"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -1841,12 +3556,88 @@ begin
     from (
       select * from "app_private"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1864,11 +3655,81 @@ begin
     from (
       select * from "app_private"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) asc, x."id" asc
       limit v_limit + 1
@@ -1887,12 +3748,88 @@ begin
     from (
       select * from "app_private"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1905,11 +3842,81 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1962,7 +3969,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:d99f453fdedfce53008c0be31905c3dbb907a838eb10d41b8caa27578490a63b
+-- @bsb-hash sha256:7534e81eedf3d445448f967fee002df4316129146300a629d892bd6841d370ef
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2339,7 +4346,14 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_prescriptions.tenant is not null and coalesce(better_supabase.can('tenant', list_prescriptions.tenant, 'e_prescribing.read'), false))) then
     raise exception 'not allowed to read prescriptions' using errcode = '42501', hint = 'E_PRESCRIBING_FORBIDDEN';
   end if;
-  if (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) and exists (
+  if (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) and exists (
     select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'status') = 'array' then v_filters -> 'status' else jsonb_build_array(v_filters ->> 'status') end) s(v)
     where s.v not in ('draft', 'signed', 'sent', 'dispensed', 'cancelled')
   ) then
@@ -2356,11 +4370,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -2375,11 +4459,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -2403,11 +4557,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -2426,12 +4650,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2449,11 +4749,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -2472,12 +4842,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2495,11 +4941,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) asc, x."id" asc
       limit v_limit + 1
@@ -2518,12 +5034,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2536,11 +5128,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -2662,7 +5324,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:535e536d006b744f62f4530d091a9eaf4801fcf294374e0ba01e7c98ab83b56e
+-- @bsb-hash sha256:857412527e4d712c39b21a8a092edd03b6f31ad38795fbe37cdeaba5d0215ba0
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3033,7 +5695,14 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_prescriptions.tenant is not null and coalesce(better_supabase.can('tenant', list_prescriptions.tenant, 'e_prescribing.read'), false))) then
     raise exception 'not allowed to read prescriptions' using errcode = '42501', hint = 'E_PRESCRIBING_FORBIDDEN';
   end if;
-  if (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) and exists (
+  if (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) and exists (
     select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'status') = 'array' then v_filters -> 'status' else jsonb_build_array(v_filters ->> 'status') end) s(v)
     where s.v not in ('draft', 'signed', 'sent', 'dispensed', 'cancelled')
   ) then
@@ -3050,11 +5719,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -3069,11 +5808,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -3097,11 +5906,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -3120,12 +5999,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3143,11 +6098,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -3166,12 +6191,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3189,11 +6290,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) asc, x."id" asc
       limit v_limit + 1
@@ -3212,12 +6383,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3230,11 +6477,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."prescriptions" x
       where x."tenant_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -3287,7 +6604,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:cf217bb2033b62e9cf3a75d09af0515cac1544192dbdecd8f5f2f8b8e9915091
+-- @bsb-hash sha256:b338095caac2f25fbd3f75b40c5cdfc3e6f113f708311cd21d9940051dbd0a0b
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3664,7 +6981,14 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_prescriptions.tenant is not null and coalesce(better_supabase.can('tenant', list_prescriptions.tenant, 'e_prescribing.read'), false))) then
     raise exception 'not allowed to read prescriptions' using errcode = '42501', hint = 'E_PRESCRIBING_FORBIDDEN';
   end if;
-  if (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) and exists (
+  if (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) and exists (
     select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'status') = 'array' then v_filters -> 'status' else jsonb_build_array(v_filters ->> 'status') end) s(v)
     where s.v not in ('draft', 'signed', 'sent', 'dispensed', 'cancelled')
   ) then
@@ -3681,11 +7005,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."prescriptions" x
       where x."org_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -3700,11 +7094,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."prescriptions" x
       where x."org_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -3728,11 +7192,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."org_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -3751,12 +7285,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."org_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3774,11 +7384,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."org_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -3797,12 +7477,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."org_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3820,11 +7576,81 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."org_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
         and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) asc, x."id" asc
       limit v_limit + 1
@@ -3843,12 +7669,88 @@ begin
     from (
       select * from "better_supabase"."prescriptions" x
       where x."org_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
-        and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
+        and (v_after is null or (
+          coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3861,11 +7763,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."prescriptions" x
       where x."org_id" = list_prescriptions.tenant
-        and (not (v_filters -> 'orderId' is not null and jsonb_typeof(v_filters -> 'orderId') <> 'null' and not (jsonb_typeof(v_filters -> 'orderId') = 'array' and jsonb_array_length(v_filters -> 'orderId') = 0)) or x."order_id" = any((case when jsonb_typeof(v_filters -> 'orderId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'orderId')) else array[v_filters ->> 'orderId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'orderId' is not null
+        and jsonb_typeof(v_filters -> 'orderId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'orderId') = 'array'
+          and jsonb_array_length(v_filters -> 'orderId') = 0
+        )
+      )
+      or x."order_id" = any((case
+        when jsonb_typeof(v_filters -> 'orderId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'orderId'))
+        else array[v_filters ->> 'orderId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'prescriberId' is not null
+        and jsonb_typeof(v_filters -> 'prescriberId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'prescriberId') = 'array'
+          and jsonb_array_length(v_filters -> 'prescriberId') = 0
+        )
+      )
+      or x."prescriber_id" = any((case
+        when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'prescriberId'))
+        else array[v_filters ->> 'prescriberId']
+      end)::uuid[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;

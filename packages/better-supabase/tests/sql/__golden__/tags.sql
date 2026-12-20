@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:7f18ec21f1b85cbeef64ff9f059b3d6b7b1aba67d5225637197454751046ebc5
+-- @bsb-hash sha256:e81518db8102bc96a1deadd2901c92cfc2448e518acca5e7c53ffd9d4e415a71
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -319,7 +319,21 @@ begin
       select (case v_facet when 'kind' then (x."kind"::text)::text end) as v
       from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -335,7 +349,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -360,7 +388,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -380,9 +422,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -400,7 +463,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -420,9 +497,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -440,7 +538,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -460,9 +572,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -480,7 +612,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."kind"::text, lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."kind"::text asc, lower(x."name") asc, x."id" asc
@@ -500,9 +646,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."kind"::text <= (v_after ->> 0)::text and ((x."kind"::text < (v_after ->> 0)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."kind"::text <= (v_after ->> 0)::text
+          and (
+            (x."kind"::text < (v_after ->> 0)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."kind"::text desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -520,7 +687,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -540,9 +721,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -555,7 +756,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -690,7 +905,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:4ad90e6e3300a06b31ba975e87f20ae11a0fc3e0bf2212a06e182f69d183ac40
+-- @bsb-hash sha256:8c807953617db1a680dfe9c227b2dd12242a5bb53967ca5b7ae00fc58d56f6d1
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -756,7 +971,14 @@ begin
   insert into "better_supabase"."tags" ("tenant_id", "kind", "name", "slug", "color", "description", "rank", "created_at")
   values (create_tag.tenant, create_tag.kind, create_tag.name, v_slug, create_tag.color, create_tag.description, v_rank, now())
   returning "id" into v_id;
-  perform "better_supabase".emit_event('tag.created', jsonb_build_object('organizationId', create_tag.tenant, 'id', v_id, 'kind', create_tag.kind, 'name', create_tag.name), 'tags/' || v_id::text, (create_tag.tenant)::text, null, 'better-supabase/tags');
+  perform "better_supabase".emit_event(
+    'tag.created',
+    jsonb_build_object('organizationId', create_tag.tenant, 'id', v_id, 'kind', create_tag.kind, 'name', create_tag.name),
+    'tags/' || v_id::text,
+    (create_tag.tenant)::text,
+    null,
+    'better-supabase/tags'
+  );
   return jsonb_build_object('id', v_id, 'slug', v_slug, 'rank', v_rank);
 end;
 $$;
@@ -806,7 +1028,14 @@ begin
       values (tag.tenant, tag.tag_id, tag.subject_type, tag.subject_id)
       on conflict do nothing;
   end case;
-  perform "better_supabase".emit_event('subject.tagged', jsonb_build_object('organizationId', tag.tenant, 'subjectType', tag.subject_type, 'subjectId', tag.subject_id, 'id', tag.tag_id), 'subjects/' || tag.subject_type || '/' || tag.subject_id, (tag.tenant)::text, null, 'better-supabase/tags');
+  perform "better_supabase".emit_event(
+    'subject.tagged',
+    jsonb_build_object('organizationId', tag.tenant, 'subjectType', tag.subject_type, 'subjectId', tag.subject_id, 'id', tag.tag_id),
+    'subjects/' || tag.subject_type || '/' || tag.subject_id,
+    (tag.tenant)::text,
+    null,
+    'better-supabase/tags'
+  );
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_tag_apply"(uuid, text, text)');
   begin
@@ -843,7 +1072,14 @@ begin
     raise exception 'not allowed to manage tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
   update "better_supabase"."tags" t set "name" = coalesce(update_tag.name, t."name"), "updated_at" = now() where t."id" = update_tag.tag_id;
-  perform "better_supabase".emit_event('tag.updated', jsonb_build_object('organizationId', v_tenant, 'id', update_tag.tag_id, 'name', update_tag.name), 'tags/' || update_tag.tag_id::text, (v_tenant)::text, null, 'better-supabase/tags');
+  perform "better_supabase".emit_event(
+    'tag.updated',
+    jsonb_build_object('organizationId', v_tenant, 'id', update_tag.tag_id, 'name', update_tag.name),
+    'tags/' || update_tag.tag_id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/tags'
+  );
   return true;
 end;
 $$;
@@ -906,7 +1142,14 @@ begin
     raise exception 'not allowed to manage tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
   delete from "better_supabase"."tags" where "id" = delete_tag.tag_id;
-  perform "better_supabase".emit_event('tag.deleted', jsonb_build_object('organizationId', v_tenant, 'id', delete_tag.tag_id), 'tags/' || delete_tag.tag_id::text, (v_tenant)::text, null, 'better-supabase/tags');
+  perform "better_supabase".emit_event(
+    'tag.deleted',
+    jsonb_build_object('organizationId', v_tenant, 'id', delete_tag.tag_id),
+    'tags/' || delete_tag.tag_id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/tags'
+  );
   return true;
 end;
 $$;
@@ -934,7 +1177,14 @@ begin
         and g."tag_id" = untag.tag_id
         and g."subject_type" = untag.subject_type
         and g."subject_id" = untag.subject_id;
-  perform "better_supabase".emit_event('subject.untagged', jsonb_build_object('organizationId', untag.tenant, 'subjectType', untag.subject_type, 'subjectId', untag.subject_id, 'id', untag.tag_id), 'subjects/' || untag.subject_type || '/' || untag.subject_id, (untag.tenant)::text, null, 'better-supabase/tags');
+  perform "better_supabase".emit_event(
+    'subject.untagged',
+    jsonb_build_object('organizationId', untag.tenant, 'subjectType', untag.subject_type, 'subjectId', untag.subject_id, 'id', untag.tag_id),
+    'subjects/' || untag.subject_type || '/' || untag.subject_id,
+    (untag.tenant)::text,
+    null,
+    'better-supabase/tags'
+  );
   return true;
 end;
 $$;
@@ -1008,7 +1258,21 @@ begin
       select (case v_facet when 'kind' then (x."kind"::text)::text end) as v
       from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1024,7 +1288,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1049,7 +1327,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -1069,9 +1361,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1089,7 +1402,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -1109,9 +1436,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1129,7 +1477,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1149,9 +1511,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1169,7 +1551,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."kind"::text, lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."kind"::text asc, lower(x."name") asc, x."id" asc
@@ -1189,9 +1585,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."kind"::text <= (v_after ->> 0)::text and ((x."kind"::text < (v_after ->> 0)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."kind"::text <= (v_after ->> 0)::text
+          and (
+            (x."kind"::text < (v_after ->> 0)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."kind"::text desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1209,7 +1626,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1229,9 +1660,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1244,7 +1695,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1382,7 +1847,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:b5e1c2306b896773d44ebe9ecc8a9297c308f6b7b7b57829af2d08b5699e4ff9
+-- @bsb-hash sha256:6bfc5d89b307c47572b60835cafb7fe0568aaaac69b840f78936f91d8f921412
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1705,7 +2170,21 @@ begin
       select (case v_facet when 'kind' then (x."kind"::text)::text end) as v
       from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1721,7 +2200,21 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1746,7 +2239,21 @@ begin
     from (
       select * from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -1766,9 +2273,30 @@ begin
     from (
       select * from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1786,7 +2314,21 @@ begin
     from (
       select * from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -1806,9 +2348,30 @@ begin
     from (
       select * from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1826,7 +2389,21 @@ begin
     from (
       select * from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1846,9 +2423,29 @@ begin
     from (
       select * from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1866,7 +2463,21 @@ begin
     from (
       select * from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."kind"::text, lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."kind"::text asc, lower(x."name") asc, x."id" asc
@@ -1886,9 +2497,30 @@ begin
     from (
       select * from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."kind"::text <= (v_after ->> 0)::text and ((x."kind"::text < (v_after ->> 0)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."kind"::text <= (v_after ->> 0)::text
+          and (
+            (x."kind"::text < (v_after ->> 0)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."kind"::text desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1906,7 +2538,21 @@ begin
     from (
       select * from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1926,9 +2572,29 @@ begin
     from (
       select * from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1941,7 +2607,21 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2076,7 +2756,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:c07eb8645caf62f93540991cfe122546e7579d4d6ef0b6ec08fdfce8dce708e6
+-- @bsb-hash sha256:8de3c06e31243d712b3eebbfaf150814d016766ae68e6f173ce8ebf3215d7814
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2394,7 +3074,21 @@ begin
       select (case v_facet when 'kind' then (x."kind"::text)::text end) as v
       from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2410,7 +3104,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2435,7 +3143,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -2455,9 +3177,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2475,7 +3218,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -2495,9 +3252,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2515,7 +3293,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -2535,9 +3327,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2555,7 +3367,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."kind"::text, lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."kind"::text asc, lower(x."name") asc, x."id" asc
@@ -2575,9 +3401,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."kind"::text <= (v_after ->> 0)::text and ((x."kind"::text < (v_after ->> 0)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."kind"::text <= (v_after ->> 0)::text
+          and (
+            (x."kind"::text < (v_after ->> 0)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."kind"::text desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2595,7 +3442,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2615,9 +3476,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2630,7 +3511,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2873,7 +3768,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:bab2963b669358de9e8808f4e59f66cbeb95da738d301fcf7532a2cb0e718775
+-- @bsb-hash sha256:8d7e1ced132d8079e4df28f77605fb7f88f5fecf9e59d806555cc92118e9b29b
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3187,7 +4082,21 @@ begin
       select (case v_facet when 'kind' then (x."kind"::text)::text end) as v
       from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3203,7 +4112,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3228,7 +4151,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -3248,9 +4185,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3268,7 +4226,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -3288,9 +4260,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3308,7 +4301,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -3328,9 +4335,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3348,7 +4375,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."kind"::text, lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."kind"::text asc, lower(x."name") asc, x."id" asc
@@ -3368,9 +4409,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."kind"::text <= (v_after ->> 0)::text and ((x."kind"::text < (v_after ->> 0)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."kind"::text <= (v_after ->> 0)::text
+          and (
+            (x."kind"::text < (v_after ->> 0)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."kind"::text desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3388,7 +4450,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3408,9 +4484,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3423,7 +4519,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3558,7 +4668,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:8e76c9765f4237f15f82da699ed01d7ddb2f7277c8bed42dbfc560203c4a8ccb
+-- @bsb-hash sha256:a5a08de957a0ce2269d58fbf223b9dbbc8e3328ad949134640292b5b35f0f606
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3876,7 +4986,21 @@ begin
       select (case v_facet when 'kind' then (x."kind"::text)::text end) as v
       from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3892,7 +5016,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3917,7 +5055,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -3937,9 +5089,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3957,7 +5130,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -3977,9 +5164,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3997,7 +5205,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -4017,9 +5239,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4037,7 +5279,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."kind"::text, lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."kind"::text asc, lower(x."name") asc, x."id" asc
@@ -4057,9 +5313,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."kind"::text <= (v_after ->> 0)::text and ((x."kind"::text < (v_after ->> 0)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."kind"::text <= (v_after ->> 0)::text
+          and (
+            (x."kind"::text < (v_after ->> 0)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."kind"::text desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4077,7 +5354,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4097,9 +5388,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4112,7 +5423,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."org_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;

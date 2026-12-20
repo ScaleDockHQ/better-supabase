@@ -1181,10 +1181,15 @@ that restricts both the day of month and the day of week. A payload over the
 Vercel's API errors become `DbError`s: `not_found` makes `unschedule` return
 `false`, `rate_limited` keeps `retryAfter`, and `static_schedule`,
 `invalid_cron_expression` and `payload_too_large` are `invalid_request`
-(`vercelSchedulesErrorOf` maps one). Vercel returns no payloads, so
-`listSchedules` lists one namespace (the tenant's, or the one without a
-tenant) with no payload or probe, and `ensureSchedules` writes every
-definition again. `unscheduleAll` pages through the tenant's namespace.
+(`vercelSchedulesErrorOf` maps one). `getSchedule` and `listSchedules` read
+each schedule's payload through `getPayload` and unwrap the SDK's
+`SchedulePayload` wrapper, so `queue`, `payload` and `probe` come back for
+schedules better-supabase wrote, while an external schedule with no payload or
+non-JSON bytes degrades with `payload: undefined`. `ensureSchedules` compares
+each stored schedule against the desired definition and skips writing unchanged
+schedules. `listSchedules` reads one namespace per call (the tenant's, or the
+default namespace without a tenant), and `unscheduleAll` pages through the
+tenant's namespace.
 
 #### Supabase Cron as the clock
 

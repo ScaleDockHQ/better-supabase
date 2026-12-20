@@ -1,6 +1,6 @@
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:a127ffc24195081f35a8bf8ad16d18eb5ed464b3dc4cebbdd4047a9da02bff23
+-- @bsb-hash sha256:0c9956a8118763c40e91e95bce64622a6e07179a0f9f2dfe54193c4a62b68343
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,265 +8,419 @@
 -- Companies and people an organization works with, and who works where.
 
 create table "better_supabase"."payment_terms" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "code" text not null constraint bsb_payment_terms_code_check check (length("code") >= 1 and length("code") <= 50),
-  "name" text not null constraint bsb_payment_terms_name_check check (length("name") >= 1 and length("name") <= 300),
-  "days" integer not null default 30 constraint bsb_payment_terms_days_check check ("days" >= 0 and "days" <= 3650),
-  "discount_bps" integer not null default 0 constraint bsb_payment_terms_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
-  "discount_days" integer not null default 0 constraint bsb_payment_terms_discount_days_check check ("discount_days" >= 0 and "discount_days" <= 3650),
-  "credit_restriction_bps" integer not null default 0 constraint bsb_payment_terms_credit_restriction_bps_check check ("credit_restriction_bps" >= 0 and "credit_restriction_bps" <= 10000),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"                     uuid        primary key default gen_random_uuid(),
+  "tenant_id"              uuid        not null,
+  "code"                   text        not null constraint bsb_payment_terms_code_check
+    check (length("code") >= 1 and length("code") <= 50),
+  "name"                   text        not null constraint bsb_payment_terms_name_check
+    check (length("name") >= 1 and length("name") <= 300),
+  "days"                   integer     not null default 30 constraint bsb_payment_terms_days_check
+    check ("days" >= 0 and "days" <= 3650),
+  "discount_bps"           integer     not null default 0
+    constraint bsb_payment_terms_discount_bps_check
+    check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  "discount_days"          integer     not null default 0
+    constraint bsb_payment_terms_discount_days_check
+    check ("discount_days" >= 0 and "discount_days" <= 3650),
+  "credit_restriction_bps" integer     not null default 0
+    constraint bsb_payment_terms_credit_restriction_bps_check
+    check ("credit_restriction_bps" >= 0 and "credit_restriction_bps" <= 10000),
+  "created_at"             timestamptz not null default now(),
+  "updated_at"             timestamptz not null default now(),
   unique ("tenant_id", "code")
 );
-alter table "better_supabase"."payment_terms" enable row level security;
+
+alter table "better_supabase"."payment_terms"
+  enable row level security;
+
 revoke all on "better_supabase"."payment_terms" from public, anon, authenticated;
+
 grant select on "better_supabase"."payment_terms" to authenticated;
+
 grant all on "better_supabase"."payment_terms" to service_role;
+
 create policy bsb_payment_terms_read on "better_supabase"."payment_terms"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))));
 
 create table "better_supabase"."companies" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_companies_name_check check (length("name") >= 1 and length("name") <= 300),
-  "domain" text constraint bsb_companies_domain_check check ("domain" = lower("domain") and "domain" ~ '^[a-z0-9.-]+\.[a-z]{2,}$'),
-  "website" text,
-  "vat_id" text,
-  "legal_name" text constraint bsb_companies_legal_name check (length("legal_name") >= 1 and length("legal_name") <= 300),
-  "registration_id" text constraint bsb_companies_registration_id check (length("registration_id") >= 1 and length("registration_id") <= 100),
-  "phone" text,
-  "billing_email" text,
-  "bill_to_id" uuid,
-  "lifecycle" text not null,
-  "owner_id" uuid,
-  "address" jsonb constraint bsb_companies_address_check check ("address" is null or jsonb_typeof("address") = 'object'),
-  "roles" text[] not null default '{}'::text[],
-  "customer_terms_id" uuid references "better_supabase"."payment_terms" ("id") on delete set null,
-  "supplier_terms_id" uuid references "better_supabase"."payment_terms" ("id") on delete set null,
-  "credit_currency" text constraint bsb_companies_credit_currency_check check ("credit_currency" ~ '^[A-Z]{3}$'),
-  "credit_limit" bigint constraint bsb_companies_check check ("credit_limit" >= 0 and num_nulls("credit_limit", "credit_currency") <> 1),
-  "credit_block" text constraint bsb_companies_credit_block_check check ("credit_block" in ('none', 'soft', 'hard')),
-  "supplier_status" text constraint bsb_companies_supplier_status_check check ("supplier_status" in ('approved', 'conditional', 'blocked')),
-  "language" text constraint bsb_companies_language_check check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
-  "merged_into" uuid references "better_supabase"."companies" ("id") on delete no action,
-  "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "name"              text        not null constraint bsb_companies_name_check
+    check (length("name") >= 1 and length("name") <= 300),
+  "domain"            text        constraint bsb_companies_domain_check
+    check ("domain" = lower("domain") and "domain" ~ '^[a-z0-9.-]+\.[a-z]{2,}$'),
+  "website"           text,
+  "vat_id"            text,
+  "legal_name"        text        constraint bsb_companies_legal_name
+    check (length("legal_name") >= 1 and length("legal_name") <= 300),
+  "registration_id"   text        constraint bsb_companies_registration_id
+    check (length("registration_id") >= 1 and length("registration_id") <= 100),
+  "phone"             text,
+  "billing_email"     text,
+  "bill_to_id"        uuid,
+  "lifecycle"         text        not null,
+  "owner_id"          uuid,
+  "address"           jsonb       constraint bsb_companies_address_check
+    check ("address" is null or jsonb_typeof("address") = 'object'),
+  "roles"             text[]      not null default '{}'::text[],
+  "customer_terms_id" uuid        references "better_supabase"."payment_terms" ("id") on delete
+    set null,
+  "supplier_terms_id" uuid        references "better_supabase"."payment_terms" ("id") on delete
+    set null,
+  "credit_currency"   text        constraint bsb_companies_credit_currency_check
+    check ("credit_currency" ~ '^[A-Z]{3}$'),
+  "credit_limit"      bigint      constraint bsb_companies_check
+    check ("credit_limit" >= 0 and num_nulls("credit_limit", "credit_currency") <> 1),
+  "credit_block"      text        constraint bsb_companies_credit_block_check
+    check ("credit_block" in ('none', 'soft', 'hard')),
+  "supplier_status"   text        constraint bsb_companies_supplier_status_check
+    check ("supplier_status" in ('approved', 'conditional', 'blocked')),
+  "language"          text        constraint bsb_companies_language_check
+    check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
+  "merged_into"       uuid        references "better_supabase"."companies" ("id")
+    on delete no action,
+  "archived_at"       timestamptz,
+  "created_by"        uuid,
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now()
 );
-create unique index "bsb_companies_tenant_id_key" on "better_supabase"."companies" ("tenant_id", "id");
-create index companies_tenant_name_idx on "better_supabase"."companies" ("tenant_id", lower("name"), "id");
+
+create unique index "bsb_companies_tenant_id_key"
+  on "better_supabase"."companies" ("tenant_id", "id");
+
+create index companies_tenant_name_idx
+  on "better_supabase"."companies" ("tenant_id", lower("name"), "id");
+
 create unique index companies_domain_idx on "better_supabase"."companies" ("tenant_id", "domain")
   where "domain" is not null and "archived_at" is null;
+
 create index companies_owner_idx on "better_supabase"."companies" ("owner_id");
+
 create index companies_merged_into_idx on "better_supabase"."companies" ("merged_into");
+
 create index companies_roles_idx on "better_supabase"."companies" using gin ("roles");
-create index companies_supplier_status_idx on "better_supabase"."companies" ("tenant_id", "supplier_status") where "supplier_status" is not null;
-create index companies_customer_terms_id_idx on "better_supabase"."companies" ("customer_terms_id") where "customer_terms_id" is not null;
-create index companies_supplier_terms_id_idx on "better_supabase"."companies" ("supplier_terms_id") where "supplier_terms_id" is not null;
-alter table "better_supabase"."companies" enable row level security;
+
+create index companies_supplier_status_idx
+  on "better_supabase"."companies" ("tenant_id", "supplier_status")
+  where "supplier_status" is not null;
+
+create index companies_customer_terms_id_idx on "better_supabase"."companies" ("customer_terms_id")
+  where "customer_terms_id" is not null;
+
+create index companies_supplier_terms_id_idx on "better_supabase"."companies" ("supplier_terms_id")
+  where "supplier_terms_id" is not null;
+
+alter table "better_supabase"."companies"
+  enable row level security;
+
 revoke all on "better_supabase"."companies" from public, anon, authenticated;
+
 grant select on "better_supabase"."companies" to authenticated;
+
 grant all on "better_supabase"."companies" to service_role;
+
 create policy bsb_companies_read on "better_supabase"."companies"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))));
 
 create table "better_supabase"."people" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_people_name_check check (length("name") >= 1 and length("name") <= 300),
-  "given_name" text,
-  "last_name" text,
-  "initials" text,
-  "infix" text,
-  "email" text constraint bsb_people_email_check check ("email" = lower("email") and "email" ~ '^[^@[:space:]]+@[^@[:space:]]+$'),
-  "phone" text,
-  "title" text,
-  "mode" text not null default 'external' constraint bsb_people_mode check ("mode" in ('external', 'tenant') and ("mode" = 'external' or "user_id" is not null)),
-  "lifecycle" text not null,
-  "owner_id" uuid,
-  "user_id" uuid,
-  "avatar_url" text,
-  "metadata" jsonb not null default '{}'::jsonb constraint bsb_people_metadata_check check (jsonb_typeof("metadata") = 'object'),
-  "roles" text[] not null default '{}'::text[],
-  "customer_terms_id" uuid references "better_supabase"."payment_terms" ("id") on delete set null,
-  "supplier_terms_id" uuid references "better_supabase"."payment_terms" ("id") on delete set null,
-  "credit_currency" text constraint bsb_people_credit_currency_check check ("credit_currency" ~ '^[A-Z]{3}$'),
-  "credit_limit" bigint constraint bsb_people_check check ("credit_limit" >= 0 and num_nulls("credit_limit", "credit_currency") <> 1),
-  "credit_block" text constraint bsb_people_credit_block_check check ("credit_block" in ('none', 'soft', 'hard')),
-  "supplier_status" text constraint bsb_people_supplier_status_check check ("supplier_status" in ('approved', 'conditional', 'blocked')),
-  "language" text constraint bsb_people_language_check check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
-  "merged_into" uuid references "better_supabase"."people" ("id") on delete no action,
-  "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "name"              text        not null constraint bsb_people_name_check
+    check (length("name") >= 1 and length("name") <= 300),
+  "given_name"        text,
+  "last_name"         text,
+  "initials"          text,
+  "infix"             text,
+  "email"             text        constraint bsb_people_email_check
+    check ("email" = lower("email") and "email" ~ '^[^@[:space:]]+@[^@[:space:]]+$'),
+  "phone"             text,
+  "title"             text,
+  "mode"              text        not null default 'external' constraint bsb_people_mode
+    check ("mode" in ('external', 'tenant') and ("mode" = 'external' or "user_id" is not null)),
+  "lifecycle"         text        not null,
+  "owner_id"          uuid,
+  "user_id"           uuid,
+  "avatar_url"        text,
+  "metadata"          jsonb       not null default '{}'::jsonb constraint bsb_people_metadata_check
+    check (jsonb_typeof("metadata") = 'object'),
+  "roles"             text[]      not null default '{}'::text[],
+  "customer_terms_id" uuid        references "better_supabase"."payment_terms" ("id") on delete
+    set null,
+  "supplier_terms_id" uuid        references "better_supabase"."payment_terms" ("id") on delete
+    set null,
+  "credit_currency"   text        constraint bsb_people_credit_currency_check
+    check ("credit_currency" ~ '^[A-Z]{3}$'),
+  "credit_limit"      bigint      constraint bsb_people_check
+    check ("credit_limit" >= 0 and num_nulls("credit_limit", "credit_currency") <> 1),
+  "credit_block"      text        constraint bsb_people_credit_block_check
+    check ("credit_block" in ('none', 'soft', 'hard')),
+  "supplier_status"   text        constraint bsb_people_supplier_status_check
+    check ("supplier_status" in ('approved', 'conditional', 'blocked')),
+  "language"          text        constraint bsb_people_language_check
+    check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
+  "merged_into"       uuid        references "better_supabase"."people" ("id") on delete no action,
+  "archived_at"       timestamptz,
+  "created_by"        uuid,
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now()
 );
+
 create unique index "bsb_people_tenant_id_key" on "better_supabase"."people" ("tenant_id", "id");
+
 create index people_tenant_name_idx on "better_supabase"."people" ("tenant_id", lower("name"), "id");
+
 create unique index people_email_idx on "better_supabase"."people" ("tenant_id", "email")
   where "email" is not null and "archived_at" is null;
+
 create index people_owner_idx on "better_supabase"."people" ("owner_id");
+
 create index people_user_idx on "better_supabase"."people" ("user_id");
+
 create index people_merged_into_idx on "better_supabase"."people" ("merged_into");
+
 create index people_roles_idx on "better_supabase"."people" using gin ("roles");
-create index people_supplier_status_idx on "better_supabase"."people" ("tenant_id", "supplier_status") where "supplier_status" is not null;
-create index people_customer_terms_id_idx on "better_supabase"."people" ("customer_terms_id") where "customer_terms_id" is not null;
-create index people_supplier_terms_id_idx on "better_supabase"."people" ("supplier_terms_id") where "supplier_terms_id" is not null;
-alter table "better_supabase"."people" enable row level security;
+
+create index people_supplier_status_idx
+  on "better_supabase"."people" ("tenant_id", "supplier_status")
+  where "supplier_status" is not null;
+
+create index people_customer_terms_id_idx on "better_supabase"."people" ("customer_terms_id")
+  where "customer_terms_id" is not null;
+
+create index people_supplier_terms_id_idx on "better_supabase"."people" ("supplier_terms_id")
+  where "supplier_terms_id" is not null;
+
+alter table "better_supabase"."people"
+  enable row level security;
+
 revoke all on "better_supabase"."people" from public, anon, authenticated;
+
 grant select on "better_supabase"."people" to authenticated;
+
 grant all on "better_supabase"."people" to service_role;
+
 create policy bsb_people_read on "better_supabase"."people"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))));
 
 create table "better_supabase"."company_people" (
-  "tenant_id" uuid not null,
-  "company_id" uuid not null references "better_supabase"."companies" ("id") on delete cascade,
-  "person_id" uuid not null references "better_supabase"."people" ("id") on delete cascade,
-  "role" text,
-  "is_primary" boolean not null default false,
+  "tenant_id"  uuid        not null,
+  "company_id" uuid        not null references "better_supabase"."companies" ("id")
+    on delete cascade,
+  "person_id"  uuid        not null references "better_supabase"."people" ("id") on delete cascade,
+  "role"       text,
+  "is_primary" boolean     not null default false,
   "created_at" timestamptz not null default now(),
   primary key ("company_id", "person_id")
 );
+
 create index company_people_person_idx on "better_supabase"."company_people" ("person_id");
-create unique index company_people_primary_idx on "better_supabase"."company_people" ("company_id") where "is_primary";
-alter table "better_supabase"."company_people" enable row level security;
+
+create unique index company_people_primary_idx on "better_supabase"."company_people" ("company_id")
+  where "is_primary";
+
+alter table "better_supabase"."company_people"
+  enable row level security;
+
 revoke all on "better_supabase"."company_people" from public, anon, authenticated;
+
 grant select on "better_supabase"."company_people" to authenticated;
+
 grant all on "better_supabase"."company_people" to service_role;
+
 create policy bsb_company_people_read on "better_supabase"."company_people"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))));
 
 create table "better_supabase"."party_locations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "party_id" uuid not null,
-  "kind" text not null default 'other',
-  "line1" text,
-  "line2" text,
+  "id"          uuid             primary key default gen_random_uuid(),
+  "tenant_id"   uuid             not null,
+  "party_id"    uuid             not null,
+  "kind"        text             not null default 'other',
+  "line1"       text,
+  "line2"       text,
   "postal_code" text,
-  "city" text,
-  "country" text,
-  "latitude" double precision,
-  "longitude" double precision,
-  "is_primary" boolean not null default false,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "city"        text,
+  "country"     text,
+  "latitude"    double precision,
+  "longitude"   double precision,
+  "is_primary"  boolean          not null default false,
+  "created_at"  timestamptz      not null default now(),
+  "updated_at"  timestamptz      not null default now()
 );
-create unique index "bsb_party_locations_tenant_id_key" on "better_supabase"."party_locations" ("tenant_id", "id");
-alter table "better_supabase"."party_locations" enable row level security;
+
+create unique index "bsb_party_locations_tenant_id_key"
+  on "better_supabase"."party_locations" ("tenant_id", "id");
+
+alter table "better_supabase"."party_locations"
+  enable row level security;
+
 revoke all on "better_supabase"."party_locations" from public, anon, authenticated;
+
 grant select on "better_supabase"."party_locations" to authenticated;
+
 grant all on "better_supabase"."party_locations" to service_role;
+
 create policy bsb_party_locations_read on "better_supabase"."party_locations"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))));
 
 create unique index party_locations_primary_idx
-  on "better_supabase"."party_locations" ("tenant_id", "party_id") where "is_primary";
+  on "better_supabase"."party_locations" ("tenant_id", "party_id")
+  where "is_primary";
 
 create table "better_supabase"."party_bank_accounts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "party_id" uuid not null,
-  "iban" text not null,
-  "bic" text,
-  "holder" text,
-  "is_primary" boolean not null default false,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "party_id"   uuid        not null,
+  "iban"       text        not null,
+  "bic"        text,
+  "holder"     text,
+  "is_primary" boolean     not null default false,
   unique ("tenant_id", "iban"),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
-create unique index "bsb_party_bank_accounts_tenant_id_key" on "better_supabase"."party_bank_accounts" ("tenant_id", "id");
-alter table "better_supabase"."party_bank_accounts" enable row level security;
+
+create unique index "bsb_party_bank_accounts_tenant_id_key"
+  on "better_supabase"."party_bank_accounts" ("tenant_id", "id");
+
+alter table "better_supabase"."party_bank_accounts"
+  enable row level security;
+
 revoke all on "better_supabase"."party_bank_accounts" from public, anon, authenticated;
+
 grant select on "better_supabase"."party_bank_accounts" to authenticated;
+
 grant all on "better_supabase"."party_bank_accounts" to service_role;
+
 create policy bsb_party_bank_accounts_read on "better_supabase"."party_bank_accounts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))));
 
 create unique index party_bank_accounts_primary_idx
-  on "better_supabase"."party_bank_accounts" ("tenant_id", "party_id") where "is_primary";
+  on "better_supabase"."party_bank_accounts" ("tenant_id", "party_id")
+  where "is_primary";
 
 create table "better_supabase"."party_channels" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "party_id" uuid not null,
-  "party_kind" text not null constraint bsb_party_channels_party_kind_check check ("party_kind" in ('person', 'company')),
-  "channel" text not null constraint bsb_party_channels_channel_check check ("channel" in ('email', 'phone', 'mobile', 'fax', 'whatsapp')),
-  "label" text,
-  "address" text not null,
-  "is_primary" boolean not null default false,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "party_id"   uuid        not null,
+  "party_kind" text        not null constraint bsb_party_channels_party_kind_check
+    check ("party_kind" in ('person', 'company')),
+  "channel"    text        not null constraint bsb_party_channels_channel_check
+    check ("channel" in ('email', 'phone', 'mobile', 'fax', 'whatsapp')),
+  "label"      text,
+  "address"    text        not null,
+  "is_primary" boolean     not null default false,
   unique ("tenant_id", "party_id", "channel", "address"),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
-create unique index "bsb_party_channels_tenant_id_key" on "better_supabase"."party_channels" ("tenant_id", "id");
-alter table "better_supabase"."party_channels" enable row level security;
+
+create unique index "bsb_party_channels_tenant_id_key"
+  on "better_supabase"."party_channels" ("tenant_id", "id");
+
+alter table "better_supabase"."party_channels"
+  enable row level security;
+
 revoke all on "better_supabase"."party_channels" from public, anon, authenticated;
+
 grant select on "better_supabase"."party_channels" to authenticated;
+
 grant all on "better_supabase"."party_channels" to service_role;
+
 create policy bsb_party_channels_read on "better_supabase"."party_channels"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))));
 
-
 create table "better_supabase"."document_delivery_preferences" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "party_id" uuid not null,
-  "document_type" text not null constraint bsb_document_delivery_preferences_document_type_check check (length("document_type") >= 1 and length("document_type") <= 100),
-  "channel" text not null constraint bsb_document_delivery_preferences_channel_check check ("channel" in ('email', 'post', 'portal')),
-  "copies" integer not null default 1 constraint bsb_document_delivery_preferences_copies_check check ("copies" >= 1 and "copies" <= 20),
-  "email" text constraint bsb_document_delivery_preferences_email_check check ("email" = lower("email") and "email" ~ '^[^@[:space:]]+@[^@[:space:]]+$'),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "party_id"      uuid        not null,
+  "document_type" text        not null
+    constraint bsb_document_delivery_preferences_document_type_check
+    check (length("document_type") >= 1 and length("document_type") <= 100),
+  "channel"       text        not null constraint bsb_document_delivery_preferences_channel_check
+    check ("channel" in ('email', 'post', 'portal')),
+  "copies"        integer     not null default 1
+    constraint bsb_document_delivery_preferences_copies_check
+    check ("copies" >= 1 and "copies" <= 20),
+  "email"         text        constraint bsb_document_delivery_preferences_email_check
+    check ("email" = lower("email") and "email" ~ '^[^@[:space:]]+@[^@[:space:]]+$'),
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   unique ("tenant_id", "party_id", "document_type", "channel")
 );
-create index document_delivery_preferences_party_idx on "better_supabase"."document_delivery_preferences" ("party_id");
-alter table "better_supabase"."document_delivery_preferences" enable row level security;
+
+create index document_delivery_preferences_party_idx
+  on "better_supabase"."document_delivery_preferences" ("party_id");
+
+alter table "better_supabase"."document_delivery_preferences"
+  enable row level security;
+
 revoke all on "better_supabase"."document_delivery_preferences" from public, anon, authenticated;
+
 grant select on "better_supabase"."document_delivery_preferences" to authenticated;
+
 grant all on "better_supabase"."document_delivery_preferences" to service_role;
-create policy bsb_document_delivery_preferences_read on "better_supabase"."document_delivery_preferences"
-  for select to authenticated
+
+create policy bsb_document_delivery_preferences_read
+  on "better_supabase"."document_delivery_preferences"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))));
 
 create table "better_supabase"."person_identities" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "person_id" uuid not null references "better_supabase"."people" ("id") on delete cascade,
-  "channel" text not null constraint bsb_person_identities_channel_check check (length("channel") >= 1 and length("channel") <= 50),
-  "address" text not null constraint bsb_person_identities_address_check check (length("address") >= 1 and length("address") <= 500),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "person_id"   uuid        not null references "better_supabase"."people" ("id") on delete cascade,
+  "channel"     text        not null constraint bsb_person_identities_channel_check
+    check (length("channel") >= 1 and length("channel") <= 50),
+  "address"     text        not null constraint bsb_person_identities_address_check
+    check (length("address") >= 1 and length("address") <= 500),
   "verified_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "created_at"  timestamptz not null default now(),
   unique ("tenant_id", "channel", "address")
 );
+
 create index person_identities_person_idx on "better_supabase"."person_identities" ("person_id");
-alter table "better_supabase"."person_identities" enable row level security;
+
+alter table "better_supabase"."person_identities"
+  enable row level security;
+
 revoke all on "better_supabase"."person_identities" from public, anon, authenticated;
+
 grant select on "better_supabase"."person_identities" to authenticated;
+
 grant all on "better_supabase"."person_identities" to service_role;
+
 create policy bsb_person_identities_read on "better_supabase"."person_identities"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))));
 
 -- Creates a company (company null) or updates the keys attrs names.
 -- Returns its row. The owner watches it when notifications is installed.
-create or replace function "better_supabase"."upsert_company"(tenant uuid, company uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_company" (
+  tenant  uuid,
+  company uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_company.company;
   v_created boolean := upsert_company.company is null;
@@ -357,9 +511,23 @@ begin
   end;
   select to_jsonb(x) || jsonb_build_object('roles', x."roles", 'customer_terms_id', x."customer_terms_id", 'supplier_terms_id', x."supplier_terms_id", 'credit_currency', x."credit_currency", 'credit_limit', x."credit_limit"::text, 'credit_block', x."credit_block", 'supplier_status', x."supplier_status", 'language', x."language") into v_row from "better_supabase"."companies" x where x."id" = v_id;
   if v_created then
-    perform "better_supabase".emit_event('company.created', jsonb_build_object('organizationId', upsert_company.tenant, 'companyId', v_id, 'name', v_row ->> 'name'), 'companies/' || v_id::text, (upsert_company.tenant::text)::text, null, 'better-supabase/contacts');
+    perform "better_supabase".emit_event(
+    'company.created',
+    jsonb_build_object('organizationId', upsert_company.tenant, 'companyId', v_id, 'name', v_row ->> 'name'),
+    'companies/' || v_id::text,
+    (upsert_company.tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   else
-    perform "better_supabase".emit_event('company.updated', jsonb_build_object('organizationId', upsert_company.tenant, 'companyId', v_id, 'name', v_row ->> 'name'), 'companies/' || v_id::text, (upsert_company.tenant::text)::text, null, 'better-supabase/contacts');
+    perform "better_supabase".emit_event(
+    'company.updated',
+    jsonb_build_object('organizationId', upsert_company.tenant, 'companyId', v_id, 'name', v_row ->> 'name'),
+    'companies/' || v_id::text,
+    (upsert_company.tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   end if;
   if v_owner is not null and v_owner is distinct from v_previous_owner then
     insert into "better_supabase"."notification_subscriptions" ("tenant_id", "user_id", "subject_type", "subject_id", "level")
@@ -377,17 +545,25 @@ begin
   return v_row;
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_company"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_company"(uuid, uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_company"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Creates a person (person null) or updates the keys attrs names.
 -- Returns its row. The owner watches it when notifications is installed.
-create or replace function "better_supabase"."upsert_person"(tenant uuid, person uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_person" (
+  tenant uuid,
+  person uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_person.person;
   v_created boolean := upsert_person.person is null;
@@ -482,9 +658,23 @@ begin
   end;
   select to_jsonb(x) || jsonb_build_object('roles', x."roles", 'customer_terms_id', x."customer_terms_id", 'supplier_terms_id', x."supplier_terms_id", 'credit_currency', x."credit_currency", 'credit_limit', x."credit_limit"::text, 'credit_block', x."credit_block", 'supplier_status', x."supplier_status", 'language', x."language") into v_row from "better_supabase"."people" x where x."id" = v_id;
   if v_created then
-    perform "better_supabase".emit_event('person.created', jsonb_build_object('organizationId', upsert_person.tenant, 'personId', v_id, 'name', v_row ->> 'name'), 'persons/' || v_id::text, (upsert_person.tenant::text)::text, null, 'better-supabase/contacts');
+    perform "better_supabase".emit_event(
+    'person.created',
+    jsonb_build_object('organizationId', upsert_person.tenant, 'personId', v_id, 'name', v_row ->> 'name'),
+    'persons/' || v_id::text,
+    (upsert_person.tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   else
-    perform "better_supabase".emit_event('person.updated', jsonb_build_object('organizationId', upsert_person.tenant, 'personId', v_id, 'name', v_row ->> 'name'), 'persons/' || v_id::text, (upsert_person.tenant::text)::text, null, 'better-supabase/contacts');
+    perform "better_supabase".emit_event(
+    'person.updated',
+    jsonb_build_object('organizationId', upsert_person.tenant, 'personId', v_id, 'name', v_row ->> 'name'),
+    'persons/' || v_id::text,
+    (upsert_person.tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   end if;
   if v_owner is not null and v_owner is distinct from v_previous_owner then
     insert into "better_supabase"."notification_subscriptions" ("tenant_id", "user_id", "subject_type", "subject_id", "level")
@@ -502,17 +692,23 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_person"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_person"(uuid, uuid, jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."upsert_person"(uuid, uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_person"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Archives a company (archived true) or restores it.
-create or replace function "better_supabase"."archive_company"(id uuid, archived boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_company" (
+  id       uuid,
+  archived boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_name text;
@@ -538,24 +734,44 @@ begin
     raise exception 'another company has this domain' using errcode = '23505', hint = 'PARTY_DOMAIN_TAKEN';
   end;
   if archive_company.archived then
-    perform "better_supabase".emit_event('company.archived', jsonb_build_object('organizationId', v_tenant, 'companyId', archive_company.id, 'name', v_name), 'companies/' || archive_company.id::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
+    perform "better_supabase".emit_event(
+    'company.archived',
+    jsonb_build_object('organizationId', v_tenant, 'companyId', archive_company.id, 'name', v_name),
+    'companies/' || archive_company.id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   elsif v_was is not null then
-    perform "better_supabase".emit_event('company.restored', jsonb_build_object('organizationId', v_tenant, 'companyId', archive_company.id, 'name', v_name), 'companies/' || archive_company.id::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
+    perform "better_supabase".emit_event(
+    'company.restored',
+    jsonb_build_object('organizationId', v_tenant, 'companyId', archive_company.id, 'name', v_name),
+    'companies/' || archive_company.id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   end if;
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."archive_company"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."archive_company"(uuid, boolean) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."archive_company"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "better_supabase"."archive_company"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Archives a person (archived true) or restores it.
-create or replace function "better_supabase"."archive_person"(id uuid, archived boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_person" (
+  id       uuid,
+  archived boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_name text;
@@ -581,24 +797,47 @@ begin
     raise exception 'another person has this email' using errcode = '23505', hint = 'PARTY_EMAIL_TAKEN';
   end;
   if archive_person.archived then
-    perform "better_supabase".emit_event('person.archived', jsonb_build_object('organizationId', v_tenant, 'personId', archive_person.id, 'name', v_name), 'persons/' || archive_person.id::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
+    perform "better_supabase".emit_event(
+    'person.archived',
+    jsonb_build_object('organizationId', v_tenant, 'personId', archive_person.id, 'name', v_name),
+    'persons/' || archive_person.id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   elsif v_was is not null then
-    perform "better_supabase".emit_event('person.restored', jsonb_build_object('organizationId', v_tenant, 'personId', archive_person.id, 'name', v_name), 'persons/' || archive_person.id::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
+    perform "better_supabase".emit_event(
+    'person.restored',
+    jsonb_build_object('organizationId', v_tenant, 'personId', archive_person.id, 'name', v_name),
+    'persons/' || archive_person.id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   end if;
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_person"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."archive_person"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_person"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Links a person to a company with a role, or changes the link. A primary
 -- link replaces the company's previous primary contact.
-create or replace function "better_supabase"."set_company_person"(company uuid, person uuid, role text, is_primary boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_company_person" (
+  company    uuid,
+  person     uuid,
+  role       text,
+  is_primary boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_role text := nullif(trim(set_company_person.role), '');
@@ -626,19 +865,35 @@ begin
   select x."tenant_id", set_company_person.company, set_company_person.person, v_role, coalesce(set_company_person.is_primary, false)
   from "better_supabase"."companies" x where x."id" = set_company_person.company
   on conflict ("company_id", "person_id") do update set "role" = excluded."role", "is_primary" = excluded."is_primary";
-  perform "better_supabase".emit_event('company.person_linked', jsonb_build_object('organizationId', v_tenant, 'companyId', set_company_person.company, 'personId', set_company_person.person, 'role', v_role), 'companies/' || set_company_person.company::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
+  perform "better_supabase".emit_event(
+    'company.person_linked',
+    jsonb_build_object('organizationId', v_tenant, 'companyId', set_company_person.company, 'personId', set_company_person.person, 'role', v_role),
+    'companies/' || set_company_person.company::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."set_company_person"(uuid, uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."set_company_person"(uuid, uuid, text, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_company_person"(company uuid, person uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."set_company_person"(uuid, uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_company_person"(uuid, uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_company_person" (
+  company uuid,
+  person  uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_role text;
@@ -658,22 +913,36 @@ begin
     raise exception 'not allowed to change companies and people' using errcode = '42501', hint = 'PARTY_FORBIDDEN';
   end if;
   delete from "better_supabase"."company_people" l where l."company_id" = delete_company_person.company and l."person_id" = delete_company_person.person;
-  perform "better_supabase".emit_event('company.person_unlinked', jsonb_build_object('organizationId', v_tenant, 'companyId', delete_company_person.company, 'personId', delete_company_person.person, 'role', v_role), 'companies/' || delete_company_person.company::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
+  perform "better_supabase".emit_event(
+    'company.person_unlinked',
+    jsonb_build_object('organizationId', v_tenant, 'companyId', delete_company_person.company, 'personId', delete_company_person.person, 'role', v_role),
+    'companies/' || delete_company_person.company::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_company_person"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."delete_company_person"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_company_person"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Merges drop into keep: keep's empty fields take drop's values, every
 -- installed module moves its rows from drop to keep, and drop is archived
 -- with merged_into set.
-create or replace function "better_supabase"."merge_companies"(keep uuid, drop uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."merge_companies" (
+  keep uuid,
+  drop uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_keep "better_supabase"."companies";
   v_drop "better_supabase"."companies";
@@ -710,7 +979,14 @@ begin
   delete from "better_supabase"."company_people" l where l."company_id" = merge_companies.drop;
   update "better_supabase"."companies" x set "roles" = array(select distinct r from unnest(x."roles" || v_drop."roles") r order by 1) where x."id" = merge_companies.keep;
   perform better_supabase.merge_subject_refs('better_supabase.companies', merge_companies.keep::text, merge_companies.drop::text);
-  perform "better_supabase".emit_event('company.merged', jsonb_build_object('organizationId', v_keep."tenant_id", 'companyId', merge_companies.keep, 'name', v_keep."name", 'mergedId', merge_companies.drop), 'companies/' || merge_companies.keep::text, (v_keep."tenant_id"::text)::text, null, 'better-supabase/contacts');
+  perform "better_supabase".emit_event(
+    'company.merged',
+    jsonb_build_object('organizationId', v_keep."tenant_id", 'companyId', merge_companies.keep, 'name', v_keep."name", 'mergedId', merge_companies.drop),
+    'companies/' || merge_companies.keep::text,
+    (v_keep."tenant_id"::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   perform better_supabase.audit_event(
     event_type => 'company.merged',
     category => 'data',
@@ -724,18 +1000,25 @@ begin
   return (select to_jsonb(x) || jsonb_build_object('roles', x."roles", 'customer_terms_id', x."customer_terms_id", 'supplier_terms_id', x."supplier_terms_id", 'credit_currency', x."credit_currency", 'credit_limit', x."credit_limit"::text, 'credit_block', x."credit_block", 'supplier_status', x."supplier_status", 'language', x."language") from "better_supabase"."companies" x where x."id" = merge_companies.keep);
 end;
 $$;
+
 revoke execute on function "better_supabase"."merge_companies"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."merge_companies"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."merge_companies"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Merges drop into keep: keep's empty fields take drop's values, every
 -- installed module moves its rows from drop to keep, and drop is archived
 -- with merged_into set.
-create or replace function "better_supabase"."merge_people"(keep uuid, drop uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."merge_people" (
+  keep uuid,
+  drop uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_keep "better_supabase"."people";
   v_drop "better_supabase"."people";
@@ -775,7 +1058,14 @@ begin
   update "better_supabase"."inbox_conversations" x set "contact_id" = merge_people.keep where x."contact_id" = merge_people.drop;
   update "better_supabase"."identity_links" x set "contact_id" = merge_people.keep where x."contact_id" = merge_people.drop;
   perform better_supabase.merge_subject_refs('better_supabase.people', merge_people.keep::text, merge_people.drop::text);
-  perform "better_supabase".emit_event('person.merged', jsonb_build_object('organizationId', v_keep."tenant_id", 'personId', merge_people.keep, 'name', v_keep."name", 'mergedId', merge_people.drop), 'persons/' || merge_people.keep::text, (v_keep."tenant_id"::text)::text, null, 'better-supabase/contacts');
+  perform "better_supabase".emit_event(
+    'person.merged',
+    jsonb_build_object('organizationId', v_keep."tenant_id", 'personId', merge_people.keep, 'name', v_keep."name", 'mergedId', merge_people.drop),
+    'persons/' || merge_people.keep::text,
+    (v_keep."tenant_id"::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   perform better_supabase.audit_event(
     event_type => 'person.merged',
     category => 'data',
@@ -789,21 +1079,35 @@ begin
   return (select to_jsonb(x) || jsonb_build_object('roles', x."roles", 'customer_terms_id', x."customer_terms_id", 'supplier_terms_id', x."supplier_terms_id", 'credit_currency', x."credit_currency", 'credit_limit', x."credit_limit"::text, 'credit_block', x."credit_block", 'supplier_status', x."supplier_status", 'language', x."language") from "better_supabase"."people" x where x."id" = merge_people.keep);
 end;
 $$;
+
 revoke execute on function "better_supabase"."merge_people"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."merge_people"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."merge_people"(uuid, uuid)
+  to authenticated, service_role;
 
 -- A page of the organization's active companies, by name. search matches
 -- the name and domain; after_name and after_id continue after the
 -- last row of the previous page. role keeps the ones with that role, and
 -- supplier_status the suppliers in that status.
 
-create or replace function "better_supabase"."list_companies"(tenant uuid, search text, lifecycle text, owner uuid, after_name text, after_id uuid, page_size integer, role text default null, supplier_status text default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_companies" (
+  tenant          uuid,
+  search          text,
+  lifecycle       text,
+  owner           uuid,
+  after_name      text,
+  after_id        uuid,
+  page_size       integer,
+  role            text    default null,
+  supplier_status text    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_like text := '%' || replace(replace(replace(coalesce(list_companies.search, ''), '\', '\\'), '%', '\%'), '_', '\_') || '%';
 begin
@@ -825,21 +1129,39 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_companies"(uuid, text, text, uuid, text, uuid, integer, text, text) from public, anon;
-grant execute on function "better_supabase"."list_companies"(uuid, text, text, uuid, text, uuid, integer, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_companies"(uuid, text, text, uuid, text, uuid, integer, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_companies"(uuid, text, text, uuid, text, uuid, integer, text, text)
+  to authenticated, service_role;
 
 -- A page of the organization's active people, by name. search matches
 -- the name and email; after_name and after_id continue after the
 -- last row of the previous page. role keeps the ones with that role, and
 -- supplier_status the suppliers in that status.
 
-create or replace function "better_supabase"."list_people"(tenant uuid, search text, lifecycle text, owner uuid, after_name text, after_id uuid, page_size integer, role text default null, supplier_status text default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_people" (
+  tenant          uuid,
+  search          text,
+  lifecycle       text,
+  owner           uuid,
+  after_name      text,
+  after_id        uuid,
+  page_size       integer,
+  role            text    default null,
+  supplier_status text    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_like text := '%' || replace(replace(replace(coalesce(list_people.search, ''), '\', '\\'), '%', '\%'), '_', '\_') || '%';
 begin
@@ -861,21 +1183,32 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_people"(uuid, text, text, uuid, text, uuid, integer, text, text) from public, anon;
-grant execute on function "better_supabase"."list_people"(uuid, text, text, uuid, text, uuid, integer, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_people"(uuid, text, text, uuid, text, uuid, integer, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_people"(uuid, text, text, uuid, text, uuid, integer, text, text)
+  to authenticated, service_role;
 
 -- The organization's active companies as a keyset page, by name (ADR
 -- 1077). It runs as the caller. filters is { lifecycle, ownerId, role,
 -- supplierStatus (each a value or a list), search (name, domain), sort
 -- (name, createdAt, updatedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_companies"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_companies" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_companies.filters, '{}'::jsonb);
@@ -907,10 +1240,59 @@ begin
       from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -927,10 +1309,59 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -956,10 +1387,59 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -980,12 +1460,67 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1004,10 +1539,59 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1028,12 +1612,67 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1052,10 +1691,59 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1076,12 +1764,67 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1100,10 +1843,59 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -1124,12 +1916,67 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1143,10 +1990,59 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1156,21 +2052,28 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_companies"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_companies"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_companies"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The organization's active people as a keyset page, by name (ADR
 -- 1077). It runs as the caller. filters is { lifecycle, ownerId, role,
 -- supplierStatus (each a value or a list), search (name, email), sort
 -- (name, createdAt, updatedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_people"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_people" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_people.filters, '{}'::jsonb);
@@ -1202,10 +2105,59 @@ begin
       from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1222,10 +2174,59 @@ begin
       select 1 from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1251,10 +2252,59 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1275,12 +2325,67 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1299,10 +2404,59 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1323,12 +2477,67 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1347,10 +2556,59 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1371,12 +2629,67 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1395,10 +2708,59 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -1419,12 +2781,67 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1438,10 +2855,59 @@ begin
       select 1 from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'lifecycle' is not null
+        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
+          and jsonb_array_length(v_filters -> 'lifecycle') = 0
+        )
+      )
+      or (x."lifecycle")::text = any((case
+        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
+        else array[v_filters ->> 'lifecycle']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (
+      not (
+        v_filters -> 'supplierStatus' is not null
+        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
+          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
+        )
+      )
+      or x."supplier_status"::text = any((case
+        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
+        else array[v_filters ->> 'supplierStatus']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1451,65 +2917,86 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_people"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_people"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_people"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One active company by id, or null when it is archived, missing or hidden by
 -- row level security.
-create or replace function "better_supabase"."get_company"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_company" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x) || jsonb_build_object('roles', x."roles", 'customer_terms_id', x."customer_terms_id", 'supplier_terms_id', x."supplier_terms_id", 'credit_currency', x."credit_currency", 'credit_limit', x."credit_limit"::text, 'credit_block', x."credit_block", 'supplier_status', x."supplier_status", 'language', x."language") from "better_supabase"."companies" x
   where x."id" = get_company.id and x."archived_at" is null
 $$;
+
 revoke execute on function "better_supabase"."get_company"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_company"(uuid) to authenticated, service_role;
 
 -- One active person by id, or null when it is archived, missing or hidden by
 -- row level security.
-create or replace function "better_supabase"."get_person"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_person" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x) || jsonb_build_object('roles', x."roles", 'customer_terms_id', x."customer_terms_id", 'supplier_terms_id', x."supplier_terms_id", 'credit_currency', x."credit_currency", 'credit_limit', x."credit_limit"::text, 'credit_block', x."credit_block", 'supplier_status', x."supplier_status", 'language', x."language") from "better_supabase"."people" x
   where x."id" = get_person.id and x."archived_at" is null
 $$;
+
 revoke execute on function "better_supabase"."get_person"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_person"(uuid) to authenticated, service_role;
 
 -- The people of a company with their role, primary contact first.
-create or replace function "better_supabase"."company_people_of"(company uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."company_people_of" (
+  company uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(p) || jsonb_build_object('roles', p."roles", 'customer_terms_id', p."customer_terms_id", 'supplier_terms_id', p."supplier_terms_id", 'credit_currency', p."credit_currency", 'credit_limit', p."credit_limit"::text, 'credit_block', p."credit_block", 'supplier_status', p."supplier_status", 'language', p."language") || jsonb_build_object('role', l."role", 'is_primary', l."is_primary")
     order by l."is_primary" desc, lower(p."name"), p."id"), '[]'::jsonb)
   from "better_supabase"."company_people" l join "better_supabase"."people" p on p."id" = l."person_id"
   where l."company_id" = company_people_of.company and p."archived_at" is null
 $$;
+
 revoke execute on function "better_supabase"."company_people_of"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."company_people_of"(uuid) to authenticated, service_role;
+
 -- Creates or changes payment terms. data: code (unique per organization),
 -- name, days (due days), discountBps and discountDays (an early-payment
 -- discount the buyer may deduct), creditRestrictionBps (the part of the
 -- document the tax does not apply to). A key that is not in data keeps its
 -- value. Internal: upsert_payment_term and the import target call it.
-create or replace function "better_supabase"."payment_term_write"(tenant uuid, data jsonb, id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."payment_term_write" (
+  tenant uuid,
+  data   jsonb,
+  id     uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := coalesce(payment_term_write.data, '{}'::jsonb);
   v_id uuid := payment_term_write.id;
@@ -1558,16 +3045,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'days', v_row."days", 'discountBps', v_row."discount_bps", 'discountDays', v_row."discount_days", 'creditRestrictionBps', v_row."credit_restriction_bps", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."payment_term_write"(uuid, jsonb, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."payment_term_write"(uuid, jsonb, uuid)
+  from public, anon, authenticated;
 
 -- Creates payment terms, or changes the ones with the same code. Needs
 -- contacts.manage. Returns the row.
-create or replace function "better_supabase"."upsert_payment_term"(tenant uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_payment_term" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_payment_term.tenant, 'contacts.manage'), false)) then
     raise exception 'not allowed to manage payment terms' using errcode = '42501', hint = 'PARTY_FORBIDDEN';
@@ -1575,31 +3068,43 @@ begin
   return "better_supabase"."payment_term_write"(upsert_payment_term.tenant, upsert_payment_term.attrs, null);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_payment_term"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_payment_term"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_payment_terms"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."upsert_payment_term"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_payment_term"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_payment_terms" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'code', x."code", 'name', x."name", 'days', x."days", 'discountBps', x."discount_bps", 'discountDays', x."discount_days", 'creditRestrictionBps', x."credit_restriction_bps", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."code"), '[]'::jsonb)
   from "better_supabase"."payment_terms" x
   where x."tenant_id" = list_payment_terms.tenant
 $$;
+
 revoke execute on function "better_supabase"."list_payment_terms"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_payment_terms"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_payment_terms"(uuid)
+  to authenticated, service_role;
 
 -- Deletes payment terms. Parties that point at them lose the link; invoices
 -- keep the terms they copied. Needs contacts.manage.
-create or replace function "better_supabase"."delete_payment_term"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_payment_term" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1620,19 +3125,26 @@ begin
   return found;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_payment_term"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_payment_term"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_payment_term"(uuid)
+  to authenticated, service_role;
 
 -- Replaces how a party gets its documents. prefs: [{ documentType, channel
 -- (email, post or portal), copies (default 1), email }]; an email channel
 -- without an email uses the party's own. Returns the stored list. Needs
 -- contacts.write.
-create or replace function "better_supabase"."set_document_delivery_preferences"(party uuid, prefs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_document_delivery_preferences" (
+  party uuid,
+  prefs jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_kind text;
   v_tenant uuid;
@@ -1680,31 +3192,49 @@ begin
   return "better_supabase"."list_document_delivery_preferences"(set_document_delivery_preferences.party);
 end;
 $$;
-revoke execute on function "better_supabase"."set_document_delivery_preferences"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_document_delivery_preferences"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_document_delivery_preferences"(party uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."set_document_delivery_preferences"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_document_delivery_preferences"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_document_delivery_preferences" (
+  party uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'partyId', x."party_id", 'documentType', x."document_type", 'channel', x."channel", 'copies', x."copies", 'email', x."email") order by x."document_type", x."channel"), '[]'::jsonb)
   from "better_supabase"."document_delivery_preferences" x
   where x."party_id" = list_document_delivery_preferences.party
 $$;
-revoke execute on function "better_supabase"."list_document_delivery_preferences"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_document_delivery_preferences"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_document_delivery_preferences"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_document_delivery_preferences"(uuid)
+  to authenticated, service_role;
 
 -- The writer of one delivery preference for imports. data: { partyId,
 -- documentType, channel, copies, email }.
-create or replace function "better_supabase"."delivery_preference_write"(tenant uuid, data jsonb, id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delivery_preference_write" (
+  tenant uuid,
+  data   jsonb,
+  id     uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."document_delivery_preferences";
 begin
@@ -1727,18 +3257,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'partyId', v_row."party_id", 'documentType', v_row."document_type", 'channel', v_row."channel", 'copies', v_row."copies", 'email', v_row."email");
 end;
 $$;
-revoke execute on function "better_supabase"."delivery_preference_write"(uuid, jsonb, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."delivery_preference_write"(uuid, jsonb, uuid)
+  from public, anon, authenticated;
 
 -- The payment terms an invoice copies: terms_id when it is given, otherwise
 -- the party's customer terms (supplier terms for direction purchase). Null
 -- when there are none. Internal: create_invoice calls it.
-create or replace function "better_supabase"."resolve_payment_terms"(tenant uuid, terms_id uuid, party text, direction text default 'sales')
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_payment_terms" (
+  tenant    uuid,
+  terms_id  uuid,
+  party     text,
+  direction text default 'sales'
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', z."id", 'days', z."days", 'discountBps', z."discount_bps", 'discountDays', z."discount_days", 'creditRestrictionBps', z."credit_restriction_bps")
   from "better_supabase"."payment_terms" z
   where z."tenant_id" = resolve_payment_terms.tenant
@@ -1748,15 +3286,22 @@ as $$
       select case when resolve_payment_terms.direction = 'purchase' then p."supplier_terms_id" else p."customer_terms_id" end as id
       from "better_supabase"."people" p where p."id"::text = resolve_payment_terms.party and p."tenant_id" = resolve_payment_terms.tenant) o where o.id is not null limit 1))
 $$;
-revoke execute on function "better_supabase"."resolve_payment_terms"(uuid, uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."resolve_payment_terms"(uuid, uuid, text, text)
+  from public, anon, authenticated;
 
 -- The import target of the payment terms entity: item.data is the input of the writer.
-create or replace function "better_supabase"."import_payment_term"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_payment_term" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row jsonb;
 begin
@@ -1767,29 +3312,43 @@ begin
   return jsonb_build_object('subjectId', v_row ->> 'id', 'updatedAt', v_row ->> 'updatedAt');
 end;
 $$;
-revoke execute on function "better_supabase"."import_payment_term"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_payment_term"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_payment_term"(uuid, jsonb, text) to service_role;
 
 -- When a payment terms row last changed, for the conflict check of imports.
-create or replace function "better_supabase"."payment_term_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."payment_term_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."payment_terms" x where x."id" = better_supabase.try_column_type(payment_term_updated_at.subject_id, (null::"better_supabase"."payment_terms")."id")
 $$;
-revoke execute on function "better_supabase"."payment_term_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."payment_term_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."payment_term_updated_at"(text) to service_role;
 
 -- The import target of the delivery preference entity: item.data is the input of the writer.
-create or replace function "better_supabase"."import_document_delivery_preference"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_document_delivery_preference" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row jsonb;
 begin
@@ -1800,30 +3359,47 @@ begin
   return jsonb_build_object('subjectId', v_row ->> 'id', 'updatedAt', v_row ->> 'updatedAt');
 end;
 $$;
-revoke execute on function "better_supabase"."import_document_delivery_preference"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_document_delivery_preference"(uuid, jsonb, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."import_document_delivery_preference"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_document_delivery_preference"(uuid, jsonb, text)
+  to service_role;
 
 -- When a delivery preference row last changed, for the conflict check of imports.
-create or replace function "better_supabase"."document_delivery_preference_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."document_delivery_preference_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."document_delivery_preferences" x where x."id" = better_supabase.try_column_type(document_delivery_preference_updated_at.subject_id, (null::"better_supabase"."document_delivery_preferences")."id")
 $$;
-revoke execute on function "better_supabase"."document_delivery_preference_updated_at"(text) from public, anon, authenticated;
-grant execute on function "better_supabase"."document_delivery_preference_updated_at"(text) to service_role;
+
+revoke execute
+  on function "better_supabase"."document_delivery_preference_updated_at"(text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."document_delivery_preference_updated_at"(text)
+  to service_role;
 
 -- Sets the roles of a company or person (customer, supplier and so on),
 -- sorted and without duplicates. Returns { type, party }.
-create or replace function "better_supabase"."set_party_roles"(party uuid, roles text[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_party_roles" (
+  party uuid,
+  roles text[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_kind text;
   v_tenant uuid;
@@ -1855,13 +3431,27 @@ begin
     update "better_supabase"."companies" x set "roles" = v_roles, "updated_at" = now()
     where x."id" = set_party_roles.party and x."roles" is distinct from v_roles;
     if found then
-      perform "better_supabase".emit_event('company.updated', jsonb_build_object('organizationId', v_tenant, 'companyId', set_party_roles.party, 'name', v_name), 'companies/' || set_party_roles.party::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
+      perform "better_supabase".emit_event(
+    'company.updated',
+    jsonb_build_object('organizationId', v_tenant, 'companyId', set_party_roles.party, 'name', v_name),
+    'companies/' || set_party_roles.party::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
     end if;
   elsif v_kind = 'person' then
     update "better_supabase"."people" x set "roles" = v_roles, "updated_at" = now()
     where x."id" = set_party_roles.party and x."roles" is distinct from v_roles;
     if found then
-      perform "better_supabase".emit_event('person.updated', jsonb_build_object('organizationId', v_tenant, 'personId', set_party_roles.party, 'name', v_name), 'persons/' || set_party_roles.party::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
+      perform "better_supabase".emit_event(
+    'person.updated',
+    jsonb_build_object('organizationId', v_tenant, 'personId', set_party_roles.party, 'name', v_name),
+    'persons/' || set_party_roles.party::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
     end if;
   end if;
   return case v_kind
@@ -1870,17 +3460,25 @@ begin
   end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_party_roles"(uuid, text[]) from public, anon;
-grant execute on function "better_supabase"."set_party_roles"(uuid, text[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_party_roles"(uuid, text[])
+  to authenticated, service_role;
 
 -- Sets where a supplier stands: approved, conditional, blocked, or null for
 -- not assessed. Needs contacts.approve_supplier. Returns { type, party }.
-create or replace function "better_supabase"."set_supplier_status"(party uuid, status text, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_supplier_status" (
+  party  uuid,
+  status text,
+  reason text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_kind text;
   v_tenant uuid;
@@ -1918,7 +3516,14 @@ begin
     update "better_supabase"."companies" x set "supplier_status" = v_status, "updated_at" = now()
     where x."id" = set_supplier_status.party and x."supplier_status" is distinct from v_status;
     if found then
-      perform "better_supabase".emit_event('company.supplier_status_changed', jsonb_build_object('organizationId', v_tenant, 'companyId', set_supplier_status.party, 'name', v_name, 'status', v_status, 'previousStatus', v_previous, 'reason', v_reason), 'companies/' || set_supplier_status.party::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
+      perform "better_supabase".emit_event(
+    'company.supplier_status_changed',
+    jsonb_build_object('organizationId', v_tenant, 'companyId', set_supplier_status.party, 'name', v_name, 'status', v_status, 'previousStatus', v_previous, 'reason', v_reason),
+    'companies/' || set_supplier_status.party::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   perform better_supabase.audit_event(
     event_type => 'company.supplier_status_changed',
     category => 'data',
@@ -1935,7 +3540,14 @@ begin
     update "better_supabase"."people" x set "supplier_status" = v_status, "updated_at" = now()
     where x."id" = set_supplier_status.party and x."supplier_status" is distinct from v_status;
     if found then
-      perform "better_supabase".emit_event('person.supplier_status_changed', jsonb_build_object('organizationId', v_tenant, 'personId', set_supplier_status.party, 'name', v_name, 'status', v_status, 'previousStatus', v_previous, 'reason', v_reason), 'persons/' || set_supplier_status.party::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
+      perform "better_supabase".emit_event(
+    'person.supplier_status_changed',
+    jsonb_build_object('organizationId', v_tenant, 'personId', set_supplier_status.party, 'name', v_name, 'status', v_status, 'previousStatus', v_previous, 'reason', v_reason),
+    'persons/' || set_supplier_status.party::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
   perform better_supabase.audit_event(
     event_type => 'person.supplier_status_changed',
     category => 'data',
@@ -1954,19 +3566,27 @@ begin
   end;
 end;
 $$;
-revoke execute on function "better_supabase"."set_supplier_status"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."set_supplier_status"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_supplier_status"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_supplier_status"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The supplier status a company's qualifications give it: approved when the
 -- gap report lists no missing or expired qualification for it, conditional
 -- otherwise. Pass it to set_supplier_status to apply it.
-create or replace function "better_supabase"."supplier_status_from_qualifications"(party uuid)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."supplier_status_from_qualifications" (
+  party uuid
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_gaps jsonb;
@@ -1985,20 +3605,29 @@ begin
   ) then 'conditional' else 'approved' end;
 end;
 $$;
-revoke execute on function "better_supabase"."supplier_status_from_qualifications"(uuid) from public, anon;
-grant execute on function "better_supabase"."supplier_status_from_qualifications"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."supplier_status_from_qualifications"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."supplier_status_from_qualifications"(uuid)
+  to authenticated, service_role;
 
 -- The person contact fields name, for the inbox and the channels: by id,
 -- then by the identity on a channel ({ channel, address }), the user, then
 -- the email. Fills in what the person lacks, or creates a lead; an identity
 -- is attached when given. A merged person resolves to the one it was merged
 -- into. No permission check: callers check.
-create or replace function "better_supabase"."resolve_person"(tenant uuid, input jsonb)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_person" (
+  tenant uuid,
+  input  jsonb
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_person uuid;
   v_identity jsonb := input -> 'identity';
@@ -2050,7 +3679,14 @@ begin
       insert into "better_supabase"."people" ("tenant_id", "name", "email", "phone", "lifecycle", "user_id", "avatar_url", "metadata", "created_by")
       values (resolve_person.tenant, v_name, v_email, nullif(trim(input ->> 'phone'), ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1], nullif(trim(input ->> 'user_id'), '')::uuid, nullif(trim(input ->> 'avatar_url'), ''), case when jsonb_typeof(input -> 'metadata') = 'object' then input -> 'metadata' else '{}'::jsonb end || case when v_email is null and nullif(trim(input ->> 'email'), '') is not null then jsonb_build_object('email', nullif(trim(input ->> 'email'), '')) else '{}'::jsonb end, auth.uid())
       returning "id" into v_person;
-      perform "better_supabase".emit_event('person.created', jsonb_build_object('organizationId', resolve_person.tenant, 'personId', v_person, 'name', v_name), 'persons/' || v_person::text, (resolve_person.tenant::text)::text, null, 'better-supabase/contacts');
+      perform "better_supabase".emit_event(
+    'person.created',
+    jsonb_build_object('organizationId', resolve_person.tenant, 'personId', v_person, 'name', v_name),
+    'persons/' || v_person::text,
+    (resolve_person.tenant::text)::text,
+    null,
+    'better-supabase/contacts'
+  );
     exception when unique_violation then
       select p."id" into v_person from "better_supabase"."people" p
       where p."tenant_id" = resolve_person.tenant and p."email" = v_email and p."archived_at" is null;
@@ -2067,31 +3703,46 @@ begin
   return v_person;
 end;
 $$;
-revoke execute on function "better_supabase"."resolve_person"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."resolve_person"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."resolve_person"(uuid, jsonb) to service_role;
 
 -- A person's identities, by channel and address.
-create or replace function "better_supabase"."list_person_identities"(person uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_person_identities" (
+  person uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', i."id", 'tenant_id', i."tenant_id", 'person_id', i."person_id", 'channel', i."channel", 'address', i."address", 'verified_at', i."verified_at", 'created_at', i."created_at") order by i."channel", i."address"), '[]'::jsonb)
   from "better_supabase"."person_identities" i where i."person_id" = list_person_identities.person
 $$;
+
 revoke execute on function "better_supabase"."list_person_identities"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_person_identities"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_person_identities"(uuid)
+  to authenticated, service_role;
 
 -- Adds an address on a channel to a person, or marks it verified. An address
 -- another person of the organization holds is refused.
-create or replace function "better_supabase"."create_person_identity"(person uuid, channel text, address text, verified boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_person_identity" (
+  person   uuid,
+  channel  text,
+  address  text,
+  verified boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_channel text := nullif(trim(create_person_identity.channel), '');
@@ -2136,15 +3787,23 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."create_person_identity"(uuid, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."create_person_identity"(uuid, text, text, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_person_identity"(identity uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."create_person_identity"(uuid, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_person_identity"(uuid, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_person_identity" (
+  identity uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -2165,43 +3824,63 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_person_identity"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_person_identity"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_person_identity"(uuid)
+  to authenticated, service_role;
 
 -- The person an address on a channel belongs to, or null.
-create or replace function "better_supabase"."find_person_by_identity"(tenant uuid, channel text, address text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."find_person_by_identity" (
+  tenant  uuid,
+  channel text,
+  address text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(p) || jsonb_build_object('roles', p."roles", 'customer_terms_id', p."customer_terms_id", 'supplier_terms_id', p."supplier_terms_id", 'credit_currency', p."credit_currency", 'credit_limit', p."credit_limit"::text, 'credit_block', p."credit_block", 'supplier_status', p."supplier_status", 'language', p."language") from "better_supabase"."person_identities" i
   join "better_supabase"."people" p on p."id" = i."person_id"
   where i."tenant_id" = find_person_by_identity.tenant
     and i."channel" = trim(find_person_by_identity.channel)
     and i."address" = trim(find_person_by_identity.address)
 $$;
-revoke execute on function "better_supabase"."find_person_by_identity"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."find_person_by_identity"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."find_person_by_identity"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."find_person_by_identity"(uuid, text, text)
+  to authenticated, service_role;
 
 -- A conversation's contact and an identity link's contact are people.
 
-alter table "better_supabase"."inbox_conversations" add constraint "inbox_conversations_contact_id_fkey"
+alter table "better_supabase"."inbox_conversations"
+  add constraint "inbox_conversations_contact_id_fkey"
   foreign key ("contact_id") references "better_supabase"."people" ("id") on delete cascade;
-alter table "better_supabase"."identity_links" add constraint "identity_links_contact_id_fkey"
+
+alter table "better_supabase"."identity_links"
+  add constraint "identity_links_contact_id_fkey"
   foreign key ("contact_id") references "better_supabase"."people" ("id") on delete cascade;
 
 -- The people who represent a record (a client's guardian, a legal
 -- representative), with their role and authority. Runs as the caller, so the
 -- relations and people policies decide what they see. Ended links come last.
-create or replace function "better_supabase"."list_representatives"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_representatives" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', r."id", 'organizationId', r."tenant_id"::text,
     'personId', p."id", 'name', p."name", 'email', p."email", 'phone', p."phone",
@@ -2223,18 +3902,24 @@ as $$
     and r."target_type" = list_representatives.subject_type
     and r."target_id" = list_representatives.subject_id
 $$;
+
 revoke execute on function "better_supabase"."list_representatives"(text, text) from public, anon;
-grant execute on function "better_supabase"."list_representatives"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_representatives"(text, text)
+  to authenticated, service_role;
 
 -- The records the caller represents in tenant, as a guest whose party is the
 -- representative, while the link holds.
-create or replace function "better_supabase"."represented_by_me"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."represented_by_me" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object(
@@ -2255,19 +3940,25 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."represented_by_me"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."represented_by_me"(uuid) to authenticated, service_role;
 
 -- One party. kind is person, company or auto (a legal suffix is a company).
 -- A name comes from displayName, then legalName, then the person names, then
 -- number. Anything but displayName adds IMPORT_NAME_FALLBACK. A repeat whose
 -- stored columns already match returns without writing.
-create or replace function "better_supabase"."import_party"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_party" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := import_party.item -> 'data';
   v_tenant uuid := (import_party.item ->> 'tenant')::uuid;
@@ -2331,20 +4022,27 @@ begin
   return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated, 'warnings', v_warnings);
 end;
 $$;
-revoke execute on function "better_supabase"."import_party"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_party"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_party"(uuid, jsonb, text) to service_role;
 
 -- New parties without archivedAt or billTo, and for a person an email no
 -- other item of the batch and no stored person uses, are written in one
 -- statement per kind. Every other item goes through import_party.
-create or replace function "better_supabase"."import_party_batch"(run uuid, items jsonb)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
+create or replace function "better_supabase"."import_party_batch" (
+  run   uuid,
+  items jsonb
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
 -- CTE row counts are guesses; a nested loop over 2,000 items costs seconds.
-set enable_nestloop = off
-as $$
+  set enable_nestloop = off
+  as $$
 declare
   v_done jsonb[] := array_fill(null::jsonb, array[jsonb_array_length(items)]);
   v_row record;
@@ -2411,29 +4109,43 @@ begin
   return to_jsonb(v_done);
 end;
 $$;
-revoke execute on function "better_supabase"."import_party_batch"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_party_batch"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_party_batch"(uuid, jsonb) to service_role;
 
-create or replace function "better_supabase"."party_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."party_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(
     (select x."updated_at" from "better_supabase"."companies" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."companies")."id")),
     (select x."updated_at" from "better_supabase"."people" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."people")."id")))
 $$;
-revoke execute on function "better_supabase"."party_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."party_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."party_updated_at"(text) to service_role;
 
-create or replace function "better_supabase"."import_party_contact"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_party_contact" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := import_party_contact.item -> 'data';
   v_company uuid := nullif(coalesce(import_party_contact.item -> 'resolved' ->> 'company', v_data ->> 'companyId'), '')::uuid;
@@ -2465,30 +4177,45 @@ begin
   return jsonb_build_object('subjectId', v_company::text || ':' || v_person::text, 'updatedAt', now());
 end;
 $$;
-revoke execute on function "better_supabase"."import_party_contact"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_party_contact"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."party_contact_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."import_party_contact"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_party_contact"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "better_supabase"."party_contact_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."created_at" from "better_supabase"."company_people" x
   where x."company_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 1), (null::"better_supabase"."company_people")."company_id")
     and x."person_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 2), (null::"better_supabase"."company_people")."person_id")
 $$;
-revoke execute on function "better_supabase"."party_contact_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."party_contact_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."party_contact_updated_at"(text) to service_role;
 
-
-create or replace function "better_supabase"."import_contact_method"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_contact_method" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := import_contact_method.item -> 'data';
   v_party uuid := nullif(coalesce(import_contact_method.item -> 'resolved' ->> 'party', v_data ->> 'partyId'), '')::uuid;
@@ -2525,28 +4252,43 @@ begin
   return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated);
 end;
 $$;
-revoke execute on function "better_supabase"."import_contact_method"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_contact_method"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."contact_method_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."import_contact_method"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_contact_method"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "better_supabase"."contact_method_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."party_channels" x where x."id" = better_supabase.try_column_type(contact_method_updated_at.subject_id, (null::"better_supabase"."party_channels")."id")
 $$;
-revoke execute on function "better_supabase"."contact_method_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."contact_method_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."contact_method_updated_at"(text) to service_role;
 
-
-create or replace function "better_supabase"."import_party_location"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_party_location" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := import_party_location.item -> 'data';
   v_party uuid := nullif(coalesce(import_party_location.item -> 'resolved' ->> 'party', v_data ->> 'partyId'), '')::uuid;
@@ -2579,28 +4321,43 @@ begin
   return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated);
 end;
 $$;
-revoke execute on function "better_supabase"."import_party_location"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_party_location"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."party_location_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."import_party_location"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_party_location"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "better_supabase"."party_location_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."party_locations" x where x."id" = better_supabase.try_column_type(party_location_updated_at.subject_id, (null::"better_supabase"."party_locations")."id")
 $$;
-revoke execute on function "better_supabase"."party_location_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."party_location_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."party_location_updated_at"(text) to service_role;
 
-
-create or replace function "better_supabase"."import_party_bank_account"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_party_bank_account" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := import_party_bank_account.item -> 'data';
   v_party uuid := nullif(coalesce(import_party_bank_account.item -> 'resolved' ->> 'party', v_data ->> 'partyId'), '')::uuid;
@@ -2633,671 +4390,1131 @@ begin
   return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated);
 end;
 $$;
-revoke execute on function "better_supabase"."import_party_bank_account"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_party_bank_account"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."party_bank_account_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."import_party_bank_account"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_party_bank_account"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "better_supabase"."party_bank_account_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."party_bank_accounts" x where x."id" = better_supabase.try_column_type(party_bank_account_updated_at.subject_id, (null::"better_supabase"."party_bank_accounts")."id")
 $$;
-revoke execute on function "better_supabase"."party_bank_account_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."party_bank_account_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."party_bank_account_updated_at"(text) to service_role;
 
-create or replace function "better_supabase"."party_bank_account_id"(tenant uuid, item jsonb)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."party_bank_account_id" (
+  tenant uuid,
+  item   jsonb
+)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."id"::text from "better_supabase"."party_bank_accounts" x
   where x."tenant_id" = party_bank_account_id.tenant
     and x."iban" = upper(regexp_replace(coalesce(party_bank_account_id.item -> 'data' ->> 'iban', ''), '\s', '', 'g'))
 $$;
-revoke execute on function "better_supabase"."party_bank_account_id"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."party_bank_account_id"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."party_bank_account_id"(uuid, jsonb) to service_role;
 
+alter table "better_supabase"."people"
+  add constraint "bsb_contacts_people_phone_e164"
+  check ("phone" ~ '^\+[1-9][0-9]{1,14}$');
 
-alter table "better_supabase"."people" add constraint "bsb_contacts_people_phone_e164"
+alter table "better_supabase"."companies"
+  add constraint "bsb_contacts_companies_phone_e164"
   check ("phone" ~ '^\+[1-9][0-9]{1,14}$');
-alter table "better_supabase"."companies" add constraint "bsb_contacts_companies_phone_e164"
-  check ("phone" ~ '^\+[1-9][0-9]{1,14}$');
-alter table "better_supabase"."companies" add constraint "bsb_contacts_companies_billing_email_lower"
+
+alter table "better_supabase"."companies"
+  add constraint "bsb_contacts_companies_billing_email_lower"
   check ("billing_email" = lower("billing_email"));
-alter table "better_supabase"."party_locations" add constraint "bsb_party_locations_country"
+
+alter table "better_supabase"."party_locations"
+  add constraint "bsb_party_locations_country"
   check ("country" ~ '^[A-Z]{2}$');
-alter table "better_supabase"."party_channels" add constraint "bsb_party_channels_email_lower"
+
+alter table "better_supabase"."party_channels"
+  add constraint "bsb_party_channels_email_lower"
   check ("channel" = 'email' is not true or "address" = lower("address")) not valid;
-alter table "better_supabase"."person_identities" add constraint "bsb_contacts_person_identities_email_lower"
+
+alter table "better_supabase"."person_identities"
+  add constraint "bsb_contacts_person_identities_email_lower"
   check ("channel" = 'email' is not true or "address" = lower("address")) not valid;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."companies" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."companies"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."companies" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."companies"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."companies" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."companies"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."companies" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."companies"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."people" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."people"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."people" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."people"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."people" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."people"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."people" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."people"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."company_people" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."company_people"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."company_people" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."company_people"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."company_people" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."company_people"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."company_people" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."company_people"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."payment_terms" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."payment_terms"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."payment_terms" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_terms"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payment_terms" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."payment_terms"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payment_terms" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_terms"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."document_delivery_preferences" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."document_delivery_preferences"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."document_delivery_preferences" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."document_delivery_preferences"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."document_delivery_preferences" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."document_delivery_preferences"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."document_delivery_preferences" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."document_delivery_preferences"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."person_identities" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."person_identities"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."person_identities" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."person_identities"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."person_identities" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."person_identities"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."person_identities" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."person_identities"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."party_locations" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."party_locations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."party_locations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."party_locations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."party_locations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."party_locations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."party_locations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."party_locations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."party_bank_accounts" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."party_bank_accounts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."party_bank_accounts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."party_bank_accounts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."party_bank_accounts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."party_bank_accounts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."party_bank_accounts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."party_bank_accounts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."party_channels" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."party_channels"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."party_channels" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."party_channels"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."party_channels" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."party_channels"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."party_channels" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."party_channels"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "company_people_tenant_idx" on "better_supabase"."company_people" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."companies"
+create trigger bsb_updated_at
+  before update on "better_supabase"."companies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."people"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."people"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."payment_terms"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."payment_terms"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."document_delivery_preferences"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."document_delivery_preferences"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."party_locations"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."party_locations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."party_bank_accounts"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."party_bank_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."party_channels"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."party_channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_company_index"
   after insert or delete on "better_supabase"."companies"
-  for each row execute function "better_supabase"."search_index_row"('company', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('company', 'id');
+
 create trigger "bsb_search_company_index_u"
   after update of "id", "tenant_id", "name", "domain", "website" on "better_supabase"."companies"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."domain" is distinct from new."domain" or old."website" is distinct from new."website")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."domain" is distinct from new."domain" or
+    old."website" is distinct from new."website")
   execute function "better_supabase"."search_index_row"('company', 'id');
+
 create trigger "bsb_search_person_index"
   after insert or delete on "better_supabase"."people"
-  for each row execute function "better_supabase"."search_index_row"('person', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('person', 'id');
+
 create trigger "bsb_search_person_index_u"
   after update of "id", "tenant_id", "name", "email", "phone", "title" on "better_supabase"."people"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."email" is distinct from new."email" or old."phone" is distinct from new."phone" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."email" is distinct from new."email" or
+    old."phone" is distinct from new."phone" or old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('person', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.companies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"company","event_prefix":"company","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.people deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"person","event_prefix":"person","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.companies deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"company","event_prefix":"company","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.people deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"person","event_prefix":"person","archive_column":"archived_at"}');
 
 -- blocks.contacts.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."upsert_company"(tenant uuid, company uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_company"($1, $2, $3) $$;
+create or replace function "api"."upsert_company" (
+  tenant  uuid,
+  company uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_company"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_company"(uuid, uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_company"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."upsert_person"(tenant uuid, person uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_person"($1, $2, $3) $$;
+create or replace function "api"."upsert_person" (
+  tenant uuid,
+  person uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_person"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_person"(uuid, uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_person"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."archive_company"(id uuid, archived boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_company"($1, $2) $$;
+create or replace function "api"."archive_company" (
+  id       uuid,
+  archived boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_company"($1, $2) $$;
+
 revoke execute on function "api"."archive_company"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."archive_company"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."archive_person"(id uuid, archived boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_person"($1, $2) $$;
+create or replace function "api"."archive_person" (
+  id       uuid,
+  archived boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_person"($1, $2) $$;
+
 revoke execute on function "api"."archive_person"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."archive_person"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."set_company_person"(company uuid, person uuid, role text, is_primary boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_company_person"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_company_person"(uuid, uuid, text, boolean) from public, anon;
-grant execute on function "api"."set_company_person"(uuid, uuid, text, boolean) to authenticated, service_role;
+create or replace function "api"."set_company_person" (
+  company    uuid,
+  person     uuid,
+  role       text,
+  is_primary boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_company_person"($1, $2, $3, $4) $$;
 
-create or replace function "api"."delete_company_person"(company uuid, person uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_company_person"($1, $2) $$;
+revoke execute on function "api"."set_company_person"(uuid, uuid, text, boolean) from public, anon;
+
+grant execute
+  on function "api"."set_company_person"(uuid, uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_company_person" (
+  company uuid,
+  person  uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_company_person"($1, $2) $$;
+
 revoke execute on function "api"."delete_company_person"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."delete_company_person"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."merge_companies"(keep uuid, drop uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."merge_companies"($1, $2) $$;
+create or replace function "api"."merge_companies" (
+  keep uuid,
+  drop uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."merge_companies"($1, $2) $$;
+
 revoke execute on function "api"."merge_companies"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."merge_companies"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."merge_people"(keep uuid, drop uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."merge_people"($1, $2) $$;
+create or replace function "api"."merge_people" (
+  keep uuid,
+  drop uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."merge_people"($1, $2) $$;
+
 revoke execute on function "api"."merge_people"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."merge_people"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."list_companies"(tenant uuid, search text, lifecycle text, owner uuid, after_name text, after_id uuid, page_size integer, role text default null, supplier_status text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_companies"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."list_companies"(uuid, text, text, uuid, text, uuid, integer, text, text) from public, anon;
-grant execute on function "api"."list_companies"(uuid, text, text, uuid, text, uuid, integer, text, text) to authenticated, service_role;
+create or replace function "api"."list_companies" (
+  tenant          uuid,
+  search          text,
+  lifecycle       text,
+  owner           uuid,
+  after_name      text,
+  after_id        uuid,
+  page_size       integer,
+  role            text    default null,
+  supplier_status text    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_companies"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."list_people"(tenant uuid, search text, lifecycle text, owner uuid, after_name text, after_id uuid, page_size integer, role text default null, supplier_status text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_people"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."list_people"(uuid, text, text, uuid, text, uuid, integer, text, text) from public, anon;
-grant execute on function "api"."list_people"(uuid, text, text, uuid, text, uuid, integer, text, text) to authenticated, service_role;
+revoke execute
+  on function "api"."list_companies"(uuid, text, text, uuid, text, uuid, integer, text, text)
+  from public, anon;
 
-create or replace function "api"."page_companies"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_companies"($1, $2) $$;
+grant execute
+  on function "api"."list_companies"(uuid, text, text, uuid, text, uuid, integer, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_people" (
+  tenant          uuid,
+  search          text,
+  lifecycle       text,
+  owner           uuid,
+  after_name      text,
+  after_id        uuid,
+  page_size       integer,
+  role            text    default null,
+  supplier_status text    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_people"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+
+revoke execute
+  on function "api"."list_people"(uuid, text, text, uuid, text, uuid, integer, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."list_people"(uuid, text, text, uuid, text, uuid, integer, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."page_companies" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_companies"($1, $2) $$;
+
 revoke execute on function "api"."page_companies"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_companies"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_people"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_people"($1, $2) $$;
+create or replace function "api"."page_people" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_people"($1, $2) $$;
+
 revoke execute on function "api"."page_people"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_people"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_company"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_company"($1) $$;
+create or replace function "api"."get_company" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_company"($1) $$;
+
 revoke execute on function "api"."get_company"(uuid) from public, anon;
+
 grant execute on function "api"."get_company"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_person"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_person"($1) $$;
+create or replace function "api"."get_person" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_person"($1) $$;
+
 revoke execute on function "api"."get_person"(uuid) from public, anon;
+
 grant execute on function "api"."get_person"(uuid) to authenticated, service_role;
 
-create or replace function "api"."company_people_of"(company uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."company_people_of"($1) $$;
+create or replace function "api"."company_people_of" (
+  company uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."company_people_of"($1) $$;
+
 revoke execute on function "api"."company_people_of"(uuid) from public, anon;
+
 grant execute on function "api"."company_people_of"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_payment_term"(tenant uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_payment_term"($1, $2) $$;
+create or replace function "api"."upsert_payment_term" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_payment_term"($1, $2) $$;
+
 revoke execute on function "api"."upsert_payment_term"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_payment_term"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_payment_terms"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_payment_terms"($1) $$;
+create or replace function "api"."list_payment_terms" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_payment_terms"($1) $$;
+
 revoke execute on function "api"."list_payment_terms"(uuid) from public, anon;
+
 grant execute on function "api"."list_payment_terms"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_payment_term"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_payment_term"($1) $$;
+create or replace function "api"."delete_payment_term" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_payment_term"($1) $$;
+
 revoke execute on function "api"."delete_payment_term"(uuid) from public, anon;
+
 grant execute on function "api"."delete_payment_term"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_document_delivery_preferences"(party uuid, prefs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_document_delivery_preferences"($1, $2) $$;
+create or replace function "api"."set_document_delivery_preferences" (
+  party uuid,
+  prefs jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_document_delivery_preferences"($1, $2) $$;
+
 revoke execute on function "api"."set_document_delivery_preferences"(uuid, jsonb) from public, anon;
-grant execute on function "api"."set_document_delivery_preferences"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_document_delivery_preferences"(party uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_document_delivery_preferences"($1) $$;
+grant execute
+  on function "api"."set_document_delivery_preferences"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_document_delivery_preferences" (
+  party uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_document_delivery_preferences"($1) $$;
+
 revoke execute on function "api"."list_document_delivery_preferences"(uuid) from public, anon;
-grant execute on function "api"."list_document_delivery_preferences"(uuid) to authenticated, service_role;
 
-create or replace function "api"."import_payment_term"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_payment_term"($1, $2, $3) $$;
-revoke execute on function "api"."import_payment_term"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute
+  on function "api"."list_document_delivery_preferences"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."import_payment_term" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_payment_term"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_payment_term"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_payment_term"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."payment_term_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."payment_term_updated_at"($1) $$;
+create or replace function "api"."payment_term_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."payment_term_updated_at"($1) $$;
+
 revoke execute on function "api"."payment_term_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."payment_term_updated_at"(text) to service_role;
 
-create or replace function "api"."import_document_delivery_preference"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_document_delivery_preference"($1, $2, $3) $$;
-revoke execute on function "api"."import_document_delivery_preference"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "api"."import_document_delivery_preference"(uuid, jsonb, text) to service_role;
+create or replace function "api"."import_document_delivery_preference" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_document_delivery_preference"($1, $2, $3) $$;
 
-create or replace function "api"."document_delivery_preference_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."document_delivery_preference_updated_at"($1) $$;
-revoke execute on function "api"."document_delivery_preference_updated_at"(text) from public, anon, authenticated;
+revoke execute
+  on function "api"."import_document_delivery_preference"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."import_document_delivery_preference"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "api"."document_delivery_preference_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."document_delivery_preference_updated_at"($1) $$;
+
+revoke execute
+  on function "api"."document_delivery_preference_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."document_delivery_preference_updated_at"(text) to service_role;
 
-create or replace function "api"."set_party_roles"(party uuid, roles text[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_party_roles"($1, $2) $$;
+create or replace function "api"."set_party_roles" (
+  party uuid,
+  roles text[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_party_roles"($1, $2) $$;
+
 revoke execute on function "api"."set_party_roles"(uuid, text[]) from public, anon;
+
 grant execute on function "api"."set_party_roles"(uuid, text[]) to authenticated, service_role;
 
-create or replace function "api"."set_supplier_status"(party uuid, status text, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_supplier_status"($1, $2, $3) $$;
+create or replace function "api"."set_supplier_status" (
+  party  uuid,
+  status text,
+  reason text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_supplier_status"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_supplier_status"(uuid, text, text) from public, anon;
-grant execute on function "api"."set_supplier_status"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."supplier_status_from_qualifications"(party uuid)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."supplier_status_from_qualifications"($1) $$;
+grant execute
+  on function "api"."set_supplier_status"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."supplier_status_from_qualifications" (
+  party uuid
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."supplier_status_from_qualifications"($1) $$;
+
 revoke execute on function "api"."supplier_status_from_qualifications"(uuid) from public, anon;
-grant execute on function "api"."supplier_status_from_qualifications"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_person_identities"(person uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_person_identities"($1) $$;
+grant execute
+  on function "api"."supplier_status_from_qualifications"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_person_identities" (
+  person uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_person_identities"($1) $$;
+
 revoke execute on function "api"."list_person_identities"(uuid) from public, anon;
+
 grant execute on function "api"."list_person_identities"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_person_identity"(person uuid, channel text, address text, verified boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_person_identity"($1, $2, $3, $4) $$;
-revoke execute on function "api"."create_person_identity"(uuid, text, text, boolean) from public, anon;
-grant execute on function "api"."create_person_identity"(uuid, text, text, boolean) to authenticated, service_role;
+create or replace function "api"."create_person_identity" (
+  person   uuid,
+  channel  text,
+  address  text,
+  verified boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_person_identity"($1, $2, $3, $4) $$;
 
-create or replace function "api"."delete_person_identity"(identity uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_person_identity"($1) $$;
+revoke execute
+  on function "api"."create_person_identity"(uuid, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."create_person_identity"(uuid, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_person_identity" (
+  identity uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_person_identity"($1) $$;
+
 revoke execute on function "api"."delete_person_identity"(uuid) from public, anon;
+
 grant execute on function "api"."delete_person_identity"(uuid) to authenticated, service_role;
 
-create or replace function "api"."find_person_by_identity"(tenant uuid, channel text, address text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."find_person_by_identity"($1, $2, $3) $$;
-revoke execute on function "api"."find_person_by_identity"(uuid, text, text) from public, anon;
-grant execute on function "api"."find_person_by_identity"(uuid, text, text) to authenticated, service_role;
+create or replace function "api"."find_person_by_identity" (
+  tenant  uuid,
+  channel text,
+  address text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."find_person_by_identity"($1, $2, $3) $$;
 
-create or replace function "api"."list_representatives"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_representatives"($1, $2) $$;
+revoke execute on function "api"."find_person_by_identity"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "api"."find_person_by_identity"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_representatives" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_representatives"($1, $2) $$;
+
 revoke execute on function "api"."list_representatives"(text, text) from public, anon;
+
 grant execute on function "api"."list_representatives"(text, text) to authenticated, service_role;
 
-create or replace function "api"."represented_by_me"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."represented_by_me"($1) $$;
+create or replace function "api"."represented_by_me" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."represented_by_me"($1) $$;
+
 revoke execute on function "api"."represented_by_me"(uuid) from public, anon;
+
 grant execute on function "api"."represented_by_me"(uuid) to authenticated, service_role;
 
-create or replace function "api"."import_party"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_party"($1, $2, $3) $$;
+create or replace function "api"."import_party" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_party"($1, $2, $3) $$;
+
 revoke execute on function "api"."import_party"(uuid, jsonb, text) from public, anon, authenticated;
+
 grant execute on function "api"."import_party"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."import_party_batch"(run uuid, items jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_party_batch"($1, $2) $$;
+create or replace function "api"."import_party_batch" (
+  run   uuid,
+  items jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_party_batch"($1, $2) $$;
+
 revoke execute on function "api"."import_party_batch"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."import_party_batch"(uuid, jsonb) to service_role;
 
-create or replace function "api"."party_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."party_updated_at"($1) $$;
+create or replace function "api"."party_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."party_updated_at"($1) $$;
+
 revoke execute on function "api"."party_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."party_updated_at"(text) to service_role;
 
-create or replace function "api"."import_party_contact"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_party_contact"($1, $2, $3) $$;
-revoke execute on function "api"."import_party_contact"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_party_contact" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_party_contact"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_party_contact"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_party_contact"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."party_contact_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."party_contact_updated_at"($1) $$;
+create or replace function "api"."party_contact_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."party_contact_updated_at"($1) $$;
+
 revoke execute on function "api"."party_contact_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."party_contact_updated_at"(text) to service_role;
 
-create or replace function "api"."import_contact_method"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_contact_method"($1, $2, $3) $$;
-revoke execute on function "api"."import_contact_method"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_contact_method" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_contact_method"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_contact_method"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_contact_method"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."contact_method_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."contact_method_updated_at"($1) $$;
+create or replace function "api"."contact_method_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."contact_method_updated_at"($1) $$;
+
 revoke execute on function "api"."contact_method_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."contact_method_updated_at"(text) to service_role;
 
-create or replace function "api"."import_party_location"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_party_location"($1, $2, $3) $$;
-revoke execute on function "api"."import_party_location"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_party_location" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_party_location"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_party_location"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_party_location"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."party_location_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."party_location_updated_at"($1) $$;
+create or replace function "api"."party_location_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."party_location_updated_at"($1) $$;
+
 revoke execute on function "api"."party_location_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."party_location_updated_at"(text) to service_role;
 
-create or replace function "api"."import_party_bank_account"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_party_bank_account"($1, $2, $3) $$;
-revoke execute on function "api"."import_party_bank_account"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_party_bank_account" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_party_bank_account"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_party_bank_account"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_party_bank_account"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."party_bank_account_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."party_bank_account_updated_at"($1) $$;
-revoke execute on function "api"."party_bank_account_updated_at"(text) from public, anon, authenticated;
+create or replace function "api"."party_bank_account_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."party_bank_account_updated_at"($1) $$;
+
+revoke execute
+  on function "api"."party_bank_account_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."party_bank_account_updated_at"(text) to service_role;
 
-create or replace function "api"."party_bank_account_id"(tenant uuid, item jsonb)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."party_bank_account_id"($1, $2) $$;
-revoke execute on function "api"."party_bank_account_id"(uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."party_bank_account_id" (
+  tenant uuid,
+  item   jsonb
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."party_bank_account_id"($1, $2) $$;
+
+revoke execute
+  on function "api"."party_bank_account_id"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."party_bank_account_id"(uuid, jsonb) to service_role;

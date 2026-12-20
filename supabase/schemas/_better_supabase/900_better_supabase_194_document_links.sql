@@ -1,6 +1,6 @@
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:d703f3e8ecdea59ca0aa6770f3058eba22b3b49d281b4e18a0f3409c42fd410c
+-- @bsb-hash sha256:d1efc640b3790dc8b0ae52dec4928b1fb0027d7aca558a6614f77dc14419174f
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,183 +15,445 @@
 -- the quantity it takes. It is the one store of lineage (ADR 1422). Links are append-only: a cancelled target releases
 -- its links, which hands the quantity back to the source line.
 create table "better_supabase"."document_links" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "source_type" text not null constraint bsb_document_links_source_type_check check ("source_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "source_id" text not null constraint bsb_document_links_source_id_check check (length("source_id") >= 1 and length("source_id") <= 200),
-  "source_line_id" text constraint bsb_document_links_source_line_id_check check ("source_line_id" is null or length("source_line_id") >= 1 and length("source_line_id") <= 200),
-  "target_type" text not null constraint bsb_document_links_target_type_check check ("target_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "target_id" text not null constraint bsb_document_links_target_id_check check (length("target_id") >= 1 and length("target_id") <= 200),
-  "target_line_id" text constraint bsb_document_links_target_line_id_check check ("target_line_id" is null or length("target_line_id") >= 1 and length("target_line_id") <= 200),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "source_type"    text        not null constraint bsb_document_links_source_type_check
+    check ("source_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "source_id"      text        not null constraint bsb_document_links_source_id_check
+    check (length("source_id") >= 1 and length("source_id") <= 200),
+  "source_line_id" text        constraint bsb_document_links_source_line_id_check
+    check
+    ("source_line_id" is null or length("source_line_id") >= 1 and length("source_line_id") <= 200),
+  "target_type"    text        not null constraint bsb_document_links_target_type_check
+    check ("target_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "target_id"      text        not null constraint bsb_document_links_target_id_check
+    check (length("target_id") >= 1 and length("target_id") <= 200),
+  "target_line_id" text        constraint bsb_document_links_target_line_id_check
+    check
+    ("target_line_id" is null or length("target_line_id") >= 1 and length("target_line_id") <= 200),
   -- What the target line takes from the source line; null for a header link.
-  "quantity" numeric constraint bsb_document_links_quantity_check check ("quantity" is null or "quantity" > 0),
+  "quantity" numeric constraint bsb_document_links_quantity_check
+    check ("quantity" is null or "quantity" > 0),
   -- An amount in minor units, such as the share of a fee quote that was billed.
-  "amount" bigint constraint bsb_document_links_amount_check check ("amount" is null or "amount" >= 0),
+  "amount" bigint constraint bsb_document_links_amount_check
+    check ("amount" is null or "amount" >= 0),
   -- copy: the target took the source's place or part of it, so the source can't
   -- be cancelled while the copy is live. lineage: only where it came from.
-  "kind" text not null default 'copy' constraint bsb_document_links_kind_check check ("kind" in ('copy', 'lineage')),
-  "created_by" uuid default auth.uid(),
-  "created_at" timestamptz not null default now(),
-  "released_at" timestamptz,
-  "released_by" uuid,
-  "release_reason" text constraint bsb_document_links_release_reason_check check ("release_reason" is null or length("release_reason") <= 2000),
+  "kind" text not null default 'copy' constraint bsb_document_links_kind_check
+    check ("kind" in ('copy', 'lineage')),
+  "created_by"     uuid        default auth.uid(),
+  "created_at"     timestamptz not null default now(),
+  "released_at"    timestamptz,
+  "released_by"    uuid,
+  "release_reason" text        constraint bsb_document_links_release_reason_check
+    check ("release_reason" is null or length("release_reason") <= 2000),
   constraint bsb_document_links_check check (("source_line_id" is null) = ("quantity" is null)),
-  constraint bsb_document_links_check1 check (not ("source_type" = "target_type" and "source_id" = "target_id")),
+  constraint bsb_document_links_check1
+    check (not ("source_type" = "target_type" and "source_id" = "target_id")),
   constraint bsb_document_links_check2 check ("source_line_id" is null or "kind" = 'copy')
 );
-create index "document_links_source_idx" on "better_supabase"."document_links" ("tenant_id", "source_type", "source_id");
-create index "document_links_target_idx" on "better_supabase"."document_links" ("tenant_id", "target_type", "target_id");
-create index "document_links_line_idx" on "better_supabase"."document_links" ("source_type", "source_line_id") where "source_line_id" is not null and "released_at" is null;
-alter table "better_supabase"."document_links" enable row level security;
+
+create index "document_links_source_idx"
+  on "better_supabase"."document_links" ("tenant_id", "source_type", "source_id");
+
+create index "document_links_target_idx"
+  on "better_supabase"."document_links" ("tenant_id", "target_type", "target_id");
+
+create index "document_links_line_idx"
+  on "better_supabase"."document_links" ("source_type", "source_line_id")
+  where "source_line_id" is not null and "released_at" is null;
+
+alter table "better_supabase"."document_links"
+  enable row level security;
+
 revoke all on "better_supabase"."document_links" from public, anon, authenticated;
+
 grant select on "better_supabase"."document_links" to authenticated;
+
 grant all on "better_supabase"."document_links" to service_role;
+
 create policy bsb_document_links_read on "better_supabase"."document_links"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_links.read')))
-    and ("source_type" not in ('message', 'conversation', 'channel') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('messages.read'))))
-    and ("source_type" not in ('company', 'person') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))
-    and ("source_type" not in ('deal') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))))
-    and ("source_type" not in ('course') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read'))))
-    and ("source_type" not in ('post') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
-    and ("source_type" not in ('activity') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read'))))
-    and ("source_type" not in ('quote') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
-    and ("source_type" not in ('work_item', 'work_project') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
-    and ("source_type" not in ('employee') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read'))))
-    and ("source_type" not in ('ledger_account') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ledger.read'))))
-    and ("source_type" not in ('invoice') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
-    and ("source_type" not in ('product', 'product_variant') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
-    and ("source_type" not in ('rfq') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
-    and ("source_type" not in ('till') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))))
-    and ("source_type" not in ('order') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))))
-    and ("source_type" not in ('calendar_event') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read'))))
-    and ("source_type" not in ('booking') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
-    and ("source_type" not in ('asset', 'asset_location') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
-    and ("source_type" not in ('lease') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))))
-    and ("source_type" not in ('rental') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
-    and ("source_type" not in ('financing_agreement') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('financing.read'))))
-    and ("source_type" not in ('subscription') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
-    and ("source_type" not in ('value_wallet') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
-    and ("source_type" not in ('custom_object_record') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
-    and ("source_type" not in ('expense_report', 'expense_line') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))))
-    and ("source_type" not in ('donation_fund') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))))
-    and ("source_type" not in ('warranty_claim') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
-    and ("source_type" not in ('work_order') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
-    and ("source_type" not in ('shipment') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))))
-    and ("source_type" not in ('contract') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
-    and ("source_type" not in ('control', 'compliance_policy') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
-    and ("source_type" not in ('qualification_type') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
-    and ("source_type" not in ('risk') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
-    and ("source_type" not in ('case') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
-    and ("source_type" not in ('inspection', 'inspection_program', 'inspection_finding') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))))
-    and ("source_type" not in ('form') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read'))))
-    and ("source_type" not in ('meeting', 'meeting_decision') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read'))))
-    and ("source_type" not in ('maintenance_plan') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
-    and ("source_type" not in ('dam_usage_right') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))))
-    and ("source_type" not in ('lims_sample') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))))
-    and ("source_type" not in ('tax_code') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
-    and ("source_type" not in ('production_order', 'work_center') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
-    and ("source_type" not in ('bank_account') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
-    and ("source_type" not in ('care_plan') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
-    and ("source_type" not in ('incident') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
-    and ("source_type" not in ('advisory', 'advisory_product', 'vulnerability') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
-    and ("source_type" not in ('content_entry') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))))
-    and ("source_type" not in ('document') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))))
-    and ("source_type" not in ('customer') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))))
-    and ("source_type" not in ('drive_node') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))))
-    and ("source_type" not in ('application') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
-    and ("source_type" not in ('purchase_order', 'purchase_requisition') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))))
-    and ("source_type" not in ('time_entry') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('time_entries.read'))))
-    and ("source_type" not in ('pick_list') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
-    and ("source_type" not in ('payment') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
-    and ("target_type" not in ('message', 'conversation', 'channel') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('messages.read'))))
-    and ("target_type" not in ('company', 'person') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))
-    and ("target_type" not in ('deal') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))))
-    and ("target_type" not in ('course') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read'))))
-    and ("target_type" not in ('post') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
-    and ("target_type" not in ('activity') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read'))))
-    and ("target_type" not in ('quote') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
-    and ("target_type" not in ('work_item', 'work_project') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
-    and ("target_type" not in ('employee') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read'))))
-    and ("target_type" not in ('ledger_account') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ledger.read'))))
-    and ("target_type" not in ('invoice') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
-    and ("target_type" not in ('product', 'product_variant') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
-    and ("target_type" not in ('rfq') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
-    and ("target_type" not in ('till') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))))
-    and ("target_type" not in ('order') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))))
-    and ("target_type" not in ('calendar_event') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read'))))
-    and ("target_type" not in ('booking') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
-    and ("target_type" not in ('asset', 'asset_location') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
-    and ("target_type" not in ('lease') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))))
-    and ("target_type" not in ('rental') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
-    and ("target_type" not in ('financing_agreement') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('financing.read'))))
-    and ("target_type" not in ('subscription') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
-    and ("target_type" not in ('value_wallet') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
-    and ("target_type" not in ('custom_object_record') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
-    and ("target_type" not in ('expense_report', 'expense_line') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))))
-    and ("target_type" not in ('donation_fund') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))))
-    and ("target_type" not in ('warranty_claim') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
-    and ("target_type" not in ('work_order') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
-    and ("target_type" not in ('shipment') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))))
-    and ("target_type" not in ('contract') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
-    and ("target_type" not in ('control', 'compliance_policy') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
-    and ("target_type" not in ('qualification_type') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
-    and ("target_type" not in ('risk') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
-    and ("target_type" not in ('case') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
-    and ("target_type" not in ('inspection', 'inspection_program', 'inspection_finding') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))))
-    and ("target_type" not in ('form') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read'))))
-    and ("target_type" not in ('meeting', 'meeting_decision') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read'))))
-    and ("target_type" not in ('maintenance_plan') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
-    and ("target_type" not in ('dam_usage_right') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))))
-    and ("target_type" not in ('lims_sample') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))))
-    and ("target_type" not in ('tax_code') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
-    and ("target_type" not in ('production_order', 'work_center') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
-    and ("target_type" not in ('bank_account') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
-    and ("target_type" not in ('care_plan') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
-    and ("target_type" not in ('incident') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
-    and ("target_type" not in ('advisory', 'advisory_product', 'vulnerability') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
-    and ("target_type" not in ('content_entry') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))))
-    and ("target_type" not in ('document') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))))
-    and ("target_type" not in ('customer') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))))
-    and ("target_type" not in ('drive_node') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))))
-    and ("target_type" not in ('application') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
-    and ("target_type" not in ('purchase_order', 'purchase_requisition') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))))
-    and ("target_type" not in ('time_entry') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('time_entries.read'))))
-    and ("target_type" not in ('pick_list') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
-    and ("target_type" not in ('payment') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read')))));
+    and ("source_type"
+      not in ('message', 'conversation', 'channel') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('messages.read'))))
+    and ("source_type"
+      not in ('company', 'person') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('contacts.read'))))
+    and ("source_type"
+      not in ('deal') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('deals.read'))))
+    and ("source_type"
+      not in ('course') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('courses.read'))))
+    and ("source_type"
+      not in ('post') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('posts.read'))))
+    and ("source_type"
+      not in ('activity') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('activities.read'))))
+    and ("source_type"
+      not in ('quote') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+    and ("source_type"
+      not in ('work_item', 'work_project') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+    and ("source_type"
+      not in ('employee') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('employees.read'))))
+    and ("source_type"
+      not in ('ledger_account') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('ledger.read'))))
+    and ("source_type"
+      not in ('invoice') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('invoices.read'))))
+    and ("source_type"
+      not in ('product', 'product_variant') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read'))))
+    and ("source_type"
+      not in ('rfq') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
+    and ("source_type"
+      not in ('till') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('tills.read'))))
+    and ("source_type"
+      not in ('order') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('orders.read'))))
+    and ("source_type"
+      not in ('calendar_event') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('calendar.read'))))
+    and ("source_type"
+      not in ('booking') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+    and ("source_type"
+      not in ('asset', 'asset_location') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('assets.read'))))
+    and ("source_type"
+      not in ('lease') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('leases.read'))))
+    and ("source_type"
+      not in ('rental') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('rentals.read'))))
+    and ("source_type"
+      not in ('financing_agreement') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('financing.read'))))
+    and ("source_type"
+      not in ('subscription') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
+    and ("source_type"
+      not in ('value_wallet') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
+    and ("source_type"
+      not in ('custom_object_record') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
+    and ("source_type"
+      not in ('expense_report', 'expense_line') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('expenses.read'))))
+    and ("source_type"
+      not in ('donation_fund') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('donations.read'))))
+    and ("source_type"
+      not in ('warranty_claim') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+    and ("source_type"
+      not in ('work_order') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+    and ("source_type"
+      not in ('shipment') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('shipments.read'))))
+    and ("source_type"
+      not in ('contract') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('contracts.read'))))
+    and ("source_type"
+      not in ('control', 'compliance_policy') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('compliance.read'))))
+    and ("source_type"
+      not in ('qualification_type') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
+    and ("source_type"
+      not in ('risk') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('risks.read'))))
+    and ("source_type"
+      not in ('case') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('cases.read'))))
+    and ("source_type"
+      not in ('inspection', 'inspection_program', 'inspection_finding') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('inspections.read'))))
+    and ("source_type"
+      not in ('form') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('forms.read'))))
+    and ("source_type"
+      not in ('meeting', 'meeting_decision') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('meetings.read'))))
+    and ("source_type"
+      not in ('maintenance_plan') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
+    and ("source_type"
+      not in ('dam_usage_right') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('dam.read'))))
+    and ("source_type"
+      not in ('lims_sample') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('lims.read'))))
+    and ("source_type"
+      not in ('tax_code') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('tax.read'))))
+    and ("source_type"
+      not in ('production_order', 'work_center') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
+    and ("source_type"
+      not in ('bank_account') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('banking.read'))))
+    and ("source_type"
+      not in ('care_plan') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
+    and ("source_type"
+      not in ('incident') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('incidents.read'))))
+    and ("source_type"
+      not in ('advisory', 'advisory_product', 'vulnerability') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('advisories.read'))))
+    and ("source_type"
+      not in ('content_entry') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('content.read'))))
+    and ("source_type"
+      not in ('document') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('documents.read'))))
+    and ("source_type"
+      not in ('customer') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('customers.read'))))
+    and ("source_type"
+      not in ('drive_node') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('drive.read'))))
+    and ("source_type"
+      not in ('application') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+    and ("source_type"
+      not in ('purchase_order', 'purchase_requisition') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('inventory.read'))))
+    and ("source_type"
+      not in ('time_entry') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('time_entries.read'))))
+    and ("source_type"
+      not in ('pick_list') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
+    and ("source_type"
+      not in ('payment') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('payments.read'))))
+    and ("target_type"
+      not in ('message', 'conversation', 'channel') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('messages.read'))))
+    and ("target_type"
+      not in ('company', 'person') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('contacts.read'))))
+    and ("target_type"
+      not in ('deal') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('deals.read'))))
+    and ("target_type"
+      not in ('course') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('courses.read'))))
+    and ("target_type"
+      not in ('post') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('posts.read'))))
+    and ("target_type"
+      not in ('activity') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('activities.read'))))
+    and ("target_type"
+      not in ('quote') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+    and ("target_type"
+      not in ('work_item', 'work_project') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+    and ("target_type"
+      not in ('employee') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('employees.read'))))
+    and ("target_type"
+      not in ('ledger_account') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('ledger.read'))))
+    and ("target_type"
+      not in ('invoice') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('invoices.read'))))
+    and ("target_type"
+      not in ('product', 'product_variant') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read'))))
+    and ("target_type"
+      not in ('rfq') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
+    and ("target_type"
+      not in ('till') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('tills.read'))))
+    and ("target_type"
+      not in ('order') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('orders.read'))))
+    and ("target_type"
+      not in ('calendar_event') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('calendar.read'))))
+    and ("target_type"
+      not in ('booking') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('bookings.read'))))
+    and ("target_type"
+      not in ('asset', 'asset_location') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('assets.read'))))
+    and ("target_type"
+      not in ('lease') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('leases.read'))))
+    and ("target_type"
+      not in ('rental') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('rentals.read'))))
+    and ("target_type"
+      not in ('financing_agreement') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('financing.read'))))
+    and ("target_type"
+      not in ('subscription') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
+    and ("target_type"
+      not in ('value_wallet') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
+    and ("target_type"
+      not in ('custom_object_record') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
+    and ("target_type"
+      not in ('expense_report', 'expense_line') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('expenses.read'))))
+    and ("target_type"
+      not in ('donation_fund') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('donations.read'))))
+    and ("target_type"
+      not in ('warranty_claim') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+    and ("target_type"
+      not in ('work_order') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+    and ("target_type"
+      not in ('shipment') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('shipments.read'))))
+    and ("target_type"
+      not in ('contract') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('contracts.read'))))
+    and ("target_type"
+      not in ('control', 'compliance_policy') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('compliance.read'))))
+    and ("target_type"
+      not in ('qualification_type') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
+    and ("target_type"
+      not in ('risk') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('risks.read'))))
+    and ("target_type"
+      not in ('case') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('cases.read'))))
+    and ("target_type"
+      not in ('inspection', 'inspection_program', 'inspection_finding') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('inspections.read'))))
+    and ("target_type"
+      not in ('form') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('forms.read'))))
+    and ("target_type"
+      not in ('meeting', 'meeting_decision') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('meetings.read'))))
+    and ("target_type"
+      not in ('maintenance_plan') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
+    and ("target_type"
+      not in ('dam_usage_right') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('dam.read'))))
+    and ("target_type"
+      not in ('lims_sample') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('lims.read'))))
+    and ("target_type"
+      not in ('tax_code') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('tax.read'))))
+    and ("target_type"
+      not in ('production_order', 'work_center') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
+    and ("target_type"
+      not in ('bank_account') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('banking.read'))))
+    and ("target_type"
+      not in ('care_plan') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
+    and ("target_type"
+      not in ('incident') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('incidents.read'))))
+    and ("target_type"
+      not in ('advisory', 'advisory_product', 'vulnerability') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('advisories.read'))))
+    and ("target_type"
+      not in ('content_entry') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('content.read'))))
+    and ("target_type"
+      not in ('document') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('documents.read'))))
+    and ("target_type"
+      not in ('customer') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('customers.read'))))
+    and ("target_type"
+      not in ('drive_node') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('drive.read'))))
+    and ("target_type"
+      not in ('application') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+    and ("target_type"
+      not in ('purchase_order', 'purchase_requisition') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('inventory.read'))))
+    and ("target_type"
+      not in ('time_entry') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('time_entries.read'))))
+    and ("target_type"
+      not in ('pick_list') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
+    and ("target_type"
+      not in ('payment') or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('payments.read')))));
 
 -- A document closed without a ledger or stock effect: no more copies are made
 -- from it, and the ones already made stay. It can be reopened.
 create table "better_supabase"."document_closures" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "document_type" text not null constraint bsb_document_closures_document_type_check check ("document_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "document_id" text not null constraint bsb_document_closures_document_id_check check (length("document_id") >= 1 and length("document_id") <= 200),
-  "closed_at" timestamptz not null default now(),
-  "closed_by" uuid,
-  "close_reason" text constraint bsb_document_closures_close_reason_check check ("close_reason" is null or length("close_reason") <= 2000),
-  "reopened_at" timestamptz,
-  "reopened_by" uuid,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "document_type" text        not null constraint bsb_document_closures_document_type_check
+    check ("document_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "document_id"   text        not null constraint bsb_document_closures_document_id_check
+    check (length("document_id") >= 1 and length("document_id") <= 200),
+  "closed_at"     timestamptz not null default now(),
+  "closed_by"     uuid,
+  "close_reason"  text        constraint bsb_document_closures_close_reason_check
+    check ("close_reason" is null or length("close_reason") <= 2000),
+  "reopened_at"   timestamptz,
+  "reopened_by"   uuid,
   unique ("document_type", "document_id")
 );
-create index "document_closures_tenant_idx" on "better_supabase"."document_closures" ("tenant_id", "document_type");
-alter table "better_supabase"."document_closures" enable row level security;
+
+create index "document_closures_tenant_idx"
+  on "better_supabase"."document_closures" ("tenant_id", "document_type");
+
+alter table "better_supabase"."document_closures"
+  enable row level security;
+
 revoke all on "better_supabase"."document_closures" from public, anon, authenticated;
+
 grant select on "better_supabase"."document_closures" to authenticated;
+
 grant all on "better_supabase"."document_closures" to service_role;
+
 create policy bsb_document_closures_read on "better_supabase"."document_closures"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_links.read'))));
 
 -- The tenant of a document type's header row, when blocks.document-links.on
 -- names its table. A row that isn't there reads as null.
-create or replace function "better_supabase"."link_header_tenant"(doc_type text, doc_id text)
-returns uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."link_header_tenant" (
+  doc_type text,
+  doc_id   text
+)
+  returns uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -266,15 +528,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."link_header_tenant"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."link_header_tenant"(text, text)
+  from public, anon, authenticated;
 
 -- A source line's quantity, locked for update so two copies of one line queue.
-create or replace function "better_supabase"."link_line_quantity"(doc_type text, doc_id text, line_id text)
-returns numeric
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."link_line_quantity" (
+  doc_type text,
+  doc_id   text,
+  line_id  text
+)
+  returns numeric
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_quantity numeric;
 begin
@@ -305,46 +574,69 @@ begin
   raise exception 'this document type has no lines in blocks.document-links.on' using errcode = '22023', hint = 'DOCUMENT_LINKS_LINES_UNKNOWN';
 end;
 $$;
-revoke execute on function "better_supabase"."link_line_quantity"(text, text, text) from public, anon, authenticated;
 
-create or replace function "better_supabase"."link_tolerance"(doc_type text)
-returns numeric
-language plpgsql
-immutable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."link_line_quantity"(text, text, text)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."link_tolerance" (
+  doc_type text
+)
+  returns numeric
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 begin
 
   return 0;
 end;
 $$;
+
 revoke execute on function "better_supabase"."link_tolerance"(text) from public, anon, authenticated;
 
 -- Calls the app's function that creates a draft of the target type, as the
 -- caller: the app's own checks and row level security decide what it may make.
 -- copy_document is the way in, and it checks the link permission first.
-create or replace function "better_supabase"."build_target"(tenant uuid, source_type text, source_id text, target_type text, lines jsonb, params jsonb)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."build_target" (
+  tenant      uuid,
+  source_type text,
+  source_id   text,
+  target_type text,
+  lines       jsonb,
+  params      jsonb
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
 
   raise exception 'this document type has no build function in blocks.document-links.on: create the draft yourself and call link_documents' using errcode = '22023', hint = 'DOCUMENT_LINKS_BUILDER_MISSING';
 end;
 $$;
-revoke execute on function "better_supabase"."build_target"(uuid, text, text, text, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."build_target"(uuid, text, text, text, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."build_target"(uuid, text, text, text, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."build_target"(uuid, text, text, text, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Raises while an approval request for the document is pending.
-create or replace function "better_supabase"."assert_document_not_pending"(tenant uuid, doc_type text, doc_id text)
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assert_document_not_pending" (
+  tenant   uuid,
+  doc_type text,
+  doc_id   text
+)
+  returns void
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if exists (
     select 1 from "better_supabase"."approval_requests" r
@@ -358,17 +650,24 @@ begin
   null;
 end;
 $$;
-revoke execute on function "better_supabase"."assert_document_not_pending"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."assert_document_not_pending"(uuid, text, text)
+  from public, anon, authenticated;
 
 -- Raises unless the document may be copied from or closed: it is not closed,
 -- and no approval request for it is pending.
-create or replace function "better_supabase"."assert_document_openable"(tenant uuid, doc_type text, doc_id text)
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assert_document_openable" (
+  tenant   uuid,
+  doc_type text,
+  doc_id   text
+)
+  returns void
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if exists (
     select 1 from "better_supabase"."document_closures" x
@@ -379,18 +678,25 @@ begin
   perform "better_supabase"."assert_document_not_pending"(assert_document_openable.tenant, assert_document_openable.doc_type, assert_document_openable.doc_id);
 end;
 $$;
-revoke execute on function "better_supabase"."assert_document_openable"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."assert_document_openable"(uuid, text, text)
+  from public, anon, authenticated;
 
 -- Cancel is refused while a live copy of this document exists. A lineage link
 -- (a payment of an order, a task from a case) takes nothing from it and does
 -- not hold it. A document pending approval can't be cancelled either.
-create or replace function "better_supabase"."assert_document_cancellable"(tenant uuid, doc_type text, doc_id text)
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assert_document_cancellable" (
+  tenant   uuid,
+  doc_type text,
+  doc_id   text
+)
+  returns void
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if exists (
     select 1 from "better_supabase"."document_links" x
@@ -402,15 +708,23 @@ begin
   perform "better_supabase"."assert_document_not_pending"(assert_document_cancellable.tenant, assert_document_cancellable.doc_type, assert_document_cancellable.doc_id);
 end;
 $$;
-revoke execute on function "better_supabase"."assert_document_cancellable"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."assert_document_cancellable"(uuid, text, text)
+  from public, anon, authenticated;
 
 -- Returns the quantities a cancelled document had taken from its sources.
-create or replace function "better_supabase"."release_links_for"(tenant uuid, doc_type text, doc_id text, reason text default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_links_for" (
+  tenant   uuid,
+  doc_type text,
+  doc_id   text,
+  reason   text default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_link "better_supabase"."document_links"%rowtype;
   v_count integer := 0;
@@ -422,7 +736,14 @@ begin
       returning x.*
   loop
     v_count := v_count + 1;
-    perform "better_supabase".emit_event('document_link.released', jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"), 'document-links/' || v_link."id"::text, (v_link."tenant_id")::text, null, 'better-supabase/document-links');
+    perform "better_supabase".emit_event(
+    'document_link.released',
+    jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"),
+    'document-links/' || v_link."id"::text,
+    (v_link."tenant_id")::text,
+    null,
+    'better-supabase/document-links'
+  );
   perform better_supabase.audit_event(
     event_type => 'document_link.released',
     category => 'data',
@@ -437,14 +758,17 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."release_links_for"(uuid, text, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."release_links_for"(uuid, text, text, text)
+  from public, anon, authenticated;
 
 -- Links are append-only: only a live link's release columns change, once.
 create or replace function "better_supabase"."document_links_guard"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'DELETE' then
     raise exception 'document links are append-only: release one instead of deleting it' using errcode = 'PT409', hint = 'DOCUMENT_LINKS_APPEND_ONLY';
@@ -457,7 +781,10 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."document_links_guard"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."document_links_guard"()
+  from public, anon, authenticated;
 
 -- A link to a source line can't take more than the line's quantity, with the
 -- type's tolerance, over its live links to documents of the same type: an
@@ -465,11 +792,11 @@ revoke execute on function "better_supabase"."document_links_guard"() from publi
 -- the other. The line is locked first, so two copies made at once queue
 -- instead of both passing.
 create or replace function "better_supabase"."document_links_check"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_quantity numeric;
   v_header uuid;
@@ -493,18 +820,21 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."document_links_check"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."document_links_check"()
+  from public, anon, authenticated;
 
 -- Row trigger on a header table: a status change to cancelled fails while a
 -- live document was copied from it, and otherwise hands the quantities it
 -- had taken back to its sources. Arguments: type, id, tenant and status
 -- columns, a json list of cancelled statuses.
 create or replace function "better_supabase"."document_links_cancel_guard"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_old jsonb := to_jsonb(old);
   v_new jsonb := to_jsonb(new);
@@ -519,36 +849,85 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."document_links_cancel_guard"() from public, anon, authenticated;
-create trigger "bsb_document_links_guard" before update or delete on "better_supabase"."document_links"
-  for each row execute function "better_supabase"."document_links_guard"();
-create trigger "bsb_document_links_check" before insert on "better_supabase"."document_links"
-  for each row execute function "better_supabase"."document_links_check"();
-create trigger "bsb_document_links_purchase_order" before update of "status" on "better_supabase"."purchase_orders"
-  for each row execute function "better_supabase"."document_links_cancel_guard"('purchase_order', 'id', 'tenant_id', 'status', '["cancelled"]');
-create trigger "bsb_document_links_order" before update of "status" on "better_supabase"."orders"
-  for each row execute function "better_supabase"."document_links_cancel_guard"('order', 'id', 'tenant_id', 'status', '["cancelled"]');
-create trigger "bsb_document_links_quote" before update of "status" on "better_supabase"."quotes"
-  for each row execute function "better_supabase"."document_links_cancel_guard"('quote', 'id', 'tenant_id', 'status', '["withdrawn"]');
-create trigger "bsb_document_links_invoice" before update of "status" on "better_supabase"."invoices"
-  for each row execute function "better_supabase"."document_links_cancel_guard"('invoice', 'id', 'tenant_id', 'status', '["void"]');
-create trigger "bsb_document_links_work_order" before update of "status" on "better_supabase"."work_orders"
-  for each row execute function "better_supabase"."document_links_cancel_guard"('work_order', 'id', 'tenant_id', 'status', '["cancelled"]');
-create trigger "bsb_document_links_shipment" before update of "status" on "better_supabase"."shipments"
-  for each row execute function "better_supabase"."document_links_cancel_guard"('shipment', 'id', 'tenant_id', 'status', '["cancelled"]');
-create trigger "bsb_document_links_payment" before update of "status" on "better_supabase"."payments"
-  for each row execute function "better_supabase"."document_links_cancel_guard"('payment', 'id', 'tenant_id', 'status', '["failed","cancelled"]');
+
+revoke execute
+  on function "better_supabase"."document_links_cancel_guard"()
+  from public, anon, authenticated;
+
+create trigger "bsb_document_links_guard"
+  before update or delete on "better_supabase"."document_links"
+  for each row
+  execute function "better_supabase"."document_links_guard"();
+
+create trigger "bsb_document_links_check"
+  before insert on "better_supabase"."document_links"
+  for each row
+  execute function "better_supabase"."document_links_check"();
+
+create trigger "bsb_document_links_purchase_order"
+  before update of "status" on "better_supabase"."purchase_orders"
+  for each row
+  execute function
+    "better_supabase"."document_links_cancel_guard"('purchase_order', 'id', 'tenant_id', 'status',
+    '["cancelled"]');
+
+create trigger "bsb_document_links_order"
+  before update of "status" on "better_supabase"."orders"
+  for each row
+  execute function
+    "better_supabase"."document_links_cancel_guard"('order', 'id', 'tenant_id', 'status',
+    '["cancelled"]');
+
+create trigger "bsb_document_links_quote"
+  before update of "status" on "better_supabase"."quotes"
+  for each row
+  execute function
+    "better_supabase"."document_links_cancel_guard"('quote', 'id', 'tenant_id', 'status',
+    '["withdrawn"]');
+
+create trigger "bsb_document_links_invoice"
+  before update of "status" on "better_supabase"."invoices"
+  for each row
+  execute function
+    "better_supabase"."document_links_cancel_guard"('invoice', 'id', 'tenant_id', 'status',
+    '["void"]');
+
+create trigger "bsb_document_links_work_order"
+  before update of "status" on "better_supabase"."work_orders"
+  for each row
+  execute function
+    "better_supabase"."document_links_cancel_guard"('work_order', 'id', 'tenant_id', 'status',
+    '["cancelled"]');
+
+create trigger "bsb_document_links_shipment"
+  before update of "status" on "better_supabase"."shipments"
+  for each row
+  execute function
+    "better_supabase"."document_links_cancel_guard"('shipment', 'id', 'tenant_id', 'status',
+    '["cancelled"]');
+
+create trigger "bsb_document_links_payment"
+  before update of "status" on "better_supabase"."payments"
+  for each row
+  execute function
+    "better_supabase"."document_links_cancel_guard"('payment', 'id', 'tenant_id', 'status',
+    '["failed","cancelled"]');
 
 -- The lines of a document with what was copied and what is open for copies to
 -- target_type. Without one, what the type that took the most has taken.
 
-create or replace function "better_supabase"."get_document_lines"(tenant uuid, doc_type text, doc_id text, target_type text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_document_lines" (
+  tenant      uuid,
+  doc_type    text,
+  doc_id      text,
+  target_type text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_header uuid;
@@ -695,8 +1074,14 @@ begin
   raise exception 'this document type has no settings in blocks.document-links.on' using errcode = '22023', hint = 'DOCUMENT_LINKS_TYPE_UNKNOWN';
 end;
 $$;
-revoke execute on function "better_supabase"."get_document_lines"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."get_document_lines"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."get_document_lines"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."get_document_lines"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Records that a document was made from another: the lines it took with their
 -- quantities, or the two headers. Every conversion of the installed blocks
@@ -705,12 +1090,21 @@ grant execute on function "better_supabase"."get_document_lines"(uuid, text, tex
 -- cancelled while the copy is live. kind lineage only remembers where the
 -- document came from, and adds nothing to a pair that is linked already. A pair
 -- of headers is linked once.
-create or replace function "better_supabase"."record_document_flow"(tenant uuid, source_type text, source_id text, target_type text, target_id text, lines jsonb default null, kind text default 'copy', amount bigint default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_document_flow" (
+  tenant      uuid,
+  source_type text,
+  source_id   text,
+  target_type text,
+  target_id   text,
+  lines       jsonb  default null,
+  kind        text   default 'copy',
+  amount      bigint default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_link "better_supabase"."document_links"%rowtype;
@@ -736,7 +1130,14 @@ begin
     insert into "better_supabase"."document_links" ("tenant_id", "source_type", "source_id", "source_line_id", "target_type", "target_id", "target_line_id", "quantity", "amount", "kind")
       values (tenant, record_document_flow.source_type, record_document_flow.source_id, null, record_document_flow.target_type, record_document_flow.target_id, null, null, record_document_flow.amount, record_document_flow.kind)
       returning * into v_link;
-    perform "better_supabase".emit_event('document_link.created', jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"), 'document-links/' || v_link."id"::text, (v_link."tenant_id")::text, null, 'better-supabase/document-links');
+    perform "better_supabase".emit_event(
+    'document_link.created',
+    jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"),
+    'document-links/' || v_link."id"::text,
+    (v_link."tenant_id")::text,
+    null,
+    'better-supabase/document-links'
+  );
   perform better_supabase.audit_event(
     event_type => 'document_link.created',
     category => 'data',
@@ -757,7 +1158,14 @@ begin
       values (tenant, record_document_flow.source_type, record_document_flow.source_id, nullif(v_line ->> 'sourceLineId', ''), record_document_flow.target_type, record_document_flow.target_id, nullif(v_line ->> 'targetLineId', ''),
         nullif(v_line ->> 'quantity', '')::numeric, nullif(v_line ->> 'amount', '')::bigint, record_document_flow.kind)
       returning * into v_link;
-    perform "better_supabase".emit_event('document_link.created', jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"), 'document-links/' || v_link."id"::text, (v_link."tenant_id")::text, null, 'better-supabase/document-links');
+    perform "better_supabase".emit_event(
+    'document_link.created',
+    jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"),
+    'document-links/' || v_link."id"::text,
+    (v_link."tenant_id")::text,
+    null,
+    'better-supabase/document-links'
+  );
   perform better_supabase.audit_event(
     event_type => 'document_link.created',
     category => 'data',
@@ -776,19 +1184,31 @@ begin
   return v_made;
 end;
 $$;
-revoke execute on function "better_supabase"."record_document_flow"(uuid, text, text, text, text, jsonb, text, bigint) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."record_document_flow"(uuid, text, text, text, text, jsonb, text, bigint)
+  from public, anon, authenticated;
 
 -- Links existing documents: header to header, or line to line with the
 -- quantity each line takes. Each line is { sourceLineId, targetLineId?,
 -- quantity, amount? }; without lines the link is between the headers. kind
 -- lineage only records where the target came from and takes no lines.
 
-create or replace function "better_supabase"."link_documents"(tenant uuid, source_type text, source_id text, target_type text, target_id text, lines jsonb default null, kind text default 'copy')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."link_documents" (
+  tenant      uuid,
+  source_type text,
+  source_id   text,
+  target_type text,
+  target_id   text,
+  lines       jsonb default null,
+  kind        text  default 'copy'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_header uuid;
 begin
@@ -808,20 +1228,33 @@ begin
   return "better_supabase"."record_document_flow"(link_documents.tenant, link_documents.source_type, link_documents.source_id, link_documents.target_type, link_documents.target_id, link_documents.lines, link_documents.kind);
 end;
 $$;
-revoke execute on function "better_supabase"."link_documents"(uuid, text, text, text, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."link_documents"(uuid, text, text, text, text, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."link_documents"(uuid, text, text, text, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."link_documents"(uuid, text, text, text, text, jsonb, text)
+  to authenticated, service_role;
 
 -- Copy to: makes a draft of the target type with the chosen quantities, by
 -- the build function of blocks.document-links.on, and writes the links in the
 -- same transaction. Without lines it copies every line's open quantity. It
 -- runs as the caller, so the build function creates the draft under the
 -- caller's own row level security; the links go through link_documents.
-create or replace function "better_supabase"."copy_document"(tenant uuid, source_type text, source_id text, target_type text, lines jsonb default null, params jsonb default '{}')
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."copy_document" (
+  tenant      uuid,
+  source_type text,
+  source_id   text,
+  target_type text,
+  lines       jsonb default null,
+  params      jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_lines jsonb;
@@ -852,17 +1285,28 @@ begin
   return jsonb_build_object('targetType', copy_document.target_type, 'targetId', v_target, 'links', v_links);
 end;
 $$;
-revoke execute on function "better_supabase"."copy_document"(uuid, text, text, text, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."copy_document"(uuid, text, text, text, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."copy_document"(uuid, text, text, text, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."copy_document"(uuid, text, text, text, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Hands the quantities a target document took back to its sources, as when
 -- the target is cancelled outside a status the module watches.
-create or replace function "better_supabase"."release_document_links"(tenant uuid, target_type text, target_id text, reason text default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_document_links" (
+  tenant      uuid,
+  target_type text,
+  target_id   text,
+  reason      text default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', release_document_links.tenant, 'document_links.link'), false)) then
     raise exception 'not allowed to release document links' using errcode = '42501', hint = 'DOCUMENT_LINKS_FORBIDDEN';
@@ -870,17 +1314,28 @@ begin
   return "better_supabase"."release_links_for"(release_document_links.tenant, release_document_links.target_type, release_document_links.target_id, release_document_links.reason);
 end;
 $$;
-revoke execute on function "better_supabase"."release_document_links"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."release_document_links"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."release_document_links"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."release_document_links"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Closes a document: no more copies, no ledger or stock effect, the copies
 -- already made stay as they are. A closed document can be reopened.
-create or replace function "better_supabase"."close_document"(tenant uuid, doc_type text, doc_id text, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_document" (
+  tenant   uuid,
+  doc_type text,
+  doc_id   text,
+  reason   text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_closure "better_supabase"."document_closures"%rowtype;
@@ -903,7 +1358,14 @@ begin
       set "closed_at" = now(), "closed_by" = auth.uid(), "close_reason" = excluded."close_reason",
         "reopened_at" = null, "reopened_by" = null
     returning * into v_closure;
-  perform "better_supabase".emit_event('document_closure.closed', jsonb_build_object('organizationId', v_closure."tenant_id", 'id', v_closure."id", 'documentType', v_closure."document_type", 'documentId', v_closure."document_id", 'reason', v_closure."close_reason"), 'document-closures/' || v_closure."id"::text, (v_closure."tenant_id")::text, null, 'better-supabase/document-links');
+  perform "better_supabase".emit_event(
+    'document_closure.closed',
+    jsonb_build_object('organizationId', v_closure."tenant_id", 'id', v_closure."id", 'documentType', v_closure."document_type", 'documentId', v_closure."document_id", 'reason', v_closure."close_reason"),
+    'document-closures/' || v_closure."id"::text,
+    (v_closure."tenant_id")::text,
+    null,
+    'better-supabase/document-links'
+  );
   perform better_supabase.audit_event(
     event_type => 'document_closure.closed',
     category => 'data',
@@ -919,15 +1381,25 @@ begin
       'reopenedAt', v_closure."reopened_at", 'reopenedBy', v_closure."reopened_by");
 end;
 $$;
-revoke execute on function "better_supabase"."close_document"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."close_document"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."reopen_document"(tenant uuid, doc_type text, doc_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."close_document"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."close_document"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."reopen_document" (
+  tenant   uuid,
+  doc_type text,
+  doc_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_closure "better_supabase"."document_closures"%rowtype;
@@ -945,7 +1417,14 @@ begin
   if not found then
     raise exception 'this document is not closed' using errcode = 'PT409', hint = 'DOCUMENT_LINKS_NOT_CLOSED';
   end if;
-  perform "better_supabase".emit_event('document_closure.reopened', jsonb_build_object('organizationId', v_closure."tenant_id", 'id', v_closure."id", 'documentType', v_closure."document_type", 'documentId', v_closure."document_id", 'reason', v_closure."close_reason"), 'document-closures/' || v_closure."id"::text, (v_closure."tenant_id")::text, null, 'better-supabase/document-links');
+  perform "better_supabase".emit_event(
+    'document_closure.reopened',
+    jsonb_build_object('organizationId', v_closure."tenant_id", 'id', v_closure."id", 'documentType', v_closure."document_type", 'documentId', v_closure."document_id", 'reason', v_closure."close_reason"),
+    'document-closures/' || v_closure."id"::text,
+    (v_closure."tenant_id")::text,
+    null,
+    'better-supabase/document-links'
+  );
   perform better_supabase.audit_event(
     event_type => 'document_closure.reopened',
     category => 'data',
@@ -961,16 +1440,24 @@ begin
       'reopenedAt', v_closure."reopened_at", 'reopenedBy', v_closure."reopened_by");
 end;
 $$;
-revoke execute on function "better_supabase"."reopen_document"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."reopen_document"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_document_closure"(tenant uuid, doc_type text, doc_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."reopen_document"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."reopen_document"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_document_closure" (
+  tenant   uuid,
+  doc_type text,
+  doc_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_closure "better_supabase"."document_closures"%rowtype;
@@ -990,17 +1477,25 @@ begin
       'reopenedAt', v_closure."reopened_at", 'reopenedBy', v_closure."reopened_by");
 end;
 $$;
-revoke execute on function "better_supabase"."get_document_closure"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."get_document_closure"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."get_document_closure"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."get_document_closure"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The document types of which the caller may read none in this organization.
-create or replace function "better_supabase"."hidden_document_types"(tenant uuid)
-returns text[]
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."hidden_document_types" (
+  tenant uuid
+)
+  returns text[]
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_hidden text[] := '{}';
 begin
@@ -1172,19 +1667,26 @@ begin
   return v_hidden;
 end;
 $$;
-revoke execute on function "better_supabase"."hidden_document_types"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."hidden_document_types"(uuid)
+  from public, anon, authenticated;
 
 -- Whether the caller can read this document of the organization. It runs as
 -- the caller, so the document's own row level security answers. A type no
 -- block owns and config.recordTypes does not name is never readable here, and
 -- neither is a table the caller has no select on.
-create or replace function "better_supabase"."document_readable"(tenant uuid, doc_type text, doc_id text)
-returns boolean
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."document_readable" (
+  tenant   uuid,
+  doc_type text,
+  doc_id   text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if document_readable.doc_type = 'purchase_order' then
     return exists (select 1 from "better_supabase"."purchase_orders" x where x."id" = better_supabase.try_column_type(document_readable.doc_id, (null::"better_supabase"."purchase_orders")."id") and x."tenant_id" = document_readable.tenant);
@@ -1313,19 +1815,28 @@ exception when insufficient_privilege then
   return false;
 end;
 $$;
+
 revoke execute on function "better_supabase"."document_readable"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."document_readable"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."document_readable"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The documents one step from a document: what it was made from (sources) or
 -- what was made from it (targets). A pair with several links is one entry,
 -- released once all of them are.
-create or replace function "better_supabase"."document_neighbors"(tenant uuid, doc_type text, doc_id text, direction text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."document_neighbors" (
+  tenant    uuid,
+  doc_type  text,
+  doc_id    text,
+  direction text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_hidden text[];
 begin
@@ -1350,21 +1861,33 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."document_neighbors"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."document_neighbors"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."document_neighbors"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."document_neighbors"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- The chain a document belongs to, nearest first: direction is sources (what
 -- it was made from), targets (what was made from it) or both. Every document
 -- in it is one the caller can read. The walk stops at a document they can't,
 -- and says nothing about it or about what lies behind it. truncated says that
 -- the caller can read more than the trace returned.
-create or replace function "better_supabase"."trace_document"(tenant uuid, doc_type text, doc_id text, direction text default 'sources', max_depth integer default 20)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."trace_document" (
+  tenant    uuid,
+  doc_type  text,
+  doc_id    text,
+  direction text    default 'sources',
+  max_depth integer default 20
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_documents jsonb := '[]'::jsonb;
   v_seen text[] := array[trace_document.doc_type || ':' || trace_document.doc_id];
@@ -1416,20 +1939,29 @@ begin
   return jsonb_build_object('documents', v_documents, 'truncated', v_truncated);
 end;
 $$;
-revoke execute on function "better_supabase"."trace_document"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."trace_document"(uuid, text, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."trace_document"(uuid, text, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."trace_document"(uuid, text, text, text, integer)
+  to authenticated, service_role;
 
 -- Links, latest first, without those that name a kind of document the caller
 -- may not read. filters is { sourceType, sourceId, targetType, targetId, kind
 -- (each a value or a list), live, search, sort, direction, facet, count,
 -- limit, after, paged, total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_document_links"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_document_links" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_document_links.filters, '{}'::jsonb);
@@ -1464,12 +1996,82 @@ begin
       select (case v_facet when 'sourceType' then (x."source_type")::text when 'targetType' then (x."target_type")::text end) as v
       from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
-        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
-        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sourceType' is not null
+        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceType') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceType') = 0
+        )
+      )
+      or (x."source_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
+        else array[v_filters ->> 'sourceType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetType' is not null
+        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetType') = 'array'
+          and jsonb_array_length(v_filters -> 'targetType') = 0
+        )
+      )
+      or (x."target_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
+        else array[v_filters ->> 'targetType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetId' is not null
+        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetId') = 'array'
+          and jsonb_array_length(v_filters -> 'targetId') = 0
+        )
+      )
+      or (x."target_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
+        else array[v_filters ->> 'targetId']
+      end)::text[])
+    )
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
       limit v_total_cap + 1
@@ -1486,12 +2088,82 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
-        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
-        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sourceType' is not null
+        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceType') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceType') = 0
+        )
+      )
+      or (x."source_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
+        else array[v_filters ->> 'sourceType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetType' is not null
+        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetType') = 'array'
+          and jsonb_array_length(v_filters -> 'targetType') = 0
+        )
+      )
+      or (x."target_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
+        else array[v_filters ->> 'targetType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetId' is not null
+        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetId') = 'array'
+          and jsonb_array_length(v_filters -> 'targetId') = 0
+        )
+      )
+      or (x."target_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
+        else array[v_filters ->> 'targetId']
+      end)::text[])
+    )
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
       limit v_total_cap + 1
@@ -1520,12 +2192,82 @@ begin
     from (
       select * from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
-        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
-        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sourceType' is not null
+        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceType') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceType') = 0
+        )
+      )
+      or (x."source_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
+        else array[v_filters ->> 'sourceType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetType' is not null
+        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetType') = 'array'
+          and jsonb_array_length(v_filters -> 'targetType') = 0
+        )
+      )
+      or (x."target_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
+        else array[v_filters ->> 'targetType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetId' is not null
+        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetId') = 'array'
+          and jsonb_array_length(v_filters -> 'targetId') = 0
+        )
+      )
+      or (x."target_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
+        else array[v_filters ->> 'targetId']
+      end)::text[])
+    )
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1549,15 +2291,91 @@ begin
     from (
       select * from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
-        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
-        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sourceType' is not null
+        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceType') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceType') = 0
+        )
+      )
+      or (x."source_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
+        else array[v_filters ->> 'sourceType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetType' is not null
+        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetType') = 'array'
+          and jsonb_array_length(v_filters -> 'targetType') = 0
+        )
+      )
+      or (x."target_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
+        else array[v_filters ->> 'targetType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetId' is not null
+        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetId') = 'array'
+          and jsonb_array_length(v_filters -> 'targetId') = 0
+        )
+      )
+      or (x."target_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
+        else array[v_filters ->> 'targetId']
+      end)::text[])
+    )
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1578,12 +2396,82 @@ begin
     from (
       select * from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
-        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
-        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sourceType' is not null
+        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceType') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceType') = 0
+        )
+      )
+      or (x."source_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
+        else array[v_filters ->> 'sourceType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetType' is not null
+        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetType') = 'array'
+          and jsonb_array_length(v_filters -> 'targetType') = 0
+        )
+      )
+      or (x."target_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
+        else array[v_filters ->> 'targetType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetId' is not null
+        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetId') = 'array'
+          and jsonb_array_length(v_filters -> 'targetId') = 0
+        )
+      )
+      or (x."target_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
+        else array[v_filters ->> 'targetId']
+      end)::text[])
+    )
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1607,15 +2495,91 @@ begin
     from (
       select * from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
-        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
-        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sourceType' is not null
+        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceType') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceType') = 0
+        )
+      )
+      or (x."source_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
+        else array[v_filters ->> 'sourceType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetType' is not null
+        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetType') = 'array'
+          and jsonb_array_length(v_filters -> 'targetType') = 0
+        )
+      )
+      or (x."target_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
+        else array[v_filters ->> 'targetType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetId' is not null
+        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetId') = 'array'
+          and jsonb_array_length(v_filters -> 'targetId') = 0
+        )
+      )
+      or (x."target_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
+        else array[v_filters ->> 'targetId']
+      end)::text[])
+    )
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1628,12 +2592,82 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
-        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
-        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sourceType' is not null
+        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceType') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceType') = 0
+        )
+      )
+      or (x."source_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
+        else array[v_filters ->> 'sourceType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetType' is not null
+        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetType') = 'array'
+          and jsonb_array_length(v_filters -> 'targetType') = 0
+        )
+      )
+      or (x."target_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
+        else array[v_filters ->> 'targetType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'targetId' is not null
+        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'targetId') = 'array'
+          and jsonb_array_length(v_filters -> 'targetId') = 0
+        )
+      )
+      or (x."target_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
+        else array[v_filters ->> 'targetId']
+      end)::text[])
+    )
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
       limit v_total_cap + 1
@@ -1644,146 +2678,286 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_document_links"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_document_links"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_document_links"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."document_links" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."document_links"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_links.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."document_links" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."document_links"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."document_links" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."document_links"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."document_links" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."document_links"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."document_closures" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."document_closures"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_links.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."document_closures" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."document_closures"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."document_closures" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."document_closures"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."document_closures"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_link","event_prefix":"document_link"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_closures deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_closure","event_prefix":"document_closure"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.document_links deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_link","event_prefix":"document_link"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.document_closures deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_closure","event_prefix":"document_closure"}');
 
 -- blocks.document-links.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."build_target"(tenant uuid, source_type text, source_id text, target_type text, lines jsonb, params jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."build_target"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."build_target"(uuid, text, text, text, jsonb, jsonb) from public, anon;
-grant execute on function "api"."build_target"(uuid, text, text, text, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."build_target" (
+  tenant      uuid,
+  source_type text,
+  source_id   text,
+  target_type text,
+  lines       jsonb,
+  params      jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."build_target"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."get_document_lines"(tenant uuid, doc_type text, doc_id text, target_type text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_document_lines"($1, $2, $3, $4) $$;
+revoke execute
+  on function "api"."build_target"(uuid, text, text, text, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."build_target"(uuid, text, text, text, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_document_lines" (
+  tenant      uuid,
+  doc_type    text,
+  doc_id      text,
+  target_type text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_document_lines"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."get_document_lines"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."get_document_lines"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."link_documents"(tenant uuid, source_type text, source_id text, target_type text, target_id text, lines jsonb default null, kind text default 'copy')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."link_documents"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."link_documents"(uuid, text, text, text, text, jsonb, text) from public, anon;
-grant execute on function "api"."link_documents"(uuid, text, text, text, text, jsonb, text) to authenticated, service_role;
+grant execute
+  on function "api"."get_document_lines"(uuid, text, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."copy_document"(tenant uuid, source_type text, source_id text, target_type text, lines jsonb default null, params jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."copy_document"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."copy_document"(uuid, text, text, text, jsonb, jsonb) from public, anon;
-grant execute on function "api"."copy_document"(uuid, text, text, text, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."link_documents" (
+  tenant      uuid,
+  source_type text,
+  source_id   text,
+  target_type text,
+  target_id   text,
+  lines       jsonb default null,
+  kind        text  default 'copy'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."link_documents"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."release_document_links"(tenant uuid, target_type text, target_id text, reason text default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_document_links"($1, $2, $3, $4) $$;
+revoke execute
+  on function "api"."link_documents"(uuid, text, text, text, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "api"."link_documents"(uuid, text, text, text, text, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."copy_document" (
+  tenant      uuid,
+  source_type text,
+  source_id   text,
+  target_type text,
+  lines       jsonb default null,
+  params      jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."copy_document"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."copy_document"(uuid, text, text, text, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."copy_document"(uuid, text, text, text, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."release_document_links" (
+  tenant      uuid,
+  target_type text,
+  target_id   text,
+  reason      text default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_document_links"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."release_document_links"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."release_document_links"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."close_document"(tenant uuid, doc_type text, doc_id text, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_document"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."release_document_links"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."close_document" (
+  tenant   uuid,
+  doc_type text,
+  doc_id   text,
+  reason   text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_document"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."close_document"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."close_document"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."reopen_document"(tenant uuid, doc_type text, doc_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reopen_document"($1, $2, $3) $$;
+grant execute
+  on function "api"."close_document"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."reopen_document" (
+  tenant   uuid,
+  doc_type text,
+  doc_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reopen_document"($1, $2, $3) $$;
+
 revoke execute on function "api"."reopen_document"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."reopen_document"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."get_document_closure"(tenant uuid, doc_type text, doc_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_document_closure"($1, $2, $3) $$;
+create or replace function "api"."get_document_closure" (
+  tenant   uuid,
+  doc_type text,
+  doc_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_document_closure"($1, $2, $3) $$;
+
 revoke execute on function "api"."get_document_closure"(uuid, text, text) from public, anon;
-grant execute on function "api"."get_document_closure"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."trace_document"(tenant uuid, doc_type text, doc_id text, direction text default 'sources', max_depth integer default 20)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."trace_document"($1, $2, $3, $4, $5) $$;
+grant execute
+  on function "api"."get_document_closure"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."trace_document" (
+  tenant    uuid,
+  doc_type  text,
+  doc_id    text,
+  direction text    default 'sources',
+  max_depth integer default 20
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."trace_document"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."trace_document"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "api"."trace_document"(uuid, text, text, text, integer) to authenticated, service_role;
 
-create or replace function "api"."list_document_links"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_document_links"($1, $2) $$;
+grant execute
+  on function "api"."trace_document"(uuid, text, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."list_document_links" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_document_links"($1, $2) $$;
+
 revoke execute on function "api"."list_document_links"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_document_links"(uuid, jsonb) to authenticated, service_role;

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
--- @bsb-hash sha256:febd245d3808891bb8e7d800204a29abebe3fd8440662cf258ebed60a1263987
+-- @bsb-hash sha256:7a337e99eebf45978dea1a036fc3088ad887982c5d84275e490ef26dea5bdf78
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -474,8 +474,29 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text end) as v
       from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -490,8 +511,29 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -518,8 +560,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -541,9 +604,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -564,8 +654,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -587,9 +698,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -610,8 +748,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
       limit v_limit + 1
@@ -633,9 +792,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -648,8 +834,29 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -955,10 +1162,66 @@ begin
       select (case v_facet when 'status' then ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text end) as v
       from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -973,10 +1236,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1000,11 +1319,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1022,10 +1403,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -1044,11 +1481,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1066,10 +1565,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -1083,10 +1638,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1322,7 +1933,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
--- @bsb-hash sha256:b910496e4ad7310b8d47a23e1789436bc8574823c38ce424a0800f52da5d9d33
+-- @bsb-hash sha256:5f6ca6e526b07d86b4727a0f0a47eb6191da43befff75a9eba19e420e011ba6a
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1709,7 +2320,14 @@ begin
     end if;
   end if;
   if v_old."id" is null then
-    perform "better_supabase".emit_event('sequence.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"), 'sequences/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sequences');
+    perform "better_supabase".emit_event(
+    'sequence.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"),
+    'sequences/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sequences'
+  );
   perform better_supabase.audit_event(
     event_type => 'sequence.created',
     category => 'data',
@@ -1721,7 +2339,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status")
   );
   else
-    perform "better_supabase".emit_event('sequence.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"), 'sequences/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sequences');
+    perform "better_supabase".emit_event(
+    'sequence.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"),
+    'sequences/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sequences'
+  );
   perform better_supabase.audit_event(
     event_type => 'sequence.updated',
     category => 'data',
@@ -1819,8 +2444,29 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text end) as v
       from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1835,8 +2481,29 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1863,8 +2530,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -1886,9 +2574,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1909,8 +2624,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -1932,9 +2668,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1955,8 +2718,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
       limit v_limit + 1
@@ -1978,9 +2762,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1993,8 +2804,29 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -2055,7 +2887,14 @@ begin
   end if;
   delete from "better_supabase"."enrollments" x where x."tenant_id" = v_row."tenant_id" and x."program" = ('sequence:' || v_row."id"::text);
   delete from "better_supabase"."sequences" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('sequence.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"), 'sequences/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sequences');
+  perform "better_supabase".emit_event(
+    'sequence.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"),
+    'sequences/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sequences'
+  );
   perform better_supabase.audit_event(
     event_type => 'sequence.deleted',
     category => 'data',
@@ -2335,10 +3174,66 @@ begin
       select (case v_facet when 'status' then ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text end) as v
       from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -2353,10 +3248,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -2380,11 +3331,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2402,10 +3415,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -2424,11 +3493,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2446,10 +3577,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -2463,10 +3650,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -2788,7 +4031,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
--- @bsb-hash sha256:b695391e0c1105007683fa07cd684c75b00a6fd33c5ae4762ac9a125d9cb1021
+-- @bsb-hash sha256:2c49367131f0d6bd87f2558f9748f481e98779b4bc10950e1c7d04bb775cca34
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3266,8 +4509,29 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text end) as v
       from "app_private"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -3282,8 +4546,29 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -3310,8 +4595,29 @@ begin
     from (
       select * from "app_private"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -3333,9 +4639,36 @@ begin
     from (
       select * from "app_private"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3356,8 +4689,29 @@ begin
     from (
       select * from "app_private"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -3379,9 +4733,36 @@ begin
     from (
       select * from "app_private"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3402,8 +4783,29 @@ begin
     from (
       select * from "app_private"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
       limit v_limit + 1
@@ -3425,9 +4827,36 @@ begin
     from (
       select * from "app_private"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3440,8 +4869,29 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -3747,10 +5197,66 @@ begin
       select (case v_facet when 'status' then ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text end) as v
       from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -3765,10 +5271,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -3792,11 +5354,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3814,10 +5438,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -3836,11 +5516,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3858,10 +5600,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -3875,10 +5673,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -4114,7 +5968,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
--- @bsb-hash sha256:4e03fb201d614929c8f87f2db62d9beb46dd1e6b43e4d4267d607a99ad223965
+-- @bsb-hash sha256:fd3a1a4c2dc10d517516bb2f1ba5e1d5b17dcf9f4f0d5acf633eb6edd24710f6
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4587,8 +6441,29 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text end) as v
       from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -4603,8 +6478,29 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -4631,8 +6527,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -4654,9 +6571,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4677,8 +6621,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -4700,9 +6665,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4723,8 +6715,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
       limit v_limit + 1
@@ -4746,9 +6759,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4761,8 +6801,29 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -5068,10 +7129,66 @@ begin
       select (case v_facet when 'status' then ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text end) as v
       from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -5086,10 +7203,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -5113,11 +7286,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5135,10 +7370,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -5157,11 +7448,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5179,10 +7532,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -5196,10 +7605,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -5562,7 +8027,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
--- @bsb-hash sha256:06161702df5fd3a430b6a791366d5e481aabbcd93f93ee94e8b2ee21be03a9af
+-- @bsb-hash sha256:19dcdd85adfe7733afdc7373344dde8cf7d36b29ee0d07255e7ce34a5b0f419a
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6028,8 +8493,29 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text end) as v
       from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -6044,8 +8530,29 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -6072,8 +8579,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -6095,9 +8623,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6118,8 +8673,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -6141,9 +8717,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6164,8 +8767,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
       limit v_limit + 1
@@ -6187,9 +8811,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6202,8 +8853,29 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sequences" x
       where x."tenant_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -6509,10 +9181,66 @@ begin
       select (case v_facet when 'status' then ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text end) as v
       from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -6527,10 +9255,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -6554,11 +9338,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6576,10 +9422,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -6598,11 +9500,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6620,10 +9584,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -6637,10 +9657,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -6876,7 +9952,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
--- @bsb-hash sha256:2f795bf692312edb706002e70813c2614ea41c32a42626add556775a16837138
+-- @bsb-hash sha256:9b923ae8ec1f123d8f6f91faf32a33efbe527e49852508586f1ef3db48e2caf0
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7349,8 +10425,29 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text end) as v
       from "better_supabase"."sequences" x
       where x."org_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -7365,8 +10462,29 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sequences" x
       where x."org_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -7393,8 +10511,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."org_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -7416,9 +10555,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."org_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7439,8 +10605,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."org_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -7462,9 +10649,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."org_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7485,8 +10699,29 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."org_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
       limit v_limit + 1
@@ -7508,9 +10743,36 @@ begin
     from (
       select * from "better_supabase"."sequences" x
       where x."org_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7523,8 +10785,29 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sequences" x
       where x."org_id" = page_sequences.tenant
-        and ((v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text <> 'archived')
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and ((
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      ) or x."status"::text <> 'archived')
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -7830,10 +11113,66 @@ begin
       select (case v_facet when 'status' then ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text end) as v
       from "better_supabase"."enrollments" x
       where x."org_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -7848,10 +11187,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."org_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -7875,11 +11270,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."org_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -7897,10 +11354,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."org_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -7919,11 +11432,73 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."org_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."enrolled_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" > (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -7941,10 +11516,66 @@ begin
     from (
       select * from "better_supabase"."enrollments" x
       where x."org_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
       limit v_limit + 1
@@ -7958,10 +11589,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."enrollments" x
       where x."org_id" = page_sequence_enrollments.tenant and x."sequence_id" is not null
-        and (not (v_filters -> 'sequenceId' is not null and jsonb_typeof(v_filters -> 'sequenceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sequenceId') = 'array' and jsonb_array_length(v_filters -> 'sequenceId') = 0)) or x."sequence_id"::text = any((case when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sequenceId')) else array[v_filters ->> 'sequenceId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'sequenceId' is not null
+        and jsonb_typeof(v_filters -> 'sequenceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sequenceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sequenceId') = 0
+        )
+      )
+      or x."sequence_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'sequenceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sequenceId'))
+        else array[v_filters ->> 'sequenceId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;

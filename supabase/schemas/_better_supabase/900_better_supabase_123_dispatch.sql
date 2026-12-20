@@ -1,6 +1,6 @@
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:3cb6e4752efd3a06108aaeaf1bcd6c0ed5fec09a05e8088ab63b965c7275de81
+-- @bsb-hash sha256:25a6d79111413839d727609b360cf0f765da92895fa99897b3157e929ff2f300
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,262 +13,449 @@
 -- asset or a record, scheduled into a technician's slot and worked through
 -- en route, on site and done.
 create table "better_supabase"."work_orders" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "title" text not null constraint bsb_work_orders_title_check check (length("title") >= 1 and length("title") <= 200),
-  "description" text constraint bsb_work_orders_description_check check ("description" is null or length("description") <= 10000),
-  "priority" text not null default 'normal' constraint bsb_work_orders_priority_check check ("priority" in ('low', 'normal', 'high', 'urgent')),
-  "status" text not null default 'unscheduled' constraint bsb_work_orders_status_check check ("status" in ('unscheduled', 'scheduled', 'en_route', 'on_site', 'done', 'cancelled')),
-  "technician_id" uuid references auth.users (id) on delete set null,
-  "starts_at" timestamptz,
-  "ends_at" timestamptz,
-  "location_id" uuid,
-  "asset_id" uuid,
-  "booking_id" uuid,
-  "subject_type" text constraint bsb_work_orders_subject_type_check check ("subject_type" is null or "subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "subject_id" text constraint bsb_work_orders_subject_id_check check ("subject_id" is null or length("subject_id") >= 1 and length("subject_id") <= 200),
-  "address" text constraint bsb_work_orders_address_check check ("address" is null or length("address") >= 1 and length("address") <= 500),
-  "en_route_at" timestamptz,
-  "arrived_at" timestamptz,
-  "completed_at" timestamptz,
-  "cancelled_at" timestamptz,
-  "cancel_reason" text constraint bsb_work_orders_cancel_reason_check check ("cancel_reason" is null or length("cancel_reason") <= 1000),
-  "completion_note" text constraint bsb_work_orders_completion_note_check check ("completion_note" is null or length("completion_note") <= 10000),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "title"           text        not null constraint bsb_work_orders_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "description"     text        constraint bsb_work_orders_description_check
+    check ("description" is null or length("description") <= 10000),
+  "priority"        text        not null default 'normal' constraint bsb_work_orders_priority_check
+    check ("priority" in ('low', 'normal', 'high', 'urgent')),
+  "status"          text        not null default 'unscheduled'
+    constraint bsb_work_orders_status_check
+    check ("status" in ('unscheduled', 'scheduled', 'en_route', 'on_site', 'done', 'cancelled')),
+  "technician_id"   uuid        references auth.users (id) on delete set null,
+  "starts_at"       timestamptz,
+  "ends_at"         timestamptz,
+  "location_id"     uuid,
+  "asset_id"        uuid,
+  "booking_id"      uuid,
+  "subject_type"    text        constraint bsb_work_orders_subject_type_check
+    check ("subject_type" is null or "subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "subject_id"      text        constraint bsb_work_orders_subject_id_check
+    check ("subject_id" is null or length("subject_id") >= 1 and length("subject_id") <= 200),
+  "address"         text        constraint bsb_work_orders_address_check
+    check ("address" is null or length("address") >= 1 and length("address") <= 500),
+  "en_route_at"     timestamptz,
+  "arrived_at"      timestamptz,
+  "completed_at"    timestamptz,
+  "cancelled_at"    timestamptz,
+  "cancel_reason"   text        constraint bsb_work_orders_cancel_reason_check
+    check ("cancel_reason" is null or length("cancel_reason") <= 1000),
+  "completion_note" text        constraint bsb_work_orders_completion_note_check
+    check ("completion_note" is null or length("completion_note") <= 10000),
+  "created_by"      uuid,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   constraint bsb_work_orders_check check (("subject_type" is null) = ("subject_id" is null)),
   constraint bsb_work_orders_check1 check (("starts_at" is null) = ("ends_at" is null)),
   constraint bsb_work_orders_check2 check ("ends_at" is null or "ends_at" > "starts_at"),
-  constraint bsb_work_orders_check3 check ("status" not in ('scheduled', 'en_route', 'on_site') or ("technician_id" is not null and "starts_at" is not null))
+  constraint bsb_work_orders_check3 check ("status"
+    not in ('scheduled', 'en_route', 'on_site') or ("technician_id" is not null and "starts_at" is
+    not null))
 );
-create index "work_orders_tenant_idx" on "better_supabase"."work_orders" ("tenant_id", "created_at" desc, "id" desc);
-create index "work_orders_slot_idx" on "better_supabase"."work_orders" ("technician_id", "starts_at") where "starts_at" is not null;
-create index "work_orders_board_idx" on "better_supabase"."work_orders" ("tenant_id", "starts_at") where "starts_at" is not null;
-create index "work_orders_backlog_idx" on "better_supabase"."work_orders" ("tenant_id", "created_at") where "status" = 'unscheduled';
+
+create index "work_orders_tenant_idx"
+  on "better_supabase"."work_orders" ("tenant_id", "created_at" desc, "id" desc);
+
+create index "work_orders_slot_idx"
+  on "better_supabase"."work_orders" ("technician_id", "starts_at")
+  where "starts_at" is not null;
+
+create index "work_orders_board_idx" on "better_supabase"."work_orders" ("tenant_id", "starts_at")
+  where "starts_at" is not null;
+
+create index "work_orders_backlog_idx"
+  on "better_supabase"."work_orders" ("tenant_id", "created_at")
+  where "status" = 'unscheduled';
+
 create index "work_orders_location_idx" on "better_supabase"."work_orders" ("location_id");
+
 create index "work_orders_asset_idx" on "better_supabase"."work_orders" ("asset_id");
+
 create index "work_orders_booking_idx" on "better_supabase"."work_orders" ("booking_id");
-create index "work_orders_subject_idx" on "better_supabase"."work_orders" ("tenant_id", "subject_type", "subject_id");
-alter table "better_supabase"."work_orders" enable row level security;
+
+create index "work_orders_subject_idx"
+  on "better_supabase"."work_orders" ("tenant_id", "subject_type", "subject_id");
+
+alter table "better_supabase"."work_orders"
+  enable row level security;
+
 revoke all on "better_supabase"."work_orders" from public, anon, authenticated;
+
 grant select on "better_supabase"."work_orders" to authenticated;
+
 grant all on "better_supabase"."work_orders" to service_role;
+
 create policy bsb_work_orders_read on "better_supabase"."work_orders"
-  for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+  for select
+  to authenticated
+  using
+    ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('dispatch.read'))));
+
 -- A technician's plan for one day: the work orders in the order they drive to
 -- them.
 create table "better_supabase"."dispatch_routes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "technician_id" uuid not null references auth.users (id) on delete cascade,
-  "route_date" date not null,
-  "planned_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  "source" text not null default 'manual' constraint bsb_dispatch_routes_source_check check ("source" in ('manual', 'optimizer')),
-  "optimizer" text constraint bsb_dispatch_routes_optimizer_check check ("optimizer" is null or length("optimizer") <= 100),
-  "optimized_at" timestamptz,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "technician_id" uuid        not null references auth.users (id) on delete cascade,
+  "route_date"    date        not null,
+  "planned_by"    uuid,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
+  "source"        text        not null default 'manual' constraint bsb_dispatch_routes_source_check
+    check ("source" in ('manual', 'optimizer')),
+  "optimizer"     text        constraint bsb_dispatch_routes_optimizer_check
+    check ("optimizer" is null or length("optimizer") <= 100),
+  "optimized_at"  timestamptz,
   unique ("tenant_id", "technician_id", "route_date")
 );
+
 -- A route is manual until an optimizer plans it; a manual plan wins over the
 -- optimizer until it is re-run on purpose.
 
-create index "dispatch_routes_technician_idx" on "better_supabase"."dispatch_routes" ("technician_id", "route_date");
-alter table "better_supabase"."dispatch_routes" enable row level security;
+create index "dispatch_routes_technician_idx"
+  on "better_supabase"."dispatch_routes" ("technician_id", "route_date");
+
+alter table "better_supabase"."dispatch_routes"
+  enable row level security;
+
 revoke all on "better_supabase"."dispatch_routes" from public, anon, authenticated;
+
 grant select on "better_supabase"."dispatch_routes" to authenticated;
+
 grant all on "better_supabase"."dispatch_routes" to service_role;
+
 create policy bsb_dispatch_routes_read on "better_supabase"."dispatch_routes"
-  for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+  for select
+  to authenticated
+  using
+    ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('dispatch.read'))));
+
 create table "better_supabase"."dispatch_route_stops" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "route_id" uuid not null references "better_supabase"."dispatch_routes" ("id") on delete cascade,
-  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
-  "position" integer not null constraint bsb_dispatch_route_stops_position_check check ("position" >= 1),
-  "travel_seconds" integer constraint bsb_dispatch_route_stops_travel_seconds_check check ("travel_seconds" is null or "travel_seconds" >= 0),
-  "travel_meters" integer constraint bsb_dispatch_route_stops_travel_meters_check check ("travel_meters" is null or "travel_meters" >= 0),
-  "arrive_at" timestamptz,
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "route_id"       uuid        not null references "better_supabase"."dispatch_routes" ("id")
+    on delete cascade,
+  "work_order_id"  uuid        not null references "better_supabase"."work_orders" ("id")
+    on delete cascade,
+  "position"       integer     not null constraint bsb_dispatch_route_stops_position_check
+    check ("position" >= 1),
+  "travel_seconds" integer     constraint bsb_dispatch_route_stops_travel_seconds_check
+    check ("travel_seconds" is null or "travel_seconds" >= 0),
+  "travel_meters"  integer     constraint bsb_dispatch_route_stops_travel_meters_check
+    check ("travel_meters" is null or "travel_meters" >= 0),
+  "arrive_at"      timestamptz,
   unique ("route_id", "position"),
   unique ("route_id", "work_order_id")
 );
+
 -- The planned travel into each stop, and when the technician gets there.
 
-create index "dispatch_route_stops_job_idx" on "better_supabase"."dispatch_route_stops" ("work_order_id");
-alter table "better_supabase"."dispatch_route_stops" enable row level security;
+create index "dispatch_route_stops_job_idx"
+  on "better_supabase"."dispatch_route_stops" ("work_order_id");
+
+alter table "better_supabase"."dispatch_route_stops"
+  enable row level security;
+
 revoke all on "better_supabase"."dispatch_route_stops" from public, anon, authenticated;
+
 grant select on "better_supabase"."dispatch_route_stops" to authenticated;
+
 grant all on "better_supabase"."dispatch_route_stops" to service_role;
+
 create policy bsb_dispatch_route_stops_read on "better_supabase"."dispatch_route_stops"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
 -- The parts a job used: free text, or an asset, or a catalog variant taken
 -- from an inventory location.
 create table "better_supabase"."work_order_parts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
-  "name" text not null constraint bsb_work_order_parts_name_check check (length("name") >= 1 and length("name") <= 200),
-  "quantity" numeric(14, 3) not null constraint bsb_work_order_parts_quantity_check check ("quantity" > 0),
-  "unit" text constraint bsb_work_order_parts_unit_check check ("unit" is null or length("unit") >= 1 and length("unit") <= 20),
-  "asset_id" uuid,
-  "variant_id" uuid,
-  "location_id" uuid,
-  "recorded_by" uuid,
-  "created_at" timestamptz not null default now()
+  "id"            uuid           primary key default gen_random_uuid(),
+  "tenant_id"     uuid           not null,
+  "work_order_id" uuid           not null references "better_supabase"."work_orders" ("id")
+    on delete cascade,
+  "name"          text           not null constraint bsb_work_order_parts_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "quantity"      numeric(14, 3) not null constraint bsb_work_order_parts_quantity_check
+    check ("quantity" > 0),
+  "unit"          text           constraint bsb_work_order_parts_unit_check
+    check ("unit" is null or length("unit") >= 1 and length("unit") <= 20),
+  "asset_id"      uuid,
+  "variant_id"    uuid,
+  "location_id"   uuid,
+  "recorded_by"   uuid,
+  "created_at"    timestamptz    not null default now()
 );
-create index "work_order_parts_job_idx" on "better_supabase"."work_order_parts" ("work_order_id", "created_at");
+
+create index "work_order_parts_job_idx"
+  on "better_supabase"."work_order_parts" ("work_order_id", "created_at");
+
 create index "work_order_parts_asset_idx" on "better_supabase"."work_order_parts" ("asset_id");
+
 create index "work_order_parts_variant_idx" on "better_supabase"."work_order_parts" ("variant_id");
+
 create index "work_order_parts_location_idx" on "better_supabase"."work_order_parts" ("location_id");
-alter table "better_supabase"."work_order_parts" enable row level security;
+
+alter table "better_supabase"."work_order_parts"
+  enable row level security;
+
 revoke all on "better_supabase"."work_order_parts" from public, anon, authenticated;
+
 grant select on "better_supabase"."work_order_parts" to authenticated;
+
 grant all on "better_supabase"."work_order_parts" to service_role;
+
 create policy bsb_work_order_parts_read on "better_supabase"."work_order_parts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
-alter table "better_supabase"."work_orders" add constraint "work_orders_location_fkey"
-  foreign key ("location_id") references "better_supabase"."asset_locations" ("id") on delete set null;
-alter table "better_supabase"."work_orders" add constraint "work_orders_asset_fkey"
+
+alter table "better_supabase"."work_orders"
+  add constraint "work_orders_location_fkey"
+  foreign key ("location_id") references "better_supabase"."asset_locations" ("id") on delete
+    set null;
+
+alter table "better_supabase"."work_orders"
+  add constraint "work_orders_asset_fkey"
   foreign key ("asset_id") references "better_supabase"."assets" ("id") on delete set null;
-alter table "better_supabase"."work_orders" add constraint "work_orders_booking_fkey"
+
+alter table "better_supabase"."work_orders"
+  add constraint "work_orders_booking_fkey"
   foreign key ("booking_id") references "better_supabase"."bookings" ("id") on delete set null;
-alter table "better_supabase"."work_order_parts" add constraint "work_order_parts_asset_fkey"
+
+alter table "better_supabase"."work_order_parts"
+  add constraint "work_order_parts_asset_fkey"
   foreign key ("asset_id") references "better_supabase"."assets" ("id") on delete set null;
-alter table "better_supabase"."work_order_parts" add constraint "work_order_parts_variant_fkey"
-  foreign key ("variant_id") references "better_supabase"."product_variants" ("id") on delete set null;
-alter table "better_supabase"."work_order_parts" add constraint "work_order_parts_location_fkey"
-  foreign key ("location_id") references "better_supabase"."inventory_locations" ("id") on delete set null;
+
+alter table "better_supabase"."work_order_parts"
+  add constraint "work_order_parts_variant_fkey"
+  foreign key ("variant_id") references "better_supabase"."product_variants" ("id") on delete
+    set null;
+
+alter table "better_supabase"."work_order_parts"
+  add constraint "work_order_parts_location_fkey"
+  foreign key ("location_id") references "better_supabase"."inventory_locations" ("id") on delete
+    set null;
 
 -- Bookings: one technician's visit to a work order. A work order can have
 -- several, one after another or side by side, and its status follows from
 -- them. A booking carries its own lifecycle; completes_work_order says that
 -- the visit finished the whole job.
 create table "better_supabase"."dispatch_bookings" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
-  "technician_id" uuid references auth.users (id) on delete set null,
-  "starts_at" timestamptz not null,
-  "ends_at" timestamptz not null,
-  "status" text not null default 'scheduled' constraint bsb_dispatch_bookings_status_check check ("status" in ('scheduled', 'en_route', 'on_site', 'completed', 'cancelled')),
-  "substatus" text constraint bsb_dispatch_bookings_substatus_check check ("substatus" is null or length("substatus") >= 1 and length("substatus") <= 60),
-  "completes_work_order" boolean not null default false,
-  "en_route_at" timestamptz,
-  "arrived_at" timestamptz,
-  "completed_at" timestamptz,
-  "cancelled_at" timestamptz,
-  "note" text constraint bsb_dispatch_bookings_note_check check ("note" is null or length("note") <= 10000),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"                   uuid        primary key default gen_random_uuid(),
+  "tenant_id"            uuid        not null,
+  "work_order_id"        uuid        not null references "better_supabase"."work_orders" ("id")
+    on delete cascade,
+  "technician_id"        uuid        references auth.users (id) on delete set null,
+  "starts_at"            timestamptz not null,
+  "ends_at"              timestamptz not null,
+  "status"               text        not null default 'scheduled'
+    constraint bsb_dispatch_bookings_status_check
+    check ("status" in ('scheduled', 'en_route', 'on_site', 'completed', 'cancelled')),
+  "substatus"            text        constraint bsb_dispatch_bookings_substatus_check
+    check ("substatus" is null or length("substatus") >= 1 and length("substatus") <= 60),
+  "completes_work_order" boolean     not null default false,
+  "en_route_at"          timestamptz,
+  "arrived_at"           timestamptz,
+  "completed_at"         timestamptz,
+  "cancelled_at"         timestamptz,
+  "note"                 text        constraint bsb_dispatch_bookings_note_check
+    check ("note" is null or length("note") <= 10000),
+  "created_by"           uuid,
+  "created_at"           timestamptz not null default now(),
+  "updated_at"           timestamptz not null default now(),
   constraint bsb_dispatch_bookings_check check ("ends_at" > "starts_at"),
-  constraint bsb_dispatch_bookings_check1 check (not "completes_work_order" or "status" = 'completed')
+  constraint bsb_dispatch_bookings_check1
+    check (not "completes_work_order" or "status" = 'completed')
 );
-create index "dispatch_bookings_order_idx" on "better_supabase"."dispatch_bookings" ("work_order_id", "starts_at");
-create index "dispatch_bookings_slot_idx" on "better_supabase"."dispatch_bookings" ("technician_id", "starts_at") where "status" in ('scheduled', 'en_route', 'on_site');
-create index "dispatch_bookings_technician_idx" on "better_supabase"."dispatch_bookings" ("technician_id") where "technician_id" is not null;
-create index "dispatch_bookings_tenant_idx" on "better_supabase"."dispatch_bookings" ("tenant_id", "starts_at");
-alter table "better_supabase"."dispatch_bookings" enable row level security;
+
+create index "dispatch_bookings_order_idx"
+  on "better_supabase"."dispatch_bookings" ("work_order_id", "starts_at");
+
+create index "dispatch_bookings_slot_idx"
+  on "better_supabase"."dispatch_bookings" ("technician_id", "starts_at")
+  where "status" in ('scheduled', 'en_route', 'on_site');
+
+create index "dispatch_bookings_technician_idx"
+  on "better_supabase"."dispatch_bookings" ("technician_id")
+  where "technician_id" is not null;
+
+create index "dispatch_bookings_tenant_idx"
+  on "better_supabase"."dispatch_bookings" ("tenant_id", "starts_at");
+
+alter table "better_supabase"."dispatch_bookings"
+  enable row level security;
+
 revoke all on "better_supabase"."dispatch_bookings" from public, anon, authenticated;
+
 grant select on "better_supabase"."dispatch_bookings" to authenticated;
+
 grant all on "better_supabase"."dispatch_bookings" to service_role;
+
 create policy bsb_dispatch_bookings_read on "better_supabase"."dispatch_bookings"
-  for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+  for select
+  to authenticated
+  using
+    ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('dispatch.read'))));
+
 -- A booking's journal: working, travel and break time, each billable or not.
 create table "better_supabase"."dispatch_booking_journals" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "booking_id" uuid not null references "better_supabase"."dispatch_bookings" ("id") on delete cascade,
-  "kind" text not null constraint bsb_dispatch_booking_journals_kind_check check ("kind" in ('working', 'travel', 'break')),
-  "started_at" timestamptz not null,
-  "ended_at" timestamptz not null,
-  "billable" boolean not null,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "booking_id"  uuid        not null references "better_supabase"."dispatch_bookings" ("id")
+    on delete cascade,
+  "kind"        text        not null constraint bsb_dispatch_booking_journals_kind_check
+    check ("kind" in ('working', 'travel', 'break')),
+  "started_at"  timestamptz not null,
+  "ended_at"    timestamptz not null,
+  "billable"    boolean     not null,
   "recorded_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "created_at"  timestamptz not null default now(),
   constraint bsb_dispatch_booking_journals_check check ("ended_at" > "started_at")
 );
-create index "dispatch_booking_journals_booking_idx" on "better_supabase"."dispatch_booking_journals" ("booking_id", "started_at");
-create index "dispatch_booking_journals_tenant_idx" on "better_supabase"."dispatch_booking_journals" ("tenant_id");
-alter table "better_supabase"."dispatch_booking_journals" enable row level security;
+
+create index "dispatch_booking_journals_booking_idx"
+  on "better_supabase"."dispatch_booking_journals" ("booking_id", "started_at");
+
+create index "dispatch_booking_journals_tenant_idx"
+  on "better_supabase"."dispatch_booking_journals" ("tenant_id");
+
+alter table "better_supabase"."dispatch_booking_journals"
+  enable row level security;
+
 revoke all on "better_supabase"."dispatch_booking_journals" from public, anon, authenticated;
+
 grant select on "better_supabase"."dispatch_booking_journals" to authenticated;
+
 grant all on "better_supabase"."dispatch_booking_journals" to service_role;
+
 create policy bsb_dispatch_booking_journals_read on "better_supabase"."dispatch_booking_journals"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
 -- A posting closes a done work order once: the billable time and the parts as
 -- lines for invoicing. A work order has at most one.
 create table "better_supabase"."work_order_postings" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "work_order_id" uuid not null unique references "better_supabase"."work_orders" ("id") on delete cascade,
-  "lines" jsonb not null default '[]'::jsonb constraint bsb_work_order_postings_lines_check check (jsonb_typeof("lines") = 'array'),
-  "billable_seconds" integer not null default 0 constraint bsb_work_order_postings_billable_seconds_check check ("billable_seconds" >= 0),
-  "posted_by" uuid,
-  "posted_at" timestamptz not null default now()
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "work_order_id"    uuid        not null unique references "better_supabase"."work_orders" ("id")
+    on delete cascade,
+  "lines"            jsonb       not null default '[]'::jsonb
+    constraint bsb_work_order_postings_lines_check check (jsonb_typeof("lines") = 'array'),
+  "billable_seconds" integer     not null default 0
+    constraint bsb_work_order_postings_billable_seconds_check check ("billable_seconds" >= 0),
+  "posted_by"        uuid,
+  "posted_at"        timestamptz not null default now()
 );
-create index "work_order_postings_tenant_idx" on "better_supabase"."work_order_postings" ("tenant_id", "posted_at" desc);
-alter table "better_supabase"."work_order_postings" enable row level security;
+
+create index "work_order_postings_tenant_idx"
+  on "better_supabase"."work_order_postings" ("tenant_id", "posted_at" desc);
+
+alter table "better_supabase"."work_order_postings"
+  enable row level security;
+
 revoke all on "better_supabase"."work_order_postings" from public, anon, authenticated;
+
 grant select on "better_supabase"."work_order_postings" to authenticated;
+
 grant all on "better_supabase"."work_order_postings" to service_role;
+
 create policy bsb_work_order_postings_read on "better_supabase"."work_order_postings"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 
 -- The phases of a work order, each measured in hours, for the planner.
 create table "better_supabase"."work_order_phases" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
-  "position" integer not null constraint bsb_work_order_phases_position_check check ("position" >= 0),
-  "label" text not null constraint bsb_work_order_phases_label_check check (length("label") >= 1 and length("label") <= 200),
-  "hours" numeric(8, 2) not null constraint bsb_work_order_phases_hours_check check ("hours" > 0),
-  "resource_id" uuid,
+  "id"            uuid          primary key default gen_random_uuid(),
+  "tenant_id"     uuid          not null,
+  "work_order_id" uuid          not null references "better_supabase"."work_orders" ("id")
+    on delete cascade,
+  "position"      integer       not null constraint bsb_work_order_phases_position_check
+    check ("position" >= 0),
+  "label"         text          not null constraint bsb_work_order_phases_label_check
+    check (length("label") >= 1 and length("label") <= 200),
+  "hours"         numeric(8, 2) not null constraint bsb_work_order_phases_hours_check
+    check ("hours" > 0),
+  "resource_id"   uuid,
   unique ("work_order_id", "position")
 );
-alter table "better_supabase"."work_order_phases" enable row level security;
+
+alter table "better_supabase"."work_order_phases"
+  enable row level security;
+
 revoke all on "better_supabase"."work_order_phases" from public, anon, authenticated;
+
 grant select on "better_supabase"."work_order_phases" to authenticated;
+
 grant all on "better_supabase"."work_order_phases" to service_role;
+
 create policy bsb_work_order_phases_read on "better_supabase"."work_order_phases"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 
 -- A work order that starts after another ends, and what happens to it when
 -- the other one moves: shift along, hold, or only warn.
 create table "better_supabase"."work_order_dependencies" (
-  "tenant_id" uuid not null,
+  "tenant_id"     uuid not null,
   "work_order_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
   "depends_on_id" uuid not null references "better_supabase"."work_orders" ("id") on delete cascade,
-  "behavior" text not null default 'warn' constraint bsb_work_order_dependencies_behavior_check check ("behavior" in ('shift', 'hold', 'warn')),
+  "behavior"      text not null default 'warn' constraint bsb_work_order_dependencies_behavior_check
+    check ("behavior" in ('shift', 'hold', 'warn')),
   primary key ("work_order_id", "depends_on_id"),
   constraint bsb_work_order_dependencies_check check ("work_order_id" <> "depends_on_id")
 );
-create index "work_order_dependencies_tenant_idx" on "better_supabase"."work_order_dependencies" ("tenant_id");
-create index "work_order_dependencies_other_idx" on "better_supabase"."work_order_dependencies" ("depends_on_id");
-alter table "better_supabase"."work_order_dependencies" enable row level security;
+
+create index "work_order_dependencies_tenant_idx"
+  on "better_supabase"."work_order_dependencies" ("tenant_id");
+
+create index "work_order_dependencies_other_idx"
+  on "better_supabase"."work_order_dependencies" ("depends_on_id");
+
+alter table "better_supabase"."work_order_dependencies"
+  enable row level security;
+
 revoke all on "better_supabase"."work_order_dependencies" from public, anon, authenticated;
+
 grant select on "better_supabase"."work_order_dependencies" to authenticated;
+
 grant all on "better_supabase"."work_order_dependencies" to service_role;
+
 create policy bsb_work_order_dependencies_read on "better_supabase"."work_order_dependencies"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
 -- Creates a work order in tenant. With a technician and starts_at (or a
 -- booking to take the slot from) it is scheduled at once; otherwise it waits
 -- in the backlog. ends_at defaults to starts_at plus the default duration.
-create or replace function "better_supabase"."create_work_order"(tenant uuid, title text, description text default null, priority text default 'normal', location_id uuid default null, asset_id uuid default null, booking_id uuid default null, subject_type text default null, subject_id text default null, address text default null, technician uuid default null, starts_at timestamptz default null, ends_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_work_order" (
+  tenant       uuid,
+  title        text,
+  description  text        default null,
+  priority     text        default 'normal',
+  location_id  uuid        default null,
+  asset_id     uuid        default null,
+  booking_id   uuid        default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  address      text        default null,
+  technician   uuid        default null,
+  starts_at    timestamptz default null,
+  ends_at      timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."work_orders"%rowtype;
@@ -419,7 +606,14 @@ begin
   exception when check_violation or not_null_violation then
     raise exception 'a work order needs a title of 1 to 200 characters and a known priority' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end;
-  perform "better_supabase".emit_event('work_order.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'status', v_row."status", 'technicianId', v_row."technician_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event(
+    'work_order.created',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'status', v_row."status", 'technicianId', v_row."technician_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'work-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   perform better_supabase.audit_event(
     event_type => 'work_order.created',
     category => 'data',
@@ -431,7 +625,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'status', v_row."status", 'technicianId', v_row."technician_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id")
   );
   if v_row."status" = 'scheduled' then
-    perform "better_supabase".emit_event('work_order.scheduled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+    perform "better_supabase".emit_event(
+    'work_order.scheduled',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"),
+    'work-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   perform better_supabase.audit_event(
     event_type => 'work_order.scheduled',
     category => 'data',
@@ -451,16 +652,35 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'title', v_row."title", 'description', v_row."description", 'priority', v_row."priority", 'status', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'day', (v_row."starts_at" at time zone 'UTC')::date, 'locationId', v_row."location_id", 'assetId', v_row."asset_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'address', v_row."address", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'completionNote', v_row."completion_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('entitlement', v_entitlement);
 end;
 $$;
-revoke execute on function "better_supabase"."create_work_order"(uuid, text, text, text, uuid, uuid, uuid, text, text, text, uuid, timestamptz, timestamptz) from public, anon;
-grant execute on function "better_supabase"."create_work_order"(uuid, text, text, text, uuid, uuid, uuid, text, text, text, uuid, timestamptz, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_work_order"(uuid, text, text, text, uuid, uuid, uuid, text, text,
+    text, uuid, timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_work_order"(uuid, text, text, text, uuid, uuid, uuid, text, text,
+    text, uuid, timestamptz, timestamptz)
+  to authenticated, service_role;
+
 -- Changes a work order's title, description, priority or place; null keeps a
 -- value.
-create or replace function "better_supabase"."update_work_order"(work_order_id uuid, title text default null, description text default null, priority text default null, location_id uuid default null, asset_id uuid default null, address text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_work_order" (
+  work_order_id uuid,
+  title         text default null,
+  description   text default null,
+  priority      text default null,
+  location_id   uuid default null,
+  asset_id      uuid default null,
+  address       text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."work_orders"%rowtype;
@@ -498,7 +718,14 @@ begin
   exception when check_violation then
     raise exception 'a work order needs a title of 1 to 200 characters and a known priority' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end;
-  perform "better_supabase".emit_event('work_order.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event(
+    'work_order.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"),
+    'work-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   perform better_supabase.audit_event(
     event_type => 'work_order.updated',
     category => 'data',
@@ -512,17 +739,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'title', v_row."title", 'description', v_row."description", 'priority', v_row."priority", 'status', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'day', (v_row."starts_at" at time zone 'UTC')::date, 'locationId', v_row."location_id", 'assetId', v_row."asset_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'address', v_row."address", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'completionNote', v_row."completion_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_work_order"(uuid, text, text, text, uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."update_work_order"(uuid, text, text, text, uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_work_order"(uuid, text, text, text, uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_work_order"(uuid, text, text, text, uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Puts a work order in a technician's slot, or moves it to another one.
 -- ends_at defaults to starts_at plus the default duration.
-create or replace function "better_supabase"."schedule_work_order"(work_order_id uuid, technician uuid, starts_at timestamptz, ends_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."schedule_work_order" (
+  work_order_id uuid,
+  technician    uuid,
+  starts_at     timestamptz,
+  ends_at       timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."work_orders"%rowtype;
@@ -564,7 +802,14 @@ begin
     "starts_at" = schedule_work_order.starts_at, "ends_at" = v_ends, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('work_order.scheduled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event(
+    'work_order.scheduled',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"),
+    'work-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   perform better_supabase.audit_event(
     event_type => 'work_order.scheduled',
     category => 'data',
@@ -578,17 +823,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'title', v_row."title", 'description', v_row."description", 'priority', v_row."priority", 'status', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'day', (v_row."starts_at" at time zone 'UTC')::date, 'locationId', v_row."location_id", 'assetId', v_row."asset_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'address', v_row."address", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'completionNote', v_row."completion_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."schedule_work_order"(uuid, uuid, timestamptz, timestamptz) from public, anon;
-grant execute on function "better_supabase"."schedule_work_order"(uuid, uuid, timestamptz, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."schedule_work_order"(uuid, uuid, timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."schedule_work_order"(uuid, uuid, timestamptz, timestamptz)
+  to authenticated, service_role;
 
 -- Takes a work order that hasn't started off the schedule, back to the
 -- backlog, and off any route.
-create or replace function "better_supabase"."unschedule_work_order"(work_order_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unschedule_work_order" (
+  work_order_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."work_orders"%rowtype;
@@ -615,7 +868,14 @@ begin
     "ends_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('work_order.unscheduled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'technicianId', v_technician, 'startsAt', v_starts), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event(
+    'work_order.unscheduled',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'technicianId', v_technician, 'startsAt', v_starts),
+    'work-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   perform better_supabase.audit_event(
     event_type => 'work_order.unscheduled',
     category => 'data',
@@ -629,19 +889,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'title', v_row."title", 'description', v_row."description", 'priority', v_row."priority", 'status', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'day', (v_row."starts_at" at time zone 'UTC')::date, 'locationId', v_row."location_id", 'assetId', v_row."asset_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'address', v_row."address", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'completionNote', v_row."completion_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."unschedule_work_order"(uuid) from public, anon;
-grant execute on function "better_supabase"."unschedule_work_order"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."unschedule_work_order"(uuid)
+  to authenticated, service_role;
 
 -- Moves a work order along: scheduled to en_route, en_route or scheduled to
 -- on_site, on_site to done, and anything not finished to cancelled. The
 -- technician moves their own work orders; only a dispatcher cancels. note is
 -- the completion note for done and the reason for cancelled.
-create or replace function "better_supabase"."set_work_order_status"(work_order_id uuid, status text, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_work_order_status" (
+  work_order_id uuid,
+  status        text,
+  note          text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."work_orders"%rowtype;
@@ -680,7 +948,41 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'transition', (case v_from || '>' || set_work_order_status.status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at"), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event(
+    'work_order.status_changed',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'transition', (
+      case v_from || '>' || set_work_order_status.status
+        when 'scheduled>unscheduled' then 'unschedule'
+        when 'en_route>unscheduled' then 'unschedule'
+        when 'on_site>unscheduled' then 'unschedule'
+        when 'done>unscheduled' then 'unschedule'
+        when 'unscheduled>scheduled' then 'schedule'
+        when 'en_route>scheduled' then 'schedule'
+        when 'on_site>scheduled' then 'schedule'
+        when 'done>scheduled' then 'schedule'
+        when 'unscheduled>en_route' then 'depart'
+        when 'scheduled>en_route' then 'depart'
+        when 'on_site>en_route' then 'depart'
+        when 'done>en_route' then 'depart'
+        when 'unscheduled>on_site' then 'arrive'
+        when 'scheduled>on_site' then 'arrive'
+        when 'en_route>on_site' then 'arrive'
+        when 'done>on_site' then 'arrive'
+        when 'unscheduled>done' then 'complete'
+        when 'scheduled>done' then 'complete'
+        when 'en_route>done' then 'complete'
+        when 'on_site>done' then 'complete'
+        when 'unscheduled>cancelled' then 'cancel'
+        when 'scheduled>cancelled' then 'cancel'
+        when 'en_route>cancelled' then 'cancel'
+        when 'on_site>cancelled' then 'cancel'
+      end
+    ), 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at"),
+    'work-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   perform better_supabase.audit_event(
     event_type => 'work_order.status_changed',
     category => 'data',
@@ -689,23 +991,58 @@ begin
     target_label => v_row."title",
     summary => 'work order ' || replace(v_row."status", '_', ' '),
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'transition', (case v_from || '>' || set_work_order_status.status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'transition', (
+      case v_from || '>' || set_work_order_status.status
+        when 'scheduled>unscheduled' then 'unschedule'
+        when 'en_route>unscheduled' then 'unschedule'
+        when 'on_site>unscheduled' then 'unschedule'
+        when 'done>unscheduled' then 'unschedule'
+        when 'unscheduled>scheduled' then 'schedule'
+        when 'en_route>scheduled' then 'schedule'
+        when 'on_site>scheduled' then 'schedule'
+        when 'done>scheduled' then 'schedule'
+        when 'unscheduled>en_route' then 'depart'
+        when 'scheduled>en_route' then 'depart'
+        when 'on_site>en_route' then 'depart'
+        when 'done>en_route' then 'depart'
+        when 'unscheduled>on_site' then 'arrive'
+        when 'scheduled>on_site' then 'arrive'
+        when 'en_route>on_site' then 'arrive'
+        when 'done>on_site' then 'arrive'
+        when 'unscheduled>done' then 'complete'
+        when 'scheduled>done' then 'complete'
+        when 'en_route>done' then 'complete'
+        when 'on_site>done' then 'complete'
+        when 'unscheduled>cancelled' then 'cancel'
+        when 'scheduled>cancelled' then 'cancel'
+        when 'en_route>cancelled' then 'cancel'
+        when 'on_site>cancelled' then 'cancel'
+      end
+    ), 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at")
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'title', v_row."title", 'description', v_row."description", 'priority', v_row."priority", 'status', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'day', (v_row."starts_at" at time zone 'UTC')::date, 'locationId', v_row."location_id", 'assetId', v_row."asset_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'address', v_row."address", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'completionNote', v_row."completion_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_work_order_status"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."set_work_order_status"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_work_order_status"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_work_order_status"(uuid, text, text)
+  to authenticated, service_role;
 
 -- One work order, for a dispatcher, a reader or its technician; null
 -- otherwise.
-create or replace function "better_supabase"."get_work_order"(work_order_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_work_order" (
+  work_order_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."work_orders"%rowtype;
@@ -717,20 +1054,33 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'title', v_row."title", 'description', v_row."description", 'priority', v_row."priority", 'status', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'day', (v_row."starts_at" at time zone 'UTC')::date, 'locationId', v_row."location_id", 'assetId', v_row."asset_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'address', v_row."address", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'completionNote', v_row."completion_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_work_order"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_work_order"(uuid) to authenticated, service_role;
 
 -- A tenant's work orders, newest first, filtered by status, technician,
 -- record or a window their slot overlaps. before and before_id (the last
 -- row's createdAt and id) page back.
 
-create or replace function "better_supabase"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_work_orders" (
+  tenant       uuid,
+  status       text        default null,
+  technician   uuid        default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  from_at      timestamptz default null,
+  until_at     timestamptz default null,
+  before       timestamptz default null,
+  before_id    uuid        default null,
+  page_size    integer     default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_work_orders.tenant, 'dispatch.read'), false)) then
@@ -754,21 +1104,34 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz,
+    timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz,
+    timestamptz, uuid, integer)
+  to authenticated, service_role;
 
 -- A tenant's work orders as a keyset page (ADR 0749, 0949). filters is { status,
 -- priority, technicianId, assetId, subjectType, subjectId (each a value or a
 -- list of them), from (slot ends after), until (slot starts before), search
 -- (title), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs dispatch.read.
-create or replace function "better_supabase"."page_work_orders"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_work_orders" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_work_orders.filters, '{}'::jsonb);
@@ -796,7 +1159,27 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end if;
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then v_filters -> 'technicianId' when jsonb_typeof(v_filters -> 'technicianId') in ('string', 'number') then jsonb_build_array(v_filters -> 'technicianId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'assetId') = 'array' then v_filters -> 'assetId' when jsonb_typeof(v_filters -> 'assetId') in ('string', 'number') then jsonb_build_array(v_filters -> 'assetId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'technicianId') = 'array' then v_filters -> 'technicianId'
+          when jsonb_typeof(v_filters -> 'technicianId') in ('string', 'number') then jsonb_build_array(v_filters -> 'technicianId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) or exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'assetId') = 'array' then v_filters -> 'assetId'
+          when jsonb_typeof(v_filters -> 'assetId') in ('string', 'number') then jsonb_build_array(v_filters -> 'assetId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'technicianId and assetId must be uuids' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end if;
   begin
@@ -816,12 +1199,96 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'priority' then (x."priority")::text end) as v
       from "better_supabase"."work_orders" x
       where x."tenant_id" = page_work_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
-        and (not (v_filters -> 'technicianId' is not null and jsonb_typeof(v_filters -> 'technicianId') <> 'null' and not (jsonb_typeof(v_filters -> 'technicianId') = 'array' and jsonb_array_length(v_filters -> 'technicianId') = 0)) or x."technician_id" = any((case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'technicianId')) else array[v_filters ->> 'technicianId'] end)::uuid[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'priority' is not null
+        and jsonb_typeof(v_filters -> 'priority') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'priority') = 'array'
+          and jsonb_array_length(v_filters -> 'priority') = 0
+        )
+      )
+      or (x."priority")::text = any((case
+        when jsonb_typeof(v_filters -> 'priority') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'priority'))
+        else array[v_filters ->> 'priority']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'technicianId' is not null
+        and jsonb_typeof(v_filters -> 'technicianId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'technicianId') = 'array'
+          and jsonb_array_length(v_filters -> 'technicianId') = 0
+        )
+      )
+      or x."technician_id" = any((case
+        when jsonb_typeof(v_filters -> 'technicianId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'technicianId'))
+        else array[v_filters ->> 'technicianId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_at" > v_from)
         and (v_until is null or x."starts_at" < v_until)
         and (v_search is null or x."title" ilike v_search)
@@ -839,12 +1306,96 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."work_orders" x
       where x."tenant_id" = page_work_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
-        and (not (v_filters -> 'technicianId' is not null and jsonb_typeof(v_filters -> 'technicianId') <> 'null' and not (jsonb_typeof(v_filters -> 'technicianId') = 'array' and jsonb_array_length(v_filters -> 'technicianId') = 0)) or x."technician_id" = any((case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'technicianId')) else array[v_filters ->> 'technicianId'] end)::uuid[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'priority' is not null
+        and jsonb_typeof(v_filters -> 'priority') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'priority') = 'array'
+          and jsonb_array_length(v_filters -> 'priority') = 0
+        )
+      )
+      or (x."priority")::text = any((case
+        when jsonb_typeof(v_filters -> 'priority') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'priority'))
+        else array[v_filters ->> 'priority']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'technicianId' is not null
+        and jsonb_typeof(v_filters -> 'technicianId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'technicianId') = 'array'
+          and jsonb_array_length(v_filters -> 'technicianId') = 0
+        )
+      )
+      or x."technician_id" = any((case
+        when jsonb_typeof(v_filters -> 'technicianId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'technicianId'))
+        else array[v_filters ->> 'technicianId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_at" > v_from)
         and (v_until is null or x."starts_at" < v_until)
         and (v_search is null or x."title" ilike v_search)
@@ -871,16 +1422,106 @@ begin
     from (
       select * from "better_supabase"."work_orders" x
       where x."tenant_id" = page_work_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
-        and (not (v_filters -> 'technicianId' is not null and jsonb_typeof(v_filters -> 'technicianId') <> 'null' and not (jsonb_typeof(v_filters -> 'technicianId') = 'array' and jsonb_array_length(v_filters -> 'technicianId') = 0)) or x."technician_id" = any((case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'technicianId')) else array[v_filters ->> 'technicianId'] end)::uuid[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'priority' is not null
+        and jsonb_typeof(v_filters -> 'priority') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'priority') = 'array'
+          and jsonb_array_length(v_filters -> 'priority') = 0
+        )
+      )
+      or (x."priority")::text = any((case
+        when jsonb_typeof(v_filters -> 'priority') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'priority'))
+        else array[v_filters ->> 'priority']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'technicianId' is not null
+        and jsonb_typeof(v_filters -> 'technicianId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'technicianId') = 'array'
+          and jsonb_array_length(v_filters -> 'technicianId') = 0
+        )
+      )
+      or x."technician_id" = any((case
+        when jsonb_typeof(v_filters -> 'technicianId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'technicianId'))
+        else array[v_filters ->> 'technicianId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_at" > v_from)
         and (v_until is null or x."starts_at" < v_until)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -898,12 +1539,96 @@ begin
     from (
       select * from "better_supabase"."work_orders" x
       where x."tenant_id" = page_work_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
-        and (not (v_filters -> 'technicianId' is not null and jsonb_typeof(v_filters -> 'technicianId') <> 'null' and not (jsonb_typeof(v_filters -> 'technicianId') = 'array' and jsonb_array_length(v_filters -> 'technicianId') = 0)) or x."technician_id" = any((case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'technicianId')) else array[v_filters ->> 'technicianId'] end)::uuid[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'priority' is not null
+        and jsonb_typeof(v_filters -> 'priority') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'priority') = 'array'
+          and jsonb_array_length(v_filters -> 'priority') = 0
+        )
+      )
+      or (x."priority")::text = any((case
+        when jsonb_typeof(v_filters -> 'priority') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'priority'))
+        else array[v_filters ->> 'priority']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'technicianId' is not null
+        and jsonb_typeof(v_filters -> 'technicianId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'technicianId') = 'array'
+          and jsonb_array_length(v_filters -> 'technicianId') = 0
+        )
+      )
+      or x."technician_id" = any((case
+        when jsonb_typeof(v_filters -> 'technicianId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'technicianId'))
+        else array[v_filters ->> 'technicianId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_at" > v_from)
         and (v_until is null or x."starts_at" < v_until)
         and (v_search is null or x."title" ilike v_search)
@@ -925,16 +1650,106 @@ begin
     from (
       select * from "better_supabase"."work_orders" x
       where x."tenant_id" = page_work_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
-        and (not (v_filters -> 'technicianId' is not null and jsonb_typeof(v_filters -> 'technicianId') <> 'null' and not (jsonb_typeof(v_filters -> 'technicianId') = 'array' and jsonb_array_length(v_filters -> 'technicianId') = 0)) or x."technician_id" = any((case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'technicianId')) else array[v_filters ->> 'technicianId'] end)::uuid[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'priority' is not null
+        and jsonb_typeof(v_filters -> 'priority') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'priority') = 'array'
+          and jsonb_array_length(v_filters -> 'priority') = 0
+        )
+      )
+      or (x."priority")::text = any((case
+        when jsonb_typeof(v_filters -> 'priority') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'priority'))
+        else array[v_filters ->> 'priority']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'technicianId' is not null
+        and jsonb_typeof(v_filters -> 'technicianId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'technicianId') = 'array'
+          and jsonb_array_length(v_filters -> 'technicianId') = 0
+        )
+      )
+      or x."technician_id" = any((case
+        when jsonb_typeof(v_filters -> 'technicianId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'technicianId'))
+        else array[v_filters ->> 'technicianId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_at" > v_from)
         and (v_until is null or x."starts_at" < v_until)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -952,12 +1767,96 @@ begin
     from (
       select * from "better_supabase"."work_orders" x
       where x."tenant_id" = page_work_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
-        and (not (v_filters -> 'technicianId' is not null and jsonb_typeof(v_filters -> 'technicianId') <> 'null' and not (jsonb_typeof(v_filters -> 'technicianId') = 'array' and jsonb_array_length(v_filters -> 'technicianId') = 0)) or x."technician_id" = any((case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'technicianId')) else array[v_filters ->> 'technicianId'] end)::uuid[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'priority' is not null
+        and jsonb_typeof(v_filters -> 'priority') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'priority') = 'array'
+          and jsonb_array_length(v_filters -> 'priority') = 0
+        )
+      )
+      or (x."priority")::text = any((case
+        when jsonb_typeof(v_filters -> 'priority') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'priority'))
+        else array[v_filters ->> 'priority']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'technicianId' is not null
+        and jsonb_typeof(v_filters -> 'technicianId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'technicianId') = 'array'
+          and jsonb_array_length(v_filters -> 'technicianId') = 0
+        )
+      )
+      or x."technician_id" = any((case
+        when jsonb_typeof(v_filters -> 'technicianId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'technicianId'))
+        else array[v_filters ->> 'technicianId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_at" > v_from)
         and (v_until is null or x."starts_at" < v_until)
         and (v_search is null or x."title" ilike v_search)
@@ -979,12 +1878,96 @@ begin
     from (
       select * from "better_supabase"."work_orders" x
       where x."tenant_id" = page_work_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
-        and (not (v_filters -> 'technicianId' is not null and jsonb_typeof(v_filters -> 'technicianId') <> 'null' and not (jsonb_typeof(v_filters -> 'technicianId') = 'array' and jsonb_array_length(v_filters -> 'technicianId') = 0)) or x."technician_id" = any((case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'technicianId')) else array[v_filters ->> 'technicianId'] end)::uuid[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'priority' is not null
+        and jsonb_typeof(v_filters -> 'priority') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'priority') = 'array'
+          and jsonb_array_length(v_filters -> 'priority') = 0
+        )
+      )
+      or (x."priority")::text = any((case
+        when jsonb_typeof(v_filters -> 'priority') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'priority'))
+        else array[v_filters ->> 'priority']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'technicianId' is not null
+        and jsonb_typeof(v_filters -> 'technicianId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'technicianId') = 'array'
+          and jsonb_array_length(v_filters -> 'technicianId') = 0
+        )
+      )
+      or x."technician_id" = any((case
+        when jsonb_typeof(v_filters -> 'technicianId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'technicianId'))
+        else array[v_filters ->> 'technicianId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_at" > v_from)
         and (v_until is null or x."starts_at" < v_until)
         and (v_search is null or x."title" ilike v_search)
@@ -1006,16 +1989,106 @@ begin
     from (
       select * from "better_supabase"."work_orders" x
       where x."tenant_id" = page_work_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
-        and (not (v_filters -> 'technicianId' is not null and jsonb_typeof(v_filters -> 'technicianId') <> 'null' and not (jsonb_typeof(v_filters -> 'technicianId') = 'array' and jsonb_array_length(v_filters -> 'technicianId') = 0)) or x."technician_id" = any((case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'technicianId')) else array[v_filters ->> 'technicianId'] end)::uuid[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'priority' is not null
+        and jsonb_typeof(v_filters -> 'priority') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'priority') = 'array'
+          and jsonb_array_length(v_filters -> 'priority') = 0
+        )
+      )
+      or (x."priority")::text = any((case
+        when jsonb_typeof(v_filters -> 'priority') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'priority'))
+        else array[v_filters ->> 'priority']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'technicianId' is not null
+        and jsonb_typeof(v_filters -> 'technicianId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'technicianId') = 'array'
+          and jsonb_array_length(v_filters -> 'technicianId') = 0
+        )
+      )
+      or x."technician_id" = any((case
+        when jsonb_typeof(v_filters -> 'technicianId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'technicianId'))
+        else array[v_filters ->> 'technicianId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_at" > v_from)
         and (v_until is null or x."starts_at" < v_until)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."starts_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."starts_at" < (v_after ->> 0)::timestamptz)
+            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1033,12 +2106,96 @@ begin
     from (
       select * from "better_supabase"."work_orders" x
       where x."tenant_id" = page_work_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
-        and (not (v_filters -> 'technicianId' is not null and jsonb_typeof(v_filters -> 'technicianId') <> 'null' and not (jsonb_typeof(v_filters -> 'technicianId') = 'array' and jsonb_array_length(v_filters -> 'technicianId') = 0)) or x."technician_id" = any((case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'technicianId')) else array[v_filters ->> 'technicianId'] end)::uuid[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'priority' is not null
+        and jsonb_typeof(v_filters -> 'priority') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'priority') = 'array'
+          and jsonb_array_length(v_filters -> 'priority') = 0
+        )
+      )
+      or (x."priority")::text = any((case
+        when jsonb_typeof(v_filters -> 'priority') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'priority'))
+        else array[v_filters ->> 'priority']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'technicianId' is not null
+        and jsonb_typeof(v_filters -> 'technicianId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'technicianId') = 'array'
+          and jsonb_array_length(v_filters -> 'technicianId') = 0
+        )
+      )
+      or x."technician_id" = any((case
+        when jsonb_typeof(v_filters -> 'technicianId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'technicianId'))
+        else array[v_filters ->> 'technicianId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_at" > v_from)
         and (v_until is null or x."starts_at" < v_until)
         and (v_search is null or x."title" ilike v_search)
@@ -1060,16 +2217,106 @@ begin
     from (
       select * from "better_supabase"."work_orders" x
       where x."tenant_id" = page_work_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
-        and (not (v_filters -> 'technicianId' is not null and jsonb_typeof(v_filters -> 'technicianId') <> 'null' and not (jsonb_typeof(v_filters -> 'technicianId') = 'array' and jsonb_array_length(v_filters -> 'technicianId') = 0)) or x."technician_id" = any((case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'technicianId')) else array[v_filters ->> 'technicianId'] end)::uuid[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'priority' is not null
+        and jsonb_typeof(v_filters -> 'priority') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'priority') = 'array'
+          and jsonb_array_length(v_filters -> 'priority') = 0
+        )
+      )
+      or (x."priority")::text = any((case
+        when jsonb_typeof(v_filters -> 'priority') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'priority'))
+        else array[v_filters ->> 'priority']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'technicianId' is not null
+        and jsonb_typeof(v_filters -> 'technicianId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'technicianId') = 'array'
+          and jsonb_array_length(v_filters -> 'technicianId') = 0
+        )
+      )
+      or x."technician_id" = any((case
+        when jsonb_typeof(v_filters -> 'technicianId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'technicianId'))
+        else array[v_filters ->> 'technicianId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_at" > v_from)
         and (v_until is null or x."starts_at" < v_until)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."title" <= (v_after ->> 0)::text
+          and (
+            (x."title" < (v_after ->> 0)::text)
+            or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."title" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1082,12 +2329,96 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."work_orders" x
       where x."tenant_id" = page_work_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
-        and (not (v_filters -> 'technicianId' is not null and jsonb_typeof(v_filters -> 'technicianId') <> 'null' and not (jsonb_typeof(v_filters -> 'technicianId') = 'array' and jsonb_array_length(v_filters -> 'technicianId') = 0)) or x."technician_id" = any((case when jsonb_typeof(v_filters -> 'technicianId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'technicianId')) else array[v_filters ->> 'technicianId'] end)::uuid[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'priority' is not null
+        and jsonb_typeof(v_filters -> 'priority') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'priority') = 'array'
+          and jsonb_array_length(v_filters -> 'priority') = 0
+        )
+      )
+      or (x."priority")::text = any((case
+        when jsonb_typeof(v_filters -> 'priority') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'priority'))
+        else array[v_filters ->> 'priority']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'technicianId' is not null
+        and jsonb_typeof(v_filters -> 'technicianId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'technicianId') = 'array'
+          and jsonb_array_length(v_filters -> 'technicianId') = 0
+        )
+      )
+      or x."technician_id" = any((case
+        when jsonb_typeof(v_filters -> 'technicianId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'technicianId'))
+        else array[v_filters ->> 'technicianId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_at" > v_from)
         and (v_until is null or x."starts_at" < v_until)
         and (v_search is null or x."title" ilike v_search)
@@ -1099,20 +2430,29 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_work_orders"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_work_orders"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_work_orders"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The schedule board from from_date to to_date (at most 31 days, in the
 -- block's time zone): the scheduled work orders with their day, the
 -- technicians (the ones passed, else the ones with work orders), and the
 -- backlog by priority.
-create or replace function "better_supabase"."dispatch_board"(tenant uuid, from_date date, to_date date, technicians uuid[] default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."dispatch_board" (
+  tenant      uuid,
+  from_date   date,
+  to_date     date,
+  technicians uuid[] default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_from timestamptz;
@@ -1158,18 +2498,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."dispatch_board"(uuid, date, date, uuid[]) from public, anon;
-grant execute on function "better_supabase"."dispatch_board"(uuid, date, date, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."dispatch_board"(uuid, date, date, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."dispatch_board"(uuid, date, date, uuid[])
+  to authenticated, service_role;
 
 -- A technician's day plan: the stops of their route in order, then the other
 -- work orders of the day by start. technician defaults to the caller.
-create or replace function "better_supabase"."technician_day"(tenant uuid, day date, technician uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."technician_day" (
+  tenant     uuid,
+  day        date,
+  technician uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_technician uuid := coalesce(technician_day.technician, auth.uid());
@@ -1211,18 +2561,27 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."technician_day"(uuid, date, uuid) from public, anon;
-grant execute on function "better_supabase"."technician_day"(uuid, date, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."technician_day"(uuid, date, uuid)
+  to authenticated, service_role;
 
 -- Sets the order a technician drives to work orders on a day. Each work order
 -- must be theirs; the list replaces the route's stops. A dispatcher plans any
 -- route, a technician their own.
-create or replace function "better_supabase"."plan_dispatch_route"(tenant uuid, technician uuid, route_date date, work_orders uuid[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."plan_dispatch_route" (
+  tenant      uuid,
+  technician  uuid,
+  route_date  date,
+  work_orders uuid[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_route "better_supabase"."dispatch_routes"%rowtype;
@@ -1259,14 +2618,27 @@ begin
   insert into "better_supabase"."dispatch_route_stops" ("tenant_id", "route_id", "work_order_id", "position")
   select plan_dispatch_route.tenant, v_route."id", u.id, u.position
   from unnest(plan_dispatch_route.work_orders) with ordinality as u(id, position);
-  perform "better_supabase".emit_event('dispatch_route.planned', jsonb_build_object('organizationId', v_route."tenant_id"::text, 'id', v_route."id", 'technicianId', v_route."technician_id", 'routeDate', v_route."route_date", 'stops', v_count, 'source', v_route."source"), 'dispatch-routes/' || v_route."id"::text, (v_route."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event(
+    'dispatch_route.planned',
+    jsonb_build_object('organizationId', v_route."tenant_id"::text, 'id', v_route."id", 'technicianId', v_route."technician_id", 'routeDate', v_route."route_date", 'stops', v_count, 'source', v_route."source"),
+    'dispatch-routes/' || v_route."id"::text,
+    (v_route."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   return jsonb_build_object('id', v_route."id", 'organizationId', v_route."tenant_id"::text,
     'technicianId', v_route."technician_id", 'routeDate', v_route."route_date",
     'stops', coalesce(to_jsonb(plan_dispatch_route.work_orders), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."plan_dispatch_route"(uuid, uuid, date, uuid[]) from public, anon;
-grant execute on function "better_supabase"."plan_dispatch_route"(uuid, uuid, date, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."plan_dispatch_route"(uuid, uuid, date, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."plan_dispatch_route"(uuid, uuid, date, uuid[])
+  to authenticated, service_role;
 
 -- Saves a route an optimizer planned: the stops in order, each with the travel
 -- into it and when the technician arrives. stops is a jsonb array of
@@ -1274,12 +2646,19 @@ grant execute on function "better_supabase"."plan_dispatch_route"(uuid, uuid, da
 -- that was ordered by hand, or doesn't exist yet, is left alone and the call
 -- answers { skipped: true }: a manual order wins over the optimizer until
 -- someone runs it on purpose.
-create or replace function "better_supabase"."optimize_dispatch_route"(tenant uuid, technician uuid, route_date date, stop_plans jsonb, optimizer text default null, replan boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."optimize_dispatch_route" (
+  tenant     uuid,
+  technician uuid,
+  route_date date,
+  stop_plans jsonb,
+  optimizer  text    default null,
+  replan     boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_route "better_supabase"."dispatch_routes"%rowtype;
@@ -1331,23 +2710,44 @@ begin
   select optimize_dispatch_route.tenant, v_route."id", (e.item ->> 'id')::uuid, e.position,
     (e.item ->> 'travelSeconds')::integer, (e.item ->> 'travelMeters')::integer, (e.item ->> 'arriveAt')::timestamptz
   from jsonb_array_elements(coalesce(optimize_dispatch_route.stop_plans, '[]'::jsonb)) with ordinality as e(item, position);
-  perform "better_supabase".emit_event('dispatch_route.planned', jsonb_build_object('organizationId', v_route."tenant_id"::text, 'id', v_route."id", 'technicianId', v_route."technician_id", 'routeDate', v_route."route_date", 'stops', v_count, 'source', v_route."source"), 'dispatch-routes/' || v_route."id"::text, (v_route."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event(
+    'dispatch_route.planned',
+    jsonb_build_object('organizationId', v_route."tenant_id"::text, 'id', v_route."id", 'technicianId', v_route."technician_id", 'routeDate', v_route."route_date", 'stops', v_count, 'source', v_route."source"),
+    'dispatch-routes/' || v_route."id"::text,
+    (v_route."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   return jsonb_build_object('id', v_route."id", 'organizationId', v_route."tenant_id"::text,
     'technicianId', v_route."technician_id", 'routeDate', v_route."route_date",
     'stops', to_jsonb(v_ids), 'source', v_route."source", 'skipped', false);
 end;
 $$;
-revoke execute on function "better_supabase"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean) from public, anon;
-grant execute on function "better_supabase"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean)
+  to authenticated, service_role;
 
 -- Records a part a work order used: free text, an asset, or a catalog variant
 -- from an inventory location. Recording moves no stock.
-create or replace function "better_supabase"."record_work_order_part"(work_order_id uuid, name text, quantity numeric default 1, unit text default null, asset_id uuid default null, variant_id uuid default null, location_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_work_order_part" (
+  work_order_id uuid,
+  name          text,
+  quantity      numeric default 1,
+  unit          text    default null,
+  asset_id      uuid    default null,
+  variant_id    uuid    default null,
+  location_id   uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_order "better_supabase"."work_orders"%rowtype;
@@ -1392,21 +2792,38 @@ begin
   exception when check_violation or not_null_violation or numeric_value_out_of_range then
     raise exception 'a part needs a name of 1 to 200 characters and a positive quantity' using errcode = '22023', hint = 'DISPATCH_PART_INVALID';
   end;
-  perform "better_supabase".emit_event('work_order.part_used', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."work_order_id", 'partId', v_row."id", 'assetId', v_row."asset_id", 'variantId', v_row."variant_id", 'quantity', v_row."quantity"::text), 'work-orders/' || v_row."work_order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event(
+    'work_order.part_used',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."work_order_id", 'partId', v_row."id", 'assetId', v_row."asset_id", 'variantId', v_row."variant_id", 'quantity', v_row."quantity"::text),
+    'work-orders/' || v_row."work_order_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'name', v_row."name", 'quantity', v_row."quantity"::text, 'unit', v_row."unit", 'assetId', v_row."asset_id", 'variantId', v_row."variant_id", 'locationId', v_row."location_id", 'recordedBy', v_row."recorded_by", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_work_order_part"(uuid, text, numeric, text, uuid, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."record_work_order_part"(uuid, text, numeric, text, uuid, uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_work_order_part"(uuid, text, numeric, text, uuid, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."record_work_order_part"(uuid, text, numeric, text, uuid, uuid, uuid)
+  to authenticated, service_role;
 
 -- A work order's parts, oldest first.
-create or replace function "better_supabase"."list_work_order_parts"(work_order_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_work_order_parts" (
+  work_order_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_order "better_supabase"."work_orders"%rowtype;
@@ -1421,17 +2838,23 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_work_order_parts"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_work_order_parts"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_work_order_parts"(uuid)
+  to authenticated, service_role;
 
 -- Removes a part recorded by mistake: the dispatcher, or the technician who
 -- recorded it.
-create or replace function "better_supabase"."delete_work_order_part"(part_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_work_order_part" (
+  part_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."work_order_parts"%rowtype;
@@ -1450,17 +2873,27 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_work_order_part"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_work_order_part"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_work_order_part"(uuid)
+  to authenticated, service_role;
 
 -- Books a technician for a visit to a work order: the slot must be free, and
 -- the work order follows its bookings from then on.
-create or replace function "better_supabase"."create_dispatch_booking"(work_order_id uuid, technician uuid, starts_at timestamptz, ends_at timestamptz default null, substatus text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_dispatch_booking" (
+  work_order_id uuid,
+  technician    uuid,
+  starts_at     timestamptz,
+  ends_at       timestamptz default null,
+  substatus     text        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_order "better_supabase"."work_orders"%rowtype;
@@ -1516,7 +2949,14 @@ begin
   exception when check_violation then
     raise exception 'a substatus has 1 to 60 characters' using errcode = '22023', hint = 'DISPATCH_BOOKING_INVALID';
   end;
-  perform "better_supabase".emit_event('dispatch_booking.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'work-orders/' || v_row."work_order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event(
+    'dispatch_booking.created',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"),
+    'work-orders/' || v_row."work_order_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   perform better_supabase.audit_event(
     event_type => 'dispatch_booking.created',
     category => 'data',
@@ -1561,7 +3001,41 @@ begin
   where x."id" = v_order."id"
   returning * into v_order;
   if v_from is distinct from v_status then
-    perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (case v_from || '>' || v_status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at"), 'work-orders/' || v_order."id"::text, (v_order."tenant_id")::text, null, 'better-supabase/dispatch');
+    perform "better_supabase".emit_event(
+    'work_order.status_changed',
+    jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (
+      case v_from || '>' || v_status
+        when 'scheduled>unscheduled' then 'unschedule'
+        when 'en_route>unscheduled' then 'unschedule'
+        when 'on_site>unscheduled' then 'unschedule'
+        when 'done>unscheduled' then 'unschedule'
+        when 'unscheduled>scheduled' then 'schedule'
+        when 'en_route>scheduled' then 'schedule'
+        when 'on_site>scheduled' then 'schedule'
+        when 'done>scheduled' then 'schedule'
+        when 'unscheduled>en_route' then 'depart'
+        when 'scheduled>en_route' then 'depart'
+        when 'on_site>en_route' then 'depart'
+        when 'done>en_route' then 'depart'
+        when 'unscheduled>on_site' then 'arrive'
+        when 'scheduled>on_site' then 'arrive'
+        when 'en_route>on_site' then 'arrive'
+        when 'done>on_site' then 'arrive'
+        when 'unscheduled>done' then 'complete'
+        when 'scheduled>done' then 'complete'
+        when 'en_route>done' then 'complete'
+        when 'on_site>done' then 'complete'
+        when 'unscheduled>cancelled' then 'cancel'
+        when 'scheduled>cancelled' then 'cancel'
+        when 'en_route>cancelled' then 'cancel'
+        when 'on_site>cancelled' then 'cancel'
+      end
+    ), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at"),
+    'work-orders/' || v_order."id"::text,
+    (v_order."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   perform better_supabase.audit_event(
     event_type => 'work_order.status_changed',
     category => 'data',
@@ -1570,26 +3044,67 @@ begin
     target_label => v_order."title",
     summary => 'work order ' || replace(v_status, '_', ' '),
     tenant => (v_order."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (case v_from || '>' || v_status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at")
+    metadata => jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (
+      case v_from || '>' || v_status
+        when 'scheduled>unscheduled' then 'unschedule'
+        when 'en_route>unscheduled' then 'unschedule'
+        when 'on_site>unscheduled' then 'unschedule'
+        when 'done>unscheduled' then 'unschedule'
+        when 'unscheduled>scheduled' then 'schedule'
+        when 'en_route>scheduled' then 'schedule'
+        when 'on_site>scheduled' then 'schedule'
+        when 'done>scheduled' then 'schedule'
+        when 'unscheduled>en_route' then 'depart'
+        when 'scheduled>en_route' then 'depart'
+        when 'on_site>en_route' then 'depart'
+        when 'done>en_route' then 'depart'
+        when 'unscheduled>on_site' then 'arrive'
+        when 'scheduled>on_site' then 'arrive'
+        when 'en_route>on_site' then 'arrive'
+        when 'done>on_site' then 'arrive'
+        when 'unscheduled>done' then 'complete'
+        when 'scheduled>done' then 'complete'
+        when 'en_route>done' then 'complete'
+        when 'on_site>done' then 'complete'
+        when 'unscheduled>cancelled' then 'cancel'
+        when 'scheduled>cancelled' then 'cancel'
+        when 'en_route>cancelled' then 'cancel'
+        when 'on_site>cancelled' then 'cancel'
+      end
+    ), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at")
   );
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'substatus', v_row."substatus", 'completesWorkOrder', v_row."completes_work_order", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'note', v_row."note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text)
+  to authenticated, service_role;
 
 -- Moves a booking on: en_route, on_site, completed or cancelled. The booking's
 -- technician moves their own bookings with dispatch.work; cancelling needs
 -- dispatch.manage. completes_work_order marks a completed visit as the one
 -- that finished the job: the work order is done, and its other live bookings
 -- are cancelled.
-create or replace function "better_supabase"."set_dispatch_booking_status"(booking_id uuid, status text, note text default null, completes_work_order boolean default false, substatus text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_dispatch_booking_status" (
+  booking_id           uuid,
+  status               text,
+  note                 text    default null,
+  completes_work_order boolean default false,
+  substatus            text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_order "better_supabase"."work_orders"%rowtype;
@@ -1657,7 +3172,24 @@ begin
     where y."work_order_id" = v_row."work_order_id" and y."id" <> v_row."id"
       and y."status" in ('scheduled', 'en_route', 'on_site');
   end if;
-  perform "better_supabase".emit_event('dispatch_booking.status_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'from', v_from_booking, 'to', v_row."status", 'transition', (case v_from_booking || '>' || v_row."status" when 'scheduled>en_route' then 'depart' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'on_site>completed' then 'complete' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'completesWorkOrder', v_row."completes_work_order"), 'work-orders/' || v_row."work_order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event(
+    'dispatch_booking.status_changed',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'from', v_from_booking, 'to', v_row."status", 'transition', (
+      case v_from_booking || '>' || v_row."status"
+        when 'scheduled>en_route' then 'depart'
+        when 'scheduled>on_site' then 'arrive'
+        when 'en_route>on_site' then 'arrive'
+        when 'on_site>completed' then 'complete'
+        when 'scheduled>cancelled' then 'cancel'
+        when 'en_route>cancelled' then 'cancel'
+        when 'on_site>cancelled' then 'cancel'
+      end
+    ), 'completesWorkOrder', v_row."completes_work_order"),
+    'work-orders/' || v_row."work_order_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   perform better_supabase.audit_event(
     event_type => 'dispatch_booking.status_changed',
     category => 'data',
@@ -1665,7 +3197,17 @@ begin
     record_id => v_row."id"::text,
     summary => 'booking ' || replace(v_row."status", '_', ' '),
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'from', v_from_booking, 'to', v_row."status", 'transition', (case v_from_booking || '>' || v_row."status" when 'scheduled>en_route' then 'depart' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'on_site>completed' then 'complete' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'completesWorkOrder', v_row."completes_work_order")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'from', v_from_booking, 'to', v_row."status", 'transition', (
+      case v_from_booking || '>' || v_row."status"
+        when 'scheduled>en_route' then 'depart'
+        when 'scheduled>on_site' then 'arrive'
+        when 'en_route>on_site' then 'arrive'
+        when 'on_site>completed' then 'complete'
+        when 'scheduled>cancelled' then 'cancel'
+        when 'en_route>cancelled' then 'cancel'
+        when 'on_site>cancelled' then 'cancel'
+      end
+    ), 'completesWorkOrder', v_row."completes_work_order")
   );
   select
     count(*) filter (where y."status" in ('scheduled', 'en_route', 'on_site')),
@@ -1702,7 +3244,41 @@ begin
   where x."id" = v_order."id"
   returning * into v_order;
   if v_from is distinct from v_status then
-    perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (case v_from || '>' || v_status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at"), 'work-orders/' || v_order."id"::text, (v_order."tenant_id")::text, null, 'better-supabase/dispatch');
+    perform "better_supabase".emit_event(
+    'work_order.status_changed',
+    jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (
+      case v_from || '>' || v_status
+        when 'scheduled>unscheduled' then 'unschedule'
+        when 'en_route>unscheduled' then 'unschedule'
+        when 'on_site>unscheduled' then 'unschedule'
+        when 'done>unscheduled' then 'unschedule'
+        when 'unscheduled>scheduled' then 'schedule'
+        when 'en_route>scheduled' then 'schedule'
+        when 'on_site>scheduled' then 'schedule'
+        when 'done>scheduled' then 'schedule'
+        when 'unscheduled>en_route' then 'depart'
+        when 'scheduled>en_route' then 'depart'
+        when 'on_site>en_route' then 'depart'
+        when 'done>en_route' then 'depart'
+        when 'unscheduled>on_site' then 'arrive'
+        when 'scheduled>on_site' then 'arrive'
+        when 'en_route>on_site' then 'arrive'
+        when 'done>on_site' then 'arrive'
+        when 'unscheduled>done' then 'complete'
+        when 'scheduled>done' then 'complete'
+        when 'en_route>done' then 'complete'
+        when 'on_site>done' then 'complete'
+        when 'unscheduled>cancelled' then 'cancel'
+        when 'scheduled>cancelled' then 'cancel'
+        when 'en_route>cancelled' then 'cancel'
+        when 'on_site>cancelled' then 'cancel'
+      end
+    ), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at"),
+    'work-orders/' || v_order."id"::text,
+    (v_order."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   perform better_supabase.audit_event(
     event_type => 'work_order.status_changed',
     category => 'data',
@@ -1711,23 +3287,58 @@ begin
     target_label => v_order."title",
     summary => 'work order ' || replace(v_status, '_', ' '),
     tenant => (v_order."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (case v_from || '>' || v_status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at")
+    metadata => jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (
+      case v_from || '>' || v_status
+        when 'scheduled>unscheduled' then 'unschedule'
+        when 'en_route>unscheduled' then 'unschedule'
+        when 'on_site>unscheduled' then 'unschedule'
+        when 'done>unscheduled' then 'unschedule'
+        when 'unscheduled>scheduled' then 'schedule'
+        when 'en_route>scheduled' then 'schedule'
+        when 'on_site>scheduled' then 'schedule'
+        when 'done>scheduled' then 'schedule'
+        when 'unscheduled>en_route' then 'depart'
+        when 'scheduled>en_route' then 'depart'
+        when 'on_site>en_route' then 'depart'
+        when 'done>en_route' then 'depart'
+        when 'unscheduled>on_site' then 'arrive'
+        when 'scheduled>on_site' then 'arrive'
+        when 'en_route>on_site' then 'arrive'
+        when 'done>on_site' then 'arrive'
+        when 'unscheduled>done' then 'complete'
+        when 'scheduled>done' then 'complete'
+        when 'en_route>done' then 'complete'
+        when 'on_site>done' then 'complete'
+        when 'unscheduled>cancelled' then 'cancel'
+        when 'scheduled>cancelled' then 'cancel'
+        when 'en_route>cancelled' then 'cancel'
+        when 'on_site>cancelled' then 'cancel'
+      end
+    ), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at")
   );
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'substatus', v_row."substatus", 'completesWorkOrder', v_row."completes_work_order", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'note', v_row."note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_dispatch_booking_status"(uuid, text, text, boolean, text) from public, anon;
-grant execute on function "better_supabase"."set_dispatch_booking_status"(uuid, text, text, boolean, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_dispatch_booking_status"(uuid, text, text, boolean, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_dispatch_booking_status"(uuid, text, text, boolean, text)
+  to authenticated, service_role;
 
 -- A work order's bookings, by start; empty for a caller who can't read it.
-create or replace function "better_supabase"."list_dispatch_bookings"(work_order_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_dispatch_bookings" (
+  work_order_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_order "better_supabase"."work_orders"%rowtype;
@@ -1749,19 +3360,25 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_dispatch_bookings"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_dispatch_bookings"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_dispatch_bookings"(uuid)
+  to authenticated, service_role;
 
 -- The roll-up of a work order's bookings (unscheduled, scheduled, in_progress
 -- or completed), its billable seconds and whether it is posted; null for a
 -- caller who can't read it.
-create or replace function "better_supabase"."get_work_order_progress"(work_order_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_work_order_progress" (
+  work_order_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_order "better_supabase"."work_orders"%rowtype;
@@ -1795,18 +3412,28 @@ begin
   return jsonb_build_object('workOrderId', v_order."id", 'progress', v_progress, 'billableSeconds', v_seconds, 'billableMinutes', round(v_seconds / 60.0)::integer, 'posted', exists (select 1 from "better_supabase"."work_order_postings" po where po."work_order_id" = v_order."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_work_order_progress"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_work_order_progress"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_work_order_progress"(uuid)
+  to authenticated, service_role;
 
 -- Records time on a booking: working, travel or break. Working and travel are
 -- billable unless billable says otherwise; a break is billable only when the
 -- app turned on blocks.dispatch.options.billableBreaks and billable says so.
-create or replace function "better_supabase"."record_booking_journal"(booking_id uuid, kind text, started_at timestamptz, ended_at timestamptz, billable boolean default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_booking_journal" (
+  booking_id uuid,
+  kind       text,
+  started_at timestamptz,
+  ended_at   timestamptz,
+  billable   boolean     default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_booking "better_supabase"."dispatch_bookings"%rowtype;
@@ -1844,17 +3471,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'bookingId', v_row."booking_id", 'kind', v_row."kind", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', extract(epoch from v_row."ended_at" - v_row."started_at")::integer, 'billable', v_row."billable", 'recordedBy', v_row."recorded_by", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean) from public, anon;
-grant execute on function "better_supabase"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean)
+  to authenticated, service_role;
 
 -- A booking's journal, oldest first.
-create or replace function "better_supabase"."list_booking_journals"(booking_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_booking_journals" (
+  booking_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_booking "better_supabase"."dispatch_bookings"%rowtype;
@@ -1869,16 +3506,22 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_booking_journals"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_booking_journals"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_booking_journals"(uuid)
+  to authenticated, service_role;
 
 -- Removes a journal entry recorded by mistake, until the work order is posted.
-create or replace function "better_supabase"."delete_booking_journal"(journal_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_booking_journal" (
+  journal_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."dispatch_booking_journals"%rowtype;
@@ -1902,8 +3545,12 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_booking_journal"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_booking_journal"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_booking_journal"(uuid)
+  to authenticated, service_role;
 
 -- Posts a done work order, once: its billable journal time (per technician,
 -- labor and travel) and its parts become the lines a billing step takes. A
@@ -1911,12 +3558,14 @@ grant execute on function "better_supabase"."delete_booking_journal"(uuid) to au
 -- lines are never duplicated. Needs dispatch.manage, the back office, not the
 -- technician who completed the work.
 -- @bsb-human-only
-create or replace function "better_supabase"."post_work_order"(work_order_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."post_work_order" (
+  work_order_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_order "better_supabase"."work_orders"%rowtype;
@@ -1965,7 +3614,14 @@ begin
     select * into v_row from "better_supabase"."work_order_postings" po where po."work_order_id" = v_order."id";
     return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'lines', v_row."lines", 'billableSeconds', v_row."billable_seconds", 'billableMinutes', round(v_row."billable_seconds" / 60.0)::integer, 'postedBy', v_row."posted_by", 'postedAt', v_row."posted_at", 'created', false);
   end if;
-  perform "better_supabase".emit_event('work_order.posted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."work_order_id", 'postingId', v_row."id", 'billableSeconds', v_row."billable_seconds", 'lines', jsonb_array_length(v_row."lines")), 'work-orders/' || v_row."work_order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event(
+    'work_order.posted',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."work_order_id", 'postingId', v_row."id", 'billableSeconds', v_row."billable_seconds", 'lines', jsonb_array_length(v_row."lines")),
+    'work-orders/' || v_row."work_order_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/dispatch'
+  );
   perform better_supabase.audit_event(
     event_type => 'work_order.posted',
     category => 'data',
@@ -1979,18 +3635,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'lines', v_row."lines", 'billableSeconds', v_row."billable_seconds", 'billableMinutes', round(v_row."billable_seconds" / 60.0)::integer, 'postedBy', v_row."posted_by", 'postedAt', v_row."posted_at", 'created', true);
 end;
 $$;
+
 revoke execute on function "better_supabase"."post_work_order"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."post_work_order"(uuid) to authenticated, service_role;
 
 -- The posting of a work order, or null when it is not posted or the caller
 -- can't read it.
-create or replace function "better_supabase"."get_work_order_posting"(work_order_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_work_order_posting" (
+  work_order_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."work_order_postings"%rowtype;
@@ -2002,17 +3662,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'lines', v_row."lines", 'billableSeconds', v_row."billable_seconds", 'billableMinutes', round(v_row."billable_seconds" / 60.0)::integer, 'postedBy', v_row."posted_by", 'postedAt', v_row."posted_at", 'created', false);
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_work_order_posting"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_work_order_posting"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_work_order_posting"(uuid)
+  to authenticated, service_role;
 
 -- Replaces the phases of a work order: phases is [{ label, hours (above zero),
 -- resourceId }]. Needs dispatch.manage.
-create or replace function "better_supabase"."save_work_order_phases"(order_id uuid, phase_list jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_work_order_phases" (
+  order_id   uuid,
+  phase_list jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order "better_supabase"."work_orders"%rowtype;
   v_phase jsonb;
@@ -2041,18 +3708,26 @@ begin
   return (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workOrderId', y."work_order_id", 'position', y."position", 'label', y."label", 'hours', y."hours"::text, 'resourceId', y."resource_id") order by y."position"), '[]'::jsonb) from "better_supabase"."work_order_phases" y where y."work_order_id" = v_order."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."save_work_order_phases"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."save_work_order_phases"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Makes a work order depend on another one in the same organization. behavior
 -- is shift, hold or warn (default warn). A dependency that would close a loop
 -- fails. Needs dispatch.manage.
-create or replace function "better_supabase"."set_work_order_dependency"(order_id uuid, blocker_id uuid, behavior text default 'warn')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_work_order_dependency" (
+  order_id   uuid,
+  blocker_id uuid,
+  behavior   text default 'warn'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order "better_supabase"."work_orders"%rowtype;
   v_other "better_supabase"."work_orders"%rowtype;
@@ -2089,16 +3764,25 @@ begin
   return jsonb_build_object('workOrderId', v_row."work_order_id", 'dependsOn', v_row."depends_on_id", 'behavior', v_row."behavior");
 end;
 $$;
-revoke execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_work_order_dependency"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Removes a dependency. Returns whether there was one. Needs dispatch.manage.
-create or replace function "better_supabase"."remove_work_order_dependency"(order_id uuid, blocker_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."remove_work_order_dependency" (
+  order_id   uuid,
+  blocker_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order "better_supabase"."work_orders"%rowtype;
 begin
@@ -2113,18 +3797,26 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."remove_work_order_dependency"(uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."remove_work_order_dependency"(uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."remove_work_order_dependency"(uuid, uuid)
+  to authenticated, service_role;
 
 -- The phases and dependencies of an organization's work orders, for the
 -- planner. Needs dispatch.read.
-create or replace function "better_supabase"."get_work_order_plan_inputs"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_work_order_plan_inputs" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', get_work_order_plan_inputs.tenant, 'dispatch.read'), false)) then
     raise exception 'not allowed to read the dispatch plan' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
@@ -2134,33 +3826,55 @@ begin
     'dependencies', (select coalesce(jsonb_agg(jsonb_build_object('workOrderId', z."work_order_id", 'dependsOn', z."depends_on_id", 'behavior', z."behavior") order by z."work_order_id", z."depends_on_id"), '[]'::jsonb) from "better_supabase"."work_order_dependencies" z where z."tenant_id" = get_work_order_plan_inputs.tenant));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_work_order_plan_inputs"(uuid)
+  to authenticated, service_role;
 
 -- A route proposal for a day: what an optimizer planned, and the work orders
 -- it left out, until a planner approves or rejects it.
 create table "better_supabase"."dispatch_route_proposals" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "route_date" date not null,
-  "status" text not null default 'proposed' constraint bsb_dispatch_route_proposals_status_check check ("status" in ('proposed', 'approved', 'rejected', 'superseded')),
-  "routes" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_routes_check check (jsonb_typeof("routes") = 'array'),
-  "unassigned" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_unassigned_check check (jsonb_typeof("unassigned") = 'array'),
-  "optimizer" text constraint bsb_dispatch_route_proposals_optimizer_check check ("optimizer" is null or char_length("optimizer") >= 1 and char_length("optimizer") <= 100),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "decided_by" uuid,
-  "decided_at" timestamptz,
-  "decision_note" text constraint bsb_dispatch_route_proposals_decision_note_check check ("decision_note" is null or char_length("decision_note") <= 2000),
-  constraint bsb_dispatch_route_proposals_check check (("status" in ('approved', 'rejected')) = ("decided_at" is not null))
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "route_date"    date        not null,
+  "status"        text        not null default 'proposed'
+    constraint bsb_dispatch_route_proposals_status_check
+    check ("status" in ('proposed', 'approved', 'rejected', 'superseded')),
+  "routes"        jsonb       not null default '[]'::jsonb
+    constraint bsb_dispatch_route_proposals_routes_check check (jsonb_typeof("routes") = 'array'),
+  "unassigned"    jsonb       not null default '[]'::jsonb
+    constraint bsb_dispatch_route_proposals_unassigned_check
+    check (jsonb_typeof("unassigned") = 'array'),
+  "optimizer"     text        constraint bsb_dispatch_route_proposals_optimizer_check
+    check
+    ("optimizer" is null or char_length("optimizer") >= 1 and char_length("optimizer") <= 100),
+  "created_by"    uuid,
+  "created_at"    timestamptz not null default now(),
+  "decided_by"    uuid,
+  "decided_at"    timestamptz,
+  "decision_note" text        constraint bsb_dispatch_route_proposals_decision_note_check
+    check ("decision_note" is null or char_length("decision_note") <= 2000),
+  constraint bsb_dispatch_route_proposals_check
+    check (("status" in ('approved', 'rejected')) = ("decided_at" is not null))
 );
-create index "dispatch_route_proposals_day_idx" on "better_supabase"."dispatch_route_proposals" ("tenant_id", "route_date", "created_at" desc);
-alter table "better_supabase"."dispatch_route_proposals" enable row level security;
+
+create index "dispatch_route_proposals_day_idx"
+  on "better_supabase"."dispatch_route_proposals" ("tenant_id", "route_date", "created_at" desc);
+
+alter table "better_supabase"."dispatch_route_proposals"
+  enable row level security;
+
 revoke all on "better_supabase"."dispatch_route_proposals" from public, anon, authenticated;
+
 grant select on "better_supabase"."dispatch_route_proposals" to authenticated;
+
 grant all on "better_supabase"."dispatch_route_proposals" to service_role;
+
 create policy bsb_dispatch_route_proposals_read on "better_supabase"."dispatch_route_proposals"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 
 -- Saves a proposal for a day. routes is a list of { technicianId, optimizer,
@@ -2168,12 +3882,18 @@ create policy bsb_dispatch_route_proposals_read on "better_supabase"."dispatch_r
 -- technician, and unassigned a list of { workOrderId, reason }. An earlier
 -- proposal of the same day that is still open becomes superseded. Needs
 -- dispatch.manage. Changes no route.
-create or replace function "better_supabase"."save_route_proposal"(tenant uuid, route_date date, routes jsonb, unassigned jsonb default '[]', optimizer text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_route_proposal" (
+  tenant     uuid,
+  route_date date,
+  routes     jsonb,
+  unassigned jsonb default '[]',
+  optimizer  text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_routes jsonb := coalesce(save_route_proposal.routes, '[]'::jsonb);
@@ -2234,17 +3954,25 @@ begin
     'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
 end;
 $$;
-revoke execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text)
+  to authenticated, service_role;
 
 -- One proposal, or null when there is none the caller can read.
-create or replace function "better_supabase"."get_route_proposal"(proposal_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_route_proposal" (
+  proposal_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."dispatch_route_proposals";
@@ -2260,18 +3988,25 @@ begin
     'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_route_proposal"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_route_proposal"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_route_proposal"(uuid)
+  to authenticated, service_role;
 
 -- The proposals of an organization, newest first, at most 100. filters may
 -- hold status and routeDate. Needs dispatch.read.
-create or replace function "better_supabase"."list_route_proposals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_route_proposals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_route_proposals.filters, '{}'::jsonb);
@@ -2300,8 +4035,12 @@ begin
   end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_route_proposals"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- A planner's decision on an open proposal. Rejecting keeps the board as it
 -- is. Approving saves every route (with the travel and arrival of each stop)
@@ -2309,12 +4048,17 @@ grant execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) 
 -- the planner's edited list, which then replaces the proposed one. A route
 -- fails the whole approval when a stop isn't a live work order of its
 -- technician. Needs dispatch.manage.
-create or replace function "better_supabase"."decide_route_proposal"(proposal_id uuid, approve boolean, note text default null, routes jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_route_proposal" (
+  proposal_id uuid,
+  approve     boolean,
+  note        text    default null,
+  routes      jsonb   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."dispatch_route_proposals";
@@ -2390,17 +4134,27 @@ begin
     'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
 end;
 $$;
-revoke execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."dispatch_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."dispatch_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -2411,17 +4165,22 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."dispatch_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."dispatch_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."dispatch_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."dispatch_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- The work_order status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_work_order_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2429,7 +4188,34 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'scheduled>unscheduled' then 'unschedule'
+        when 'en_route>unscheduled' then 'unschedule'
+        when 'on_site>unscheduled' then 'unschedule'
+        when 'done>unscheduled' then 'unschedule'
+        when 'unscheduled>scheduled' then 'schedule'
+        when 'en_route>scheduled' then 'schedule'
+        when 'on_site>scheduled' then 'schedule'
+        when 'done>scheduled' then 'schedule'
+        when 'unscheduled>en_route' then 'depart'
+        when 'scheduled>en_route' then 'depart'
+        when 'on_site>en_route' then 'depart'
+        when 'done>en_route' then 'depart'
+        when 'unscheduled>on_site' then 'arrive'
+        when 'scheduled>on_site' then 'arrive'
+        when 'en_route>on_site' then 'arrive'
+        when 'done>on_site' then 'arrive'
+        when 'unscheduled>done' then 'complete'
+        when 'scheduled>done' then 'complete'
+        when 'en_route>done' then 'complete'
+        when 'on_site>done' then 'complete'
+        when 'unscheduled>cancelled' then 'cancel'
+        when 'scheduled>cancelled' then 'cancel'
+        when 'en_route>cancelled' then 'cancel'
+        when 'on_site>cancelled' then 'cancel'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2443,17 +4229,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_work_order_status"() from public, anon, authenticated;
-create trigger "bsb_work_order_status_guard" after update on "better_supabase"."work_orders"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_work_order_status"();
+
+revoke execute
+  on function "better_supabase"."guard_work_order_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_work_order_status_guard"
+  after update on "better_supabase"."work_orders"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_work_order_status"();
+
 -- Records each work_order status change. An import records none.
 create or replace function "better_supabase"."record_work_order_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2466,19 +4259,25 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_work_order_status"() from public, anon, authenticated;
-create trigger "bsb_work_order_status_record" after update on "better_supabase"."work_orders"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_work_order_status"();
+
+revoke execute
+  on function "better_supabase"."record_work_order_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_work_order_status_record"
+  after update on "better_supabase"."work_orders"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_work_order_status"();
 
 -- The dispatch_booking status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_dispatch_booking_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2486,7 +4285,17 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'scheduled>en_route' then 'depart' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'on_site>completed' then 'complete' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'scheduled>en_route' then 'depart'
+        when 'scheduled>on_site' then 'arrive'
+        when 'en_route>on_site' then 'arrive'
+        when 'on_site>completed' then 'complete'
+        when 'scheduled>cancelled' then 'cancel'
+        when 'en_route>cancelled' then 'cancel'
+        when 'on_site>cancelled' then 'cancel'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2500,17 +4309,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_dispatch_booking_status"() from public, anon, authenticated;
-create trigger "bsb_dispatch_booking_status_guard" after update on "better_supabase"."dispatch_bookings"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_dispatch_booking_status"();
+
+revoke execute
+  on function "better_supabase"."guard_dispatch_booking_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_dispatch_booking_status_guard"
+  after update on "better_supabase"."dispatch_bookings"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_dispatch_booking_status"();
+
 -- Records each dispatch_booking status change. An import records none.
 create or replace function "better_supabase"."record_dispatch_booking_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2523,504 +4339,939 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_dispatch_booking_status"() from public, anon, authenticated;
-create trigger "bsb_dispatch_booking_status_record" after update on "better_supabase"."dispatch_bookings"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_dispatch_booking_status"();
+
+revoke execute
+  on function "better_supabase"."record_dispatch_booking_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_dispatch_booking_status_record"
+  after update on "better_supabase"."dispatch_bookings"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_dispatch_booking_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."work_orders" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."work_orders"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+    or
+      ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('dispatch.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_orders" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_orders"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_orders" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_orders"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_orders" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_orders"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."dispatch_routes" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_routes"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+    or
+      ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('dispatch.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_routes" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_routes"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."dispatch_routes" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_routes"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_routes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_routes"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_stops" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_stops"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_stops" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_stops"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_stops" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_stops"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_stops" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_stops"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."dispatch_bookings" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_bookings"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+    or
+      ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('dispatch.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_bookings" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_bookings"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."dispatch_bookings" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_bookings"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_bookings" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_bookings"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."dispatch_booking_journals" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_booking_journals" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."dispatch_booking_journals" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_booking_journals" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."work_order_postings" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_order_postings" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_order_postings" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_order_postings" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_proposals" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_booking_journals"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_proposals" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_booking_journals"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_proposals" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_booking_journals"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_booking_journals"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_postings"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_order_phases" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_postings"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_order_phases" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_postings"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_order_phases" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_postings"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."work_order_dependencies" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_proposals"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_order_dependencies" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_proposals"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_order_dependencies" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_proposals"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_order_dependencies" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_order_parts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_phases"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_order_parts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_phases"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_phases"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_dependencies"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_dependencies"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_dependencies"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_dependencies"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_order_parts"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_order_parts"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
+create index "dispatch_route_stops_tenant_idx"
+  on "better_supabase"."dispatch_route_stops" ("tenant_id");
+
 create index "work_order_phases_tenant_idx" on "better_supabase"."work_order_phases" ("tenant_id");
+
 create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."work_orders"
+create trigger bsb_updated_at
+  before update on "better_supabase"."work_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."dispatch_routes"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."dispatch_routes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."dispatch_bookings"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."dispatch_bookings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_work_order_index"
   after insert or delete on "better_supabase"."work_orders"
-  for each row execute function "better_supabase"."search_index_row"('work_order', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('work_order', 'id');
+
 create trigger "bsb_search_work_order_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."work_orders"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('work_order', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.work_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_order","event_prefix":"work_order"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.dispatch_routes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dispatch_route","event_prefix":"dispatch_route"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.work_order_parts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_order_part","event_prefix":"work_order_part"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.work_orders deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_order","event_prefix":"work_order"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.dispatch_routes deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dispatch_route","event_prefix":"dispatch_route"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.work_order_parts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_order_part","event_prefix":"work_order_part"}');
 
 -- blocks.dispatch.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_work_order"(tenant uuid, title text, description text default null, priority text default 'normal', location_id uuid default null, asset_id uuid default null, booking_id uuid default null, subject_type text default null, subject_id text default null, address text default null, technician uuid default null, starts_at timestamptz default null, ends_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_work_order"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) $$;
-revoke execute on function "api"."create_work_order"(uuid, text, text, text, uuid, uuid, uuid, text, text, text, uuid, timestamptz, timestamptz) from public, anon;
-grant execute on function "api"."create_work_order"(uuid, text, text, text, uuid, uuid, uuid, text, text, text, uuid, timestamptz, timestamptz) to authenticated, service_role;
+create or replace function "api"."create_work_order" (
+  tenant       uuid,
+  title        text,
+  description  text        default null,
+  priority     text        default 'normal',
+  location_id  uuid        default null,
+  asset_id     uuid        default null,
+  booking_id   uuid        default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  address      text        default null,
+  technician   uuid        default null,
+  starts_at    timestamptz default null,
+  ends_at      timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_work_order"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) $$;
 
-create or replace function "api"."update_work_order"(work_order_id uuid, title text default null, description text default null, priority text default null, location_id uuid default null, asset_id uuid default null, address text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_work_order"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."update_work_order"(uuid, text, text, text, uuid, uuid, text) from public, anon;
-grant execute on function "api"."update_work_order"(uuid, text, text, text, uuid, uuid, text) to authenticated, service_role;
+revoke execute
+  on function
+    "api"."create_work_order"(uuid, text, text, text, uuid, uuid, uuid, text, text, text, uuid,
+    timestamptz, timestamptz)
+  from public, anon;
 
-create or replace function "api"."schedule_work_order"(work_order_id uuid, technician uuid, starts_at timestamptz, ends_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."schedule_work_order"($1, $2, $3, $4) $$;
-revoke execute on function "api"."schedule_work_order"(uuid, uuid, timestamptz, timestamptz) from public, anon;
-grant execute on function "api"."schedule_work_order"(uuid, uuid, timestamptz, timestamptz) to authenticated, service_role;
+grant execute
+  on function
+    "api"."create_work_order"(uuid, text, text, text, uuid, uuid, uuid, text, text, text, uuid,
+    timestamptz, timestamptz)
+  to authenticated, service_role;
 
-create or replace function "api"."unschedule_work_order"(work_order_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unschedule_work_order"($1) $$;
+create or replace function "api"."update_work_order" (
+  work_order_id uuid,
+  title         text default null,
+  description   text default null,
+  priority      text default null,
+  location_id   uuid default null,
+  asset_id      uuid default null,
+  address       text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_work_order"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."update_work_order"(uuid, text, text, text, uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "api"."update_work_order"(uuid, text, text, text, uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."schedule_work_order" (
+  work_order_id uuid,
+  technician    uuid,
+  starts_at     timestamptz,
+  ends_at       timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."schedule_work_order"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."schedule_work_order"(uuid, uuid, timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."schedule_work_order"(uuid, uuid, timestamptz, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."unschedule_work_order" (
+  work_order_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unschedule_work_order"($1) $$;
+
 revoke execute on function "api"."unschedule_work_order"(uuid) from public, anon;
+
 grant execute on function "api"."unschedule_work_order"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_work_order_status"(work_order_id uuid, status text, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_work_order_status"($1, $2, $3) $$;
-revoke execute on function "api"."set_work_order_status"(uuid, text, text) from public, anon;
-grant execute on function "api"."set_work_order_status"(uuid, text, text) to authenticated, service_role;
+create or replace function "api"."set_work_order_status" (
+  work_order_id uuid,
+  status        text,
+  note          text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_work_order_status"($1, $2, $3) $$;
 
-create or replace function "api"."get_work_order"(work_order_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_work_order"($1) $$;
+revoke execute on function "api"."set_work_order_status"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "api"."set_work_order_status"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_work_order" (
+  work_order_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_work_order"($1) $$;
+
 revoke execute on function "api"."get_work_order"(uuid) from public, anon;
+
 grant execute on function "api"."get_work_order"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_work_orders"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_work_orders" (
+  tenant       uuid,
+  status       text        default null,
+  technician   uuid        default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  from_at      timestamptz default null,
+  until_at     timestamptz default null,
+  before       timestamptz default null,
+  before_id    uuid        default null,
+  page_size    integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_work_orders"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."page_work_orders"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_work_orders"($1, $2) $$;
+revoke execute
+  on function
+    "api"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz,
+    uuid, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz,
+    uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_work_orders" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_work_orders"($1, $2) $$;
+
 revoke execute on function "api"."page_work_orders"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_work_orders"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."dispatch_board"(tenant uuid, from_date date, to_date date, technicians uuid[] default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."dispatch_board"($1, $2, $3, $4) $$;
-revoke execute on function "api"."dispatch_board"(uuid, date, date, uuid[]) from public, anon;
-grant execute on function "api"."dispatch_board"(uuid, date, date, uuid[]) to authenticated, service_role;
+create or replace function "api"."dispatch_board" (
+  tenant      uuid,
+  from_date   date,
+  to_date     date,
+  technicians uuid[] default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."dispatch_board"($1, $2, $3, $4) $$;
 
-create or replace function "api"."technician_day"(tenant uuid, day date, technician uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."technician_day"($1, $2, $3) $$;
+revoke execute on function "api"."dispatch_board"(uuid, date, date, uuid[]) from public, anon;
+
+grant execute
+  on function "api"."dispatch_board"(uuid, date, date, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."technician_day" (
+  tenant     uuid,
+  day        date,
+  technician uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."technician_day"($1, $2, $3) $$;
+
 revoke execute on function "api"."technician_day"(uuid, date, uuid) from public, anon;
+
 grant execute on function "api"."technician_day"(uuid, date, uuid) to authenticated, service_role;
 
-create or replace function "api"."plan_dispatch_route"(tenant uuid, technician uuid, route_date date, work_orders uuid[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."plan_dispatch_route"($1, $2, $3, $4) $$;
+create or replace function "api"."plan_dispatch_route" (
+  tenant      uuid,
+  technician  uuid,
+  route_date  date,
+  work_orders uuid[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."plan_dispatch_route"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."plan_dispatch_route"(uuid, uuid, date, uuid[]) from public, anon;
-grant execute on function "api"."plan_dispatch_route"(uuid, uuid, date, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."optimize_dispatch_route"(tenant uuid, technician uuid, route_date date, stop_plans jsonb, optimizer text default null, replan boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."optimize_dispatch_route"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean) from public, anon;
-grant execute on function "api"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean) to authenticated, service_role;
+grant execute
+  on function "api"."plan_dispatch_route"(uuid, uuid, date, uuid[])
+  to authenticated, service_role;
 
-create or replace function "api"."record_work_order_part"(work_order_id uuid, name text, quantity numeric default 1, unit text default null, asset_id uuid default null, variant_id uuid default null, location_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_work_order_part"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."record_work_order_part"(uuid, text, numeric, text, uuid, uuid, uuid) from public, anon;
-grant execute on function "api"."record_work_order_part"(uuid, text, numeric, text, uuid, uuid, uuid) to authenticated, service_role;
+create or replace function "api"."optimize_dispatch_route" (
+  tenant     uuid,
+  technician uuid,
+  route_date date,
+  stop_plans jsonb,
+  optimizer  text    default null,
+  replan     boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."optimize_dispatch_route"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."list_work_order_parts"(work_order_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_work_order_parts"($1) $$;
+revoke execute
+  on function "api"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."optimize_dispatch_route"(uuid, uuid, date, jsonb, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."record_work_order_part" (
+  work_order_id uuid,
+  name          text,
+  quantity      numeric default 1,
+  unit          text    default null,
+  asset_id      uuid    default null,
+  variant_id    uuid    default null,
+  location_id   uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_work_order_part"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."record_work_order_part"(uuid, text, numeric, text, uuid, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."record_work_order_part"(uuid, text, numeric, text, uuid, uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_work_order_parts" (
+  work_order_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_work_order_parts"($1) $$;
+
 revoke execute on function "api"."list_work_order_parts"(uuid) from public, anon;
+
 grant execute on function "api"."list_work_order_parts"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_work_order_part"(part_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_work_order_part"($1) $$;
+create or replace function "api"."delete_work_order_part" (
+  part_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_work_order_part"($1) $$;
+
 revoke execute on function "api"."delete_work_order_part"(uuid) from public, anon;
+
 grant execute on function "api"."delete_work_order_part"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_dispatch_booking"(work_order_id uuid, technician uuid, starts_at timestamptz, ends_at timestamptz default null, substatus text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_dispatch_booking"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text) from public, anon;
-grant execute on function "api"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
+create or replace function "api"."create_dispatch_booking" (
+  work_order_id uuid,
+  technician    uuid,
+  starts_at     timestamptz,
+  ends_at       timestamptz default null,
+  substatus     text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_dispatch_booking"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."set_dispatch_booking_status"(booking_id uuid, status text, note text default null, completes_work_order boolean default false, substatus text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_dispatch_booking_status"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."set_dispatch_booking_status"(uuid, text, text, boolean, text) from public, anon;
-grant execute on function "api"."set_dispatch_booking_status"(uuid, text, text, boolean, text) to authenticated, service_role;
+revoke execute
+  on function "api"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text)
+  from public, anon;
 
-create or replace function "api"."list_dispatch_bookings"(work_order_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_dispatch_bookings"($1) $$;
+grant execute
+  on function "api"."create_dispatch_booking"(uuid, uuid, timestamptz, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "api"."set_dispatch_booking_status" (
+  booking_id           uuid,
+  status               text,
+  note                 text    default null,
+  completes_work_order boolean default false,
+  substatus            text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_dispatch_booking_status"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."set_dispatch_booking_status"(uuid, text, text, boolean, text)
+  from public, anon;
+
+grant execute
+  on function "api"."set_dispatch_booking_status"(uuid, text, text, boolean, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_dispatch_bookings" (
+  work_order_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_dispatch_bookings"($1) $$;
+
 revoke execute on function "api"."list_dispatch_bookings"(uuid) from public, anon;
+
 grant execute on function "api"."list_dispatch_bookings"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_work_order_progress"(work_order_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_work_order_progress"($1) $$;
+create or replace function "api"."get_work_order_progress" (
+  work_order_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_work_order_progress"($1) $$;
+
 revoke execute on function "api"."get_work_order_progress"(uuid) from public, anon;
+
 grant execute on function "api"."get_work_order_progress"(uuid) to authenticated, service_role;
 
-create or replace function "api"."record_booking_journal"(booking_id uuid, kind text, started_at timestamptz, ended_at timestamptz, billable boolean default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_booking_journal"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean) from public, anon;
-grant execute on function "api"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean) to authenticated, service_role;
+create or replace function "api"."record_booking_journal" (
+  booking_id uuid,
+  kind       text,
+  started_at timestamptz,
+  ended_at   timestamptz,
+  billable   boolean     default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_booking_journal"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."list_booking_journals"(booking_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_booking_journals"($1) $$;
+revoke execute
+  on function "api"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."record_booking_journal"(uuid, text, timestamptz, timestamptz, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."list_booking_journals" (
+  booking_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_booking_journals"($1) $$;
+
 revoke execute on function "api"."list_booking_journals"(uuid) from public, anon;
+
 grant execute on function "api"."list_booking_journals"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_booking_journal"(journal_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_booking_journal"($1) $$;
+create or replace function "api"."delete_booking_journal" (
+  journal_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_booking_journal"($1) $$;
+
 revoke execute on function "api"."delete_booking_journal"(uuid) from public, anon;
+
 grant execute on function "api"."delete_booking_journal"(uuid) to authenticated, service_role;
 
-create or replace function "api"."post_work_order"(work_order_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."post_work_order"($1) $$;
+create or replace function "api"."post_work_order" (
+  work_order_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."post_work_order"($1) $$;
+
 revoke execute on function "api"."post_work_order"(uuid) from public, anon;
+
 grant execute on function "api"."post_work_order"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_work_order_posting"(work_order_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_work_order_posting"($1) $$;
+create or replace function "api"."get_work_order_posting" (
+  work_order_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_work_order_posting"($1) $$;
+
 revoke execute on function "api"."get_work_order_posting"(uuid) from public, anon;
+
 grant execute on function "api"."get_work_order_posting"(uuid) to authenticated, service_role;
 
-create or replace function "api"."save_work_order_phases"(order_id uuid, phase_list jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_work_order_phases"($1, $2) $$;
+create or replace function "api"."save_work_order_phases" (
+  order_id   uuid,
+  phase_list jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_work_order_phases"($1, $2) $$;
+
 revoke execute on function "api"."save_work_order_phases"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."save_work_order_phases"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_work_order_dependency"(order_id uuid, blocker_id uuid, behavior text default 'warn')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_work_order_dependency"($1, $2, $3) $$;
+create or replace function "api"."set_work_order_dependency" (
+  order_id   uuid,
+  blocker_id uuid,
+  behavior   text default 'warn'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_work_order_dependency"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_work_order_dependency"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."set_work_order_dependency"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."remove_work_order_dependency"(order_id uuid, blocker_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."remove_work_order_dependency"($1, $2) $$;
+grant execute
+  on function "api"."set_work_order_dependency"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."remove_work_order_dependency" (
+  order_id   uuid,
+  blocker_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."remove_work_order_dependency"($1, $2) $$;
+
 revoke execute on function "api"."remove_work_order_dependency"(uuid, uuid) from public, anon;
-grant execute on function "api"."remove_work_order_dependency"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."get_work_order_plan_inputs"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_work_order_plan_inputs"($1) $$;
+grant execute
+  on function "api"."remove_work_order_dependency"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."get_work_order_plan_inputs" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_work_order_plan_inputs"($1) $$;
+
 revoke execute on function "api"."get_work_order_plan_inputs"(uuid) from public, anon;
+
 grant execute on function "api"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
 
-create or replace function "api"."save_route_proposal"(tenant uuid, route_date date, routes jsonb, unassigned jsonb default '[]', optimizer text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_route_proposal"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."save_route_proposal"(uuid, date, jsonb, jsonb, text) from public, anon;
-grant execute on function "api"."save_route_proposal"(uuid, date, jsonb, jsonb, text) to authenticated, service_role;
+create or replace function "api"."save_route_proposal" (
+  tenant     uuid,
+  route_date date,
+  routes     jsonb,
+  unassigned jsonb default '[]',
+  optimizer  text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_route_proposal"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."get_route_proposal"(proposal_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_route_proposal"($1) $$;
+revoke execute
+  on function "api"."save_route_proposal"(uuid, date, jsonb, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "api"."save_route_proposal"(uuid, date, jsonb, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_route_proposal" (
+  proposal_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_route_proposal"($1) $$;
+
 revoke execute on function "api"."get_route_proposal"(uuid) from public, anon;
+
 grant execute on function "api"."get_route_proposal"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_route_proposals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_route_proposals"($1, $2) $$;
+create or replace function "api"."list_route_proposals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_route_proposals"($1, $2) $$;
+
 revoke execute on function "api"."list_route_proposals"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_route_proposals"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."decide_route_proposal"(proposal_id uuid, approve boolean, note text default null, routes jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decide_route_proposal"($1, $2, $3, $4) $$;
-revoke execute on function "api"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
-grant execute on function "api"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
+create or replace function "api"."decide_route_proposal" (
+  proposal_id uuid,
+  approve     boolean,
+  note        text    default null,
+  routes      jsonb   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_route_proposal"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."decide_route_proposal"(uuid, boolean, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."decide_route_proposal"(uuid, boolean, text, jsonb)
+  to authenticated, service_role;

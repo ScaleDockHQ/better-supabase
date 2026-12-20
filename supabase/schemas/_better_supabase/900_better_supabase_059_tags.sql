@@ -1,49 +1,69 @@
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:b32f28d92e6852568aa20e7a1e238f76b56b297e7e0f4575257947f5929dcc4c
+-- @bsb-hash sha256:476a6fe3ba64f272604a971899e22e220a305abe5cf6dab41f6d5c1b05a6ed23
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."tags" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null,
-  "name" text not null constraint bsb_tags_name_check check (length("name") >= 1 and length("name") <= 80),
-  "slug" text not null,
-  "color" text,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "kind"        text        not null,
+  "name"        text        not null constraint bsb_tags_name_check
+    check (length("name") >= 1 and length("name") <= 80),
+  "slug"        text        not null,
+  "color"       text,
   "description" text,
-  "rank" text collate "C" not null default 'V',
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "rank"        text        collate "C" not null default 'V',
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "kind", "slug")
 );
-alter table "better_supabase"."tags" enable row level security;
+
+alter table "better_supabase"."tags"
+  enable row level security;
+
 revoke all on "better_supabase"."tags" from public, anon, authenticated;
+
 grant select on "better_supabase"."tags" to authenticated;
+
 grant all on "better_supabase"."tags" to service_role;
+
 create table "better_supabase"."taggings" (
-  "tenant_id" uuid not null,
-  "tag_id" uuid not null references "better_supabase"."tags" ("id") on delete cascade,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "created_at" timestamptz not null default now(),
+  "tenant_id"    uuid        not null,
+  "tag_id"       uuid        not null references "better_supabase"."tags" ("id") on delete cascade,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "created_at"   timestamptz not null default now(),
   primary key ("tag_id", "subject_type", "subject_id")
 );
-create index "taggings_subject_idx" on "better_supabase"."taggings" ("tenant_id", "subject_type", "subject_id");
-alter table "better_supabase"."taggings" enable row level security;
+
+create index "taggings_subject_idx"
+  on "better_supabase"."taggings" ("tenant_id", "subject_type", "subject_id");
+
+alter table "better_supabase"."taggings"
+  enable row level security;
+
 revoke all on "better_supabase"."taggings" from public, anon, authenticated;
+
 grant select on "better_supabase"."taggings" to authenticated;
+
 grant all on "better_supabase"."taggings" to service_role;
 
 -- fields: the extra columns (columns your schema files add) to set.
 
-create or replace function "better_supabase"."create_tag"(tenant uuid, kind text, name text, color text, description text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_tag" (
+  tenant      uuid,
+  kind        text,
+  name        text,
+  color       text,
+  description text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_slug text := trim(both '-' from regexp_replace(lower(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(regexp_replace(normalize(create_tag.name, nfkd), '[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]', '', 'g'), 'ø', 'o'), 'Ø', 'O'), 'ł', 'l'), 'Ł', 'L'), 'đ', 'd'), 'Đ', 'D'), 'ħ', 'h'), 'Ħ', 'H'), 'ı', 'i'), 'ð', 'd'), 'Ð', 'D'), 'ß', 'ss'), 'ẞ', 'SS'), 'æ', 'ae'), 'Æ', 'AE'), 'œ', 'oe'), 'Œ', 'OE'), 'þ', 'th'), 'Þ', 'TH')), '[^a-z0-9]+', '-', 'g'));
@@ -66,19 +86,37 @@ begin
   insert into "better_supabase"."tags" ("tenant_id", "kind", "name", "slug", "color", "description", "rank", "created_at")
   values (create_tag.tenant, create_tag.kind, create_tag.name, v_slug, create_tag.color, create_tag.description, v_rank, now())
   returning "id" into v_id;
-  perform "better_supabase".emit_event('tag.created', jsonb_build_object('organizationId', create_tag.tenant, 'id', v_id, 'kind', create_tag.kind, 'name', create_tag.name), 'tags/' || v_id::text, (create_tag.tenant)::text, null, 'better-supabase/tags');
+  perform "better_supabase".emit_event(
+    'tag.created',
+    jsonb_build_object('organizationId', create_tag.tenant, 'id', v_id, 'kind', create_tag.kind, 'name', create_tag.name),
+    'tags/' || v_id::text,
+    (create_tag.tenant)::text,
+    null,
+    'better-supabase/tags'
+  );
   return jsonb_build_object('id', v_id, 'slug', v_slug, 'rank', v_rank);
 end;
 $$;
-revoke execute on function "better_supabase"."create_tag"(uuid, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."create_tag"(uuid, text, text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."tag"(tenant uuid, subject_type text, subject_id text, tag_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."create_tag"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_tag"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."tag" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  tag_id       uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_kind text;
 begin
@@ -255,7 +293,14 @@ begin
       values (tag.tenant, tag.tag_id, tag.subject_type, tag.subject_id)
       on conflict do nothing;
   end case;
-  perform "better_supabase".emit_event('subject.tagged', jsonb_build_object('organizationId', tag.tenant, 'subjectType', tag.subject_type, 'subjectId', tag.subject_id, 'id', tag.tag_id), 'subjects/' || tag.subject_type || '/' || tag.subject_id, (tag.tenant)::text, null, 'better-supabase/tags');
+  perform "better_supabase".emit_event(
+    'subject.tagged',
+    jsonb_build_object('organizationId', tag.tenant, 'subjectType', tag.subject_type, 'subjectId', tag.subject_id, 'id', tag.tag_id),
+    'subjects/' || tag.subject_type || '/' || tag.subject_id,
+    (tag.tenant)::text,
+    null,
+    'better-supabase/tags'
+  );
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_tag_apply"(uuid, text, text)');
   begin
@@ -267,14 +312,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."tag"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."tag"(uuid, text, text, uuid) to authenticated, service_role;
-create or replace function "better_supabase"."update_tag"(tag_id uuid, name text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+grant execute
+  on function "better_supabase"."tag"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."update_tag" (
+  tag_id uuid,
+  name   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -292,20 +345,32 @@ begin
     raise exception 'not allowed to manage tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
   update "better_supabase"."tags" t set "name" = coalesce(update_tag.name, t."name"), "updated_at" = now() where t."id" = update_tag.tag_id;
-  perform "better_supabase".emit_event('tag.updated', jsonb_build_object('organizationId', v_tenant, 'id', update_tag.tag_id, 'name', update_tag.name), 'tags/' || update_tag.tag_id::text, (v_tenant)::text, null, 'better-supabase/tags');
+  perform "better_supabase".emit_event(
+    'tag.updated',
+    jsonb_build_object('organizationId', v_tenant, 'id', update_tag.tag_id, 'name', update_tag.name),
+    'tags/' || update_tag.tag_id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/tags'
+  );
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_tag"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."update_tag"(uuid, text) to authenticated, service_role;
 
 -- Sets a tag's rank key, from rankBetween over its neighbours' keys.
-create or replace function "better_supabase"."rank_tag"(tag_id uuid, rank text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rank_tag" (
+  tag_id uuid,
+  rank   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -329,15 +394,19 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."rank_tag"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."rank_tag"(uuid, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_tag"(tag_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_tag" (
+  tag_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -355,19 +424,33 @@ begin
     raise exception 'not allowed to manage tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
   end if;
   delete from "better_supabase"."tags" where "id" = delete_tag.tag_id;
-  perform "better_supabase".emit_event('tag.deleted', jsonb_build_object('organizationId', v_tenant, 'id', delete_tag.tag_id), 'tags/' || delete_tag.tag_id::text, (v_tenant)::text, null, 'better-supabase/tags');
+  perform "better_supabase".emit_event(
+    'tag.deleted',
+    jsonb_build_object('organizationId', v_tenant, 'id', delete_tag.tag_id),
+    'tags/' || delete_tag.tag_id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/tags'
+  );
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_tag"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_tag"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."untag"(tenant uuid, subject_type text, subject_id text, tag_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."untag" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  tag_id       uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -454,21 +537,35 @@ begin
         and g."tag_id" = untag.tag_id
         and g."subject_type" = untag.subject_type
         and g."subject_id" = untag.subject_id;
-  perform "better_supabase".emit_event('subject.untagged', jsonb_build_object('organizationId', untag.tenant, 'subjectType', untag.subject_type, 'subjectId', untag.subject_id, 'id', untag.tag_id), 'subjects/' || untag.subject_type || '/' || untag.subject_id, (untag.tenant)::text, null, 'better-supabase/tags');
+  perform "better_supabase".emit_event(
+    'subject.untagged',
+    jsonb_build_object('organizationId', untag.tenant, 'subjectType', untag.subject_type, 'subjectId', untag.subject_id, 'id', untag.tag_id),
+    'subjects/' || untag.subject_type || '/' || untag.subject_id,
+    (untag.tenant)::text,
+    null,
+    'better-supabase/tags'
+  );
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."untag"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."untag"(uuid, text, text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."untag"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- The tenant's tags of one kind (every kind when it is null), in rank order.
-create or replace function "better_supabase"."list_tags"(tenant uuid, kind text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_tags" (
+  tenant uuid,
+  kind   text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_tags.tenant, 'tags.read'), false) or coalesce(better_supabase.can('tenant', list_tags.tenant, 'tags.manage'), false)) then
     raise exception 'not allowed to read tags' using errcode = '42501', hint = 'TAG_FORBIDDEN';
@@ -481,20 +578,25 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_tags"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."list_tags"(uuid, text) to authenticated, service_role;
 
 -- The tenant's tags as a keyset page, in rank order (ADR 1077). filters is
 -- { kind (a value or a list), search (name, slug, description), sort (rank,
 -- name, kind, createdAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_tags"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_tags" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_tags.filters, '{}'::jsonb);
@@ -528,7 +630,21 @@ begin
       select (case v_facet when 'kind' then (x."kind"::text)::text end) as v
       from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -544,7 +660,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -569,7 +699,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -589,9 +733,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -609,7 +774,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."rank" collate "C", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."rank" collate "C" asc, lower(x."name") asc, x."id" asc
@@ -629,9 +808,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -649,7 +849,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -669,9 +883,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -689,7 +923,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."kind"::text, lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."kind"::text asc, lower(x."name") asc, x."id" asc
@@ -709,9 +957,30 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."kind"::text <= (v_after ->> 0)::text and ((x."kind"::text < (v_after ->> 0)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."kind"::text <= (v_after ->> 0)::text
+          and (
+            (x."kind"::text < (v_after ->> 0)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."kind"::text = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."kind"::text desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -729,7 +998,21 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -749,9 +1032,29 @@ begin
     from (
       select * from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -764,7 +1067,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tags" x
       where x."tenant_id" = page_tags.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -774,17 +1091,21 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_tags"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."page_tags"(uuid, jsonb) to authenticated, service_role;
 
 -- One tag, or null, for a caller who can read its tenant's tags.
-create or replace function "better_supabase"."get_tag"(tag_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_tag" (
+  tag_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -798,17 +1119,23 @@ begin
   return (select jsonb_build_object('id', t."id", 'kind', t."kind", 'name', t."name", 'slug', t."slug", 'color', t."color", 'description', t."description", 'rank', t."rank") from "better_supabase"."tags" t where t."id" = get_tag.tag_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_tag"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_tag"(uuid) to authenticated, service_role;
 
 -- The tags on one subject, for a caller who can read the tenant's tags and the subject.
-create or replace function "better_supabase"."subject_tags"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subject_tags" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_ids uuid[];
 begin
@@ -901,31 +1228,48 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."subject_tags"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."subject_tags"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."subject_tags"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The tags on several subjects of one type, keyed by subject id, in one call.
 -- Each subject goes through the same checks as subject_tags.
-create or replace function "better_supabase"."subjects_tags"(tenant uuid, subject_type text, subject_ids text[])
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subjects_tags" (
+  tenant       uuid,
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(s.id, "better_supabase"."subject_tags"(subjects_tags.tenant, subjects_tags.subject_type, s.id)), '{}'::jsonb)
   from (select distinct u as id from unnest(subjects_tags.subject_ids) u limit 200) s
 $$;
+
 revoke execute on function "better_supabase"."subjects_tags"(uuid, text, text[]) from public, anon;
-grant execute on function "better_supabase"."subjects_tags"(uuid, text, text[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."subjects_tags"(uuid, text, text[])
+  to authenticated, service_role;
+
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."tags_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."tags_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -937,150 +1281,251 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."tags_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."tags_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."tags_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."tags_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."tags" as restrictive
-  for select to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "better_supabase"."tags" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."tags" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."tags" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."taggings" as restrictive
-  for select to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "better_supabase"."taggings" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."taggings" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."taggings" as restrictive
-  for delete to public
+create policy bsb_tenant_scope_select on "better_supabase"."tags"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."tags"
+create policy bsb_tenant_scope_insert on "better_supabase"."tags"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."tags"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."tags"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."taggings"
+  as restrictive
+  for select
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_insert on "better_supabase"."taggings"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."taggings"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."taggings"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."tags"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.tags deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tag","event_prefix":"tag"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.tags deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tag","event_prefix":"tag"}');
 
 -- blocks.tags.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_tag"(tenant uuid, kind text, name text, color text, description text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_tag"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_tag"(uuid, text, text, text, text) from public, anon;
-grant execute on function "api"."create_tag"(uuid, text, text, text, text) to authenticated, service_role;
+create or replace function "api"."create_tag" (
+  tenant      uuid,
+  kind        text,
+  name        text,
+  color       text,
+  description text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_tag"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."tag"(tenant uuid, subject_type text, subject_id text, tag_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."tag"($1, $2, $3, $4) $$;
+revoke execute on function "api"."create_tag"(uuid, text, text, text, text) from public, anon;
+
+grant execute
+  on function "api"."create_tag"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."tag" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  tag_id       uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."tag"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."tag"(uuid, text, text, uuid) from public, anon;
+
 grant execute on function "api"."tag"(uuid, text, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."update_tag"(tag_id uuid, name text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_tag"($1, $2) $$;
+create or replace function "api"."update_tag" (
+  tag_id uuid,
+  name   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_tag"($1, $2) $$;
+
 revoke execute on function "api"."update_tag"(uuid, text) from public, anon;
+
 grant execute on function "api"."update_tag"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."rank_tag"(tag_id uuid, rank text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rank_tag"($1, $2) $$;
+create or replace function "api"."rank_tag" (
+  tag_id uuid,
+  rank   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rank_tag"($1, $2) $$;
+
 revoke execute on function "api"."rank_tag"(uuid, text) from public, anon;
+
 grant execute on function "api"."rank_tag"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."delete_tag"(tag_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_tag"($1) $$;
+create or replace function "api"."delete_tag" (
+  tag_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_tag"($1) $$;
+
 revoke execute on function "api"."delete_tag"(uuid) from public, anon;
+
 grant execute on function "api"."delete_tag"(uuid) to authenticated, service_role;
 
-create or replace function "api"."untag"(tenant uuid, subject_type text, subject_id text, tag_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."untag"($1, $2, $3, $4) $$;
+create or replace function "api"."untag" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  tag_id       uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."untag"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."untag"(uuid, text, text, uuid) from public, anon;
+
 grant execute on function "api"."untag"(uuid, text, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."list_tags"(tenant uuid, kind text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_tags"($1, $2) $$;
+create or replace function "api"."list_tags" (
+  tenant uuid,
+  kind   text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_tags"($1, $2) $$;
+
 revoke execute on function "api"."list_tags"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_tags"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."page_tags"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_tags"($1, $2) $$;
+create or replace function "api"."page_tags" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_tags"($1, $2) $$;
+
 revoke execute on function "api"."page_tags"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_tags"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_tag"(tag_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_tag"($1) $$;
+create or replace function "api"."get_tag" (
+  tag_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_tag"($1) $$;
+
 revoke execute on function "api"."get_tag"(uuid) from public, anon;
+
 grant execute on function "api"."get_tag"(uuid) to authenticated, service_role;
 
-create or replace function "api"."subject_tags"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."subject_tags"($1, $2, $3) $$;
+create or replace function "api"."subject_tags" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."subject_tags"($1, $2, $3) $$;
+
 revoke execute on function "api"."subject_tags"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."subject_tags"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."subjects_tags"(tenant uuid, subject_type text, subject_ids text[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."subjects_tags"($1, $2, $3) $$;
+create or replace function "api"."subjects_tags" (
+  tenant       uuid,
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."subjects_tags"($1, $2, $3) $$;
+
 revoke execute on function "api"."subjects_tags"(uuid, text, text[]) from public, anon;
+
 grant execute on function "api"."subjects_tags"(uuid, text, text[]) to authenticated, service_role;

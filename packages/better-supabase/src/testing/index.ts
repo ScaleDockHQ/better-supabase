@@ -15,7 +15,12 @@ export type { LocalStack, TestCredentials, TestUser } from "./as-user.ts";
 
 export { liteStack } from "./lite.ts";
 
-export type { LiteStack, LiteStackOptions } from "./lite.ts";
+export type {
+  LiteStack,
+  LiteStackBucketOptions,
+  LiteStackOptions,
+  LiteStackStorageOptions,
+} from "./lite.ts";
 
 export { expectDbBudget } from "./budget.ts";
 

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
--- @bsb-hash sha256:ea8c6391fdea30012278b9f592aa91d879f6107cab7e5d733795a231e63874b9
+-- @bsb-hash sha256:56dbf5ce72727eb06932cf0afdd152019007533eae39a92fee0f07c898cbbe21
 -- Policies per agent for the input, output, tool_input, tool_output and retrieval stages (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log of allow, flag, redact and block outcomes kept 180 days by default; a blocked check records guardrail.blocked. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -235,7 +235,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -249,9 +259,51 @@ begin
       select (case v_facet when 'stage' then (x."stage")::text when 'enabled' then (x."enabled")::text end) as v
       from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -267,9 +319,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -294,9 +388,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -316,11 +452,60 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -338,9 +523,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -360,11 +587,60 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -382,9 +658,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -404,11 +722,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -421,9 +787,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -466,10 +874,30 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision' when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision') else '[]'::jsonb end) s where s not in ('allow', 'flag', 'redact', 'block')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision'
+          when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('allow', 'flag', 'redact', 'block')
+    ) then
     raise exception 'decision is one of allow, flag, redact, block' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -483,9 +911,51 @@ begin
       select (case v_facet when 'decision' then (x."decision")::text when 'stage' then (x."stage")::text end) as v
       from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -501,9 +971,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -528,11 +1040,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -550,9 +1110,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -572,11 +1174,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -594,9 +1244,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -616,9 +1308,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."agent" asc, x."id" asc
@@ -638,11 +1372,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."agent" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -655,9 +1437,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -718,7 +1542,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
--- @bsb-hash sha256:349116a19df758b52887793957bf8ab1decadf269d8d682b40b1f5ddc0bcf16c
+-- @bsb-hash sha256:2f2b264122abe4fb4b2b61c61ca0ee9db9dd4a5e76aa12942c471cd551b5aabb
 -- Policies per agent for the input, output, tool_input, tool_output and retrieval stages (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log of allow, flag, redact and block outcomes kept 180 days by default; a blocked check records guardrail.blocked. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -847,7 +1671,14 @@ begin
   values (record_guardrail_decision.tenant, record_guardrail_decision.agent, record_guardrail_decision.stage, record_guardrail_decision.decision, record_guardrail_decision.policy, coalesce(record_guardrail_decision.reasons, '[]'::jsonb), record_guardrail_decision.chat, record_guardrail_decision.content_hash)
   returning * into v_row;
   if v_row."decision" = 'block' then
-    perform "better_supabase".emit_event('guardrail.blocked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'decisionId', v_row."id", 'agent', v_row."agent", 'stage', v_row."stage", 'reasons', v_row."reasons"), 'guardrail-decisions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ai-guardrails');
+    perform "better_supabase".emit_event(
+    'guardrail.blocked',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'decisionId', v_row."id", 'agent', v_row."agent", 'stage', v_row."stage", 'reasons', v_row."reasons"),
+    'guardrail-decisions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/ai-guardrails'
+  );
   perform better_supabase.audit_event(
     event_type => 'guardrail.blocked',
     category => 'ai',
@@ -961,7 +1792,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -975,9 +1816,51 @@ begin
       select (case v_facet when 'stage' then (x."stage")::text when 'enabled' then (x."enabled")::text end) as v
       from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -993,9 +1876,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1020,9 +1945,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -1042,11 +2009,60 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1064,9 +2080,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -1086,11 +2144,60 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1108,9 +2215,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -1130,11 +2279,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1147,9 +2344,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1192,10 +2431,30 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision' when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision') else '[]'::jsonb end) s where s not in ('allow', 'flag', 'redact', 'block')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision'
+          when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('allow', 'flag', 'redact', 'block')
+    ) then
     raise exception 'decision is one of allow, flag, redact, block' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -1209,9 +2468,51 @@ begin
       select (case v_facet when 'decision' then (x."decision")::text when 'stage' then (x."stage")::text end) as v
       from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1227,9 +2528,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1254,11 +2597,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1276,9 +2667,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -1298,11 +2731,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1320,9 +2801,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -1342,9 +2865,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."agent" asc, x."id" asc
@@ -1364,11 +2929,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."agent" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1381,9 +2994,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1448,7 +3103,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
--- @bsb-hash sha256:402304b340d4f225e4619b4addb2daaf266bf97206e508d3cd4373738ba9169e
+-- @bsb-hash sha256:9f026b20d63b2237c2481f2ec8dbb36c5c6f80ce0b170b15968275fce2b6d770
 -- Policies per agent for the input, output, tool_input, tool_output and retrieval stages (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log of allow, flag, redact and block outcomes kept 180 days by default; a blocked check records guardrail.blocked. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1687,7 +3342,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -1701,9 +3366,51 @@ begin
       select (case v_facet when 'stage' then (x."stage")::text when 'enabled' then (x."enabled")::text end) as v
       from "app_private"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1719,9 +3426,51 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1746,9 +3495,51 @@ begin
     from (
       select * from "app_private"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -1768,11 +3559,60 @@ begin
     from (
       select * from "app_private"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1790,9 +3630,51 @@ begin
     from (
       select * from "app_private"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -1812,11 +3694,60 @@ begin
     from (
       select * from "app_private"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1834,9 +3765,51 @@ begin
     from (
       select * from "app_private"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -1856,11 +3829,59 @@ begin
     from (
       select * from "app_private"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1873,9 +3894,51 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1918,10 +3981,30 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision' when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision') else '[]'::jsonb end) s where s not in ('allow', 'flag', 'redact', 'block')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision'
+          when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('allow', 'flag', 'redact', 'block')
+    ) then
     raise exception 'decision is one of allow, flag, redact, block' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -1935,9 +4018,51 @@ begin
       select (case v_facet when 'decision' then (x."decision")::text when 'stage' then (x."stage")::text end) as v
       from "app_private"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1953,9 +4078,51 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1980,11 +4147,59 @@ begin
     from (
       select * from "app_private"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2002,9 +4217,51 @@ begin
     from (
       select * from "app_private"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2024,11 +4281,59 @@ begin
     from (
       select * from "app_private"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2046,9 +4351,51 @@ begin
     from (
       select * from "app_private"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2068,9 +4415,51 @@ begin
     from (
       select * from "app_private"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."agent" asc, x."id" asc
@@ -2090,11 +4479,59 @@ begin
     from (
       select * from "app_private"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."agent" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2107,9 +4544,51 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2170,7 +4649,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
--- @bsb-hash sha256:3076a7b1cc43df62d3a2092fdac5996d72b785070186b506cd940c385440e773
+-- @bsb-hash sha256:4261f26071c6b984b2814e1a9e40aea96ca95445210757422efa8c16c0780087
 -- Policies per agent for the input, output, tool_input, tool_output and retrieval stages (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log of allow, flag, redact and block outcomes kept 180 days by default; a blocked check records guardrail.blocked. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2404,7 +4883,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -2418,9 +4907,51 @@ begin
       select (case v_facet when 'stage' then (x."stage")::text when 'enabled' then (x."enabled")::text end) as v
       from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2436,9 +4967,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2463,9 +5036,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -2485,11 +5100,60 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2507,9 +5171,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -2529,11 +5235,60 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2551,9 +5306,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -2573,11 +5370,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2590,9 +5435,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2635,10 +5522,30 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision' when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision') else '[]'::jsonb end) s where s not in ('allow', 'flag', 'redact', 'block')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision'
+          when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('allow', 'flag', 'redact', 'block')
+    ) then
     raise exception 'decision is one of allow, flag, redact, block' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -2652,9 +5559,51 @@ begin
       select (case v_facet when 'decision' then (x."decision")::text when 'stage' then (x."stage")::text end) as v
       from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2670,9 +5619,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2697,11 +5688,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2719,9 +5758,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2741,11 +5822,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2763,9 +5892,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2785,9 +5956,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."agent" asc, x."id" asc
@@ -2807,11 +6020,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."agent" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2824,9 +6085,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2978,7 +6281,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
--- @bsb-hash sha256:d964c21e562892e2973a5957e109ad7b904ffbe62e3adb7645df3ce5d3dceddd
+-- @bsb-hash sha256:4544c84c175bcbd6f0261b3dbb9710fa80d8a858944ff7b9a84c15accd0991ce
 -- Policies per agent for the input, output, tool_input, tool_output and retrieval stages (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log of allow, flag, redact and block outcomes kept 180 days by default; a blocked check records guardrail.blocked. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3210,7 +6513,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -3224,9 +6537,51 @@ begin
       select (case v_facet when 'stage' then (x."stage")::text when 'enabled' then (x."enabled")::text end) as v
       from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3242,9 +6597,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3269,9 +6666,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -3291,11 +6730,60 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3313,9 +6801,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -3335,11 +6865,60 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3357,9 +6936,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -3379,11 +7000,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3396,9 +7065,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_policies" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3441,10 +7152,30 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision' when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision') else '[]'::jsonb end) s where s not in ('allow', 'flag', 'redact', 'block')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision'
+          when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('allow', 'flag', 'redact', 'block')
+    ) then
     raise exception 'decision is one of allow, flag, redact, block' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -3458,9 +7189,51 @@ begin
       select (case v_facet when 'decision' then (x."decision")::text when 'stage' then (x."stage")::text end) as v
       from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3476,9 +7249,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3503,11 +7318,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3525,9 +7388,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -3547,11 +7452,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3569,9 +7522,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -3591,9 +7586,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."agent" asc, x."id" asc
@@ -3613,11 +7650,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."agent" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3630,9 +7715,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3693,7 +7820,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
--- @bsb-hash sha256:b13b149ba1d57e2d9ce4971544906a9ed675eb6547030f355b546fb763d48e6a
+-- @bsb-hash sha256:c66da8817e9b99eeef25f67c2283939d7566fb0425c9b21203d737586d6df832
 -- Policies per agent for the input, output, tool_input, tool_output and retrieval stages (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log of allow, flag, redact and block outcomes kept 180 days by default; a blocked check records guardrail.blocked. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3927,7 +8054,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -3941,9 +8078,51 @@ begin
       select (case v_facet when 'stage' then (x."stage")::text when 'enabled' then (x."enabled")::text end) as v
       from "better_supabase"."guardrail_policies" x
       where coalesce(x."org_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3959,9 +8138,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_policies" x
       where coalesce(x."org_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3986,9 +8207,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."org_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -4008,11 +8271,60 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."org_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4030,9 +8342,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."org_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
@@ -4052,11 +8406,60 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."org_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."agent" desc, x."stage" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4074,9 +8477,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."org_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -4096,11 +8541,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_policies" x
       where coalesce(x."org_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4113,9 +8606,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_policies" x
       where coalesce(x."org_id"::text, '') = coalesce(page_guardrail_policies.tenant::text, '')
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4158,10 +8693,30 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')
+    ) then
     raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision' when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision') else '[]'::jsonb end) s where s not in ('allow', 'flag', 'redact', 'block')) then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision'
+          when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision')
+          else '[]'::jsonb
+        end
+      ) s
+      where s not in ('allow', 'flag', 'redact', 'block')
+    ) then
     raise exception 'decision is one of allow, flag, redact, block' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -4175,9 +8730,51 @@ begin
       select (case v_facet when 'decision' then (x."decision")::text when 'stage' then (x."stage")::text end) as v
       from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."org_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4193,9 +8790,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."org_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4220,11 +8859,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."org_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4242,9 +8929,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."org_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -4264,11 +8993,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."org_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4286,9 +9063,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."org_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -4308,9 +9127,51 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."org_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."agent" asc, x."id" asc
@@ -4330,11 +9191,59 @@ begin
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."org_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
-        and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."agent" <= (v_after ->> 0)::text
+          and (
+            (x."agent" < (v_after ->> 0)::text)
+            or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."agent" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4347,9 +9256,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."org_id" = page_guardrail_decisions.tenant)
-        and (not (v_filters -> 'agent' is not null and jsonb_typeof(v_filters -> 'agent') <> 'null' and not (jsonb_typeof(v_filters -> 'agent') = 'array' and jsonb_array_length(v_filters -> 'agent') = 0)) or (x."agent")::text = any((case when jsonb_typeof(v_filters -> 'agent') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'agent')) else array[v_filters ->> 'agent'] end)::text[]))
-        and (not (v_filters -> 'decision' is not null and jsonb_typeof(v_filters -> 'decision') <> 'null' and not (jsonb_typeof(v_filters -> 'decision') = 'array' and jsonb_array_length(v_filters -> 'decision') = 0)) or (x."decision")::text = any((case when jsonb_typeof(v_filters -> 'decision') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'decision')) else array[v_filters ->> 'decision'] end)::text[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or (x."stage")::text = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'agent' is not null
+        and jsonb_typeof(v_filters -> 'agent') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'agent') = 'array'
+          and jsonb_array_length(v_filters -> 'agent') = 0
+        )
+      )
+      or (x."agent")::text = any((case
+        when jsonb_typeof(v_filters -> 'agent') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'agent'))
+        else array[v_filters ->> 'agent']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'decision' is not null
+        and jsonb_typeof(v_filters -> 'decision') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'decision') = 'array'
+          and jsonb_array_length(v_filters -> 'decision') = 0
+        )
+      )
+      or (x."decision")::text = any((case
+        when jsonb_typeof(v_filters -> 'decision') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'decision'))
+        else array[v_filters ->> 'decision']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or (x."stage")::text = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::text[])
+    )
         and (v_search is null or x."agent" ilike v_search)
       limit v_total_cap + 1
     ) c;

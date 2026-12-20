@@ -170,13 +170,18 @@ export function taskFunctions(ctx: BlockSqlContext, n: TaskNames): string {
     value: string,
   ): string | undefined => (ctx.has(table, logical) ? value : undefined);
 
-  // The values of an insert, the present ones of each group on a line.
+  // The values of an insert, wrapping any group that would exceed one line.
   const lines = (
     indent: string,
     ...groups: readonly (string | undefined)[][]
   ): string =>
     groups
-      .map((group) => group.filter((value) => value !== undefined).join(", "))
+      .map((group) => {
+        const items = group.filter((value) => value !== undefined);
+        const inline = items.join(", ");
+
+        return inline.length > 120 ? items.join(`,\n${indent}`) : inline;
+      })
       .filter((line) => line !== "")
       .join(`,\n${indent}`);
 

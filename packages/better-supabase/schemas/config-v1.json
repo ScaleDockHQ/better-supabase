@@ -216,6 +216,10 @@
               "type": "string",
               "description": "How the SQL modules reach the database: pg-delta (Declarative Schemas 2.0), migra (declarative schemas 1.0) or migrations (written straight into a migration). Unset, supabase/config.toml decides, and pg-delta is the default."
             },
+            "layout": {
+              "enum": ["flat", "structured"],
+              "type": "string"
+            },
             "dir": {
               "type": "string",
               "default": "supabase/schemas"

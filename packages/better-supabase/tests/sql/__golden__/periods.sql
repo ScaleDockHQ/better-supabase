@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:a5703e60ff668849c830b38a8aa33c5859d6bffe25a4f0a887062dc86e88cd01
+-- @bsb-hash sha256:65b9c3f921cad80d5532c8622c779d6e920664bcb6401118e255dc99ec11f5f7
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -374,8 +374,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'status' then (x."status")::text end) as v
       from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -390,8 +418,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -415,8 +471,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -435,9 +519,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -455,8 +574,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -475,9 +622,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -495,8 +677,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -515,9 +725,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."ends_on" <= (v_after ->> 0)::date
+          and (
+            (x."ends_on" < (v_after ->> 0)::date)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -530,8 +775,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -580,7 +853,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:2089aa8dccb23580e9a225abd4363bca486613649f6b3a1a702b02e6c40cc66e
+-- @bsb-hash sha256:40d76470acf2f654fbb18998674ef3b11de841628f64203ffd14bd7f75b18e71
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -643,7 +916,14 @@ begin
   insert into "better_supabase"."periods" ("tenant_id", "kind", "starts_on", "ends_on")
   values (create_period.tenant, create_period.kind, create_period.starts_on, create_period.ends_on)
   returning * into v_row;
-  perform "better_supabase".emit_event('period.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
+  perform "better_supabase".emit_event(
+    'period.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"),
+    'periods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/periods'
+  );
   perform better_supabase.audit_event(
     event_type => 'period.created',
     category => 'data',
@@ -789,7 +1069,14 @@ begin
     return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
   end if;
   update "better_supabase"."periods" x set "status" = 'closing' where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('period.close_started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
+  perform "better_supabase".emit_event(
+    'period.close_started',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"),
+    'periods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/periods'
+  );
   perform better_supabase.audit_event(
     event_type => 'period.close_started',
     category => 'data',
@@ -838,7 +1125,14 @@ begin
     for update
   loop
     update "better_supabase"."periods" x set "status" = 'closing' where x."id" = v_row."id" returning * into v_row;
-    perform "better_supabase".emit_event('period.close_started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
+    perform "better_supabase".emit_event(
+    'period.close_started',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"),
+    'periods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/periods'
+  );
   perform better_supabase.audit_event(
     event_type => 'period.close_started',
     category => 'data',
@@ -883,7 +1177,14 @@ begin
     return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
   end if;
   update "better_supabase"."periods" x set "status" = 'locked' where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('period.locked', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
+  perform "better_supabase".emit_event(
+    'period.locked',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"),
+    'periods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/periods'
+  );
   perform better_supabase.audit_event(
     event_type => 'period.locked',
     category => 'data',
@@ -943,7 +1244,14 @@ begin
   end if;
   update "better_supabase"."periods" x set "status" = 'closed', "closed_at" = now(), "closed_by" = auth.uid()
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('period.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
+  perform "better_supabase".emit_event(
+    'period.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"),
+    'periods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/periods'
+  );
   perform better_supabase.audit_event(
     event_type => 'period.closed',
     category => 'data',
@@ -987,7 +1295,14 @@ begin
   end if;
   update "better_supabase"."periods" x set "status" = 'open', "closed_at" = null, "closed_by" = null
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('period.reopened', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'reason', nullif(trim(reopen_period.reason), '')), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
+  perform "better_supabase".emit_event(
+    'period.reopened',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'reason', nullif(trim(reopen_period.reason), '')),
+    'periods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/periods'
+  );
   perform better_supabase.audit_event(
     event_type => 'period.reopened',
     category => 'data',
@@ -1045,8 +1360,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'status' then (x."status")::text end) as v
       from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1061,8 +1404,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1086,8 +1457,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -1106,9 +1505,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1126,8 +1560,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -1146,9 +1608,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1166,8 +1663,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -1186,9 +1711,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."ends_on" <= (v_after ->> 0)::date
+          and (
+            (x."ends_on" < (v_after ->> 0)::date)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1201,8 +1761,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1254,7 +1842,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:2436ee7a4d634000df65b4c0756c32b27d621d196baffa6846440ac49fedb46c
+-- @bsb-hash sha256:bf80b25c069d96a01da47a4cc7df57e289d0a0694036eb87fc5612e3982574b9
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1632,8 +2220,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'status' then (x."status")::text end) as v
       from "app_private"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1648,8 +2264,36 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1673,8 +2317,36 @@ begin
     from (
       select * from "app_private"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -1693,9 +2365,44 @@ begin
     from (
       select * from "app_private"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1713,8 +2420,36 @@ begin
     from (
       select * from "app_private"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -1733,9 +2468,44 @@ begin
     from (
       select * from "app_private"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1753,8 +2523,36 @@ begin
     from (
       select * from "app_private"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -1773,9 +2571,44 @@ begin
     from (
       select * from "app_private"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."ends_on" <= (v_after ->> 0)::date
+          and (
+            (x."ends_on" < (v_after ->> 0)::date)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1788,8 +2621,36 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1838,7 +2699,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:a24725f86553f53b6c3a6358f9e190f0096bcca79d8b5bff0e5626fb59147094
+-- @bsb-hash sha256:7f26962c4e7270bd28536b738db24e004a678103e53a73b2de25473493cc8034
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2211,8 +3072,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'status' then (x."status")::text end) as v
       from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -2227,8 +3116,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -2252,8 +3169,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -2272,9 +3217,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2292,8 +3272,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -2312,9 +3320,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2332,8 +3375,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -2352,9 +3423,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."ends_on" <= (v_after ->> 0)::date
+          and (
+            (x."ends_on" < (v_after ->> 0)::date)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2367,8 +3473,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -2514,7 +3648,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:b51b87fcfc139f18827c505003ad7e9ec17b57799e150cb8baddadc474a0ece2
+-- @bsb-hash sha256:2c65aa5dd7bc8a34642e77841a6fa5153e2a1be49714662c8b6f50421808de23
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2885,8 +4019,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'status' then (x."status")::text end) as v
       from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -2901,8 +4063,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -2926,8 +4116,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -2946,9 +4164,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2966,8 +4219,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -2986,9 +4267,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3006,8 +4322,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -3026,9 +4370,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."ends_on" <= (v_after ->> 0)::date
+          and (
+            (x."ends_on" < (v_after ->> 0)::date)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3041,8 +4420,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."periods" x
       where x."tenant_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -3091,7 +4498,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:9ccd23c3202106f675d5a92c9b0b69a5f06d59a07dc744c6bdb843d8bd5b96cf
+-- @bsb-hash sha256:2d30f0fa1d355a9bd045d6b88554c39eb711556b76932513f9d1be146e571fa6
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3464,8 +4871,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'status' then (x."status")::text end) as v
       from "better_supabase"."periods" x
       where x."org_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -3480,8 +4915,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."periods" x
       where x."org_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -3505,8 +4968,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."org_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -3525,9 +5016,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."org_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3545,8 +5071,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."org_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -3565,9 +5119,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."org_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3585,8 +5174,36 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."org_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
       limit v_limit + 1
@@ -3605,9 +5222,44 @@ begin
     from (
       select * from "better_supabase"."periods" x
       where x."org_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."ends_on" <= (v_after ->> 0)::date
+          and (
+            (x."ends_on" < (v_after ->> 0)::date)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text)
+            or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3620,8 +5272,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."periods" x
       where x."org_id" = list_periods.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;

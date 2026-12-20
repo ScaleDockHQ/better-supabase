@@ -1,6 +1,6 @@
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:0e0386959a8afae3bb05bda83d13e7a7f219e5fcfe9f64ef00512ce7a97f42b2
+-- @bsb-hash sha256:6123bd9f824e0b150c49b18f05034d1ea0915f8a35ad5d0500508408230283d2
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,143 +11,233 @@ create extension if not exists pgcrypto with schema extensions;
 -- a system starter (no tenant) that sync_templates keeps by key and tenants
 -- fork, or with options.brand a starter of one brand. forked_from: the template and version a fork copied.
 create table "better_supabase"."templates" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "scope" text not null default 'tenant' constraint bsb_templates_scope_check check ("scope" in ('tenant', 'brand', 'system')),
-  "key" text constraint bsb_templates_key_check check ("key" ~ '^[a-z0-9][a-z0-9_.-]{0,99}$'),
-  "type" text not null constraint bsb_templates_type_check check ("type" ~ '^[a-z][a-z0-9_.-]{0,63}$'),
-  "name" text not null constraint bsb_templates_name_check check (length("name") >= 1 and length("name") <= 200),
-  "language" text not null default 'en' constraint bsb_templates_language_check check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8})*$'),
-  "is_default" boolean not null default false,
-  "settings" jsonb not null default '{}'::jsonb
-    constraint bsb_templates_settings_check check (jsonb_typeof("settings") = 'object' and pg_column_size("settings") <= 65536),
-  "forked_from" uuid references "better_supabase"."templates" ("id") on delete set null,
-  "forked_from_version" integer constraint bsb_templates_forked_from_version_check check ("forked_from_version" > 0),
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid,
+  "scope"               text        not null default 'tenant' constraint bsb_templates_scope_check
+    check ("scope" in ('tenant', 'brand', 'system')),
+  "key"                 text        constraint bsb_templates_key_check
+    check ("key" ~ '^[a-z0-9][a-z0-9_.-]{0,99}$'),
+  "type"                text        not null constraint bsb_templates_type_check
+    check ("type" ~ '^[a-z][a-z0-9_.-]{0,63}$'),
+  "name"                text        not null constraint bsb_templates_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "language"            text        not null default 'en' constraint bsb_templates_language_check
+    check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8})*$'),
+  "is_default"          boolean     not null default false,
+  "settings"            jsonb       not null default '{}'::jsonb
+    constraint bsb_templates_settings_check
+      check (jsonb_typeof("settings") = 'object' and pg_column_size("settings") <= 65536),
+  "forked_from"         uuid        references "better_supabase"."templates" ("id") on delete
+    set null,
+  "forked_from_version" integer     constraint bsb_templates_forked_from_version_check
+    check ("forked_from_version" > 0),
+  "created_by"          uuid        references auth.users (id) on delete set null,
+  "created_at"          timestamptz not null default now(),
+  "updated_at"          timestamptz not null default now()
 );
+
 -- Brand starters (options.brand): no tenant, a brand, read by every tenant
 -- whose "public"."organizations"."brand" matches. The key and default indexes
 -- count the brand, so each brand keeps its own keys and defaults.
-alter table "better_supabase"."templates" add column "brand" text constraint bsb_templates_brand_check check (length("brand") >= 1 and length("brand") <= 100);
-alter table "better_supabase"."templates" add constraint bsb_templates_system_check check (case "scope"::text
+alter table "better_supabase"."templates"
+  add column "brand" text constraint bsb_templates_brand_check
+    check (length("brand") >= 1 and length("brand") <= 100);
+
+alter table "better_supabase"."templates"
+  add constraint bsb_templates_system_check check (case "scope"::text
   when 'tenant' then "tenant_id" is not null and "brand" is null
   when 'brand' then "tenant_id" is null and "brand" is not null
   else "tenant_id" is null and "brand" is null end);
-create index templates_brand_idx on "better_supabase"."templates" ("brand") where "brand" is not null;
+
+create index templates_brand_idx on "better_supabase"."templates" ("brand")
+  where "brand" is not null;
 
 -- The brand of tenant, for the caller who reads templates there; null for
 -- anyone else.
-create or replace function "better_supabase"."template_brand"(tenant uuid)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."template_brand" (
+  tenant uuid
+)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select b."brand"::text from "public"."organizations" b
   where b."id" = template_brand.tenant
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', template_brand.tenant, 'templates.read'), false))
   limit 1
 $$;
+
 revoke execute on function "better_supabase"."template_brand"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."template_brand"(uuid) to authenticated, service_role;
 
-create unique index templates_brand_key_idx on "better_supabase"."templates" ("tenant_id", "brand", "key") nulls not distinct where "key" is not null;
-create unique index templates_brand_default_idx on "better_supabase"."templates" ("tenant_id", "brand", "type", "language") nulls not distinct where "is_default";
+create unique index templates_brand_key_idx
+  on "better_supabase"."templates" ("tenant_id", "brand", "key") nulls not distinct
+  where "key" is not null;
+
+create unique index templates_brand_default_idx
+  on "better_supabase"."templates" ("tenant_id", "brand", "type", "language") nulls not distinct
+  where "is_default";
+
 create index templates_type_idx on "better_supabase"."templates" ("tenant_id", "type");
-create index templates_forked_from_idx on "better_supabase"."templates" ("forked_from") where "forked_from" is not null;
+
+create index templates_forked_from_idx on "better_supabase"."templates" ("forked_from")
+  where "forked_from" is not null;
+
 create index templates_created_by_idx on "better_supabase"."templates" ("created_by");
-alter table "better_supabase"."templates" enable row level security;
+
+alter table "better_supabase"."templates"
+  enable row level security;
+
 revoke all on "better_supabase"."templates" from public, anon, authenticated;
+
 grant select on "better_supabase"."templates" to authenticated;
+
 grant all on "better_supabase"."templates" to service_role;
+
 create policy bsb_templates_read on "better_supabase"."templates"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read')))
     or ("scope" = 'system' and exists (select better_supabase.tenant_ids_with('templates.read')))
-    or ("scope" = 'brand' and "brand" in (select "better_supabase"."template_brand"(s) from better_supabase.tenant_ids_with('templates.read') s)));
+    or
+      ("scope" = 'brand' and "brand" in (select "better_supabase"."template_brand"(s) from
+      better_supabase.tenant_ids_with('templates.read') s)));
 
 -- Numbered snapshots of a template's body: at most one draft, and published
 -- versions that never change. hash: the SHA-256 of the body as text.
 create table "better_supabase"."template_versions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "template_id" uuid not null references "better_supabase"."templates" ("id") on delete cascade,
-  "version" integer not null constraint bsb_template_versions_version_check check ("version" > 0),
-  "body" jsonb not null constraint bsb_template_versions_body_check check (pg_column_size("body") <= 1048576),
-  "hash" text not null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "template_id"  uuid        not null references "better_supabase"."templates" ("id")
+    on delete cascade,
+  "version"      integer     not null constraint bsb_template_versions_version_check
+    check ("version" > 0),
+  "body"         jsonb       not null constraint bsb_template_versions_body_check
+    check (pg_column_size("body") <= 1048576),
+  "hash"         text        not null,
   "published_at" timestamptz,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
+  "created_by"   uuid        references auth.users (id) on delete set null,
+  "created_at"   timestamptz not null default now(),
   constraint template_versions_template_version_key unique ("template_id", "version")
 );
-create unique index template_versions_one_draft_idx on "better_supabase"."template_versions" ("template_id") where "published_at" is null;
-create index template_versions_created_by_idx on "better_supabase"."template_versions" ("created_by");
-alter table "better_supabase"."template_versions" enable row level security;
+
+create unique index template_versions_one_draft_idx
+  on "better_supabase"."template_versions" ("template_id")
+  where "published_at" is null;
+
+create index template_versions_created_by_idx
+  on "better_supabase"."template_versions" ("created_by");
+
+alter table "better_supabase"."template_versions"
+  enable row level security;
+
 revoke all on "better_supabase"."template_versions" from public, anon, authenticated;
+
 grant select on "better_supabase"."template_versions" to authenticated;
+
 grant all on "better_supabase"."template_versions" to service_role;
+
 create policy bsb_template_versions_read on "better_supabase"."template_versions"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."templates" x where x."id" = "template_id"));
 
 -- Each time a published version created a record, and which one.
 create table "better_supabase"."template_applications" (
-  "id" uuid primary key default gen_random_uuid(),
-  "template_id" uuid not null references "better_supabase"."templates" ("id") on delete cascade,
-  "version_id" uuid not null references "better_supabase"."template_versions" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "subject_type" text not null constraint bsb_template_applications_subject_type_check check (length("subject_type") >= 1 and length("subject_type") <= 100),
-  "subject_id" text not null constraint bsb_template_applications_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200),
-  "applied_by" uuid references auth.users (id) on delete set null,
-  "applied_at" timestamptz not null default now()
+  "id"           uuid        primary key default gen_random_uuid(),
+  "template_id"  uuid        not null references "better_supabase"."templates" ("id")
+    on delete cascade,
+  "version_id"   uuid        not null references "better_supabase"."template_versions" ("id")
+    on delete cascade,
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null constraint bsb_template_applications_subject_type_check
+    check (length("subject_type") >= 1 and length("subject_type") <= 100),
+  "subject_id"   text        not null constraint bsb_template_applications_subject_id_check
+    check (length("subject_id") >= 1 and length("subject_id") <= 200),
+  "applied_by"   uuid        references auth.users (id) on delete set null,
+  "applied_at"   timestamptz not null default now()
 );
-create index template_applications_tenant_idx on "better_supabase"."template_applications" ("tenant_id", "applied_at" desc);
-create index template_applications_template_idx on "better_supabase"."template_applications" ("template_id");
-create index template_applications_version_idx on "better_supabase"."template_applications" ("version_id");
-create index template_applications_subject_idx on "better_supabase"."template_applications" ("subject_type", "subject_id");
-create index template_applications_applied_by_idx on "better_supabase"."template_applications" ("applied_by");
-alter table "better_supabase"."template_applications" enable row level security;
+
+create index template_applications_tenant_idx
+  on "better_supabase"."template_applications" ("tenant_id", "applied_at" desc);
+
+create index template_applications_template_idx
+  on "better_supabase"."template_applications" ("template_id");
+
+create index template_applications_version_idx
+  on "better_supabase"."template_applications" ("version_id");
+
+create index template_applications_subject_idx
+  on "better_supabase"."template_applications" ("subject_type", "subject_id");
+
+create index template_applications_applied_by_idx
+  on "better_supabase"."template_applications" ("applied_by");
+
+alter table "better_supabase"."template_applications"
+  enable row level security;
+
 revoke all on "better_supabase"."template_applications" from public, anon, authenticated;
+
 grant select on "better_supabase"."template_applications" to authenticated;
+
 grant all on "better_supabase"."template_applications" to service_role;
+
 create policy bsb_template_applications_read on "better_supabase"."template_applications"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))));
 
 -- The workflow definitions a template starts on each record it creates, with
 -- the input each run takes.
 create table "better_supabase"."template_workflows" (
-  "id" uuid primary key default gen_random_uuid(),
-  "template_id" uuid not null references "better_supabase"."templates" ("id") on delete cascade,
-  "definition_id" uuid not null references "better_supabase"."workflow_definitions" ("id") on delete cascade,
-  "inputs" jsonb not null default '{}'::jsonb constraint bsb_template_workflows_inputs_check check (jsonb_typeof("inputs") = 'object'),
-  "enabled" boolean not null default true,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "template_id"   uuid        not null references "better_supabase"."templates" ("id")
+    on delete cascade,
+  "definition_id" uuid        not null references "better_supabase"."workflow_definitions" ("id")
+    on delete cascade,
+  "inputs"        jsonb       not null default '{}'::jsonb
+    constraint bsb_template_workflows_inputs_check check (jsonb_typeof("inputs") = 'object'),
+  "enabled"       boolean     not null default true,
+  "created_by"    uuid        references auth.users (id) on delete set null,
+  "created_at"    timestamptz not null default now(),
   constraint template_workflows_template_definition_key unique ("template_id", "definition_id")
 );
-create index template_workflows_definition_idx on "better_supabase"."template_workflows" ("definition_id");
-create index template_workflows_created_by_idx on "better_supabase"."template_workflows" ("created_by");
-alter table "better_supabase"."template_workflows" enable row level security;
+
+create index template_workflows_definition_idx
+  on "better_supabase"."template_workflows" ("definition_id");
+
+create index template_workflows_created_by_idx
+  on "better_supabase"."template_workflows" ("created_by");
+
+alter table "better_supabase"."template_workflows"
+  enable row level security;
+
 revoke all on "better_supabase"."template_workflows" from public, anon, authenticated;
+
 grant select on "better_supabase"."template_workflows" to authenticated;
+
 grant all on "better_supabase"."template_workflows" to service_role;
+
 create policy bsb_template_workflows_read on "better_supabase"."template_workflows"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."templates" x where x."id" = "template_id"));
 
 -- Why inputs don't match the input_schema of definition's published version:
 -- empty when it matches, has no published version or no schema. The
 -- required keys are always checked, then the whole schema.
-create or replace function "better_supabase"."template_workflow_input_errors"(definition uuid, inputs jsonb)
-returns text[]
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."template_workflow_input_errors" (
+  definition uuid,
+  inputs     jsonb
+)
+  returns text[]
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_schema jsonb;
@@ -170,20 +260,33 @@ begin
   return v_errors;
 end;
 $$;
-revoke execute on function "better_supabase"."template_workflow_input_errors"(uuid, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."template_workflow_input_errors"(uuid, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."template_workflow_input_errors"(uuid, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."template_workflow_input_errors"(uuid, jsonb)
+  to service_role;
 
 -- Creates a template (template_id null) or renames it and replaces its
 -- settings. tenant null saves a system template, which only the service
 -- role may; a tenant's needs templates.manage there.
 -- fields: the extra columns (columns your schema files add) to set.
 
-create or replace function "better_supabase"."upsert_template"(template_id uuid, tenant uuid, type text, name text, language text, settings jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_template" (
+  template_id uuid,
+  tenant      uuid,
+  type        text,
+  name        text,
+  language    text,
+  settings    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."templates"%rowtype;
@@ -268,18 +371,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_template"(uuid, uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_template"(uuid, uuid, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_template"(uuid, uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_template"(uuid, uuid, text, text, text, jsonb)
+  to authenticated, service_role;
 
 -- The tenant's templates and the system ones (only the system ones without
 -- a tenant), filtered by type and language, defaults first.
-create or replace function "better_supabase"."templates_list"(tenant uuid, type text, language text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."templates_list" (
+  tenant   uuid,
+  type     text,
+  language text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'tenant', x."tenant_id",
@@ -305,21 +418,28 @@ as $$
     and (templates_list.type is null or x."type" = templates_list.type)
     and (templates_list.language is null or x."language" = templates_list.language)
 $$;
+
 revoke execute on function "better_supabase"."templates_list"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."templates_list"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."templates_list"(uuid, text, text)
+  to authenticated, service_role;
 
 -- A keyset page of the templates the tenant sees: its own, its brand's and the
 -- system starters, by name (ADR 1077). Row security decides what the caller
 -- sees. filters is { type, language, scope, isDefault (each a value or a list),
 -- search, sort (name, createdAt, updatedAt), direction, facet, count, limit,
 -- after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_templates"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_templates" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_templates.filters, '{}'::jsonb);
@@ -350,10 +470,66 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'language' then (x."language")::text when 'scope' then (x."scope")::text end) as v
       from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant or (x."scope" = 'brand' and x."brand" = "better_supabase"."template_brand"(page_templates.tenant)))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -369,10 +545,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant or (x."scope" = 'brand' and x."brand" = "better_supabase"."template_brand"(page_templates.tenant)))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -415,10 +647,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant or (x."scope" = 'brand' and x."brand" = "better_supabase"."template_brand"(page_templates.tenant)))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -456,12 +744,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant or (x."scope" = 'brand' and x."brand" = "better_supabase"."template_brand"(page_templates.tenant)))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -497,10 +847,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant or (x."scope" = 'brand' and x."brand" = "better_supabase"."template_brand"(page_templates.tenant)))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -538,12 +944,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant or (x."scope" = 'brand' and x."brand" = "better_supabase"."template_brand"(page_templates.tenant)))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -579,10 +1047,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant or (x."scope" = 'brand' and x."brand" = "better_supabase"."template_brand"(page_templates.tenant)))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -620,12 +1144,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant or (x."scope" = 'brand' and x."brand" = "better_supabase"."template_brand"(page_templates.tenant)))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -661,10 +1247,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant or (x."scope" = 'brand' and x."brand" = "better_supabase"."template_brand"(page_templates.tenant)))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -702,12 +1344,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant or (x."scope" = 'brand' and x."brand" = "better_supabase"."template_brand"(page_templates.tenant)))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -720,10 +1424,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant or (x."scope" = 'brand' and x."brand" = "better_supabase"."template_brand"(page_templates.tenant)))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -733,18 +1493,24 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_templates"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_templates"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_templates"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One template with its newest published version and its draft, bodies
 -- included; null when the caller can't read it.
-create or replace function "better_supabase"."template_get"(template_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."template_get" (
+  template_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id",
     'tenant', x."tenant_id",
@@ -790,18 +1556,22 @@ as $$
   from "better_supabase"."templates" x
   where x."id" = template_get.template_id
 $$;
+
 revoke execute on function "better_supabase"."template_get"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."template_get"(uuid) to authenticated, service_role;
 
 -- Many templates with their newest published version and draft in one read,
 -- in the order requested. One the caller can't read has no entry.
-create or replace function "better_supabase"."templates_get_many"(template_ids uuid[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."templates_get_many" (
+  template_ids uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'tenant', x."tenant_id",
@@ -848,15 +1618,21 @@ as $$
   from "better_supabase"."templates" x
   where x."id" = any (templates_get_many.template_ids)
 $$;
-revoke execute on function "better_supabase"."templates_get_many"(uuid[]) from public, anon;
-grant execute on function "better_supabase"."templates_get_many"(uuid[]) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_template"(template_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."templates_get_many"(uuid[]) from public, anon;
+
+grant execute
+  on function "better_supabase"."templates_get_many"(uuid[])
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_template" (
+  template_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."templates"%rowtype;
@@ -875,17 +1651,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_template"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_template"(uuid) to authenticated, service_role;
 
 -- Saves body as the template's draft: updates the open one, or opens one
 -- numbered after the last version.
-create or replace function "better_supabase"."upsert_template_draft"(template_id uuid, body jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_template_draft" (
+  template_id uuid,
+  body        jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tpl "better_supabase"."templates"%rowtype;
@@ -933,17 +1714,23 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_template_draft"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_template_draft"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_template_draft"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Publishes the template's draft. Applications use the newest published
 -- version; published versions never change.
-create or replace function "better_supabase"."publish_template_version"(template_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_template_version" (
+  template_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tpl "better_supabase"."templates"%rowtype;
@@ -966,7 +1753,14 @@ begin
     raise exception 'This template has no draft to publish' using errcode = 'P0002', hint = 'TEMPLATE_NO_DRAFT';
   end if;
   update "better_supabase"."templates" x set "updated_at" = now() where x."id" = publish_template_version.template_id;
-  perform "better_supabase".emit_event('template.published', jsonb_build_object('organizationId', v_tpl."tenant_id", 'id', v_tpl."id", 'versionId', v_row."id", 'version', v_row."version", 'type', v_tpl."type"), 'templates/' || v_tpl."id"::text, (v_tpl."tenant_id")::text, null, 'better-supabase/templates');
+  perform "better_supabase".emit_event(
+    'template.published',
+    jsonb_build_object('organizationId', v_tpl."tenant_id", 'id', v_tpl."id", 'versionId', v_row."id", 'version', v_row."version", 'type', v_tpl."type"),
+    'templates/' || v_tpl."id"::text,
+    (v_tpl."tenant_id")::text,
+    null,
+    'better-supabase/templates'
+  );
   perform better_supabase.audit_event(
     event_type => 'template.published',
     category => 'configuration',
@@ -988,16 +1782,22 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."publish_template_version"(uuid) from public, anon;
-grant execute on function "better_supabase"."publish_template_version"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."template_versions_list"(template_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."publish_template_version"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."publish_template_version"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."template_versions_list" (
+  template_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', y."id",
     'template', y."template_id",
@@ -1009,16 +1809,23 @@ as $$
   ) order by y."version" desc), '[]'::jsonb)
   from "better_supabase"."template_versions" y where y."template_id" = template_versions_list.template_id
 $$;
+
 revoke execute on function "better_supabase"."template_versions_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."template_versions_list"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."template_versions_list"(uuid)
+  to authenticated, service_role;
 
 -- One default per tenant, type and language.
-create or replace function "better_supabase"."set_default_template"(template_id uuid, on_default boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_default_template" (
+  template_id uuid,
+  on_default  boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."templates"%rowtype;
@@ -1045,18 +1852,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_default_template"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."set_default_template"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_default_template"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Copies the newest published version of source (a system template, or one
 -- in tenant) into a new template in tenant, published as its version 1, and
 -- records the version it copied. templates.manage in tenant.
-create or replace function "better_supabase"."fork_template"(source uuid, tenant uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."fork_template" (
+  source uuid,
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_src "better_supabase"."templates"%rowtype;
@@ -1109,18 +1923,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."fork_template"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."fork_template"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."fork_template"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Upserts the system templates by key from starters, a JSON array of
 -- { key, type, name, language?, settings?, body }, and publishes a new
 -- version of each whose body changed. Returns how many it published.
-create or replace function "better_supabase"."sync_templates"(starters jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sync_templates" (
+  starters jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_starter jsonb;
@@ -1167,13 +1987,24 @@ begin
       )
       returning * into v_version;
       v_count := v_count + 1;
-      perform "better_supabase".emit_event('template.published', jsonb_build_object('organizationId', null, 'id', v_row."id", 'versionId', v_version."id", 'version', v_version."version", 'type', v_row."type"), 'templates/' || v_row."id"::text, null, null, 'better-supabase/templates');
+      perform "better_supabase".emit_event(
+    'template.published',
+    jsonb_build_object('organizationId', null, 'id', v_row."id", 'versionId', v_version."id", 'version', v_version."version", 'type', v_row."type"),
+    'templates/' || v_row."id"::text,
+    null,
+    null,
+    'better-supabase/templates'
+  );
     end if;
   end loop;
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."sync_templates"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sync_templates"(jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."sync_templates"(jsonb) to service_role;
 
 -- What applying template in tenant needs: the template, its newest
@@ -1181,13 +2012,16 @@ grant execute on function "better_supabase"."sync_templates"(jsonb) to service_r
 -- each input checked against the published version's input_schema
 -- (TEMPLATE_WORKFLOW_INPUT_INVALID). templates.apply in tenant; a template
 -- the caller can't read there (templates.read) answers as missing.
-create or replace function "better_supabase"."template_apply_target"(template_id uuid, tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."template_apply_target" (
+  template_id uuid,
+  tenant      uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tpl "better_supabase"."templates"%rowtype;
@@ -1260,17 +2094,27 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."template_apply_target"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."template_apply_target"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."template_apply_target"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Records that version of template created subject_type/subject_id in
 -- tenant. templates.apply in tenant.
-create or replace function "better_supabase"."record_template_application"(template_id uuid, version_id uuid, tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_template_application" (
+  template_id  uuid,
+  version_id   uuid,
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tpl "better_supabase"."templates"%rowtype;
@@ -1305,7 +2149,14 @@ begin
   values (v_tpl."id", record_template_application.version_id, record_template_application.tenant,
     record_template_application.subject_type, record_template_application.subject_id, (select auth.uid()))
   returning * into v_row;
-  perform "better_supabase".emit_event('template.applied', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'templateId', v_row."template_id", 'versionId', v_row."version_id"), 'template-applications/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/templates');
+  perform "better_supabase".emit_event(
+    'template.applied',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'templateId', v_row."template_id", 'versionId', v_row."version_id"),
+    'template-applications/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/templates'
+  );
   perform better_supabase.audit_event(
     event_type => 'template.applied',
     category => 'data',
@@ -1335,18 +2186,29 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."record_template_application"(uuid, uuid, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."record_template_application"(uuid, uuid, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_template_application"(uuid, uuid, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_template_application"(uuid, uuid, uuid, text, text)
+  to authenticated, service_role;
 
 -- The tenant's applications, newest first, of one template or onto one
 -- subject when those are given.
-create or replace function "better_supabase"."template_applications_list"(tenant uuid, template_id uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."template_applications_list" (
+  tenant       uuid,
+  template_id  uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(r.value order by r.at desc, r.id), '[]'::jsonb)
   from (
     select jsonb_build_object(
@@ -1368,18 +2230,29 @@ as $$
     limit 200
   ) r
 $$;
-revoke execute on function "better_supabase"."template_applications_list"(uuid, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."template_applications_list"(uuid, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."template_applications_list"(uuid, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."template_applications_list"(uuid, uuid, text, text)
+  to authenticated, service_role;
 
 -- Starts definition on every record template creates, with inputs as the
 -- run's input. The definition must be in the template's tenant or a system
 -- one; inputs are checked against its published input_schema.
-create or replace function "better_supabase"."attach_template_workflow"(template_id uuid, definition uuid, inputs jsonb, enabled boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attach_template_workflow" (
+  template_id uuid,
+  definition  uuid,
+  inputs      jsonb,
+  enabled     boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tpl "better_supabase"."templates"%rowtype;
@@ -1424,15 +2297,24 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."attach_template_workflow"(uuid, uuid, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."attach_template_workflow"(uuid, uuid, jsonb, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."detach_template_workflow"(template_id uuid, definition uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."attach_template_workflow"(uuid, uuid, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."attach_template_workflow"(uuid, uuid, jsonb, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."detach_template_workflow" (
+  template_id uuid,
+  definition  uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tpl "better_supabase"."templates"%rowtype;
@@ -1452,16 +2334,24 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."detach_template_workflow"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."detach_template_workflow"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."template_workflows_list"(template_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."detach_template_workflow"(uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."detach_template_workflow"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."template_workflows_list" (
+  template_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', w."id",
     'template', w."template_id",
@@ -1473,61 +2363,93 @@ as $$
   ) order by w."created_at", w."id"), '[]'::jsonb)
   from "better_supabase"."template_workflows" w where w."template_id" = template_workflows_list.template_id
 $$;
+
 revoke execute on function "better_supabase"."template_workflows_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."template_workflows_list"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."template_workflows_list"(uuid)
+  to authenticated, service_role;
 
 -- Recurring records: each schedule applies template_id in tenant_id with
 -- input at every occurrence of its rule in "better_supabase"."recurrence_rules"
 -- (subject_type 'template_schedule'). The client expands the rules and enqueues
 -- one job per occurrence.
 create table "better_supabase"."template_schedules" (
-  "id" uuid primary key default gen_random_uuid(),
-  "template_id" uuid not null references "better_supabase"."templates" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "input" jsonb not null default '{}'::jsonb
-    constraint bsb_template_schedules_input_check check (jsonb_typeof("input") = 'object' and pg_column_size("input") <= 65536),
-  "enabled" boolean not null default true,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"          uuid        primary key default gen_random_uuid(),
+  "template_id" uuid        not null references "better_supabase"."templates" ("id")
+    on delete cascade,
+  "tenant_id"   uuid        not null,
+  "input"       jsonb       not null default '{}'::jsonb
+    constraint bsb_template_schedules_input_check
+      check (jsonb_typeof("input") = 'object' and pg_column_size("input") <= 65536),
+  "enabled"     boolean     not null default true,
+  "created_by"  uuid        references auth.users (id) on delete set null,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now()
 );
-create index template_schedules_tenant_idx on "better_supabase"."template_schedules" ("tenant_id", "template_id");
-create index template_schedules_template_idx on "better_supabase"."template_schedules" ("template_id");
-create index template_schedules_created_by_idx on "better_supabase"."template_schedules" ("created_by");
-alter table "better_supabase"."template_schedules" enable row level security;
+
+create index template_schedules_tenant_idx
+  on "better_supabase"."template_schedules" ("tenant_id", "template_id");
+
+create index template_schedules_template_idx
+  on "better_supabase"."template_schedules" ("template_id");
+
+create index template_schedules_created_by_idx
+  on "better_supabase"."template_schedules" ("created_by");
+
+alter table "better_supabase"."template_schedules"
+  enable row level security;
+
 revoke all on "better_supabase"."template_schedules" from public, anon, authenticated;
+
 grant select on "better_supabase"."template_schedules" to authenticated;
+
 grant all on "better_supabase"."template_schedules" to service_role;
+
 create policy bsb_template_schedules_read on "better_supabase"."template_schedules"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))));
 
 -- One row per occurrence a schedule claimed, and the application it made.
 create table "better_supabase"."template_schedule_runs" (
-  "schedule_id" uuid not null references "better_supabase"."template_schedules" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "occurrence_at" timestamptz not null,
-  "application_id" uuid references "better_supabase"."template_applications" ("id") on delete set null,
-  "created_at" timestamptz not null default now(),
+  "schedule_id"    uuid        not null references "better_supabase"."template_schedules" ("id")
+    on delete cascade,
+  "tenant_id"      uuid        not null,
+  "occurrence_at"  timestamptz not null,
+  "application_id" uuid        references "better_supabase"."template_applications" ("id") on delete
+    set null,
+  "created_at"     timestamptz not null default now(),
   primary key ("schedule_id", "occurrence_at")
 );
-create index template_schedule_runs_tenant_idx on "better_supabase"."template_schedule_runs" ("tenant_id", "occurrence_at" desc);
-create index template_schedule_runs_application_idx on "better_supabase"."template_schedule_runs" ("application_id");
-alter table "better_supabase"."template_schedule_runs" enable row level security;
+
+create index template_schedule_runs_tenant_idx
+  on "better_supabase"."template_schedule_runs" ("tenant_id", "occurrence_at" desc);
+
+create index template_schedule_runs_application_idx
+  on "better_supabase"."template_schedule_runs" ("application_id");
+
+alter table "better_supabase"."template_schedule_runs"
+  enable row level security;
+
 revoke all on "better_supabase"."template_schedule_runs" from public, anon, authenticated;
+
 grant select on "better_supabase"."template_schedule_runs" to authenticated;
+
 grant all on "better_supabase"."template_schedule_runs" to service_role;
+
 create policy bsb_template_schedule_runs_read on "better_supabase"."template_schedule_runs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))));
 
 -- A removed schedule (or one its template took with it) drops its rule.
 create or replace function "better_supabase"."template_schedule_removed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   delete from "better_supabase"."recurrence_rules" u where u."tenant_id" = old."tenant_id"
       and u."subject_type" = 'template_schedule'
@@ -1535,19 +2457,34 @@ begin
   return old;
 end;
 $$;
-revoke execute on function "better_supabase"."template_schedule_removed"() from public, anon, authenticated;
-create trigger "bsb_template_schedule_removed" after delete on "better_supabase"."template_schedules"
-for each row execute function "better_supabase"."template_schedule_removed"();
+
+revoke execute
+  on function "better_supabase"."template_schedule_removed"()
+  from public, anon, authenticated;
+
+create trigger "bsb_template_schedule_removed"
+  after delete on "better_supabase"."template_schedules"
+  for each row
+  execute function "better_supabase"."template_schedule_removed"();
 
 -- Creates a schedule (schedule_id null) or changes one: template_id applies
 -- in tenant with input at each occurrence of rrule from dtstart in tzid.
 -- templates.manage in tenant; the template must be visible there.
-create or replace function "better_supabase"."upsert_template_schedule"(schedule_id uuid, template_id uuid, tenant uuid, dtstart timestamptz, tzid text, rrule text, input jsonb, enabled boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_template_schedule" (
+  schedule_id uuid,
+  template_id uuid,
+  tenant      uuid,
+  dtstart     timestamptz,
+  tzid        text,
+  rrule       text,
+  input       jsonb,
+  enabled     boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tpl "better_supabase"."templates"%rowtype;
@@ -1622,16 +2559,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_template_schedule"(uuid, uuid, uuid, timestamptz, text, text, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."upsert_template_schedule"(uuid, uuid, uuid, timestamptz, text, text, jsonb, boolean) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_template_schedule"(uuid, uuid, uuid, timestamptz, text, text, jsonb,
+    boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_template_schedule"(uuid, uuid, uuid, timestamptz, text, text, jsonb,
+    boolean)
+  to authenticated, service_role;
 
 -- Removes a schedule and its rule. templates.manage in its tenant.
-create or replace function "better_supabase"."delete_template_schedule"(schedule_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_template_schedule" (
+  schedule_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."template_schedules"%rowtype;
@@ -1651,18 +2600,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_template_schedule"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_template_schedule"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_template_schedule"(uuid)
+  to authenticated, service_role;
 
 -- The tenant's schedules with their rules, of one template when given.
 -- templates.read in tenant.
-create or replace function "better_supabase"."template_schedules_list"(tenant uuid, template_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."template_schedules_list" (
+  tenant      uuid,
+  template_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', template_schedules_list.tenant, 'templates.read'), false)) then
@@ -1691,17 +2647,21 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."template_schedules_list"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."template_schedules_list"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."template_schedules_list"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Every enabled schedule with its rule, for the client to expand.
 create or replace function "better_supabase"."list_template_schedule"()
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'template', x."template_id",
@@ -1721,19 +2681,26 @@ as $$
       and u."subject_id" = x."id"::text
   where x."enabled" and u."rrule" is not null
 $$;
-revoke execute on function "better_supabase"."list_template_schedule"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."list_template_schedule"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."list_template_schedule"() to service_role;
 
 -- The occurrences of every enabled schedule that start in [range_start,
 -- range_end) and haven't applied yet, expanded by rrule_occurrences:
 -- [{ schedule, tenant, occurrenceAt }], oldest first, at most 5000.
-create or replace function "better_supabase"."due_template_occurrences"(range_start timestamptz, range_end timestamptz)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."due_template_occurrences" (
+  range_start timestamptz,
+  range_end   timestamptz
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return (
   select coalesce(jsonb_agg(jsonb_build_object('schedule', d.schedule, 'tenant', d.tenant, 'occurrenceAt', d.at) order by d.at, d.schedule), '[]'::jsonb)
@@ -1755,17 +2722,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."due_template_occurrences"(timestamptz, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."due_template_occurrences"(timestamptz, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."due_template_occurrences"(timestamptz, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."due_template_occurrences"(timestamptz, timestamptz)
+  to service_role;
 
 -- Claims one occurrence of an enabled schedule: the schedule when the
 -- occurrence is new or hasn't recorded an application yet, else null.
-create or replace function "better_supabase"."claim_template_occurrence"(schedule_id uuid, occurrence_at timestamptz)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_template_occurrence" (
+  schedule_id   uuid,
+  occurrence_at timestamptz
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."template_schedules"%rowtype;
@@ -1801,16 +2777,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."claim_template_occurrence"(uuid, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_template_occurrence"(uuid, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_template_occurrence"(uuid, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_template_occurrence"(uuid, timestamptz)
+  to service_role;
 
 -- Records the application an occurrence made. False when it already had one.
-create or replace function "better_supabase"."finish_template_occurrence"(schedule_id uuid, occurrence_at timestamptz, application_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."finish_template_occurrence" (
+  schedule_id    uuid,
+  occurrence_at  timestamptz,
+  application_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   update "better_supabase"."template_schedule_runs" y set "application_id" = finish_template_occurrence.application_id
@@ -1820,15 +2806,25 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."finish_template_occurrence"(uuid, timestamptz, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."finish_template_occurrence"(uuid, timestamptz, uuid) to service_role;
 
-create or replace function "better_supabase"."clone_row"(target regclass, source uuid, overrides jsonb default null)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."finish_template_occurrence"(uuid, timestamptz, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."finish_template_occurrence"(uuid, timestamptz, uuid)
+  to service_role;
+
+create or replace function "better_supabase"."clone_row" (
+  target    regclass,
+  source    uuid,
+  overrides jsonb    default null
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row jsonb;
   v_new uuid := gen_random_uuid();
@@ -1868,15 +2864,21 @@ begin
   return v_new;
 end;
 $$;
-revoke execute on function "better_supabase"."clone_row"(regclass, uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."clone_row"(regclass, uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."clone_row"(regclass, uuid, jsonb) to service_role;
 
-create or replace function "better_supabase"."template_table"(target regclass)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."template_table" (
+  target regclass
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   execute format('alter table %s add column if not exists template_id uuid unique references "better_supabase"."templates" (id) on delete cascade', target);
   execute format('alter table %s add column if not exists source_template_id uuid references "better_supabase"."templates" (id) on delete set null', target);
@@ -1884,14 +2886,18 @@ begin
   execute format('create trigger bsb_template_row before update of template_id on %s for each row execute function "better_supabase"."template_row_guard"()', target);
 end;
 $$;
-revoke execute on function "better_supabase"."template_table"(regclass) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."template_table"(regclass)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."template_table"(regclass) to service_role;
 
 create or replace function "better_supabase"."template_row_guard"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if new.template_id is distinct from old.template_id then
     raise exception 'A row cannot change between a template and a live record' using errcode = '23514', hint = 'TEMPLATE_IMMUTABLE';
@@ -1899,355 +2905,598 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function "better_supabase"."template_row_guard"() from public, anon, authenticated;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."templates" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."templates"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read')))
     or ("scope" = 'system' and exists (select better_supabase.tenant_ids_with('templates.read')))
-    or ("scope" = 'brand' and "brand" in (select "better_supabase"."template_brand"(s) from better_supabase.tenant_ids_with('templates.read') s)))
+    or
+      ("scope" = 'brand' and "brand" in (select "better_supabase"."template_brand"(s) from
+      better_supabase.tenant_ids_with('templates.read') s)))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."templates" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."templates"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."templates" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."templates"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."templates" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."template_applications" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."template_applications" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."template_applications" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."template_applications" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."template_schedules" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."template_schedules" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."template_schedules" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."template_schedules" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."template_schedule_runs" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."template_schedule_runs" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."template_schedule_runs" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."template_schedule_runs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."templates"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."templates"
+create policy bsb_tenant_scope_select on "better_supabase"."template_applications"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."template_applications"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."template_applications"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."template_applications"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."template_schedules"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."template_schedules"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."template_schedules"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."template_schedules"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."template_schedule_runs"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."template_schedule_runs"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."template_schedule_runs"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."template_schedule_runs"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."templates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."template_schedules"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."template_schedules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.templates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"template","event_prefix":"template"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.templates deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"template","event_prefix":"template"}');
 
 -- blocks.templates.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."template_workflow_input_errors"(definition uuid, inputs jsonb)
-returns text[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."template_workflow_input_errors"($1, $2) $$;
-revoke execute on function "api"."template_workflow_input_errors"(uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."template_workflow_input_errors" (
+  definition uuid,
+  inputs     jsonb
+)
+  returns text[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."template_workflow_input_errors"($1, $2) $$;
+
+revoke execute
+  on function "api"."template_workflow_input_errors"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."template_workflow_input_errors"(uuid, jsonb) to service_role;
 
-create or replace function "api"."upsert_template"(template_id uuid, tenant uuid, type text, name text, language text, settings jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_template"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."upsert_template"(uuid, uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."upsert_template"(uuid, uuid, text, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_template" (
+  template_id uuid,
+  tenant      uuid,
+  type        text,
+  name        text,
+  language    text,
+  settings    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_template"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."templates_list"(tenant uuid, type text, language text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."templates_list"($1, $2, $3) $$;
+revoke execute
+  on function "api"."upsert_template"(uuid, uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_template"(uuid, uuid, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."templates_list" (
+  tenant   uuid,
+  type     text,
+  language text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."templates_list"($1, $2, $3) $$;
+
 revoke execute on function "api"."templates_list"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."templates_list"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."page_templates"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_templates"($1, $2) $$;
+create or replace function "api"."page_templates" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_templates"($1, $2) $$;
+
 revoke execute on function "api"."page_templates"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_templates"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."template_get"(template_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."template_get"($1) $$;
+create or replace function "api"."template_get" (
+  template_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."template_get"($1) $$;
+
 revoke execute on function "api"."template_get"(uuid) from public, anon;
+
 grant execute on function "api"."template_get"(uuid) to authenticated, service_role;
 
-create or replace function "api"."templates_get_many"(template_ids uuid[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."templates_get_many"($1) $$;
+create or replace function "api"."templates_get_many" (
+  template_ids uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."templates_get_many"($1) $$;
+
 revoke execute on function "api"."templates_get_many"(uuid[]) from public, anon;
+
 grant execute on function "api"."templates_get_many"(uuid[]) to authenticated, service_role;
 
-create or replace function "api"."delete_template"(template_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_template"($1) $$;
+create or replace function "api"."delete_template" (
+  template_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_template"($1) $$;
+
 revoke execute on function "api"."delete_template"(uuid) from public, anon;
+
 grant execute on function "api"."delete_template"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_template_draft"(template_id uuid, body jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_template_draft"($1, $2) $$;
+create or replace function "api"."upsert_template_draft" (
+  template_id uuid,
+  body        jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_template_draft"($1, $2) $$;
+
 revoke execute on function "api"."upsert_template_draft"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_template_draft"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."publish_template_version"(template_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_template_version"($1) $$;
+create or replace function "api"."publish_template_version" (
+  template_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_template_version"($1) $$;
+
 revoke execute on function "api"."publish_template_version"(uuid) from public, anon;
+
 grant execute on function "api"."publish_template_version"(uuid) to authenticated, service_role;
 
-create or replace function "api"."template_versions_list"(template_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."template_versions_list"($1) $$;
+create or replace function "api"."template_versions_list" (
+  template_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."template_versions_list"($1) $$;
+
 revoke execute on function "api"."template_versions_list"(uuid) from public, anon;
+
 grant execute on function "api"."template_versions_list"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_default_template"(template_id uuid, on_default boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_default_template"($1, $2) $$;
+create or replace function "api"."set_default_template" (
+  template_id uuid,
+  on_default  boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_default_template"($1, $2) $$;
+
 revoke execute on function "api"."set_default_template"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."set_default_template"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."fork_template"(source uuid, tenant uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."fork_template"($1, $2) $$;
+create or replace function "api"."fork_template" (
+  source uuid,
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."fork_template"($1, $2) $$;
+
 revoke execute on function "api"."fork_template"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."fork_template"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."sync_templates"(starters jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sync_templates"($1) $$;
+create or replace function "api"."sync_templates" (
+  starters jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sync_templates"($1) $$;
+
 revoke execute on function "api"."sync_templates"(jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."sync_templates"(jsonb) to service_role;
 
-create or replace function "api"."template_apply_target"(template_id uuid, tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."template_apply_target"($1, $2) $$;
+create or replace function "api"."template_apply_target" (
+  template_id uuid,
+  tenant      uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."template_apply_target"($1, $2) $$;
+
 revoke execute on function "api"."template_apply_target"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."template_apply_target"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."record_template_application"(template_id uuid, version_id uuid, tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_template_application"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."record_template_application"(uuid, uuid, uuid, text, text) from public, anon;
-grant execute on function "api"."record_template_application"(uuid, uuid, uuid, text, text) to authenticated, service_role;
+create or replace function "api"."record_template_application" (
+  template_id  uuid,
+  version_id   uuid,
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_template_application"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."template_applications_list"(tenant uuid, template_id uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."template_applications_list"($1, $2, $3, $4) $$;
-revoke execute on function "api"."template_applications_list"(uuid, uuid, text, text) from public, anon;
-grant execute on function "api"."template_applications_list"(uuid, uuid, text, text) to authenticated, service_role;
+revoke execute
+  on function "api"."record_template_application"(uuid, uuid, uuid, text, text)
+  from public, anon;
 
-create or replace function "api"."attach_template_workflow"(template_id uuid, definition uuid, inputs jsonb, enabled boolean)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."attach_template_workflow"($1, $2, $3, $4) $$;
-revoke execute on function "api"."attach_template_workflow"(uuid, uuid, jsonb, boolean) from public, anon;
-grant execute on function "api"."attach_template_workflow"(uuid, uuid, jsonb, boolean) to authenticated, service_role;
+grant execute
+  on function "api"."record_template_application"(uuid, uuid, uuid, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."detach_template_workflow"(template_id uuid, definition uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."detach_template_workflow"($1, $2) $$;
+create or replace function "api"."template_applications_list" (
+  tenant       uuid,
+  template_id  uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."template_applications_list"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."template_applications_list"(uuid, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."template_applications_list"(uuid, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."attach_template_workflow" (
+  template_id uuid,
+  definition  uuid,
+  inputs      jsonb,
+  enabled     boolean
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."attach_template_workflow"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."attach_template_workflow"(uuid, uuid, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."attach_template_workflow"(uuid, uuid, jsonb, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."detach_template_workflow" (
+  template_id uuid,
+  definition  uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."detach_template_workflow"($1, $2) $$;
+
 revoke execute on function "api"."detach_template_workflow"(uuid, uuid) from public, anon;
-grant execute on function "api"."detach_template_workflow"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."template_workflows_list"(template_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."template_workflows_list"($1) $$;
+grant execute
+  on function "api"."detach_template_workflow"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."template_workflows_list" (
+  template_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."template_workflows_list"($1) $$;
+
 revoke execute on function "api"."template_workflows_list"(uuid) from public, anon;
+
 grant execute on function "api"."template_workflows_list"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_template_schedule"(schedule_id uuid, template_id uuid, tenant uuid, dtstart timestamptz, tzid text, rrule text, input jsonb, enabled boolean)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_template_schedule"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."upsert_template_schedule"(uuid, uuid, uuid, timestamptz, text, text, jsonb, boolean) from public, anon;
-grant execute on function "api"."upsert_template_schedule"(uuid, uuid, uuid, timestamptz, text, text, jsonb, boolean) to authenticated, service_role;
+create or replace function "api"."upsert_template_schedule" (
+  schedule_id uuid,
+  template_id uuid,
+  tenant      uuid,
+  dtstart     timestamptz,
+  tzid        text,
+  rrule       text,
+  input       jsonb,
+  enabled     boolean
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_template_schedule"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."delete_template_schedule"(schedule_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_template_schedule"($1) $$;
+revoke execute
+  on function
+    "api"."upsert_template_schedule"(uuid, uuid, uuid, timestamptz, text, text, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."upsert_template_schedule"(uuid, uuid, uuid, timestamptz, text, text, jsonb, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_template_schedule" (
+  schedule_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_template_schedule"($1) $$;
+
 revoke execute on function "api"."delete_template_schedule"(uuid) from public, anon;
+
 grant execute on function "api"."delete_template_schedule"(uuid) to authenticated, service_role;
 
-create or replace function "api"."template_schedules_list"(tenant uuid, template_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."template_schedules_list"($1, $2) $$;
+create or replace function "api"."template_schedules_list" (
+  tenant      uuid,
+  template_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."template_schedules_list"($1, $2) $$;
+
 revoke execute on function "api"."template_schedules_list"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."template_schedules_list"(uuid, uuid) to authenticated, service_role;
 
 create or replace function "api"."list_template_schedule"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_template_schedule"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_template_schedule"() $$;
+
 revoke execute on function "api"."list_template_schedule"() from public, anon, authenticated;
+
 grant execute on function "api"."list_template_schedule"() to service_role;
 
-create or replace function "api"."due_template_occurrences"(range_start timestamptz, range_end timestamptz)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."due_template_occurrences"($1, $2) $$;
-revoke execute on function "api"."due_template_occurrences"(timestamptz, timestamptz) from public, anon, authenticated;
+create or replace function "api"."due_template_occurrences" (
+  range_start timestamptz,
+  range_end   timestamptz
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."due_template_occurrences"($1, $2) $$;
+
+revoke execute
+  on function "api"."due_template_occurrences"(timestamptz, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "api"."due_template_occurrences"(timestamptz, timestamptz) to service_role;
 
-create or replace function "api"."claim_template_occurrence"(schedule_id uuid, occurrence_at timestamptz)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_template_occurrence"($1, $2) $$;
-revoke execute on function "api"."claim_template_occurrence"(uuid, timestamptz) from public, anon, authenticated;
+create or replace function "api"."claim_template_occurrence" (
+  schedule_id   uuid,
+  occurrence_at timestamptz
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_template_occurrence"($1, $2) $$;
+
+revoke execute
+  on function "api"."claim_template_occurrence"(uuid, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "api"."claim_template_occurrence"(uuid, timestamptz) to service_role;
 
-create or replace function "api"."finish_template_occurrence"(schedule_id uuid, occurrence_at timestamptz, application_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."finish_template_occurrence"($1, $2, $3) $$;
-revoke execute on function "api"."finish_template_occurrence"(uuid, timestamptz, uuid) from public, anon, authenticated;
-grant execute on function "api"."finish_template_occurrence"(uuid, timestamptz, uuid) to service_role;
+create or replace function "api"."finish_template_occurrence" (
+  schedule_id    uuid,
+  occurrence_at  timestamptz,
+  application_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."finish_template_occurrence"($1, $2, $3) $$;
 
-create or replace function "api"."clone_row"(target regclass, source uuid, overrides jsonb default null)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."clone_row"($1, $2, $3) $$;
+revoke execute
+  on function "api"."finish_template_occurrence"(uuid, timestamptz, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."finish_template_occurrence"(uuid, timestamptz, uuid)
+  to service_role;
+
+create or replace function "api"."clone_row" (
+  target    regclass,
+  source    uuid,
+  overrides jsonb    default null
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."clone_row"($1, $2, $3) $$;
+
 revoke execute on function "api"."clone_row"(regclass, uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."clone_row"(regclass, uuid, jsonb) to service_role;
 
-create or replace function "api"."template_table"(target regclass)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."template_table"($1) $$;
+create or replace function "api"."template_table" (
+  target regclass
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."template_table"($1) $$;
+
 revoke execute on function "api"."template_table"(regclass) from public, anon, authenticated;
+
 grant execute on function "api"."template_table"(regclass) to service_role;

@@ -1,28 +1,33 @@
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
--- @bsb-hash sha256:c069d0958b0bde759594b033146d8987fbed54204af6417d272e7da8cd50df92
+-- @bsb-hash sha256:5b61062be3db5ef5454b7fa16de8d9e7a54d1480cba615b4fd64795e26c21dc4
 -- Numbered snapshots of a subject's content: manual, debounced auto and frozen snapshots, restore through columns or an apply function, and retention.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."versions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "number" integer not null constraint bsb_versions_number_check check ("number" > 0),
-  "label" text constraint bsb_versions_label_check check (length("label") >= 1 and length("label") <= 120),
-  "content" jsonb,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "number"       integer     not null constraint bsb_versions_number_check check ("number" > 0),
+  "label"        text        constraint bsb_versions_label_check
+    check (length("label") >= 1 and length("label") <= 120),
+  "content"      jsonb,
   "storage_path" text,
-  "content_hash" text not null,
-  "file_hash" text constraint bsb_versions_file_hash_check check ("file_hash" ~ '^[0-9a-f]{64}$'),
-  "hash_version" smallint not null default 1 constraint bsb_versions_hash_version_check check ("hash_version" in (1, 2, 3)),
-  "source" text not null default 'manual' constraint bsb_versions_source_check check ("source" in ('manual', 'auto', 'restore')),
-  "frozen" boolean not null default false,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "content_hash" text        not null,
+  "file_hash"    text        constraint bsb_versions_file_hash_check
+    check ("file_hash" ~ '^[0-9a-f]{64}$'),
+  "hash_version" smallint    not null default 1 constraint bsb_versions_hash_version_check
+    check ("hash_version" in (1, 2, 3)),
+  "source"       text        not null default 'manual' constraint bsb_versions_source_check
+    check ("source" in ('manual', 'auto', 'restore')),
+  "frozen"       boolean     not null default false,
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now(),
   unique ("subject_type", "subject_id", "number")
 );
+
 -- A hash_version 1 version hashes its content's jsonb text and storage path;
 -- version 2 its content's jsonb text and the SHA-256 of the file's bytes
 -- (file_hash); version 3 the RFC 8785 canonical JSON of its content and the
@@ -30,27 +35,39 @@ create table "better_supabase"."versions" (
 -- loses its content and path.
 
 create index "versions_tenant_idx" on "better_supabase"."versions" ("tenant_id");
-alter table "better_supabase"."versions" enable row level security;
+
+alter table "better_supabase"."versions"
+  enable row level security;
+
 revoke all on "better_supabase"."versions" from public, anon, authenticated;
+
 grant select on "better_supabase"."versions" to authenticated;
+
 grant all on "better_supabase"."versions" to service_role;
+
 create policy bsb_versions_read on "better_supabase"."versions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))));
-create policy bsb_versions_ai_documents on "better_supabase"."versions" as restrictive
-  for select to authenticated
+
+create policy bsb_versions_ai_documents on "better_supabase"."versions"
+  as restrictive
+  for select
+  to authenticated
   using ("subject_type" <> 'ai_document');
 
 -- The UTF-16 code units of a key as big-endian bytes: RFC 8785 sorts object
 -- keys by them, which differs from the UTF-8 byte order above U+FFFF.
-create or replace function "better_supabase"."canonical_json_key"(key text)
-returns bytea
-language sql
-immutable
-strict
-parallel safe
-set search_path = ''
-as $$
+create or replace function "better_supabase"."canonical_json_key" (
+  key text
+)
+  returns bytea
+  language sql
+  immutable
+  strict
+  parallel safe
+  set search_path = ''
+  as $$
   select coalesce(string_agg(
     case when ascii(t.c) < 65536
       then decode(lpad(to_hex(ascii(t.c)), 4, '0'), 'hex')
@@ -62,15 +79,17 @@ $$;
 -- A JSON number as ECMAScript prints the nearest double (RFC 8785 section
 -- 3.2.2.3): the shortest digits that round-trip, plain notation from 1e-6 up
 -- to 1e21, exponent notation outside it.
-create or replace function "better_supabase"."canonical_json_number"(value numeric)
-returns text
-language plpgsql
-immutable
-strict
-parallel safe
-set search_path = ''
-set extra_float_digits = 1
-as $$
+create or replace function "better_supabase"."canonical_json_number" (
+  value numeric
+)
+  returns text
+  language plpgsql
+  immutable
+  strict
+  parallel safe
+  set search_path = ''
+  set extra_float_digits = 1
+  as $$
 declare
   v_text text := canonical_json_number.value::float8::text;
   v_sign text := '';
@@ -118,14 +137,16 @@ end;
 $$;
 
 -- The RFC 8785 canonical JSON of a value; a version's hash_version 3 hashes it.
-create or replace function "better_supabase"."canonical_json"(value jsonb)
-returns text
-language plpgsql
-immutable
-strict
-parallel safe
-set search_path = ''
-as $$
+create or replace function "better_supabase"."canonical_json" (
+  value jsonb
+)
+  returns text
+  language plpgsql
+  immutable
+  strict
+  parallel safe
+  set search_path = ''
+  as $$
 begin
   case jsonb_typeof(canonical_json.value)
     when 'object' then
@@ -145,11 +166,21 @@ begin
   end case;
 end;
 $$;
+
 revoke execute on function "better_supabase"."canonical_json_key"(text) from public, anon;
+
 revoke execute on function "better_supabase"."canonical_json_number"(numeric) from public, anon;
+
 revoke execute on function "better_supabase"."canonical_json"(jsonb) from public, anon;
-grant execute on function "better_supabase"."canonical_json_key"(text) to authenticated, service_role;
-grant execute on function "better_supabase"."canonical_json_number"(numeric) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."canonical_json_key"(text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."canonical_json_number"(numeric)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."canonical_json"(jsonb) to authenticated, service_role;
 
 -- Writes a version, numbered per subject. A version without a label whose
@@ -157,12 +188,23 @@ grant execute on function "better_supabase"."canonical_json"(jsonb) to authentic
 -- the debounce window of the previous auto snapshot replaces its content.
 -- Keeps the newest 50 versions without a label or freeze.
 
-create or replace function "better_supabase"."version_insert"(tenant uuid, subject_type text, subject_id text, content jsonb, storage_path text, label text, source text, frozen boolean, actor uuid, file_sha256 text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."version_insert" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  content      jsonb,
+  storage_path text,
+  label        text,
+  source       text,
+  frozen       boolean,
+  actor        uuid,
+  file_sha256  text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_hash text := encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(version_insert.content, 'null'::jsonb)), '') || coalesce(version_insert.file_sha256, version_insert.storage_path, ''), 'sha256'), 'hex');
   v_hash_version smallint := 3;
@@ -209,22 +251,47 @@ begin
       order by x."number" desc
       limit 50
     );
-  perform "better_supabase".emit_event('version.created', jsonb_build_object('organizationId', version_insert.tenant, 'subjectType', version_insert.subject_type, 'subjectId', version_insert.subject_id, 'id', v_id, 'number', v_number, 'label', version_insert.label, 'source', version_insert.source), 'versions/' || v_id::text, (version_insert.tenant)::text, null, 'better-supabase/versions');
+  perform "better_supabase".emit_event(
+    'version.created',
+    jsonb_build_object('organizationId', version_insert.tenant, 'subjectType', version_insert.subject_type, 'subjectId', version_insert.subject_id, 'id', v_id, 'number', v_number, 'label', version_insert.label, 'source', version_insert.source),
+    'versions/' || v_id::text,
+    (version_insert.tenant)::text,
+    null,
+    'better-supabase/versions'
+  );
   return jsonb_build_object('id', v_id, 'number', v_number, 'contentHash', v_hash, 'unchanged', false);
 end;
 $$;
-revoke execute on function "better_supabase"."version_insert"(uuid, text, text, jsonb, text, text, text, boolean, uuid, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."version_insert"(uuid, text, text, jsonb, text, text, text, boolean, uuid, text) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."version_insert"(uuid, text, text, jsonb, text, text, text, boolean, uuid,
+    text)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."version_insert"(uuid, text, text, jsonb, text, text, text, boolean, uuid,
+    text)
+  to service_role;
 
 -- fields: the extra columns (columns your schema files add) to set
 -- on the version written, or on the latest one when the content is unchanged.
 
-create or replace function "better_supabase"."snapshot_version"(tenant uuid, subject_type text, subject_id text, content jsonb default null, label text default null, storage_path text default null, file_sha256 text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."snapshot_version" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  content      jsonb default null,
+  label        text  default null,
+  storage_path text  default null,
+  file_sha256  text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_content jsonb := snapshot_version.content;
   v_result jsonb;
@@ -277,16 +344,28 @@ begin
   return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."snapshot_version"(uuid, text, text, jsonb, text, text, text) from public, anon;
-grant execute on function "better_supabase"."snapshot_version"(uuid, text, text, jsonb, text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_versions"(tenant uuid, subject_type text, subject_id text, page_size integer default 50, before integer default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."snapshot_version"(uuid, text, text, jsonb, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."snapshot_version"(uuid, text, text, jsonb, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_versions" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50,
+  before       integer default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rows jsonb;
 begin
@@ -310,20 +389,29 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_versions"(uuid, text, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_versions"(uuid, text, text, integer, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_versions"(uuid, text, text, integer, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_versions"(uuid, text, text, integer, integer)
+  to authenticated, service_role;
 
 -- A keyset page of versions without content, newest first (ADR 1077). filters
 -- is { subjectType, subjectId, source (each a value or a list), search, sort
 -- (createdAt, number), direction, facet, count, limit, after, paged,
 -- total, totalCap }. The caller sees the versions of the records they can read.
-create or replace function "better_supabase"."page_versions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_versions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_versions.filters, '{}'::jsonb);
@@ -357,9 +445,51 @@ begin
       select (case v_facet when 'source' then (x."source")::text when 'subjectType' then (x."subject_type")::text end) as v
       from "better_supabase"."versions" x
       where x."tenant_id" = page_versions.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
         and (v_search is null or x."label" ilike v_search or x."subject_id" ilike v_search)
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (case x."subject_type"
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id")
@@ -380,9 +510,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."versions" x
       where x."tenant_id" = page_versions.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
         and (v_search is null or x."label" ilike v_search or x."subject_id" ilike v_search)
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (case x."subject_type"
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id")
@@ -412,9 +584,51 @@ begin
     from (
       select * from "better_supabase"."versions" x
       where x."tenant_id" = page_versions.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
         and (v_search is null or x."label" ilike v_search or x."subject_id" ilike v_search)
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (case x."subject_type"
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id")
@@ -439,16 +653,64 @@ begin
     from (
       select * from "better_supabase"."versions" x
       where x."tenant_id" = page_versions.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
         and (v_search is null or x."label" ilike v_search or x."subject_id" ilike v_search)
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (case x."subject_type"
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id")
     when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id") and coalesce(better_supabase.can('tenant', x."tenant_id", 'customers.read'), false)
     else false
   end and x."subject_type" <> 'ai_document'))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -466,9 +728,51 @@ begin
     from (
       select * from "better_supabase"."versions" x
       where x."tenant_id" = page_versions.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
         and (v_search is null or x."label" ilike v_search or x."subject_id" ilike v_search)
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (case x."subject_type"
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id")
@@ -493,16 +797,64 @@ begin
     from (
       select * from "better_supabase"."versions" x
       where x."tenant_id" = page_versions.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
         and (v_search is null or x."label" ilike v_search or x."subject_id" ilike v_search)
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (case x."subject_type"
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id")
     when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id") and coalesce(better_supabase.can('tenant', x."tenant_id", 'customers.read'), false)
     else false
   end and x."subject_type" <> 'ai_document'))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -520,16 +872,65 @@ begin
     from (
       select * from "better_supabase"."versions" x
       where x."tenant_id" = page_versions.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
         and (v_search is null or x."label" ilike v_search or x."subject_id" ilike v_search)
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (case x."subject_type"
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id")
     when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id") and coalesce(better_supabase.can('tenant', x."tenant_id", 'customers.read'), false)
     else false
   end and x."subject_type" <> 'ai_document'))
-        and (v_after is null or (x."number" >= (v_after ->> 0)::integer and ((x."number" > (v_after ->> 0)::integer) or (x."number" = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x."number" = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."number" >= (v_after ->> 0)::integer
+          and (
+            (x."number" > (v_after ->> 0)::integer)
+            or (x."number" = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."number" = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."number" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -547,16 +948,65 @@ begin
     from (
       select * from "better_supabase"."versions" x
       where x."tenant_id" = page_versions.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
         and (v_search is null or x."label" ilike v_search or x."subject_id" ilike v_search)
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (case x."subject_type"
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id")
     when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id") and coalesce(better_supabase.can('tenant', x."tenant_id", 'customers.read'), false)
     else false
   end and x."subject_type" <> 'ai_document'))
-        and (v_after is null or (x."number" <= (v_after ->> 0)::integer and ((x."number" < (v_after ->> 0)::integer) or (x."number" = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x."number" = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."number" <= (v_after ->> 0)::integer
+          and (
+            (x."number" < (v_after ->> 0)::integer)
+            or (x."number" = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."number" = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."number" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -569,9 +1019,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."versions" x
       where x."tenant_id" = page_versions.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
         and (v_search is null or x."label" ilike v_search or x."subject_id" ilike v_search)
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (case x."subject_type"
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = (x."subject_id")::uuid and s."organization_id" = x."tenant_id")
@@ -586,16 +1078,22 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_versions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_versions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_version"(version_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."page_versions"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."page_versions"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_version" (
+  version_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."versions"%rowtype;
 begin
@@ -616,18 +1114,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'number', v_row."number", 'label', v_row."label", 'source', v_row."source", 'frozen', v_row."frozen", 'contentHash', v_row."content_hash", 'storagePath', v_row."storage_path", 'fileSha256', v_row."file_hash", 'hashVersion', v_row."hash_version", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('content', v_row."content");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_version"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_version"(uuid) to authenticated, service_role;
 
 -- Many versions with their content in one read, in the order requested. The
 -- read check runs once per distinct record; a version that is missing or that
 -- the caller cannot read is left out instead of failing the batch.
-create or replace function "better_supabase"."get_versions"(version_ids uuid[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_versions" (
+  version_ids uuid[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   return (
   with wanted as (
@@ -648,19 +1150,23 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_versions"(uuid[]) from public, anon;
+
 grant execute on function "better_supabase"."get_versions"(uuid[]) to authenticated, service_role;
 
 -- A share link pinned to a version (create_share_link's version_id) reads
 -- that version with the token alone, for anon. Volatile: resolving the link
 -- counts a use.
-create or replace function "better_supabase"."get_shared_version"(token text)
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_shared_version" (
+  token text
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_link jsonb;
   v_row "better_supabase"."versions"%rowtype;
@@ -682,21 +1188,27 @@ begin
   return (jsonb_build_object('id', v_row."id", 'number', v_row."number", 'label', v_row."label", 'source', v_row."source", 'frozen', v_row."frozen", 'contentHash', v_row."content_hash", 'storagePath', v_row."storage_path", 'fileSha256', v_row."file_hash", 'hashVersion', v_row."hash_version", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") - 'createdBy') || jsonb_build_object('content', v_row."content");
 end;
 $$;
-revoke all on function "better_supabase"."get_shared_version"(text) from public, anon, authenticated;
-grant execute on function "better_supabase"."get_shared_version"(text) to anon, authenticated, service_role;
 
+revoke all on function "better_supabase"."get_shared_version"(text) from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."get_shared_version"(text)
+  to anon, authenticated, service_role;
 
 -- Writes a version's content back to its subject, through the subject's apply
 -- function or its columns, then records the result as a new version. With
 -- fields, only those keys come from the version and the rest keep the row's
 -- current values, so the subject needs columns to read them from.
 
-create or replace function "better_supabase"."restore_version"(version_id uuid, fields text[] default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_version" (
+  version_id uuid,
+  fields     text[] default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_subject_type text;
@@ -786,7 +1298,14 @@ begin
   end case;
   perform set_config('better_supabase.restoring_version', '', true);
   v_result := "better_supabase"."version_insert"(v_tenant, v_subject_type, v_subject_id, v_content, null, null, 'restore', false, auth.uid());
-  perform "better_supabase".emit_event('version.restored', jsonb_build_object('organizationId', v_tenant, 'subjectType', v_subject_type, 'subjectId', v_subject_id, 'id', (v_result ->> 'id')::uuid, 'number', (v_result ->> 'number')::integer, 'restoredFrom', v_number, 'fields', to_jsonb(restore_version.fields)), 'versions/' || (v_result ->> 'id'), (v_tenant)::text, null, 'better-supabase/versions');
+  perform "better_supabase".emit_event(
+    'version.restored',
+    jsonb_build_object('organizationId', v_tenant, 'subjectType', v_subject_type, 'subjectId', v_subject_id, 'id', (v_result ->> 'id')::uuid, 'number', (v_result ->> 'number')::integer, 'restoredFrom', v_number, 'fields', to_jsonb(restore_version.fields)),
+    'versions/' || (v_result ->> 'id'),
+    (v_tenant)::text,
+    null,
+    'better-supabase/versions'
+  );
   perform better_supabase.audit_event(
     event_type => 'version.restored',
     category => 'data',
@@ -807,16 +1326,23 @@ begin
   return v_result || jsonb_build_object('content', v_content, 'restoredFrom', v_number);
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_version"(uuid, text[]) from public, anon;
-grant execute on function "better_supabase"."restore_version"(uuid, text[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_version"(uuid, text[])
+  to authenticated, service_role;
 
 -- A label keeps a version out of retention; null removes it.
-create or replace function "better_supabase"."label_version"(version_id uuid, label text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."label_version" (
+  version_id uuid,
+  label      text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_subject_type text;
@@ -848,15 +1374,21 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."label_version"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."label_version"(uuid, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_version"(version_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."label_version"(uuid, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."label_version"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_version" (
+  version_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_subject_type text;
@@ -883,7 +1415,14 @@ begin
     raise exception 'a frozen version can''t be deleted' using errcode = '55000', hint = 'VERSION_FROZEN';
   end if;
   delete from "better_supabase"."versions" where "id" = delete_version.version_id;
-  perform "better_supabase".emit_event('version.deleted', jsonb_build_object('organizationId', v_tenant, 'subjectType', v_subject_type, 'subjectId', v_subject_id, 'id', delete_version.version_id, 'number', v_number), 'versions/' || delete_version.version_id::text, (v_tenant)::text, null, 'better-supabase/versions');
+  perform "better_supabase".emit_event(
+    'version.deleted',
+    jsonb_build_object('organizationId', v_tenant, 'subjectType', v_subject_type, 'subjectId', v_subject_id, 'id', delete_version.version_id, 'number', v_number),
+    'versions/' || delete_version.version_id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/versions'
+  );
   perform better_supabase.audit_event(
     event_type => 'version.deleted',
     category => 'data',
@@ -896,7 +1435,9 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_version"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_version"(uuid) to authenticated, service_role;
 
 -- on.<type>.auto and .freeze: tg_argv is the subject type, its
@@ -904,11 +1445,11 @@ grant execute on function "better_supabase"."delete_version"(uuid) to authentica
 -- values (empty for auto). A restore sets better_supabase.restoring_version, so it isn't
 -- snapshotted twice.
 create or replace function "better_supabase"."versions_capture"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_columns text[] := string_to_array(tg_argv[3], ',');
   v_new jsonb := to_jsonb(new);
@@ -938,157 +1479,267 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."versions_capture"() from public, anon, authenticated;
+
 create trigger "bsb_versions_project_auto"
   after insert or update of "name", "budget_minor", "currency" on "public"."projects"
-  for each row execute function "better_supabase"."versions_capture"('project', 'id', 'organization_id', 'name,budget_minor,currency', '', '');
+  for each row
+  execute function
+    "better_supabase"."versions_capture"('project', 'id', 'organization_id',
+    'name,budget_minor,currency', '', '');
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."versions" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."versions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."versions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."versions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."versions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."versions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."versions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."versions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.versions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"version","event_prefix":"version"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.versions deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"version","event_prefix":"version"}');
 
 -- blocks.versions.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."canonical_json_key"(key text)
-returns bytea
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."canonical_json_key"($1) $$;
+create or replace function "api"."canonical_json_key" (
+  key text
+)
+  returns bytea
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."canonical_json_key"($1) $$;
+
 revoke execute on function "api"."canonical_json_key"(text) from public, anon;
+
 grant execute on function "api"."canonical_json_key"(text) to authenticated, service_role;
 
-create or replace function "api"."canonical_json_number"(value numeric)
-returns text
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."canonical_json_number"($1) $$;
+create or replace function "api"."canonical_json_number" (
+  value numeric
+)
+  returns text
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."canonical_json_number"($1) $$;
+
 revoke execute on function "api"."canonical_json_number"(numeric) from public, anon;
+
 grant execute on function "api"."canonical_json_number"(numeric) to authenticated, service_role;
 
-create or replace function "api"."canonical_json"(value jsonb)
-returns text
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."canonical_json"($1) $$;
+create or replace function "api"."canonical_json" (
+  value jsonb
+)
+  returns text
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."canonical_json"($1) $$;
+
 revoke execute on function "api"."canonical_json"(jsonb) from public, anon;
+
 grant execute on function "api"."canonical_json"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."version_insert"(tenant uuid, subject_type text, subject_id text, content jsonb, storage_path text, label text, source text, frozen boolean, actor uuid, file_sha256 text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."version_insert"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."version_insert"(uuid, text, text, jsonb, text, text, text, boolean, uuid, text) from public, anon, authenticated;
-grant execute on function "api"."version_insert"(uuid, text, text, jsonb, text, text, text, boolean, uuid, text) to service_role;
+create or replace function "api"."version_insert" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  content      jsonb,
+  storage_path text,
+  label        text,
+  source       text,
+  frozen       boolean,
+  actor        uuid,
+  file_sha256  text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."version_insert"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."snapshot_version"(tenant uuid, subject_type text, subject_id text, content jsonb default null, label text default null, storage_path text default null, file_sha256 text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."snapshot_version"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."snapshot_version"(uuid, text, text, jsonb, text, text, text) from public, anon;
-grant execute on function "api"."snapshot_version"(uuid, text, text, jsonb, text, text, text) to authenticated, service_role;
+revoke execute
+  on function "api"."version_insert"(uuid, text, text, jsonb, text, text, text, boolean, uuid, text)
+  from public, anon, authenticated;
 
-create or replace function "api"."list_versions"(tenant uuid, subject_type text, subject_id text, page_size integer default 50, before integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_versions"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_versions"(uuid, text, text, integer, integer) from public, anon;
-grant execute on function "api"."list_versions"(uuid, text, text, integer, integer) to authenticated, service_role;
+grant execute
+  on function "api"."version_insert"(uuid, text, text, jsonb, text, text, text, boolean, uuid, text)
+  to service_role;
 
-create or replace function "api"."page_versions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_versions"($1, $2) $$;
+create or replace function "api"."snapshot_version" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  content      jsonb default null,
+  label        text  default null,
+  storage_path text  default null,
+  file_sha256  text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."snapshot_version"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."snapshot_version"(uuid, text, text, jsonb, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."snapshot_version"(uuid, text, text, jsonb, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_versions" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50,
+  before       integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_versions"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."list_versions"(uuid, text, text, integer, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_versions"(uuid, text, text, integer, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_versions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_versions"($1, $2) $$;
+
 revoke execute on function "api"."page_versions"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_versions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_version"(version_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_version"($1) $$;
+create or replace function "api"."get_version" (
+  version_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_version"($1) $$;
+
 revoke execute on function "api"."get_version"(uuid) from public, anon;
+
 grant execute on function "api"."get_version"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_versions"(version_ids uuid[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_versions"($1) $$;
+create or replace function "api"."get_versions" (
+  version_ids uuid[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_versions"($1) $$;
+
 revoke execute on function "api"."get_versions"(uuid[]) from public, anon;
+
 grant execute on function "api"."get_versions"(uuid[]) to authenticated, service_role;
 
-create or replace function "api"."get_shared_version"(token text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_shared_version"($1) $$;
+create or replace function "api"."get_shared_version" (
+  token text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_shared_version"($1) $$;
+
 revoke execute on function "api"."get_shared_version"(text) from public;
+
 grant execute on function "api"."get_shared_version"(text) to anon, authenticated, service_role;
 
-create or replace function "api"."restore_version"(version_id uuid, fields text[] default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_version"($1, $2) $$;
+create or replace function "api"."restore_version" (
+  version_id uuid,
+  fields     text[] default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_version"($1, $2) $$;
+
 revoke execute on function "api"."restore_version"(uuid, text[]) from public, anon;
+
 grant execute on function "api"."restore_version"(uuid, text[]) to authenticated, service_role;
 
-create or replace function "api"."label_version"(version_id uuid, label text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."label_version"($1, $2) $$;
+create or replace function "api"."label_version" (
+  version_id uuid,
+  label      text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."label_version"($1, $2) $$;
+
 revoke execute on function "api"."label_version"(uuid, text) from public, anon;
+
 grant execute on function "api"."label_version"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."delete_version"(version_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_version"($1) $$;
+create or replace function "api"."delete_version" (
+  version_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_version"($1) $$;
+
 revoke execute on function "api"."delete_version"(uuid) from public, anon;
+
 grant execute on function "api"."delete_version"(uuid) to authenticated, service_role;

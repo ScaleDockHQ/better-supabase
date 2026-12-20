@@ -300,6 +300,12 @@ function isUpstreamNotFound(cause: unknown): boolean {
 }
 
 function upstreamError(cause: unknown, action: string): DbError {
+  if (cause instanceof TypeError) {
+    return dbError("invalid_request", cause.message, {
+      hint: "CONNECT_EVENTS_INVALID_REQUEST",
+    });
+  }
+
   if (isUpstreamNotFound(cause)) {
     return dbError("not_found", errorText(cause), {
       hint: "CONNECT_EVENTS_NOT_FOUND",

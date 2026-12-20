@@ -279,7 +279,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
--- @bsb-hash sha256:97ded947471742f3a4e35ff069f781e285222ced36f6e90b29e54dbd25957e9e
+-- @bsb-hash sha256:0458f365230e95208ccd3629d3833318722d14c63b59e9d9374ecd8e20b8d7a2
 -- Ed25519 or ES256 signing keys per owner: the private JWK in Supabase Vault, one active key per owner, rotation that keeps a retired kid in the JWKS until the latest exp a signer noted, and a purge. Only the service role calls it; createSigningKeys() in better-supabase/blocks/signing-keys generates keys and signs with WebCrypto.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -344,7 +344,14 @@ begin
     create_signing_key.public_jwk, v_vault)
   returning * into v_row;
   if v_old."kid" is not null then
-    perform "better_supabase".emit_event('signing_key.retired', jsonb_build_object('ownerType', v_old."owner_type", 'ownerId', v_old."owner_id", 'kid', v_old."kid"), 'signing-keys/' || v_old."kid", null, null, 'better-supabase/signing-keys');
+    perform "better_supabase".emit_event(
+    'signing_key.retired',
+    jsonb_build_object('ownerType', v_old."owner_type", 'ownerId', v_old."owner_id", 'kid', v_old."kid"),
+    'signing-keys/' || v_old."kid",
+    null,
+    null,
+    'better-supabase/signing-keys'
+  );
   perform better_supabase.audit_event(
     event_type => 'signing_key.retired',
     category => 'security',
@@ -353,7 +360,14 @@ begin
     metadata => jsonb_build_object('ownerType', v_old."owner_type", 'ownerId', v_old."owner_id", 'kid', v_old."kid")
   );
   end if;
-  perform "better_supabase".emit_event('signing_key.created', jsonb_build_object('ownerType', v_row."owner_type", 'ownerId', v_row."owner_id", 'kid', v_row."kid", 'alg', v_row."alg"), 'signing-keys/' || v_row."kid", null, null, 'better-supabase/signing-keys');
+  perform "better_supabase".emit_event(
+    'signing_key.created',
+    jsonb_build_object('ownerType', v_row."owner_type", 'ownerId', v_row."owner_id", 'kid', v_row."kid", 'alg', v_row."alg"),
+    'signing-keys/' || v_row."kid",
+    null,
+    null,
+    'better-supabase/signing-keys'
+  );
   perform better_supabase.audit_event(
     event_type => 'signing_key.created',
     category => 'security',
@@ -431,7 +445,14 @@ begin
   if v_row."kid" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event('signing_key.retired', jsonb_build_object('ownerType', v_row."owner_type", 'ownerId', v_row."owner_id", 'kid', v_row."kid"), 'signing-keys/' || v_row."kid", null, null, 'better-supabase/signing-keys');
+  perform "better_supabase".emit_event(
+    'signing_key.retired',
+    jsonb_build_object('ownerType', v_row."owner_type", 'ownerId', v_row."owner_id", 'kid', v_row."kid"),
+    'signing-keys/' || v_row."kid",
+    null,
+    null,
+    'better-supabase/signing-keys'
+  );
   perform better_supabase.audit_event(
     event_type => 'signing_key.retired',
     category => 'security',
@@ -467,7 +488,14 @@ begin
     return false;
   end if;
   delete from vault.secrets vs where vs.id = v_row."vault_secret_id";
-  perform "better_supabase".emit_event('signing_key.revoked', jsonb_build_object('ownerType', v_row."owner_type", 'ownerId', v_row."owner_id", 'kid', v_row."kid"), 'signing-keys/' || v_row."kid", null, null, 'better-supabase/signing-keys');
+  perform "better_supabase".emit_event(
+    'signing_key.revoked',
+    jsonb_build_object('ownerType', v_row."owner_type", 'ownerId', v_row."owner_id", 'kid', v_row."kid"),
+    'signing-keys/' || v_row."kid",
+    null,
+    null,
+    'better-supabase/signing-keys'
+  );
   perform better_supabase.audit_event(
     event_type => 'signing_key.revoked',
     category => 'security',

@@ -1,6 +1,6 @@
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:47ee17f28e33d19b7742241dd26ec88b1ada9722558295b1e431c088df3584b7
+-- @bsb-hash sha256:7c8bea939ba211950c0c403f27f05188beb3e246fa044b4142fd422aa91d032f
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,140 +9,228 @@
 -- before the notice deadline, and obligations with due dates and owners.
 
 create table "better_supabase"."contracts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "title" text not null constraint bsb_contracts_title_check check (length("title") >= 1 and length("title") <= 200),
-  "description" text constraint bsb_contracts_description_check check ("description" is null or length("description") <= 10000),
+  "id"                   uuid        primary key default gen_random_uuid(),
+  "tenant_id"            uuid        not null,
+  "title"                text        not null constraint bsb_contracts_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "description"          text        constraint bsb_contracts_description_check
+    check ("description" is null or length("description") <= 10000),
   -- The other party: a registered subject (a company or person of the parties block, say).
   "counterparty_type" text,
-  "counterparty_id" text,
-  "owner_id" uuid,
-  "status" text not null default 'draft' constraint bsb_contracts_status_check check ("status" in ('draft', 'in_review', 'out_for_signature', 'active', 'expired', 'terminated')),
+  "counterparty_id"      text,
+  "owner_id"             uuid,
+  "status"               text        not null default 'draft' constraint bsb_contracts_status_check
+    check
+    ("status" in ('draft', 'in_review', 'out_for_signature', 'active', 'expired', 'terminated')),
   -- The contract value in minor units of currency.
   "value" bigint constraint bsb_contracts_value_check check ("value" is null or "value" >= 0),
-  "currency" text constraint bsb_contracts_currency_check check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
-  "starts_on" date,
-  "ends_on" date,
-  "auto_renew" boolean not null default false,
+  "currency"             text        constraint bsb_contracts_currency_check
+    check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
+  "starts_on"            date,
+  "ends_on"              date,
+  "auto_renew"           boolean     not null default false,
   -- How far an auto-renewal moves ends_on.
-  "renewal_months" integer not null default 12 constraint bsb_contracts_renewal_months_check check ("renewal_months" >= 1 and "renewal_months" <= 120),
+  "renewal_months" integer not null default 12 constraint bsb_contracts_renewal_months_check
+    check ("renewal_months" >= 1 and "renewal_months" <= 120),
   -- How many days before ends_on notice of termination is due.
-  "notice_days" integer not null default 30 constraint bsb_contracts_notice_days_check check ("notice_days" >= 0 and "notice_days" <= 3650),
-  "renewed_count" integer not null default 0,
-  "signature_request_id" uuid references "better_supabase"."signature_requests" ("id") on delete set null,
-  "signed_at" timestamptz,
-  "terminated_at" timestamptz,
-  "termination_reason" text constraint bsb_contracts_termination_reason_check check ("termination_reason" is null or length("termination_reason") <= 2000),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  constraint bsb_contracts_check check (("counterparty_type" is null) = ("counterparty_id" is null)),
+  "notice_days" integer not null default 30 constraint bsb_contracts_notice_days_check
+    check ("notice_days" >= 0 and "notice_days" <= 3650),
+  "renewed_count"        integer     not null default 0,
+  "signature_request_id" uuid        references "better_supabase"."signature_requests" ("id")
+    on delete set null,
+  "signed_at"            timestamptz,
+  "terminated_at"        timestamptz,
+  "termination_reason"   text        constraint bsb_contracts_termination_reason_check
+    check ("termination_reason" is null or length("termination_reason") <= 2000),
+  "created_by"           uuid,
+  "created_at"           timestamptz not null default now(),
+  "updated_at"           timestamptz not null default now(),
+  constraint bsb_contracts_check
+    check (("counterparty_type" is null) = ("counterparty_id" is null)),
   constraint bsb_contracts_check1 check (("value" is null) = ("currency" is null)),
-  constraint bsb_contracts_check2 check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on"),
+  constraint bsb_contracts_check2
+    check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on"),
   unique ("tenant_id", "id")
 );
-create index "contracts_status_idx" on "better_supabase"."contracts" ("tenant_id", "status", "ends_on");
-create index "contracts_created_idx" on "better_supabase"."contracts" ("tenant_id", "created_at" desc, "id" desc);
-create index "contracts_counterparty_idx" on "better_supabase"."contracts" ("tenant_id", "counterparty_type", "counterparty_id") where "counterparty_type" is not null;
-create index "contracts_owner_idx" on "better_supabase"."contracts" ("tenant_id", "owner_id") where "owner_id" is not null;
-create index "contracts_signature_idx" on "better_supabase"."contracts" ("signature_request_id") where "signature_request_id" is not null;
-alter table "better_supabase"."contracts" enable row level security;
+
+create index "contracts_status_idx"
+  on "better_supabase"."contracts" ("tenant_id", "status", "ends_on");
+
+create index "contracts_created_idx"
+  on "better_supabase"."contracts" ("tenant_id", "created_at" desc, "id" desc);
+
+create index "contracts_counterparty_idx"
+  on "better_supabase"."contracts" ("tenant_id", "counterparty_type", "counterparty_id")
+  where "counterparty_type" is not null;
+
+create index "contracts_owner_idx" on "better_supabase"."contracts" ("tenant_id", "owner_id")
+  where "owner_id" is not null;
+
+create index "contracts_signature_idx" on "better_supabase"."contracts" ("signature_request_id")
+  where "signature_request_id" is not null;
+
+alter table "better_supabase"."contracts"
+  enable row level security;
+
 revoke all on "better_supabase"."contracts" from public, anon, authenticated;
+
 grant select on "better_supabase"."contracts" to authenticated;
+
 grant all on "better_supabase"."contracts" to service_role;
+
 create policy bsb_contracts_read on "better_supabase"."contracts"
-  for select to authenticated
-  using ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
+  for select
+  to authenticated
+  using
+    ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('contracts.read'))));
 
 create table "better_supabase"."contract_obligations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "contract_id" uuid not null,
-  "title" text not null constraint bsb_contract_obligations_title_check check (length("title") >= 1 and length("title") <= 200),
-  "description" text constraint bsb_contract_obligations_description_check check ("description" is null or length("description") <= 4000),
-  "due_on" date,
-  "owner_id" uuid,
-  "status" text not null default 'open' constraint bsb_contract_obligations_status_check check ("status" in ('open', 'done', 'waived')),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "contract_id"  uuid        not null,
+  "title"        text        not null constraint bsb_contract_obligations_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "description"  text        constraint bsb_contract_obligations_description_check
+    check ("description" is null or length("description") <= 4000),
+  "due_on"       date,
+  "owner_id"     uuid,
+  "status"       text        not null default 'open'
+    constraint bsb_contract_obligations_status_check check ("status" in ('open', 'done', 'waived')),
   "completed_at" timestamptz,
   "completed_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "contract_id") references "better_supabase"."contracts" ("tenant_id", "id") on delete cascade
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
+  foreign key ("tenant_id", "contract_id")
+    references "better_supabase"."contracts" ("tenant_id", "id") on delete cascade
 );
-create index "contract_obligations_parent_idx" on "better_supabase"."contract_obligations" ("tenant_id", "contract_id", "due_on");
-create index "contract_obligations_owner_idx" on "better_supabase"."contract_obligations" ("tenant_id", "owner_id", "due_on") where "owner_id" is not null;
-create index "contract_obligations_due_idx" on "better_supabase"."contract_obligations" ("tenant_id", "due_on") where "status" = 'open';
-alter table "better_supabase"."contract_obligations" enable row level security;
+
+create index "contract_obligations_parent_idx"
+  on "better_supabase"."contract_obligations" ("tenant_id", "contract_id", "due_on");
+
+create index "contract_obligations_owner_idx"
+  on "better_supabase"."contract_obligations" ("tenant_id", "owner_id", "due_on")
+  where "owner_id" is not null;
+
+create index "contract_obligations_due_idx"
+  on "better_supabase"."contract_obligations" ("tenant_id", "due_on")
+  where "status" = 'open';
+
+alter table "better_supabase"."contract_obligations"
+  enable row level security;
+
 revoke all on "better_supabase"."contract_obligations" from public, anon, authenticated;
+
 grant select on "better_supabase"."contract_obligations" to authenticated;
+
 grant all on "better_supabase"."contract_obligations" to service_role;
+
 create policy bsb_contract_obligations_read on "better_supabase"."contract_obligations"
-  for select to authenticated
-  using ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
+  for select
+  to authenticated
+  using
+    ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('contracts.read'))));
 
 -- What a service agreement or a warranty covers: which job lines, at what
 -- price, in which hours, with which response policy. A coverage is revised as
 -- a new version; only an approved version can be activated, and one version
 -- per contract and asset is active at a time.
 create table "better_supabase"."contract_coverages" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "contract_id" uuid,
-  "source" text not null default 'contract' constraint bsb_contract_coverages_source_check check ("source" in ('contract', 'warranty')),
-  "asset_id" uuid,
-  "label" text constraint bsb_contract_coverages_label_check check ("label" is null or length("label") <= 200),
-  "covers_labour" boolean not null default true,
-  "covers_parts" boolean not null default true,
-  "covers_travel" boolean not null default true,
-  "price_rule" text not null default 'included' constraint bsb_contract_coverages_price_rule_check check ("price_rule" in ('included', 'discount', 'rate')),
-  "discount_bps" integer constraint bsb_contract_coverages_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "contract_id"   uuid,
+  "source"        text        not null default 'contract'
+    constraint bsb_contract_coverages_source_check check ("source" in ('contract', 'warranty')),
+  "asset_id"      uuid,
+  "label"         text        constraint bsb_contract_coverages_label_check
+    check ("label" is null or length("label") <= 200),
+  "covers_labour" boolean     not null default true,
+  "covers_parts"  boolean     not null default true,
+  "covers_travel" boolean     not null default true,
+  "price_rule"    text        not null default 'included'
+    constraint bsb_contract_coverages_price_rule_check
+    check ("price_rule" in ('included', 'discount', 'rate')),
+  "discount_bps"  integer     constraint bsb_contract_coverages_discount_bps_check
+    check ("discount_bps" >= 0 and "discount_bps" <= 10000),
   -- Minor units per hour for the rate price rule.
-  "rate_amount" bigint constraint bsb_contract_coverages_rate_amount_check check ("rate_amount" >= 0),
-  "rate_currency" char(3) constraint bsb_contract_coverages_rate_currency_check check ("rate_currency" ~ '^[A-Z]{3}$'),
+  "rate_amount" bigint constraint bsb_contract_coverages_rate_amount_check
+    check ("rate_amount" >= 0),
+  "rate_currency" char(3)     constraint bsb_contract_coverages_rate_currency_check
+    check ("rate_currency" ~ '^[A-Z]{3}$'),
   -- Coverage hours: ISO weekdays (1 is Monday) and a daily window in the zone; null is always.
   "days" smallint[],
-  "hours_from" time,
-  "hours_to" time,
-  "time_zone" text not null default 'UTC',
+  "hours_from"    time,
+  "hours_to"      time,
+  "time_zone"     text        not null default 'UTC',
   "sla_policy_id" uuid,
   -- The lowest number wins when coverages overlap.
   "priority" integer not null default 100,
-  "starts_on" date,
-  "ends_on" date,
-  "version" integer not null default 1 constraint bsb_contract_coverages_version_check check ("version" >= 1),
-  "status" text not null default 'draft' constraint bsb_contract_coverages_status_check check ("status" in ('draft', 'approved', 'active', 'retired')),
-  "approved_by" uuid,
-  "approved_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  constraint bsb_contract_coverages_check check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on"),
-  constraint bsb_contract_coverages_check1 check ("source" <> 'warranty' or ("contract_id" is null and "asset_id" is not null and "starts_on" is not null and "ends_on" is not null)),
-  constraint bsb_contract_coverages_check2 check ("source" <> 'contract' or "contract_id" is not null),
-  constraint bsb_contract_coverages_check3 check ("price_rule" <> 'discount' or "discount_bps" is not null),
-  constraint bsb_contract_coverages_check4 check ("price_rule" <> 'rate' or ("rate_amount" is not null and "rate_currency" is not null)),
+  "starts_on"     date,
+  "ends_on"       date,
+  "version"       integer     not null default 1 constraint bsb_contract_coverages_version_check
+    check ("version" >= 1),
+  "status"        text        not null default 'draft'
+    constraint bsb_contract_coverages_status_check
+    check ("status" in ('draft', 'approved', 'active', 'retired')),
+  "approved_by"   uuid,
+  "approved_at"   timestamptz,
+  "created_by"    uuid,
+  "created_at"    timestamptz not null default now(),
+  constraint bsb_contract_coverages_check
+    check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on"),
+  constraint bsb_contract_coverages_check1
+    check ("source" <> 'warranty' or ("contract_id" is null and "asset_id" is
+    not null and "starts_on" is not null and "ends_on" is not null)),
+  constraint bsb_contract_coverages_check2 check ("source" <> 'contract' or "contract_id" is
+    not null),
+  constraint bsb_contract_coverages_check3 check ("price_rule" <> 'discount' or "discount_bps" is
+    not null),
+  constraint bsb_contract_coverages_check4 check ("price_rule" <> 'rate' or ("rate_amount" is
+    not null and "rate_currency" is not null)),
   constraint bsb_contract_coverages_check5 check (("hours_from" is null) = ("hours_to" is null)),
-  foreign key ("tenant_id", "contract_id") references "better_supabase"."contracts" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "contract_id")
+    references "better_supabase"."contracts" ("tenant_id", "id") on delete cascade
 );
-create unique index "contract_coverages_active_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "asset_id") nulls not distinct where "status" = 'active';
-create index "contract_coverages_asset_idx" on "better_supabase"."contract_coverages" ("tenant_id", "asset_id") where "asset_id" is not null;
-create index "contract_coverages_contract_idx" on "better_supabase"."contract_coverages" ("tenant_id", "contract_id") where "contract_id" is not null;
-alter table "better_supabase"."contract_coverages" enable row level security;
+
+create unique index "contract_coverages_active_idx"
+  on "better_supabase"."contract_coverages" ("tenant_id", "contract_id", "asset_id") nulls
+  not distinct
+  where "status" = 'active';
+
+create index "contract_coverages_asset_idx"
+  on "better_supabase"."contract_coverages" ("tenant_id", "asset_id")
+  where "asset_id" is not null;
+
+create index "contract_coverages_contract_idx"
+  on "better_supabase"."contract_coverages" ("tenant_id", "contract_id")
+  where "contract_id" is not null;
+
+alter table "better_supabase"."contract_coverages"
+  enable row level security;
+
 revoke all on "better_supabase"."contract_coverages" from public, anon, authenticated;
+
 grant select on "better_supabase"."contract_coverages" to authenticated;
+
 grant all on "better_supabase"."contract_coverages" to service_role;
+
 create policy bsb_contract_coverages_read on "better_supabase"."contract_coverages"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
 
 -- Keeps the contract's renewal reminder in step with its terms: while it is
 -- active with an end date, the reminders block holds one occurrence at the
 -- notice deadline and the owner a reminder before it (options.reminderDays).
-create or replace function "better_supabase"."contract_schedule_renewal"(contract_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."contract_schedule_renewal" (
+  contract_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."contracts"%rowtype;
 begin
@@ -169,17 +257,25 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."contract_schedule_renewal"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."contract_schedule_renewal"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."contract_schedule_renewal"(uuid) to service_role;
 
 -- Moves a contract to a status, stamps the timestamps the status carries and
 -- records contract.status_changed. Callers check permissions and transitions.
-create or replace function "better_supabase"."contract_apply_status"(contract_id uuid, status text, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."contract_apply_status" (
+  contract_id uuid,
+  status      text,
+  reason      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."contracts"%rowtype;
@@ -204,7 +300,28 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   perform "better_supabase"."contract_schedule_renewal"(v_row."id");
-  perform "better_supabase".emit_event('contract.status_changed', jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from, 'from', v_from, 'to', contract_apply_status.status, 'transition', (case v_from || '>' || contract_apply_status.status when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end)), 'contracts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract.status_changed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from, 'from', v_from, 'to', contract_apply_status.status, 'transition', (
+      case v_from || '>' || contract_apply_status.status
+        when 'draft>in_review' then 'submit'
+        when 'in_review>draft' then 'return'
+        when 'in_review>out_for_signature' then 'send_for_signature'
+        when 'out_for_signature>in_review' then 'recall'
+        when 'in_review>active' then 'activate'
+        when 'out_for_signature>active' then 'sign'
+        when 'active>expired' then 'expire'
+        when 'draft>terminated' then 'terminate'
+        when 'in_review>terminated' then 'terminate'
+        when 'out_for_signature>terminated' then 'terminate'
+        when 'active>terminated' then 'terminate'
+      end
+    )),
+    'contracts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract.status_changed',
     category => 'data',
@@ -212,25 +329,48 @@ begin
     record_id => v_row."id"::text,
     summary => 'moved contract ' || v_row."title" || ' from ' || v_from || ' to ' || v_row."status",
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from, 'from', v_from, 'to', contract_apply_status.status, 'transition', (case v_from || '>' || contract_apply_status.status when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end))
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from, 'from', v_from, 'to', contract_apply_status.status, 'transition', (
+      case v_from || '>' || contract_apply_status.status
+        when 'draft>in_review' then 'submit'
+        when 'in_review>draft' then 'return'
+        when 'in_review>out_for_signature' then 'send_for_signature'
+        when 'out_for_signature>in_review' then 'recall'
+        when 'in_review>active' then 'activate'
+        when 'out_for_signature>active' then 'sign'
+        when 'active>expired' then 'expire'
+        when 'draft>terminated' then 'terminate'
+        when 'in_review>terminated' then 'terminate'
+        when 'out_for_signature>terminated' then 'terminate'
+        when 'active>terminated' then 'terminate'
+      end
+    ))
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'description', v_row."description", 'counterpartyType', v_row."counterparty_type", 'counterpartyId', v_row."counterparty_id", 'ownerId', v_row."owner_id", 'status', v_row."status", 'value', v_row."value"::text, 'currency', v_row."currency", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'autoRenew', v_row."auto_renew", 'renewalMonths', v_row."renewal_months", 'noticeDays', v_row."notice_days", 'noticeDeadline', case when v_row."ends_on" is null then null else v_row."ends_on" - v_row."notice_days" end, 'renewedCount', v_row."renewed_count", 'signatureRequestId', v_row."signature_request_id", 'signedAt', v_row."signed_at", 'terminatedAt', v_row."terminated_at", 'terminationReason', v_row."termination_reason", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."contract_apply_status"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."contract_apply_status"(uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."contract_apply_status"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."contract_apply_status"(uuid, text, text)
+  to service_role;
 
 -- Creates a draft contract. attrs: title (required), description,
 -- counterpartyType and counterpartyId (a registered subject), ownerId, value
 -- (minor units as text) and currency, startsOn, endsOn, autoRenew,
 -- renewalMonths and noticeDays. fields: the extra columns to set.
 
-create or replace function "better_supabase"."create_contract"(tenant uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_contract" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."contracts"%rowtype;
 begin
@@ -344,7 +484,14 @@ begin
   insert into "better_supabase"."contracts" ("tenant_id", "title", "description", "counterparty_type", "counterparty_id", "owner_id", "value", "currency", "starts_on", "ends_on", "auto_renew", "renewal_months", "notice_days", "created_by")
   values (v_row."tenant_id", v_row."title", v_row."description", v_row."counterparty_type", v_row."counterparty_id", v_row."owner_id", v_row."value", upper(v_row."currency"), v_row."starts_on", v_row."ends_on", coalesce(v_row."auto_renew", false), coalesce(v_row."renewal_months", 12), coalesce(v_row."notice_days", 30), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('contract.created', jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'title', v_row."title", 'status', v_row."status"), 'contracts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'title', v_row."title", 'status', v_row."status"),
+    'contracts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract.created',
     category => 'data',
@@ -357,19 +504,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'description', v_row."description", 'counterpartyType', v_row."counterparty_type", 'counterpartyId', v_row."counterparty_id", 'ownerId', v_row."owner_id", 'status', v_row."status", 'value', v_row."value"::text, 'currency', v_row."currency", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'autoRenew', v_row."auto_renew", 'renewalMonths', v_row."renewal_months", 'noticeDays', v_row."notice_days", 'noticeDeadline', case when v_row."ends_on" is null then null else v_row."ends_on" - v_row."notice_days" end, 'renewedCount', v_row."renewed_count", 'signatureRequestId', v_row."signature_request_id", 'signedAt', v_row."signed_at", 'terminatedAt', v_row."terminated_at", 'terminationReason', v_row."termination_reason", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_contract"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_contract"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_contract"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes a contract's terms while it is a draft or in review. An active
 -- contract takes changes to its owner, description and renewal terms only,
 -- and its renewal reminder moves with them.
 
-create or replace function "better_supabase"."update_contract"(contract_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_contract" (
+  contract_id uuid,
+  attrs       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."contracts"%rowtype;
   v_owner uuid;
@@ -509,7 +663,14 @@ begin
         and x."offset_minutes" = 20160;
   end if;
   perform "better_supabase"."contract_schedule_renewal"(v_row."id");
-  perform "better_supabase".emit_event('contract.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'title', v_row."title", 'status', v_row."status"), 'contracts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'title', v_row."title", 'status', v_row."status"),
+    'contracts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract.updated',
     category => 'data',
@@ -522,20 +683,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'description', v_row."description", 'counterpartyType', v_row."counterparty_type", 'counterpartyId', v_row."counterparty_id", 'ownerId', v_row."owner_id", 'status', v_row."status", 'value', v_row."value"::text, 'currency', v_row."currency", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'autoRenew', v_row."auto_renew", 'renewalMonths', v_row."renewal_months", 'noticeDays', v_row."notice_days", 'noticeDeadline', case when v_row."ends_on" is null then null else v_row."ends_on" - v_row."notice_days" end, 'renewedCount', v_row."renewed_count", 'signatureRequestId', v_row."signature_request_id", 'signedAt', v_row."signed_at", 'terminatedAt', v_row."terminated_at", 'terminationReason', v_row."termination_reason", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_contract"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_contract"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_contract"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Moves a contract through its lifecycle. action: submit (draft to review),
 -- return (review to draft), activate (review to active, for a contract signed
 -- elsewhere), recall (cancels the signature request, back to review) or
 -- terminate (with an optional reason). Activate, recall and terminate need
 -- the manage permission.
-create or replace function "better_supabase"."transition_contract"(contract_id uuid, action text, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."transition_contract" (
+  contract_id uuid,
+  action      text,
+  reason      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."contracts"%rowtype;
   v_from text[];
@@ -579,19 +748,30 @@ begin
   return "better_supabase"."contract_apply_status"(v_row."id", v_to, transition_contract.reason);
 end;
 $$;
-revoke execute on function "better_supabase"."transition_contract"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."transition_contract"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."transition_contract"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."transition_contract"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Freezes the contract as a version and asks members to sign it
 -- (signatures block). The caller also needs the signatures request
 -- permission. Signing completes it to active; a decline or cancel returns it
 -- to review.
-create or replace function "better_supabase"."send_contract_for_signature"(contract_id uuid, signers uuid[], sign_order text default 'parallel', message text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."send_contract_for_signature" (
+  contract_id uuid,
+  signers     uuid[],
+  sign_order  text   default 'parallel',
+  message     text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."contracts"%rowtype;
   v_version uuid;
@@ -629,18 +809,24 @@ begin
   return "better_supabase"."contract_apply_status"(v_row."id", 'out_for_signature');
 end;
 $$;
-revoke execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) from public, anon;
-grant execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text)
+  to authenticated, service_role;
 
 -- A settled signature request settles the contract waiting on it. A request that
 -- waits for proofs of consent isn't settled, so the contract stays out for
 -- signature until they are in.
 create or replace function "better_supabase"."contract_signature_settled"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -653,18 +839,27 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."contract_signature_settled"() from public, anon, authenticated;
-create trigger "bsb_contracts_signature_settled" after update of "status" on "better_supabase"."signature_requests"
-  for each row when (old."status" in ('pending', 'awaiting_verification') and new."status" not in ('pending', 'awaiting_verification'))
+
+revoke execute
+  on function "better_supabase"."contract_signature_settled"()
+  from public, anon, authenticated;
+
+create trigger "bsb_contracts_signature_settled"
+  after update of "status" on "better_supabase"."signature_requests"
+  for each row
+  when (old."status" in ('pending', 'awaiting_verification') and new."status"
+    not in ('pending', 'awaiting_verification'))
   execute function "better_supabase"."contract_signature_settled"();
 
-create or replace function "better_supabase"."get_contract"(contract_id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_contract" (
+  contract_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."contracts"%rowtype;
 begin
@@ -675,7 +870,9 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'description', v_row."description", 'counterpartyType', v_row."counterparty_type", 'counterpartyId', v_row."counterparty_id", 'ownerId', v_row."owner_id", 'status', v_row."status", 'value', v_row."value"::text, 'currency', v_row."currency", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'autoRenew', v_row."auto_renew", 'renewalMonths', v_row."renewal_months", 'noticeDays', v_row."notice_days", 'noticeDeadline', case when v_row."ends_on" is null then null else v_row."ends_on" - v_row."notice_days" end, 'renewedCount', v_row."renewed_count", 'signatureRequestId', v_row."signature_request_id", 'signedAt', v_row."signed_at", 'terminatedAt', v_row."terminated_at", 'terminationReason', v_row."termination_reason", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_contract"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_contract"(uuid) to authenticated, service_role;
 
 -- The contracts the caller can read, the newest first. A null tenant reads
@@ -684,13 +881,23 @@ grant execute on function "better_supabase"."get_contract"(uuid) to authenticate
 -- before the date. before and before_id (the last row's createdAt and id)
 -- page back.
 
-create or replace function "better_supabase"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_contracts" (
+  tenant            uuid,
+  status            text        default null,
+  counterparty_type text        default null,
+  counterparty_id   text        default null,
+  owner_id          uuid        default null,
+  renewing_before   date        default null,
+  before            timestamptz default null,
+  before_id         uuid        default null,
+  page_size         integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'title', x."title", 'description', x."description", 'counterpartyType', x."counterparty_type", 'counterpartyId', x."counterparty_id", 'ownerId', x."owner_id", 'status', x."status", 'value', x."value"::text, 'currency', x."currency", 'startsOn', x."starts_on", 'endsOn', x."ends_on", 'autoRenew', x."auto_renew", 'renewalMonths', x."renewal_months", 'noticeDays', x."notice_days", 'noticeDeadline', case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end, 'renewedCount', x."renewed_count", 'signatureRequestId', x."signature_request_id", 'signedAt', x."signed_at", 'terminatedAt', x."terminated_at", 'terminationReason', x."termination_reason", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id" desc), '[]'::jsonb)
   from (
     select * from "better_supabase"."contracts" y
@@ -704,8 +911,18 @@ as $$
     limit least(greatest(coalesce(list_contracts.page_size, 50), 1), 200)
   ) x
 $$;
-revoke execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid,
+    integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid,
+    integer)
+  to authenticated, service_role;
 
 -- The organization's contracts as a keyset page, newest first (ADR 1077). It
 -- runs as the caller. filters is { status, ownerId, counterpartyType,
@@ -713,13 +930,16 @@ grant execute on function "better_supabase"."list_contracts"(uuid, text, text, t
 -- contracts whose notice deadline falls on or before it), search (title,
 -- description), sort (createdAt, endsOn, startsOn, title), direction, facet,
 -- count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_contracts"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_contracts" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_contracts.filters, '{}'::jsonb);
@@ -750,11 +970,74 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'ownerId' then (coalesce(x."owner_id"::text, ''))::text end) as v
       from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -770,11 +1053,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -799,11 +1145,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -823,13 +1232,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -847,11 +1325,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -871,13 +1412,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -895,11 +1505,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
@@ -919,13 +1592,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -943,11 +1685,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
@@ -967,13 +1772,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -991,11 +1865,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -1015,13 +1952,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."title") <= (v_after ->> 0)::text
+          and (
+            (lower(x."title") < (v_after ->> 0)::text)
+            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1034,11 +2040,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1048,18 +2117,24 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_contracts"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_contracts"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_contracts"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Renews or expires the active contracts that reached their end date: an
 -- auto-renewing contract moves ends_on by its renewal period, any other
 -- expires. Run it daily from a job; it returns the counts.
-create or replace function "better_supabase"."run_contract_renewals"(as_of date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_contract_renewals" (
+  as_of date default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_today date := coalesce(run_contract_renewals.as_of, current_date);
   v_row "better_supabase"."contracts"%rowtype;
@@ -1079,7 +2154,14 @@ begin
       update "better_supabase"."contracts" x set "ends_on" = v_row."ends_on", "renewed_count" = v_row."renewed_count", "updated_at" = now()
         where x."id" = v_row."id";
       perform "better_supabase"."contract_schedule_renewal"(v_row."id");
-      perform "better_supabase".emit_event('contract.renewed', jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'endsOn', v_row."ends_on", 'renewedCount', v_row."renewed_count"), 'contracts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+      perform "better_supabase".emit_event(
+    'contract.renewed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'endsOn', v_row."ends_on", 'renewedCount', v_row."renewed_count"),
+    'contracts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract.renewed',
     category => 'data',
@@ -1098,16 +2180,27 @@ begin
   return jsonb_build_object('renewed', v_renewed, 'expired', v_expired);
 end;
 $$;
-revoke execute on function "better_supabase"."run_contract_renewals"(date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."run_contract_renewals"(date)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."run_contract_renewals"(date) to service_role;
 
 -- Adds an obligation to a contract, or changes one (obligation_id).
-create or replace function "better_supabase"."upsert_contract_obligation"(contract_id uuid, title text, due_on date default null, owner_id uuid default null, description text default null, obligation_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_contract_obligation" (
+  contract_id   uuid,
+  title         text,
+  due_on        date default null,
+  owner_id      uuid default null,
+  description   text default null,
+  obligation_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_contract "better_supabase"."contracts"%rowtype;
@@ -1146,7 +2239,14 @@ begin
     end if;
   end if;
   if upsert_contract_obligation.obligation_id is null then
-    perform "better_supabase".emit_event('contract_obligation.created', jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status"), 'obligations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+    perform "better_supabase".emit_event(
+    'contract_obligation.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status"),
+    'obligations/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_obligation.created',
     category => 'data',
@@ -1157,7 +2257,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status")
   );
   else
-    perform "better_supabase".emit_event('contract_obligation.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status"), 'obligations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+    perform "better_supabase".emit_event(
+    'contract_obligation.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status"),
+    'obligations/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_obligation.updated',
     category => 'data',
@@ -1171,16 +2278,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'title', v_row."title", 'description', v_row."description", 'dueOn', v_row."due_on", 'ownerId', v_row."owner_id", 'status', v_row."status", 'overdue', (v_row."status" = 'open' and v_row."due_on" < current_date), 'completedAt', v_row."completed_at", 'completedBy', v_row."completed_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_contract_obligation"(uuid, text, date, uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_contract_obligation"(uuid, text, date, uuid, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_contract_obligation"(uuid, text, date, uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_contract_obligation"(uuid, text, date, uuid, text, uuid)
+  to authenticated, service_role;
 
 -- Marks an obligation open, done or waived. Its owner may mark it too.
-create or replace function "better_supabase"."set_contract_obligation_status"(obligation_id uuid, status text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_contract_obligation_status" (
+  obligation_id uuid,
+  status        text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."contract_obligations"%rowtype;
@@ -1209,7 +2325,23 @@ begin
     "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('contract_obligation.status_changed', jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status", 'from', v_from, 'to', set_contract_obligation_status.status, 'transition', (case v_from || '>' || set_contract_obligation_status.status when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end)), 'obligations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract_obligation.status_changed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status", 'from', v_from, 'to', set_contract_obligation_status.status, 'transition', (
+      case v_from || '>' || set_contract_obligation_status.status
+        when 'open>done' then 'complete'
+        when 'waived>done' then 'complete'
+        when 'open>waived' then 'waive'
+        when 'done>waived' then 'waive'
+        when 'done>open' then 'reopen'
+        when 'waived>open' then 'reopen'
+      end
+    )),
+    'obligations/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_obligation.status_changed',
     category => 'data',
@@ -1217,20 +2349,37 @@ begin
     record_id => v_row."id"::text,
     summary => 'marked obligation' || ' ' || v_row."title",
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status", 'from', v_from, 'to', set_contract_obligation_status.status, 'transition', (case v_from || '>' || set_contract_obligation_status.status when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end))
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status", 'from', v_from, 'to', set_contract_obligation_status.status, 'transition', (
+      case v_from || '>' || set_contract_obligation_status.status
+        when 'open>done' then 'complete'
+        when 'waived>done' then 'complete'
+        when 'open>waived' then 'waive'
+        when 'done>waived' then 'waive'
+        when 'done>open' then 'reopen'
+        when 'waived>open' then 'reopen'
+      end
+    ))
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'title', v_row."title", 'description', v_row."description", 'dueOn', v_row."due_on", 'ownerId', v_row."owner_id", 'status', v_row."status", 'overdue', (v_row."status" = 'open' and v_row."due_on" < current_date), 'completedAt', v_row."completed_at", 'completedBy', v_row."completed_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_contract_obligation_status"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_contract_obligation_status"(uuid, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_contract_obligation"(obligation_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."set_contract_obligation_status"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_contract_obligation_status"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_contract_obligation" (
+  obligation_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."contract_obligations"%rowtype;
 begin
@@ -1251,17 +2400,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'title', v_row."title", 'description', v_row."description", 'dueOn', v_row."due_on", 'ownerId', v_row."owner_id", 'status', v_row."status", 'overdue', (v_row."status" = 'open' and v_row."due_on" < current_date), 'completedAt', v_row."completed_at", 'completedBy', v_row."completed_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_contract_obligation"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_contract_obligation"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_contract_obligation"(uuid)
+  to authenticated, service_role;
 
 -- The obligations the caller can read, the earliest due first.
-create or replace function "better_supabase"."list_contract_obligations"(tenant uuid, contract_id uuid default null, owner_id uuid default null, open_only boolean default false, due_before date default null, page_size integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_contract_obligations" (
+  tenant      uuid,
+  contract_id uuid    default null,
+  owner_id    uuid    default null,
+  open_only   boolean default false,
+  due_before  date    default null,
+  page_size   integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'contractId', x."contract_id", 'title', x."title", 'description', x."description", 'dueOn', x."due_on", 'ownerId', x."owner_id", 'status', x."status", 'overdue', (x."status" = 'open' and x."due_on" < current_date), 'completedAt', x."completed_at", 'completedBy', x."completed_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."due_on" nulls last, x."created_at"), '[]'::jsonb)
   from (
     select * from "better_supabase"."contract_obligations" y
@@ -1274,21 +2434,32 @@ as $$
     limit least(greatest(coalesce(list_contract_obligations.page_size, 100), 1), 500)
   ) x
 $$;
-revoke execute on function "better_supabase"."list_contract_obligations"(uuid, uuid, uuid, boolean, date, integer) from public, anon;
-grant execute on function "better_supabase"."list_contract_obligations"(uuid, uuid, uuid, boolean, date, integer) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_contract_obligations"(uuid, uuid, uuid, boolean, date, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_contract_obligations"(uuid, uuid, uuid, boolean, date, integer)
+  to authenticated, service_role;
 
 -- The organization's contract obligations as a keyset page, the earliest due
 -- first (ADR 1077). It runs as the caller. filters is { contractId, ownerId,
 -- status (each a value or a list), dueBefore (a date), search (title,
 -- description), sort (dueOn, createdAt), direction, facet, count, limit,
 -- after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_contract_obligations"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_contract_obligations" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_contract_obligations.filters, '{}'::jsonb);
@@ -1319,10 +2490,59 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'contractId' then (x."contract_id"::text)::text end) as v
       from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1338,10 +2558,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1366,10 +2635,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -1389,12 +2707,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1412,10 +2785,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -1435,12 +2857,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1458,10 +2935,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1481,12 +3007,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1499,10 +3080,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1512,19 +3142,45 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_contract_obligations"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_contract_obligations"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_contract_obligations"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The coverages that could apply to a customer and an asset, ranked, with why
 -- each is or is not eligible at a moment. Internal: resolve_entitlement and
 -- the dispatch hook call it with their own checks.
-create or replace function "better_supabase"."entitlement_candidates"(tenant uuid, p_subject_type text, p_subject_id text, p_asset uuid, p_at timestamptz, p_line text)
-returns table (id uuid, source text, contract_id uuid, priority integer, asset_specific boolean, in_window boolean, in_hours boolean, covers boolean, expired boolean, price_rank integer, from_on date, sla_policy uuid)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."entitlement_candidates" (
+  tenant         uuid,
+  p_subject_type text,
+  p_subject_id   text,
+  p_asset        uuid,
+  p_at           timestamptz,
+  p_line         text
+)
+  RETURNS TABLE (
+    id             uuid,
+    source         text,
+    contract_id    uuid,
+    priority       integer,
+    asset_specific boolean,
+    in_window      boolean,
+    in_hours       boolean,
+    covers         boolean,
+    expired        boolean,
+    price_rank     integer,
+    from_on        date,
+    sla_policy     uuid
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select cov."id", cov."source", cov."contract_id", cov."priority", cov."asset_id" is not null,
     w.in_window, h.in_hours, case p_line when 'labour' then cov."covers_labour" when 'parts' then cov."covers_parts" when 'travel' then cov."covers_travel" else true end, w.expired,
     case cov."price_rule" when 'included' then 0 when 'discount' then 1 else 2 end,
@@ -1550,7 +3206,10 @@ as $$
     and (cov."contract_id" is null or k."status"::text in ('active', 'expired'))
     and ((cov."asset_id" is not null and cov."asset_id" = p_asset) or (cov."asset_id" is null and k."counterparty_type" = p_subject_type and k."counterparty_id" = p_subject_id))
 $$;
-revoke execute on function "better_supabase"."entitlement_candidates"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."entitlement_candidates"(uuid, text, text, uuid, timestamptz, text)
+  from public, anon, authenticated;
 
 -- Which coverage applies to a job, without a permission check. The winner is
 -- the eligible coverage (in its dates and hours, covering the line) with the
@@ -1560,13 +3219,20 @@ revoke execute on function "better_supabase"."entitlement_candidates"(uuid, text
 -- Warning is none, expired, outside_hours or not_covered; creation is never
 -- blocked by it. Internal: the public wrapper, the price function and the
 -- dispatch hook call it.
-create or replace function "better_supabase"."entitlement_for"(tenant uuid, subject_type text, subject_id text, asset_id uuid, at timestamptz default null, line text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."entitlement_for" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  asset_id     uuid,
+  at           timestamptz default null,
+  line         text        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_at timestamptz := coalesce(entitlement_for.at, now());
@@ -1615,21 +3281,34 @@ begin
     'covered', false, 'warning', v_warning, 'reason', v_reason, 'outranked', '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."entitlement_for"(uuid, text, text, uuid, timestamptz, text)
+  to service_role;
 
 -- Whether a job on an asset, for a customer, is covered at a moment (now by
 -- default), by what, and with which response policy. line (labour, parts or
 -- travel) asks about one kind of line. Returns { source, coverageId,
 -- contractId, slaPolicyId, covered, warning, reason, outranked }. Needs
 -- contracts.read.
-create or replace function "better_supabase"."resolve_entitlement"(tenant uuid, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, line text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_entitlement" (
+  tenant       uuid,
+  subject_type text        default null,
+  subject_id   text        default null,
+  asset_id     uuid        default null,
+  at           timestamptz default null,
+  line         text        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', resolve_entitlement.tenant, 'contracts.read'), false)) then
     raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
@@ -1637,8 +3316,14 @@ begin
   return "better_supabase"."entitlement_for"(resolve_entitlement.tenant, resolve_entitlement.subject_type, resolve_entitlement.subject_id, resolve_entitlement.asset_id, resolve_entitlement.at, resolve_entitlement.line);
 end;
 $$;
-revoke execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text)
+  to authenticated, service_role;
 
 -- Prices a job line against its entitlement: a covered line defaults to the
 -- included price (zero), the discount or the contract's hourly rate, with the
@@ -1647,12 +3332,22 @@ grant execute on function "better_supabase"."resolve_entitlement"(uuid, text, te
 -- person who prices a job can't silently waive or add cost; it is audited.
 -- Returns { price, listPrice, covered, source, coverageId, contractId, warning,
 -- reason, overridden }, in minor units as text.
-create or replace function "better_supabase"."entitlement_price"(tenant uuid, line text, list_price bigint, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, currency text default null, override text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."entitlement_price" (
+  tenant       uuid,
+  line         text,
+  list_price   bigint,
+  subject_type text        default null,
+  subject_id   text        default null,
+  asset_id     uuid        default null,
+  at           timestamptz default null,
+  currency     text        default null,
+  override     text        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_ent jsonb;
@@ -1698,7 +3393,14 @@ begin
     v_covered := entitlement_price.override = 'covered';
     v_price := case when v_covered then 0 else entitlement_price.list_price end;
     v_reason := 'overridden to ' || entitlement_price.override || ' (' || coalesce(v_reason, 'no coverage') || ')';
-    perform "better_supabase".emit_event('contract_coverage.override_applied', jsonb_build_object('organizationId', entitlement_price.tenant, 'coverageId', v_ent -> 'coverageId', 'line', entitlement_price.line, 'override', entitlement_price.override), 'coverages/' || coalesce(v_ent ->> 'coverageId', 'none'), (entitlement_price.tenant::text)::text, null, 'better-supabase/contracts');
+    perform "better_supabase".emit_event(
+    'contract_coverage.override_applied',
+    jsonb_build_object('organizationId', entitlement_price.tenant, 'coverageId', v_ent -> 'coverageId', 'line', entitlement_price.line, 'override', entitlement_price.override),
+    'coverages/' || coalesce(v_ent ->> 'coverageId', 'none'),
+    (entitlement_price.tenant::text)::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_coverage.override_applied',
     category => 'billing',
@@ -1714,8 +3416,18 @@ begin
     'warning', v_ent -> 'warning', 'reason', v_reason, 'overridden', v_overridden);
 end;
 $$;
-revoke execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) from public, anon;
-grant execute on function "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text,
+    text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text,
+    text)
+  to authenticated, service_role;
 
 -- Creates a draft coverage, or changes the draft coverage_id names. A coverage
 -- that is approved or active is never edited; revise_contract_coverage copies
@@ -1723,12 +3435,16 @@ grant execute on function "better_supabase"."entitlement_price"(uuid, text, bigi
 -- coversLabour, coversParts, coversTravel, priceRule, discountBps, rateAmount,
 -- rateCurrency, days, hoursFrom, hoursTo, timeZone, slaPolicyId, priority,
 -- startsOn, endsOn. Needs contracts.write.
-create or replace function "better_supabase"."save_contract_coverage"(tenant uuid, attrs jsonb, coverage_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_contract_coverage" (
+  tenant      uuid,
+  attrs       jsonb,
+  coverage_id uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_a jsonb := coalesce(save_contract_coverage.attrs, '{}'::jsonb);
@@ -1787,18 +3503,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."save_contract_coverage"(uuid, jsonb, uuid)
+  to authenticated, service_role;
 
 -- Copies a coverage into a new draft with the next version, leaving the
 -- active one in force until the draft is approved and activated. Needs
 -- contracts.write.
-create or replace function "better_supabase"."revise_contract_coverage"(coverage_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revise_contract_coverage" (
+  coverage_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_old "better_supabase"."contract_coverages"%rowtype;
   v_row "better_supabase"."contract_coverages"%rowtype;
@@ -1821,17 +3545,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."revise_contract_coverage"(uuid) from public, anon;
-grant execute on function "better_supabase"."revise_contract_coverage"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."revise_contract_coverage"(uuid)
+  to authenticated, service_role;
 
 -- Approves a draft coverage. Needs contracts.revise, which writing does not
 -- grant, so the person who drafts a change does not approve it by default.
-create or replace function "better_supabase"."approve_contract_coverage"(coverage_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approve_contract_coverage" (
+  coverage_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."contract_coverages"%rowtype;
 begin
@@ -1854,17 +3584,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."approve_contract_coverage"(uuid) from public, anon;
-grant execute on function "better_supabase"."approve_contract_coverage"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."approve_contract_coverage"(uuid)
+  to authenticated, service_role;
 
 -- Makes an approved coverage the one in force for its contract and asset and
 -- retires the one it replaces. Needs contracts.revise.
-create or replace function "better_supabase"."activate_contract_coverage"(coverage_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activate_contract_coverage" (
+  coverage_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."contract_coverages"%rowtype;
 begin
@@ -1882,7 +3618,14 @@ begin
   where x."tenant_id" = v_row."tenant_id" and x."contract_id" is not distinct from v_row."contract_id"
     and x."asset_id" is not distinct from v_row."asset_id" and x."status" = 'active';
   update "better_supabase"."contract_coverages" x set "status" = 'active' where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('contract_coverage.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version"), 'coverages/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract_coverage.activated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version"),
+    'coverages/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_coverage.activated',
     category => 'billing',
@@ -1895,20 +3638,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."activate_contract_coverage"(uuid) from public, anon;
-grant execute on function "better_supabase"."activate_contract_coverage"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."activate_contract_coverage"(uuid)
+  to authenticated, service_role;
 
 -- Starts a warranty on an asset: labour and parts included for months from
 -- starts_on (today by default), at priority 10, replacing the asset's active
 -- warranty. Call it when a serialized product with a warranty is delivered.
 -- attrs may carry label, slaPolicyId, coversLabour, coversParts, coversTravel
 -- and priority. Needs contracts.manage.
-create or replace function "better_supabase"."grant_warranty"(tenant uuid, asset_id uuid, months integer, starts_on date default null, attrs jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."grant_warranty" (
+  tenant    uuid,
+  asset_id  uuid,
+  months    integer,
+  starts_on date    default null,
+  attrs     jsonb   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_a jsonb := coalesce(grant_warranty.attrs, '{}'::jsonb);
@@ -1933,7 +3686,14 @@ begin
     coalesce((select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."tenant_id" = grant_warranty.tenant and y."contract_id" is null and y."asset_id" = grant_warranty.asset_id), 1),
     'active', auth.uid(), now(), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('contract_coverage.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version"), 'coverages/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract_coverage.activated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version"),
+    'coverages/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_coverage.activated',
     category => 'billing',
@@ -1946,18 +3706,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'label', v_row."label", 'coversLabour', v_row."covers_labour", 'coversParts', v_row."covers_parts", 'coversTravel', v_row."covers_travel", 'priceRule', v_row."price_rule", 'discountBps', v_row."discount_bps", 'rateAmount', v_row."rate_amount"::text, 'rateCurrency', v_row."rate_currency", 'days', to_jsonb(v_row."days"), 'hoursFrom', v_row."hours_from", 'hoursTo', v_row."hours_to", 'timeZone', v_row."time_zone", 'slaPolicyId', v_row."sla_policy_id", 'priority', v_row."priority", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'version', v_row."version", 'status', v_row."status", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) from public, anon;
-grant execute on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."grant_warranty"(uuid, uuid, integer, date, jsonb)
+  to authenticated, service_role;
 
 -- The coverages of a contract, an asset or the organization, newest version
 -- first. Needs contracts.read.
-create or replace function "better_supabase"."list_contract_coverages"(tenant uuid, contract_id uuid default null, asset_id uuid default null, status text default null, page_size integer default 200)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_contract_coverages" (
+  tenant      uuid,
+  contract_id uuid    default null,
+  asset_id    uuid    default null,
+  status      text    default null,
+  page_size   integer default 200
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_contract_coverages.tenant, 'contracts.read'), false)) then
     raise exception 'not allowed to read coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
@@ -1976,19 +3748,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer)
+  to authenticated, service_role;
 
 -- The draft contract of an accepted quote: its title, counterparty and total.
 -- attrs overrides any of them and takes the rest of create_contract's keys.
 -- Calling it again returns the contract that exists, unless it was
 -- terminated. Needs the contracts write and the quotes read permission.
-create or replace function "better_supabase"."contract_from_quote"(quote uuid, attrs jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."contract_from_quote" (
+  quote uuid,
+  attrs jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_quote "better_supabase"."quotes";
   v_contract jsonb;
@@ -2015,17 +3796,25 @@ begin
   return v_contract;
 end;
 $$;
+
 revoke execute on function "better_supabase"."contract_from_quote"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."contract_from_quote"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."contract_from_quote"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."contracts_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."contracts_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -2036,65 +3825,79 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."contracts_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."contracts_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."contracts_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."contracts_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- B12 & B13: coverage payer/split/cap/deductible, coverage_decisions, contract_assets
 alter table "better_supabase"."contract_coverages"
   add column payer_type text,
   add column payer_id text,
-  add column split_bps integer constraint bsb_contract_coverages_split_bps_check check (split_bps is null or (split_bps >= 0 and split_bps <= 10000)),
+  add column split_bps integer constraint bsb_contract_coverages_split_bps_check
+    check (split_bps is null or (split_bps >= 0 and split_bps <= 10000)),
   add column cap_amount numeric,
   add column deductible_amount numeric,
   add column usage_limit numeric,
   add column component_scope text;
 
 create table "better_supabase"."contract_assets" (
-  id uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  contract_id uuid not null references "better_supabase"."contracts"(id) on delete cascade,
-  asset_id uuid not null,
-  created_at timestamptz not null default now(),
+  id          uuid        primary key default gen_random_uuid(),
+  "tenant_id" uuid        not null,
+  contract_id uuid        not null references "better_supabase"."contracts"(id) on delete cascade,
+  asset_id    uuid        not null,
+  created_at  timestamptz not null default now(),
   unique (contract_id, asset_id)
 );
 
-alter table "better_supabase"."contract_assets" enable row level security;
+alter table "better_supabase"."contract_assets"
+  enable row level security;
+
 create index bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("tenant_id");
 
 create table "better_supabase"."coverage_decisions" (
-  id uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  work_line_type text not null,
-  work_line_id uuid not null,
-  coverage_id uuid references "better_supabase"."contract_coverages"(id) on delete set null,
-  payer_type text not null,
-  payer_id text not null,
-  amount numeric not null,
-  currency text not null default 'EUR',
-  overridden_by uuid,
+  id              uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  work_line_type  text        not null,
+  work_line_id    uuid        not null,
+  coverage_id     uuid        references "better_supabase"."contract_coverages"(id) on delete
+    set null,
+  payer_type      text        not null,
+  payer_id        text        not null,
+  amount          numeric     not null,
+  currency        text        not null default 'EUR',
+  overridden_by   uuid,
   override_reason text,
-  decided_at timestamptz not null default now()
+  decided_at      timestamptz not null default now()
 );
 
-alter table "better_supabase"."coverage_decisions" enable row level security;
-create index bsb_coverage_decisions_tenant_idx on "better_supabase"."coverage_decisions" ("tenant_id");
-create index bsb_coverage_decisions_coverage_idx on "better_supabase"."coverage_decisions" (coverage_id);
+alter table "better_supabase"."coverage_decisions"
+  enable row level security;
 
-create or replace function "better_supabase"."decide_coverage"(
-  tenant uuid,
+create index bsb_coverage_decisions_tenant_idx
+  on "better_supabase"."coverage_decisions" ("tenant_id");
+
+create index bsb_coverage_decisions_coverage_idx
+  on "better_supabase"."coverage_decisions" (coverage_id);
+
+create or replace function "better_supabase"."decide_coverage" (
+  tenant         uuid,
   work_line_type text,
-  work_line_id uuid,
-  coverage_id uuid,
-  payer_type text,
-  payer_id text,
-  amount numeric,
-  currency text default 'EUR'
+  work_line_id   uuid,
+  coverage_id    uuid,
+  payer_type     text,
+  payer_id       text,
+  amount         numeric,
+  currency       text    default 'EUR'
 )
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   _id uuid;
 begin
@@ -2113,18 +3916,18 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."redecide_coverage"(
-  decision uuid,
-  reason text,
-  new_payer_type text default null,
-  new_payer_id text default null,
-  new_amount numeric default null
+create or replace function "better_supabase"."redecide_coverage" (
+  decision       uuid,
+  reason         text,
+  new_payer_type text    default null,
+  new_payer_id   text    default null,
+  new_amount     numeric default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   _row "better_supabase"."coverage_decisions"%rowtype;
 begin
@@ -2155,11 +3958,11 @@ $$;
 -- The contract status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_contract_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2173,7 +3976,21 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>in_review' then 'submit'
+        when 'in_review>draft' then 'return'
+        when 'in_review>out_for_signature' then 'send_for_signature'
+        when 'out_for_signature>in_review' then 'recall'
+        when 'in_review>active' then 'activate'
+        when 'out_for_signature>active' then 'sign'
+        when 'active>expired' then 'expire'
+        when 'draft>terminated' then 'terminate'
+        when 'in_review>terminated' then 'terminate'
+        when 'out_for_signature>terminated' then 'terminate'
+        when 'active>terminated' then 'terminate'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('activate', 'sign') or (v_move is null and v_to in ('active')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -2193,20 +4010,30 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_contract_status"() from public, anon, authenticated;
-create trigger "bsb_contract_status_guard" after update on "better_supabase"."contracts"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_contract_status"();
-create trigger "bsb_contract_status_insert_guard" after insert on "better_supabase"."contracts"
-for each row when (new."status"::text in ('active'))
-execute function "better_supabase"."guard_contract_status"();
+
+revoke execute
+  on function "better_supabase"."guard_contract_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_contract_status_guard"
+  after update on "better_supabase"."contracts"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_contract_status"();
+
+create trigger "bsb_contract_status_insert_guard"
+  after insert on "better_supabase"."contracts"
+  for each row
+  when (new."status"::text in ('active'))
+  execute function "better_supabase"."guard_contract_status"();
+
 -- Records each contract status change. An import records none.
 create or replace function "better_supabase"."record_contract_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2219,19 +4046,25 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_contract_status"() from public, anon, authenticated;
-create trigger "bsb_contract_status_record" after update on "better_supabase"."contracts"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_contract_status"();
+
+revoke execute
+  on function "better_supabase"."record_contract_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_contract_status_record"
+  after update on "better_supabase"."contracts"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_contract_status"();
 
 -- The contract_obligation status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_contract_obligation_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2239,7 +4072,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'open>done' then 'complete'
+        when 'waived>done' then 'complete'
+        when 'open>waived' then 'waive'
+        when 'done>waived' then 'waive'
+        when 'done>open' then 'reopen'
+        when 'waived>open' then 'reopen'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2253,17 +4095,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_contract_obligation_status"() from public, anon, authenticated;
-create trigger "bsb_contract_obligation_status_guard" after update on "better_supabase"."contract_obligations"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_contract_obligation_status"();
+
+revoke execute
+  on function "better_supabase"."guard_contract_obligation_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_contract_obligation_status_guard"
+  after update on "better_supabase"."contract_obligations"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_contract_obligation_status"();
+
 -- Records each contract_obligation status change. An import records none.
 create or replace function "better_supabase"."record_contract_obligation_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2276,304 +4125,579 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_contract_obligation_status"() from public, anon, authenticated;
-create trigger "bsb_contract_obligation_status_record" after update on "better_supabase"."contract_obligations"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_contract_obligation_status"();
+
+revoke execute
+  on function "better_supabase"."record_contract_obligation_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_contract_obligation_status_record"
+  after update on "better_supabase"."contract_obligations"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_contract_obligation_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."contracts" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."contracts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
+    or
+      ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('contracts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."contracts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."contracts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."contracts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."contracts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."contracts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."contracts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."contract_obligations" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."contract_obligations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
+    or
+      ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('contracts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."contract_obligations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."contract_obligations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."contract_obligations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."contract_obligations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."contract_coverages" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."contract_coverages"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."contract_coverages" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."contract_coverages"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."contract_coverages" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."contract_coverages"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "contract_coverages_tenant_idx" on "better_supabase"."contract_coverages" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."contracts"
+create trigger bsb_updated_at
+  before update on "better_supabase"."contracts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."contract_obligations"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."contract_obligations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_contract_index"
   after insert or delete on "better_supabase"."contracts"
-  for each row execute function "better_supabase"."search_index_row"('contract', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('contract', 'id');
+
 create trigger "bsb_search_contract_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."contracts"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('contract', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.contracts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract","event_prefix":"contract"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.contract_obligations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_obligation","event_prefix":"contract_obligation"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.contract_coverages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_coverage","event_prefix":"contract_coverage"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.contracts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract","event_prefix":"contract"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.contract_obligations deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_obligation","event_prefix":"contract_obligation"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.contract_coverages deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_coverage","event_prefix":"contract_coverage"}');
 
 -- blocks.contracts.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."create_contract"(tenant uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_contract"($1, $2) $$;
+create or replace function "api"."create_contract" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_contract"($1, $2) $$;
+
 revoke execute on function "api"."create_contract"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_contract"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_contract"(contract_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_contract"($1, $2) $$;
+create or replace function "api"."update_contract" (
+  contract_id uuid,
+  attrs       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_contract"($1, $2) $$;
+
 revoke execute on function "api"."update_contract"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_contract"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."transition_contract"(contract_id uuid, action text, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."transition_contract"($1, $2, $3) $$;
+create or replace function "api"."transition_contract" (
+  contract_id uuid,
+  action      text,
+  reason      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."transition_contract"($1, $2, $3) $$;
+
 revoke execute on function "api"."transition_contract"(uuid, text, text) from public, anon;
-grant execute on function "api"."transition_contract"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."send_contract_for_signature"(contract_id uuid, signers uuid[], sign_order text default 'parallel', message text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."send_contract_for_signature"($1, $2, $3, $4) $$;
-revoke execute on function "api"."send_contract_for_signature"(uuid, uuid[], text, text) from public, anon;
-grant execute on function "api"."send_contract_for_signature"(uuid, uuid[], text, text) to authenticated, service_role;
+grant execute
+  on function "api"."transition_contract"(uuid, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."get_contract"(contract_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_contract"($1) $$;
+create or replace function "api"."send_contract_for_signature" (
+  contract_id uuid,
+  signers     uuid[],
+  sign_order  text   default 'parallel',
+  message     text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."send_contract_for_signature"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."send_contract_for_signature"(uuid, uuid[], text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."send_contract_for_signature"(uuid, uuid[], text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_contract" (
+  contract_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_contract"($1) $$;
+
 revoke execute on function "api"."get_contract"(uuid) from public, anon;
+
 grant execute on function "api"."get_contract"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_contracts"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_contracts" (
+  tenant            uuid,
+  status            text        default null,
+  counterparty_type text        default null,
+  counterparty_id   text        default null,
+  owner_id          uuid        default null,
+  renewing_before   date        default null,
+  before            timestamptz default null,
+  before_id         uuid        default null,
+  page_size         integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_contracts"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."page_contracts"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_contracts"($1, $2) $$;
+revoke execute
+  on function "api"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_contracts" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_contracts"($1, $2) $$;
+
 revoke execute on function "api"."page_contracts"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_contracts"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."run_contract_renewals"(as_of date default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_contract_renewals"($1) $$;
+create or replace function "api"."run_contract_renewals" (
+  as_of date default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_contract_renewals"($1) $$;
+
 revoke execute on function "api"."run_contract_renewals"(date) from public, anon, authenticated;
+
 grant execute on function "api"."run_contract_renewals"(date) to service_role;
 
-create or replace function "api"."upsert_contract_obligation"(contract_id uuid, title text, due_on date default null, owner_id uuid default null, description text default null, obligation_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_contract_obligation"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."upsert_contract_obligation"(uuid, text, date, uuid, text, uuid) from public, anon;
-grant execute on function "api"."upsert_contract_obligation"(uuid, text, date, uuid, text, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_contract_obligation" (
+  contract_id   uuid,
+  title         text,
+  due_on        date default null,
+  owner_id      uuid default null,
+  description   text default null,
+  obligation_id uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_contract_obligation"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."set_contract_obligation_status"(obligation_id uuid, status text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_contract_obligation_status"($1, $2) $$;
+revoke execute
+  on function "api"."upsert_contract_obligation"(uuid, text, date, uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_contract_obligation"(uuid, text, date, uuid, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."set_contract_obligation_status" (
+  obligation_id uuid,
+  status        text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_contract_obligation_status"($1, $2) $$;
+
 revoke execute on function "api"."set_contract_obligation_status"(uuid, text) from public, anon;
-grant execute on function "api"."set_contract_obligation_status"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."delete_contract_obligation"(obligation_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_contract_obligation"($1) $$;
+grant execute
+  on function "api"."set_contract_obligation_status"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_contract_obligation" (
+  obligation_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_contract_obligation"($1) $$;
+
 revoke execute on function "api"."delete_contract_obligation"(uuid) from public, anon;
+
 grant execute on function "api"."delete_contract_obligation"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_contract_obligations"(tenant uuid, contract_id uuid default null, owner_id uuid default null, open_only boolean default false, due_before date default null, page_size integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_contract_obligations"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."list_contract_obligations"(uuid, uuid, uuid, boolean, date, integer) from public, anon;
-grant execute on function "api"."list_contract_obligations"(uuid, uuid, uuid, boolean, date, integer) to authenticated, service_role;
+create or replace function "api"."list_contract_obligations" (
+  tenant      uuid,
+  contract_id uuid    default null,
+  owner_id    uuid    default null,
+  open_only   boolean default false,
+  due_before  date    default null,
+  page_size   integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_contract_obligations"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."page_contract_obligations"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_contract_obligations"($1, $2) $$;
+revoke execute
+  on function "api"."list_contract_obligations"(uuid, uuid, uuid, boolean, date, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_contract_obligations"(uuid, uuid, uuid, boolean, date, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_contract_obligations" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_contract_obligations"($1, $2) $$;
+
 revoke execute on function "api"."page_contract_obligations"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_contract_obligations"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."entitlement_for"(tenant uuid, subject_type text, subject_id text, asset_id uuid, at timestamptz default null, line text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."entitlement_for"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) from public, anon, authenticated;
-grant execute on function "api"."entitlement_for"(uuid, text, text, uuid, timestamptz, text) to service_role;
+grant execute
+  on function "api"."page_contract_obligations"(uuid, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."resolve_entitlement"(tenant uuid, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, line text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resolve_entitlement"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) from public, anon;
-grant execute on function "api"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text) to authenticated, service_role;
+create or replace function "api"."entitlement_for" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  asset_id     uuid,
+  at           timestamptz default null,
+  line         text        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."entitlement_for"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."entitlement_price"(tenant uuid, line text, list_price bigint, subject_type text default null, subject_id text default null, asset_id uuid default null, at timestamptz default null, currency text default null, override text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."entitlement_price"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) from public, anon;
-grant execute on function "api"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text) to authenticated, service_role;
+revoke execute
+  on function "api"."entitlement_for"(uuid, text, text, uuid, timestamptz, text)
+  from public, anon, authenticated;
 
-create or replace function "api"."save_contract_coverage"(tenant uuid, attrs jsonb, coverage_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_contract_coverage"($1, $2, $3) $$;
+grant execute
+  on function "api"."entitlement_for"(uuid, text, text, uuid, timestamptz, text)
+  to service_role;
+
+create or replace function "api"."resolve_entitlement" (
+  tenant       uuid,
+  subject_type text        default null,
+  subject_id   text        default null,
+  asset_id     uuid        default null,
+  at           timestamptz default null,
+  line         text        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resolve_entitlement"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "api"."resolve_entitlement"(uuid, text, text, uuid, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "api"."entitlement_price" (
+  tenant       uuid,
+  line         text,
+  list_price   bigint,
+  subject_type text        default null,
+  subject_id   text        default null,
+  asset_id     uuid        default null,
+  at           timestamptz default null,
+  currency     text        default null,
+  override     text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."entitlement_price"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+
+revoke execute
+  on function
+    "api"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."entitlement_price"(uuid, text, bigint, text, text, uuid, timestamptz, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."save_contract_coverage" (
+  tenant      uuid,
+  attrs       jsonb,
+  coverage_id uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_contract_coverage"($1, $2, $3) $$;
+
 revoke execute on function "api"."save_contract_coverage"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "api"."save_contract_coverage"(uuid, jsonb, uuid) to authenticated, service_role;
 
-create or replace function "api"."revise_contract_coverage"(coverage_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revise_contract_coverage"($1) $$;
+grant execute
+  on function "api"."save_contract_coverage"(uuid, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."revise_contract_coverage" (
+  coverage_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revise_contract_coverage"($1) $$;
+
 revoke execute on function "api"."revise_contract_coverage"(uuid) from public, anon;
+
 grant execute on function "api"."revise_contract_coverage"(uuid) to authenticated, service_role;
 
-create or replace function "api"."approve_contract_coverage"(coverage_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."approve_contract_coverage"($1) $$;
+create or replace function "api"."approve_contract_coverage" (
+  coverage_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."approve_contract_coverage"($1) $$;
+
 revoke execute on function "api"."approve_contract_coverage"(uuid) from public, anon;
+
 grant execute on function "api"."approve_contract_coverage"(uuid) to authenticated, service_role;
 
-create or replace function "api"."activate_contract_coverage"(coverage_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activate_contract_coverage"($1) $$;
+create or replace function "api"."activate_contract_coverage" (
+  coverage_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activate_contract_coverage"($1) $$;
+
 revoke execute on function "api"."activate_contract_coverage"(uuid) from public, anon;
+
 grant execute on function "api"."activate_contract_coverage"(uuid) to authenticated, service_role;
 
-create or replace function "api"."grant_warranty"(tenant uuid, asset_id uuid, months integer, starts_on date default null, attrs jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."grant_warranty"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."grant_warranty"(uuid, uuid, integer, date, jsonb) from public, anon;
-grant execute on function "api"."grant_warranty"(uuid, uuid, integer, date, jsonb) to authenticated, service_role;
+create or replace function "api"."grant_warranty" (
+  tenant    uuid,
+  asset_id  uuid,
+  months    integer,
+  starts_on date    default null,
+  attrs     jsonb   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."grant_warranty"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."list_contract_coverages"(tenant uuid, contract_id uuid default null, asset_id uuid default null, status text default null, page_size integer default 200)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_contract_coverages"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
-grant execute on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
+revoke execute
+  on function "api"."grant_warranty"(uuid, uuid, integer, date, jsonb)
+  from public, anon;
 
-create or replace function "api"."contract_from_quote"(quote uuid, attrs jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."contract_from_quote"($1, $2) $$;
+grant execute
+  on function "api"."grant_warranty"(uuid, uuid, integer, date, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_contract_coverages" (
+  tenant      uuid,
+  contract_id uuid    default null,
+  asset_id    uuid    default null,
+  status      text    default null,
+  page_size   integer default 200
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_contract_coverages"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."contract_from_quote" (
+  quote uuid,
+  attrs jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."contract_from_quote"($1, $2) $$;
+
 revoke execute on function "api"."contract_from_quote"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."contract_from_quote"(uuid, jsonb) to authenticated, service_role;

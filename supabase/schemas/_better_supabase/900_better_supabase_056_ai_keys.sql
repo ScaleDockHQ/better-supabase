@@ -1,6 +1,6 @@
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@3 managed
--- @bsb-hash sha256:f26ce3ee63409f57bbfced15806a157b1ccdb8ca4887801ae0b6bfa2e509125b
+-- @bsb-hash sha256:16b3a9893af3c7531eb4db5c2d7def3b2ae0d0417bfe6a37b605eb97f54752bf
 -- A tenant's own provider keys as credential_ref rows, and a registry of provider batch jobs with their results and a poll claim. Sandboxes live in ai-chat.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,105 +12,159 @@
 -- last_used_at is when ai_provider_keys_for last resolved the key, to the
 -- minute.
 create table "better_supabase"."ai_provider_keys" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "provider" text not null constraint bsb_ai_provider_keys_provider_check check ("provider" ~ '^[a-z0-9][a-z0-9._-]{0,63}$'),
-  "name" text not null default 'default' constraint bsb_ai_provider_keys_name_check check (length("name") >= 1 and length("name") <= 100),
-  "credential_ref" jsonb not null constraint bsb_ai_provider_keys_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
-  "settings" jsonb not null default '{}' constraint bsb_ai_provider_keys_settings_check check (jsonb_typeof("settings") = 'object'),
-  "enabled" boolean not null default true,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "last_used_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "provider"       text        not null constraint bsb_ai_provider_keys_provider_check
+    check ("provider" ~ '^[a-z0-9][a-z0-9._-]{0,63}$'),
+  "name"           text        not null default 'default' constraint bsb_ai_provider_keys_name_check
+    check (length("name") >= 1 and length("name") <= 100),
+  "credential_ref" jsonb       not null constraint bsb_ai_provider_keys_credential_ref_check
+    check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
+  "settings"       jsonb       not null default '{}' constraint bsb_ai_provider_keys_settings_check
+    check (jsonb_typeof("settings") = 'object'),
+  "enabled"        boolean     not null default true,
+  "created_by"     uuid        references auth.users (id) on delete set null,
+  "last_used_at"   timestamptz,
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
   unique ("tenant_id", "provider", "name")
 );
+
 create index ai_provider_keys_created_by_idx on "better_supabase"."ai_provider_keys" ("created_by");
-alter table "better_supabase"."ai_provider_keys" enable row level security;
+
+alter table "better_supabase"."ai_provider_keys"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_provider_keys" from public, anon, authenticated;
+
 grant select on "better_supabase"."ai_provider_keys" to authenticated;
+
 grant all on "better_supabase"."ai_provider_keys" to service_role;
+
 create policy bsb_ai_provider_keys_read on "better_supabase"."ai_provider_keys"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_keys.manage'))));
 
 -- Batch jobs started with a provider's batch API, polled until they finish.
 -- reference is the SDK's batch reference ({ version, id, provider }).
 create table "better_supabase"."ai_batches" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid references auth.users (id) on delete cascade,
-  "provider" text not null constraint bsb_ai_batches_provider_check check (length("provider") >= 1 and length("provider") <= 100),
-  "reference" jsonb not null constraint bsb_ai_batches_reference_check check (jsonb_typeof("reference") = 'object'),
-  "status" text not null default 'pending' constraint bsb_ai_batches_status_check check ("status" in ('pending', 'completed', 'failed', 'cancelled')),
-  "raw_status" text constraint bsb_ai_batches_raw_status_check check (length("raw_status") <= 100),
-  "item_count" integer not null default 0 constraint bsb_ai_batches_item_count_check check ("item_count" >= 0),
-  "counts" jsonb not null default '{}' constraint bsb_ai_batches_counts_check check (jsonb_typeof("counts") = 'object'),
-  "error" text constraint bsb_ai_batches_error_check check (length("error") <= 4000),
-  "metadata" jsonb not null default '{}' constraint bsb_ai_batches_metadata_check check (jsonb_typeof("metadata") = 'object'),
-  "results_saved" boolean not null default false,
-  "polls" integer not null default 0,
-  "next_poll_at" timestamptz default now(),
-  "expires_at" timestamptz,
-  "completed_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "user_id"       uuid        references auth.users (id) on delete cascade,
+  "provider"      text        not null constraint bsb_ai_batches_provider_check
+    check (length("provider") >= 1 and length("provider") <= 100),
+  "reference"     jsonb       not null constraint bsb_ai_batches_reference_check
+    check (jsonb_typeof("reference") = 'object'),
+  "status"        text        not null default 'pending' constraint bsb_ai_batches_status_check
+    check ("status" in ('pending', 'completed', 'failed', 'cancelled')),
+  "raw_status"    text        constraint bsb_ai_batches_raw_status_check
+    check (length("raw_status") <= 100),
+  "item_count"    integer     not null default 0 constraint bsb_ai_batches_item_count_check
+    check ("item_count" >= 0),
+  "counts"        jsonb       not null default '{}' constraint bsb_ai_batches_counts_check
+    check (jsonb_typeof("counts") = 'object'),
+  "error"         text        constraint bsb_ai_batches_error_check check (length("error") <= 4000),
+  "metadata"      jsonb       not null default '{}' constraint bsb_ai_batches_metadata_check
+    check (jsonb_typeof("metadata") = 'object'),
+  "results_saved" boolean     not null default false,
+  "polls"         integer     not null default 0,
+  "next_poll_at"  timestamptz default now(),
+  "expires_at"    timestamptz,
+  "completed_at"  timestamptz,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now()
 );
-create index ai_batches_due_idx on "better_supabase"."ai_batches" ("next_poll_at") where "status" = 'pending' or not "results_saved";
-create index ai_batches_tenant_idx on "better_supabase"."ai_batches" ("tenant_id", "created_at" desc, "id" desc);
+
+create index ai_batches_due_idx on "better_supabase"."ai_batches" ("next_poll_at")
+  where "status" = 'pending' or not "results_saved";
+
+create index ai_batches_tenant_idx
+  on "better_supabase"."ai_batches" ("tenant_id", "created_at" desc, "id" desc);
+
 create index ai_batches_user_idx on "better_supabase"."ai_batches" ("user_id");
-alter table "better_supabase"."ai_batches" enable row level security;
+
+alter table "better_supabase"."ai_batches"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_batches" from public, anon, authenticated;
+
 grant select on "better_supabase"."ai_batches" to authenticated;
+
 grant all on "better_supabase"."ai_batches" to service_role;
+
 create policy bsb_ai_batches_read on "better_supabase"."ai_batches"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_keys.manage'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('ai_keys.manage'))));
 
 create table "better_supabase"."ai_batch_items" (
-  "batch_id" uuid not null references "better_supabase"."ai_batches" ("id") on delete cascade,
-  "request_id" text not null constraint bsb_ai_batch_items_request_id_check check (length("request_id") >= 1 and length("request_id") <= 200),
-  "tenant_id" uuid not null,
-  "status" text not null constraint bsb_ai_batch_items_status_check check ("status" in ('succeeded', 'failed', 'cancelled', 'expired')),
-  "output" jsonb,
-  "usage" jsonb,
-  "error" text constraint bsb_ai_batch_items_error_check check (length("error") <= 4000),
+  "batch_id"   uuid        not null references "better_supabase"."ai_batches" ("id")
+    on delete cascade,
+  "request_id" text        not null constraint bsb_ai_batch_items_request_id_check
+    check (length("request_id") >= 1 and length("request_id") <= 200),
+  "tenant_id"  uuid        not null,
+  "status"     text        not null constraint bsb_ai_batch_items_status_check
+    check ("status" in ('succeeded', 'failed', 'cancelled', 'expired')),
+  "output"     jsonb,
+  "usage"      jsonb,
+  "error"      text        constraint bsb_ai_batch_items_error_check
+    check (length("error") <= 4000),
   "created_at" timestamptz not null default now(),
   primary key ("batch_id", "request_id")
 );
+
 create index ai_batch_items_tenant_idx on "better_supabase"."ai_batch_items" ("tenant_id");
-alter table "better_supabase"."ai_batch_items" enable row level security;
+
+alter table "better_supabase"."ai_batch_items"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_batch_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."ai_batch_items" to authenticated;
+
 grant all on "better_supabase"."ai_batch_items" to service_role;
+
 create policy bsb_ai_batch_items_read on "better_supabase"."ai_batch_items"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."ai_batches" y where y."id" = "batch_id"));
 
-create or replace function "better_supabase"."list_ai_provider_keys"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_provider_keys" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'provider', x."provider", 'name', x."name", 'credential_ref', x."credential_ref", 'settings', x."settings", 'enabled', x."enabled", 'created_by', x."created_by", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."provider", x."name"), '[]')
   from "better_supabase"."ai_provider_keys" x where x."tenant_id" = list_ai_provider_keys.tenant
 $$;
+
 revoke execute on function "better_supabase"."list_ai_provider_keys"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_ai_provider_keys"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_ai_provider_keys"(uuid)
+  to authenticated, service_role;
 
 -- The tenant's provider keys as a keyset page (ADR 1077), by provider and
 -- name. filters is { provider, enabled (a value or a list), search (provider,
 -- name), sort (provider, name, createdAt), direction, facet, count, limit,
 -- after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_ai_provider_keys"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_ai_provider_keys" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_ai_provider_keys.filters, '{}'::jsonb);
@@ -141,8 +195,36 @@ begin
       select (case v_facet when 'provider' then (x."provider")::text when 'enabled' then (x."enabled"::text)::text end) as v
       from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -158,8 +240,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -184,8 +294,36 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."provider" asc, lower(x."name") asc, x."id" asc
@@ -205,10 +343,45 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."provider" <= (v_after ->> 0)::text
+          and (
+            (x."provider" < (v_after ->> 0)::text)
+            or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
+            or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."provider" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -226,8 +399,36 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
@@ -247,10 +448,44 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."provider" <= (v_after ->> 0)::text
+          and (
+            (x."provider" < (v_after ->> 0)::text)
+            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -268,8 +503,36 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -289,10 +552,44 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -310,8 +607,36 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -331,10 +656,44 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -347,8 +706,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -358,31 +745,48 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_ai_provider_keys"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_ai_provider_keys"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_ai_provider_keys"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One provider key the caller can read, or null.
-create or replace function "better_supabase"."get_ai_provider_key"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_ai_provider_key" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'provider', x."provider", 'name', x."name", 'credential_ref', x."credential_ref", 'settings', x."settings", 'enabled', x."enabled", 'created_by', x."created_by", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."ai_provider_keys" x where x."id" = get_ai_provider_key.id
 $$;
+
 revoke execute on function "better_supabase"."get_ai_provider_key"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_ai_provider_key"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_ai_provider_key"(uuid)
+  to authenticated, service_role;
 
 -- Adds or replaces a tenant's key for a provider ('ai_keys.manage' or the service
 -- role). Returns the key and the credential_ref it replaced, which the caller
 -- revokes when it differs.
-create or replace function "better_supabase"."upsert_ai_provider_key"(tenant uuid, provider text, credential_ref jsonb, name text default 'default', settings jsonb default '{}', enabled boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_ai_provider_key" (
+  tenant         uuid,
+  provider       text,
+  credential_ref jsonb,
+  name           text    default 'default',
+  settings       jsonb   default '{}',
+  enabled        boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_old jsonb;
@@ -419,7 +823,14 @@ begin
     "updated_at" = now()
   returning * into v_row;
   if v_inserted then
-    perform "better_supabase".emit_event('ai_provider_key.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ai-keys');
+    perform "better_supabase".emit_event(
+    'ai_provider_key.created',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"),
+    'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/ai-keys'
+  );
   perform better_supabase.audit_event(
     event_type => 'ai_provider_key.created',
     category => 'security',
@@ -430,7 +841,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name")
   );
   else
-    perform "better_supabase".emit_event('ai_provider_key.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ai-keys');
+    perform "better_supabase".emit_event(
+    'ai_provider_key.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"),
+    'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/ai-keys'
+  );
   perform better_supabase.audit_event(
     event_type => 'ai_provider_key.updated',
     category => 'security',
@@ -444,17 +862,25 @@ begin
   return jsonb_build_object('key', jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'provider', v_row."provider", 'name', v_row."name", 'credential_ref', v_row."credential_ref", 'settings', v_row."settings", 'enabled', v_row."enabled", 'created_by', v_row."created_by", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at"), 'replaced', v_old);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_ai_provider_key"(uuid, text, jsonb, text, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."upsert_ai_provider_key"(uuid, text, jsonb, text, jsonb, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_ai_provider_key"(uuid, text, jsonb, text, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_ai_provider_key"(uuid, text, jsonb, text, jsonb, boolean)
+  to authenticated, service_role;
 
 -- Deletes a key ('ai_keys.manage' or the service role) and returns it, so the caller
 -- revokes its credential; null when there is no such key.
-create or replace function "better_supabase"."delete_ai_provider_key"(id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_ai_provider_key" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ai_provider_keys"%rowtype;
 begin
@@ -466,7 +892,14 @@ begin
     return null;
   end if;
   delete from "better_supabase"."ai_provider_keys" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('ai_provider_key.deleted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ai-keys');
+  perform "better_supabase".emit_event(
+    'ai_provider_key.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"),
+    'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/ai-keys'
+  );
   perform better_supabase.audit_event(
     event_type => 'ai_provider_key.deleted',
     category => 'security',
@@ -479,34 +912,47 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'provider', v_row."provider", 'name', v_row."name", 'credential_ref', v_row."credential_ref", 'settings', v_row."settings", 'enabled', v_row."enabled", 'created_by', v_row."created_by", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_ai_provider_key"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_ai_provider_key"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_ai_provider_key"(uuid)
+  to authenticated, service_role;
 
 -- Deletes every key of a tenant and returns them (service role), for the
 -- step that revokes their credentials when a tenant is deleted.
-create or replace function "better_supabase"."delete_ai_provider_keys"(tenant uuid)
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_ai_provider_keys" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   with gone as (
     delete from "better_supabase"."ai_provider_keys" x where x."tenant_id" = delete_ai_provider_keys.tenant returning x.*
   )
   select coalesce(jsonb_agg(jsonb_build_object('id', gone."id", 'tenant_id', gone."tenant_id", 'provider', gone."provider", 'name', gone."name", 'credential_ref', gone."credential_ref", 'settings', gone."settings", 'enabled', gone."enabled", 'created_by', gone."created_by", 'last_used_at', gone."last_used_at", 'created_at', gone."created_at", 'updated_at', gone."updated_at")), '[]') from gone
 $$;
-revoke execute on function "better_supabase"."delete_ai_provider_keys"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."delete_ai_provider_keys"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."delete_ai_provider_keys"(uuid) to service_role;
 
 -- The enabled keys of a tenant, for the request that resolves them (service
 -- role). Stamps last_used_at on each, at most once a minute.
-create or replace function "better_supabase"."ai_provider_keys_for"(tenant uuid, providers text[] default null)
-returns jsonb
-language sql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_provider_keys_for" (
+  tenant    uuid,
+  providers text[] default null
+)
+  returns jsonb
+  language sql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
   with touched as (
     update "better_supabase"."ai_provider_keys" y set "last_used_at" = now()
     where y."tenant_id" = ai_provider_keys_for.tenant and y."enabled"
@@ -519,18 +965,27 @@ as $$
   where x."tenant_id" = ai_provider_keys_for.tenant and x."enabled"
     and (ai_provider_keys_for.providers is null or x."provider" = any (ai_provider_keys_for.providers))
 $$;
-revoke execute on function "better_supabase"."ai_provider_keys_for"(uuid, text[]) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ai_provider_keys_for"(uuid, text[])
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ai_provider_keys_for"(uuid, text[]) to service_role;
 
 -- Records a started batch ('ai_keys.use' or the service role). fields: user_id
 -- (service role only), item_count, metadata, status, raw_status, counts,
 -- expires_at.
-create or replace function "better_supabase"."record_ai_batch"(tenant uuid, provider text, reference jsonb, fields jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_ai_batch" (
+  tenant    uuid,
+  provider  text,
+  reference jsonb,
+  fields    jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."ai_batches"%rowtype;
@@ -560,17 +1015,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'user_id', v_row."user_id", 'provider', v_row."provider", 'reference', v_row."reference", 'status', v_row."status", 'raw_status', v_row."raw_status", 'item_count', v_row."item_count", 'counts', v_row."counts", 'error', v_row."error", 'metadata', v_row."metadata", 'results_saved', v_row."results_saved", 'polls', v_row."polls", 'next_poll_at', v_row."next_poll_at", 'expires_at', v_row."expires_at", 'completed_at', v_row."completed_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_ai_batch"(uuid, text, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_ai_batch"(uuid, text, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_ai_batch"(uuid, text, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_ai_batch"(uuid, text, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Writes what a poll learned (service role). fields: status, raw_status,
 -- counts, error, expires_at, results_saved, next_poll_at.
-create or replace function "better_supabase"."update_ai_batch"(id uuid, fields jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_ai_batch" (
+  id     uuid,
+  fields jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ai_batches"%rowtype;
   v_fields jsonb := coalesce(update_ai_batch.fields, '{}');
@@ -593,18 +1057,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'user_id', v_row."user_id", 'provider', v_row."provider", 'reference', v_row."reference", 'status', v_row."status", 'raw_status', v_row."raw_status", 'item_count', v_row."item_count", 'counts', v_row."counts", 'error', v_row."error", 'metadata', v_row."metadata", 'results_saved', v_row."results_saved", 'polls', v_row."polls", 'next_poll_at', v_row."next_poll_at", 'expires_at', v_row."expires_at", 'completed_at', v_row."completed_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_ai_batch"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."update_ai_batch"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."update_ai_batch"(uuid, jsonb) to service_role;
 
 -- Claims batches to poll (service role): pending ones, and finished ones
 -- whose results aren't saved yet. Each claim pushes next_poll_at out by
 -- lease_seconds, so two pollers don't take the same batch.
-create or replace function "better_supabase"."due_ai_batches"(batch integer default 20, lease_seconds integer default 300)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."due_ai_batches" (
+  batch         integer default 20,
+  lease_seconds integer default 300
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rows jsonb;
 begin
@@ -626,17 +1097,24 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."due_ai_batches"(integer, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."due_ai_batches"(integer, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."due_ai_batches"(integer, integer) to service_role;
 
 -- Saves result items: { "items": [{ "request_id", "status", "output",
 -- "usage", "error" }] } (service role). Returns how many were written.
-create or replace function "better_supabase"."upsert_ai_batch_items"(id uuid, items jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_ai_batch_items" (
+  id    uuid,
+  items jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_items jsonb := case when jsonb_typeof(upsert_ai_batch_items.items) = 'object' then upsert_ai_batch_items.items -> 'items' else upsert_ai_batch_items.items end;
@@ -658,28 +1136,40 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_ai_batch_items"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."upsert_ai_batch_items"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."upsert_ai_batch_items"(uuid, jsonb) to service_role;
 
-create or replace function "better_supabase"."get_ai_batch"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_ai_batch" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'user_id', x."user_id", 'provider', x."provider", 'reference', x."reference", 'status', x."status", 'raw_status', x."raw_status", 'item_count', x."item_count", 'counts', x."counts", 'error', x."error", 'metadata', x."metadata", 'results_saved', x."results_saved", 'polls', x."polls", 'next_poll_at', x."next_poll_at", 'expires_at', x."expires_at", 'completed_at', x."completed_at", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."ai_batches" x where x."id" = get_ai_batch.id
 $$;
+
 revoke execute on function "better_supabase"."get_ai_batch"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_ai_batch"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_ai_batches"(tenant uuid, status text default null, max_rows integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_batches" (
+  tenant   uuid,
+  status   text    default null,
+  max_rows integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'user_id', x."user_id", 'provider', x."provider", 'reference', x."reference", 'status', x."status", 'raw_status', x."raw_status", 'item_count', x."item_count", 'counts', x."counts", 'error', x."error", 'metadata', x."metadata", 'results_saved', x."results_saved", 'polls', x."polls", 'next_poll_at', x."next_poll_at", 'expires_at', x."expires_at", 'completed_at', x."completed_at", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."created_at" desc), '[]')
   from (
     select * from "better_supabase"."ai_batches" y
@@ -688,20 +1178,29 @@ as $$
     limit least(greatest(list_ai_batches.max_rows, 1), 200)
   ) x
 $$;
-revoke execute on function "better_supabase"."list_ai_batches"(uuid, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_ai_batches"(uuid, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_ai_batches"(uuid, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_ai_batches"(uuid, text, integer)
+  to authenticated, service_role;
 
 -- The tenant's batches as a keyset page (ADR 1077), newest first. filters is
 -- { status, provider (a value or a list), sort (createdAt, provider, status),
 -- direction, facet, count, limit, after, paged, total, totalCap }.
 -- Batches have no text, so there is no search.
-create or replace function "better_supabase"."page_ai_batches"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_ai_batches" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_ai_batches.filters, '{}'::jsonb);
@@ -730,8 +1229,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'provider' then (x."provider")::text end) as v
       from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -746,8 +1273,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -771,8 +1326,36 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -791,9 +1374,43 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -811,8 +1428,36 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -831,9 +1476,43 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -851,8 +1530,36 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
       limit v_limit + 1
@@ -871,9 +1578,43 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."provider" <= (v_after ->> 0)::text
+          and (
+            (x."provider" < (v_after ->> 0)::text)
+            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -891,8 +1632,36 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
         and (v_after is null or (x."status", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."status" asc, x."id" asc
       limit v_limit + 1
@@ -911,9 +1680,43 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
-        and (v_after is null or (x."status" <= (v_after ->> 0)::text and ((x."status" < (v_after ->> 0)::text) or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."status" <= (v_after ->> 0)::text
+          and (
+            (x."status" < (v_after ->> 0)::text)
+            or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."status" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -926,8 +1729,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'provider' is not null
+        and jsonb_typeof(v_filters -> 'provider') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'provider') = 'array'
+          and jsonb_array_length(v_filters -> 'provider') = 0
+        )
+      )
+      or (x."provider")::text = any((case
+        when jsonb_typeof(v_filters -> 'provider') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'provider'))
+        else array[v_filters ->> 'provider']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -936,17 +1767,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_ai_batches"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_ai_batches"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_ai_batches"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- A page of a batch's results, after request_id after.
-create or replace function "better_supabase"."list_ai_batch_items"(id uuid, after text default null, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_batch_items" (
+  id       uuid,
+  after    text    default null,
+  max_rows integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('batch_id', x."batch_id", 'request_id', x."request_id", 'tenant_id', x."tenant_id", 'status', x."status", 'output', x."output", 'usage', x."usage", 'error', x."error", 'created_at', x."created_at") order by x."request_id"), '[]')
   from (
     select * from "better_supabase"."ai_batch_items" y
@@ -955,210 +1794,349 @@ as $$
     limit least(greatest(list_ai_batch_items.max_rows, 1), 1000)
   ) x
 $$;
-revoke execute on function "better_supabase"."list_ai_batch_items"(uuid, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_ai_batch_items"(uuid, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_ai_batch_items"(uuid, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_ai_batch_items"(uuid, text, integer)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."ai_provider_keys" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."ai_provider_keys"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_keys.manage'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_provider_keys" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_provider_keys"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_provider_keys" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_provider_keys"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_provider_keys" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_provider_keys"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ai_batches" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ai_batches"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_keys.manage'))))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('ai_keys.manage'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_batches" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_batches"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_batches" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_batches"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_batches" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_batches"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ai_batch_items" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ai_batch_items"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."ai_batches" y where y."id" = "batch_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_batch_items" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_batch_items"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_batch_items" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_batch_items"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_batch_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_batch_items"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."ai_provider_keys"
+create trigger bsb_updated_at
+  before update on "better_supabase"."ai_provider_keys"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."ai_batches"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."ai_batches"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.ai-keys.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."list_ai_provider_keys"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_provider_keys"($1) $$;
+create or replace function "api"."list_ai_provider_keys" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_provider_keys"($1) $$;
+
 revoke execute on function "api"."list_ai_provider_keys"(uuid) from public, anon;
+
 grant execute on function "api"."list_ai_provider_keys"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_ai_provider_keys"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_ai_provider_keys"($1, $2) $$;
+create or replace function "api"."page_ai_provider_keys" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_ai_provider_keys"($1, $2) $$;
+
 revoke execute on function "api"."page_ai_provider_keys"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_ai_provider_keys"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_ai_provider_key"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_ai_provider_key"($1) $$;
+create or replace function "api"."get_ai_provider_key" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_ai_provider_key"($1) $$;
+
 revoke execute on function "api"."get_ai_provider_key"(uuid) from public, anon;
+
 grant execute on function "api"."get_ai_provider_key"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_ai_provider_key"(tenant uuid, provider text, credential_ref jsonb, name text default 'default', settings jsonb default '{}', enabled boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_ai_provider_key"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."upsert_ai_provider_key"(uuid, text, jsonb, text, jsonb, boolean) from public, anon;
-grant execute on function "api"."upsert_ai_provider_key"(uuid, text, jsonb, text, jsonb, boolean) to authenticated, service_role;
+create or replace function "api"."upsert_ai_provider_key" (
+  tenant         uuid,
+  provider       text,
+  credential_ref jsonb,
+  name           text    default 'default',
+  settings       jsonb   default '{}',
+  enabled        boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_ai_provider_key"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."delete_ai_provider_key"(id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_ai_provider_key"($1) $$;
+revoke execute
+  on function "api"."upsert_ai_provider_key"(uuid, text, jsonb, text, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_ai_provider_key"(uuid, text, jsonb, text, jsonb, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_ai_provider_key" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_ai_provider_key"($1) $$;
+
 revoke execute on function "api"."delete_ai_provider_key"(uuid) from public, anon;
+
 grant execute on function "api"."delete_ai_provider_key"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_ai_provider_keys"(tenant uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_ai_provider_keys"($1) $$;
+create or replace function "api"."delete_ai_provider_keys" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_ai_provider_keys"($1) $$;
+
 revoke execute on function "api"."delete_ai_provider_keys"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."delete_ai_provider_keys"(uuid) to service_role;
 
-create or replace function "api"."ai_provider_keys_for"(tenant uuid, providers text[] default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ai_provider_keys_for"($1, $2) $$;
-revoke execute on function "api"."ai_provider_keys_for"(uuid, text[]) from public, anon, authenticated;
+create or replace function "api"."ai_provider_keys_for" (
+  tenant    uuid,
+  providers text[] default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ai_provider_keys_for"($1, $2) $$;
+
+revoke execute
+  on function "api"."ai_provider_keys_for"(uuid, text[])
+  from public, anon, authenticated;
+
 grant execute on function "api"."ai_provider_keys_for"(uuid, text[]) to service_role;
 
-create or replace function "api"."record_ai_batch"(tenant uuid, provider text, reference jsonb, fields jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_ai_batch"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_ai_batch"(uuid, text, jsonb, jsonb) from public, anon;
-grant execute on function "api"."record_ai_batch"(uuid, text, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."record_ai_batch" (
+  tenant    uuid,
+  provider  text,
+  reference jsonb,
+  fields    jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_ai_batch"($1, $2, $3, $4) $$;
 
-create or replace function "api"."update_ai_batch"(id uuid, fields jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_ai_batch"($1, $2) $$;
+revoke execute on function "api"."record_ai_batch"(uuid, text, jsonb, jsonb) from public, anon;
+
+grant execute
+  on function "api"."record_ai_batch"(uuid, text, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."update_ai_batch" (
+  id     uuid,
+  fields jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_ai_batch"($1, $2) $$;
+
 revoke execute on function "api"."update_ai_batch"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."update_ai_batch"(uuid, jsonb) to service_role;
 
-create or replace function "api"."due_ai_batches"(batch integer default 20, lease_seconds integer default 300)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."due_ai_batches"($1, $2) $$;
+create or replace function "api"."due_ai_batches" (
+  batch         integer default 20,
+  lease_seconds integer default 300
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."due_ai_batches"($1, $2) $$;
+
 revoke execute on function "api"."due_ai_batches"(integer, integer) from public, anon, authenticated;
+
 grant execute on function "api"."due_ai_batches"(integer, integer) to service_role;
 
-create or replace function "api"."upsert_ai_batch_items"(id uuid, items jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_ai_batch_items"($1, $2) $$;
-revoke execute on function "api"."upsert_ai_batch_items"(uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."upsert_ai_batch_items" (
+  id    uuid,
+  items jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_ai_batch_items"($1, $2) $$;
+
+revoke execute
+  on function "api"."upsert_ai_batch_items"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."upsert_ai_batch_items"(uuid, jsonb) to service_role;
 
-create or replace function "api"."get_ai_batch"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_ai_batch"($1) $$;
+create or replace function "api"."get_ai_batch" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_ai_batch"($1) $$;
+
 revoke execute on function "api"."get_ai_batch"(uuid) from public, anon;
+
 grant execute on function "api"."get_ai_batch"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_ai_batches"(tenant uuid, status text default null, max_rows integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_batches"($1, $2, $3) $$;
-revoke execute on function "api"."list_ai_batches"(uuid, text, integer) from public, anon;
-grant execute on function "api"."list_ai_batches"(uuid, text, integer) to authenticated, service_role;
+create or replace function "api"."list_ai_batches" (
+  tenant   uuid,
+  status   text    default null,
+  max_rows integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_batches"($1, $2, $3) $$;
 
-create or replace function "api"."page_ai_batches"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_ai_batches"($1, $2) $$;
+revoke execute on function "api"."list_ai_batches"(uuid, text, integer) from public, anon;
+
+grant execute
+  on function "api"."list_ai_batches"(uuid, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_ai_batches" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_ai_batches"($1, $2) $$;
+
 revoke execute on function "api"."page_ai_batches"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_ai_batches"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_ai_batch_items"(id uuid, after text default null, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_batch_items"($1, $2, $3) $$;
+create or replace function "api"."list_ai_batch_items" (
+  id       uuid,
+  after    text    default null,
+  max_rows integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_batch_items"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_ai_batch_items"(uuid, text, integer) from public, anon;
-grant execute on function "api"."list_ai_batch_items"(uuid, text, integer) to authenticated, service_role;
+
+grant execute
+  on function "api"."list_ai_batch_items"(uuid, text, integer)
+  to authenticated, service_role;

@@ -1,6 +1,6 @@
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
--- @bsb-hash sha256:74f315f1967ad6f459b021fdc797e301373579815a125a46b0eacad3c943f69c
+-- @bsb-hash sha256:8310a9997261c0e6021f851db85a9f8fc2b46bf9ddd341c45551c26e0b57dac6
 -- Per-tenant trigger URLs with a hashed token, optional Standard Webhooks or HMAC verification, a body size limit, receive counters and the last status; deliveries go to the webhook inbox with the endpoint's tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,97 +10,151 @@
 -- tenant. Only the token's hash is kept, and the signing secret is a Vault
 -- secret (secret_id) unless options.secretStorage is "column".
 create table "better_supabase"."incoming_webhooks" (
-  id uuid primary key default gen_random_uuid(),
-  tenant uuid not null,
-  name text not null,
-  token_hash text not null unique,
-  verify text not null default 'none' constraint bsb_incoming_webhooks_verify_check check (verify in ('none', 'standard-webhooks', 'hmac-sha256', 'shared-secret')),
-  secret text,
-  secret_id uuid,
-  previous_secret text,
-  previous_secret_id uuid,
+  id                         uuid        primary key default gen_random_uuid(),
+  tenant                     uuid        not null,
+  name                       text        not null,
+  token_hash                 text        not null unique,
+  verify                     text        not null default 'none'
+    constraint bsb_incoming_webhooks_verify_check
+    check (verify in ('none', 'standard-webhooks', 'hmac-sha256', 'shared-secret')),
+  secret                     text,
+  secret_id                  uuid,
+  previous_secret            text,
+  previous_secret_id         uuid,
   previous_secret_expires_at timestamptz,
-  signature_header text,
-  enabled boolean not null default true,
-  max_body_bytes integer not null default 1048576 constraint bsb_incoming_webhooks_max_body_bytes_check check (max_body_bytes > 0),
-  receive_count bigint not null default 0,
-  last_received_at timestamptz,
-  last_status integer,
-  metadata jsonb not null default '{}',
-  subject_type text constraint bsb_incoming_webhooks_subject_type_check check (subject_type ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  subject_id text constraint bsb_incoming_webhooks_subject_id_check check (length(subject_id) >= 1 and length(subject_id) <= 200),
-  created_by uuid references auth.users (id) on delete set null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  signature_header           text,
+  enabled                    boolean     not null default true,
+  max_body_bytes             integer     not null default 1048576
+    constraint bsb_incoming_webhooks_max_body_bytes_check check (max_body_bytes > 0),
+  receive_count              bigint      not null default 0,
+  last_received_at           timestamptz,
+  last_status                integer,
+  metadata                   jsonb       not null default '{}',
+  subject_type               text        constraint bsb_incoming_webhooks_subject_type_check
+    check (subject_type ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  subject_id                 text        constraint bsb_incoming_webhooks_subject_id_check
+    check (length(subject_id) >= 1 and length(subject_id) <= 200),
+  created_by                 uuid        references auth.users (id) on delete set null,
+  created_at                 timestamptz not null default now(),
+  updated_at                 timestamptz not null default now()
 );
+
 create index incoming_webhooks_tenant_idx on "better_supabase"."incoming_webhooks" (tenant);
-create index incoming_webhooks_subject_idx on "better_supabase"."incoming_webhooks" (tenant, subject_type, subject_id);
-create index incoming_webhooks_created_by_idx on "better_supabase"."incoming_webhooks" (created_by) where created_by is not null;
-create trigger bsb_updated_at before update on "better_supabase"."incoming_webhooks"
+
+create index incoming_webhooks_subject_idx
+  on "better_supabase"."incoming_webhooks" (tenant, subject_type, subject_id);
+
+create index incoming_webhooks_created_by_idx on "better_supabase"."incoming_webhooks" (created_by)
+  where created_by is not null;
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."incoming_webhooks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 -- Deleting an endpoint (or its tenant or subject) deletes its Vault secret.
 create or replace function "better_supabase"."drop_incoming_webhook_secret"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   delete from vault.secrets vs where vs.id in (old."secret_id", old."previous_secret_id");
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."drop_incoming_webhook_secret"() from public, anon, authenticated;
-create trigger "bsb_incoming_webhook_vault" after delete on "better_supabase"."incoming_webhooks"
-  for each row when (old."secret_id" is not null or old."previous_secret_id" is not null) execute function "better_supabase"."drop_incoming_webhook_secret"();
-alter table "better_supabase"."incoming_webhooks" enable row level security;
+
+revoke execute
+  on function "better_supabase"."drop_incoming_webhook_secret"()
+  from public, anon, authenticated;
+
+create trigger "bsb_incoming_webhook_vault"
+  after delete on "better_supabase"."incoming_webhooks"
+  for each row
+  when (old."secret_id" is not null or old."previous_secret_id" is not null)
+  execute function "better_supabase"."drop_incoming_webhook_secret"();
+
+alter table "better_supabase"."incoming_webhooks"
+  enable row level security;
+
 revoke all on "better_supabase"."incoming_webhooks" from public, anon, authenticated;
+
 -- The secret stays with the service: members read every other column.
-grant select (id, tenant, name, verify, signature_header, enabled, max_body_bytes, receive_count, last_received_at, last_status, metadata, subject_type, subject_id, created_by, created_at, updated_at) on "better_supabase"."incoming_webhooks" to authenticated;
+grant select
+  (id, tenant, name, verify, signature_header, enabled, max_body_bytes, receive_count,
+  last_received_at,
+  last_status, metadata, subject_type, subject_id, created_by, created_at, updated_at)
+  on "better_supabase"."incoming_webhooks"
+  to authenticated;
+
 grant all on "better_supabase"."incoming_webhooks" to service_role;
 
 create or replace function "better_supabase"."incoming_webhook_tenant_ids"()
-returns setof uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns setof uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return query select better_supabase.tenant_ids_with('webhooks.read');
 end;
 $$;
+
 revoke execute on function "better_supabase"."incoming_webhook_tenant_ids"() from public, anon;
-grant execute on function "better_supabase"."incoming_webhook_tenant_ids"() to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."incoming_webhook_tenant_ids"()
+  to authenticated, service_role;
+
 -- Whether the caller may read an endpoint's subject: its row is visible to
 -- them (the subject table's own policies apply) and they hold its permission.
-create or replace function "better_supabase"."incoming_webhook_subject_readable"(subject_type text, subject_id text, tenant uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."incoming_webhook_subject_readable" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select subject_type is null or true
 $$;
-revoke execute on function "better_supabase"."incoming_webhook_subject_readable"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."incoming_webhook_subject_readable"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."incoming_webhook_subject_readable"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."incoming_webhook_subject_readable"(text, text, uuid)
+  to authenticated, service_role;
 
 create policy bsb_incoming_webhooks_read on "better_supabase"."incoming_webhooks"
-  for select to authenticated
+  for select
+  to authenticated
   using (tenant = any(array(select "better_supabase"."incoming_webhook_tenant_ids"()))
     and "better_supabase"."incoming_webhook_subject_readable"(subject_type, subject_id, tenant));
+
 -- A tenant's endpoints, or one subject's, without secrets; runs as the caller.
 -- after is the id of the last endpoint of the previous page, and the page
 -- continues strictly after it (keyset, no offset).
-create or replace function "better_supabase"."list_incoming_webhooks"(tenant uuid, subject_type text default null, subject_id text default null, page_size integer default null, after uuid default null, newest_first boolean default false)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_incoming_webhooks" (
+  tenant       uuid,
+  subject_type text    default null,
+  subject_id   text    default null,
+  page_size    integer default null,
+  after        uuid    default null,
+  newest_first boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_at "better_supabase"."incoming_webhooks"."created_at"%type;
 begin
@@ -142,24 +196,31 @@ begin
   ) page);
 end;
 $$;
-revoke execute on function "better_supabase"."list_incoming_webhooks"(uuid, text, text, integer, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_incoming_webhooks"(uuid, text, text, integer, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_incoming_webhooks"(uuid, text, text, integer, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_incoming_webhooks"(uuid, text, text, integer, uuid, boolean)
+  to authenticated, service_role;
+
 -- Creates an endpoint and returns it with its token (and the signing secret
 -- for standard-webhooks and hmac-sha256), shown once.
-create or replace function "better_supabase"."create_incoming_webhook"(
-  tenant uuid,
-  name text,
-  verify text default 'none',
-  metadata jsonb default '{}',
-  signature_header text default null,
-  subject_type text default null,
-  subject_id text default null
+create or replace function "better_supabase"."create_incoming_webhook" (
+  tenant           uuid,
+  name             text,
+  verify           text  default 'none',
+  metadata         jsonb default '{}',
+  signature_header text  default null,
+  subject_type     text  default null,
+  subject_id       text  default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid := gen_random_uuid();
@@ -203,7 +264,14 @@ begin
     subject_id,
     auth.uid())
   returning * into created;
-  perform "better_supabase".emit_event('incoming_webhook.created', jsonb_build_object('organizationId', created."tenant"::text, 'endpointId', created."id", 'name', created."name"), 'organizations/' || created."tenant"::text || '/incoming-webhooks/' || created."id"::text, (created."tenant")::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.created',
+    jsonb_build_object('organizationId', created."tenant"::text, 'endpointId', created."id", 'name', created."name"),
+    'organizations/' || created."tenant"::text || '/incoming-webhooks/' || created."id"::text,
+    (created."tenant")::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.created',
     category => 'integration',
@@ -219,12 +287,15 @@ end;
 $$;
 
 -- A new token (the old URL stops working); with rotate_secret, a new secret too.
-create or replace function "better_supabase"."rotate_incoming_webhook"(endpoint uuid, rotate_secret boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rotate_incoming_webhook" (
+  endpoint      uuid,
+  rotate_secret boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   token text := encode(extensions.gen_random_bytes(24), 'hex');
@@ -257,7 +328,14 @@ begin
   if rotate_secret then
     delete from vault.secrets vs where vs.id in (previous."secret_id", previous."previous_secret_id");
   end if;
-  perform "better_supabase".emit_event('incoming_webhook.token_rotated', jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id", 'secretRotated', rotate_secret), 'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text, (updated."tenant")::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.token_rotated',
+    jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id", 'secretRotated', rotate_secret),
+    'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text,
+    (updated."tenant")::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.token_rotated',
     category => 'security',
@@ -270,12 +348,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."rotate_incoming_webhook_secret"(endpoint uuid, grace interval default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rotate_incoming_webhook_secret" (
+  endpoint uuid,
+  grace    interval default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   previous "better_supabase"."incoming_webhooks";
@@ -308,7 +389,14 @@ begin
   returning * into updated;
   delete from vault.secrets vs
   where vs.id = previous."previous_secret_id" or (not v_keep and vs.id = previous."secret_id");
-  perform "better_supabase".emit_event('incoming_webhook.secret_rotated', jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id"), 'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text, (updated."tenant")::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.secret_rotated',
+    jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id"),
+    'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text,
+    (updated."tenant")::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.secret_rotated',
     category => 'security',
@@ -321,18 +409,18 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."update_incoming_webhook"(
-  endpoint uuid,
-  name text default null,
-  metadata jsonb default null,
-  verify text default null,
-  signature_header text default null
+create or replace function "better_supabase"."update_incoming_webhook" (
+  endpoint         uuid,
+  name             text  default null,
+  metadata         jsonb default null,
+  verify           text  default null,
+  signature_header text  default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   previous "better_supabase"."incoming_webhooks";
@@ -382,7 +470,14 @@ begin
   if v_verify <> previous."verify" then
     delete from vault.secrets vs where vs.id in (previous."secret_id", previous."previous_secret_id");
   end if;
-  perform "better_supabase".emit_event('incoming_webhook.updated', jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id", 'name', updated."name", 'verify', updated."verify"), 'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text, (updated."tenant")::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.updated',
+    jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id", 'name', updated."name", 'verify', updated."verify"),
+    'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text,
+    (updated."tenant")::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.updated',
     category => 'integration',
@@ -397,12 +492,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."set_incoming_webhook_enabled"(endpoint uuid, enabled boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_incoming_webhook_enabled" (
+  endpoint uuid,
+  enabled  boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   tenant uuid;
@@ -415,7 +513,14 @@ begin
     return false;
   end if;
   update "better_supabase"."incoming_webhooks" e set "enabled" = set_incoming_webhook_enabled.enabled where e."id" = endpoint;
-  perform "better_supabase".emit_event('incoming_webhook.enabled_changed', jsonb_build_object('organizationId', tenant::text, 'endpointId', endpoint, 'enabled', set_incoming_webhook_enabled.enabled), 'organizations/' || tenant::text || '/incoming-webhooks/' || endpoint::text, (tenant)::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.enabled_changed',
+    jsonb_build_object('organizationId', tenant::text, 'endpointId', endpoint, 'enabled', set_incoming_webhook_enabled.enabled),
+    'organizations/' || tenant::text || '/incoming-webhooks/' || endpoint::text,
+    (tenant)::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.enabled_changed',
     category => 'integration',
@@ -428,12 +533,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."delete_incoming_webhook"(endpoint uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_incoming_webhook" (
+  endpoint uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   tenant uuid;
@@ -446,7 +553,14 @@ begin
     return false;
   end if;
   delete from "better_supabase"."incoming_webhooks" e where e."id" = endpoint;
-  perform "better_supabase".emit_event('incoming_webhook.deleted', jsonb_build_object('organizationId', tenant::text, 'endpointId', endpoint), 'organizations/' || tenant::text || '/incoming-webhooks/' || endpoint::text, (tenant)::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.deleted',
+    jsonb_build_object('organizationId', tenant::text, 'endpointId', endpoint),
+    'organizations/' || tenant::text || '/incoming-webhooks/' || endpoint::text,
+    (tenant)::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.deleted',
     category => 'integration',
@@ -462,13 +576,25 @@ $$;
 -- The endpoint behind a token, with its secret and metadata, for the
 -- receiving route.
 
-create or replace function "better_supabase"."incoming_webhook_by_token"(token text)
-returns table (id uuid, tenant text, enabled boolean, verify text, secret text, signature_header text, max_body_bytes integer, previous_secret text, metadata jsonb)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."incoming_webhook_by_token" (
+  token text
+)
+  RETURNS TABLE (
+    id               uuid,
+    tenant           text,
+    enabled          boolean,
+    verify           text,
+    secret           text,
+    signature_header text,
+    max_body_bytes   integer,
+    previous_secret  text,
+    metadata         jsonb
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select e."id", e."tenant"::text, e."enabled", e."verify", coalesce(ds.decrypted_secret, e."secret"), e."signature_header", e."max_body_bytes",
     case when e."previous_secret_expires_at" > now() then coalesce(dp.decrypted_secret, e."previous_secret") end, e."metadata"
   from "better_supabase"."incoming_webhooks" e
@@ -478,141 +604,282 @@ as $$
 $$;
 
 -- Counts a delivery and keeps its HTTP status.
-create or replace function "better_supabase"."record_incoming_webhook"(endpoint uuid, status integer)
-returns void
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_incoming_webhook" (
+  endpoint uuid,
+  status   integer
+)
+  returns void
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   update "better_supabase"."incoming_webhooks" e
   set "receive_count" = e."receive_count" + 1, "last_received_at" = now(), "last_status" = record_incoming_webhook.status
   where e."id" = endpoint
 $$;
 
-revoke execute on function "better_supabase"."create_incoming_webhook"(uuid, text, text, jsonb, text, text, text) from public, anon;
-grant execute on function "better_supabase"."create_incoming_webhook"(uuid, text, text, jsonb, text, text, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."rotate_incoming_webhook"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."rotate_incoming_webhook"(uuid, boolean) to authenticated, service_role;
-revoke execute on function "better_supabase"."rotate_incoming_webhook_secret"(uuid, interval) from public, anon;
-grant execute on function "better_supabase"."rotate_incoming_webhook_secret"(uuid, interval) to authenticated, service_role;
-revoke execute on function "better_supabase"."update_incoming_webhook"(uuid, text, jsonb, text, text) from public, anon;
-grant execute on function "better_supabase"."update_incoming_webhook"(uuid, text, jsonb, text, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."set_incoming_webhook_enabled"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."set_incoming_webhook_enabled"(uuid, boolean) to authenticated, service_role;
+revoke execute
+  on function "better_supabase"."create_incoming_webhook"(uuid, text, text, jsonb, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_incoming_webhook"(uuid, text, text, jsonb, text, text, text)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rotate_incoming_webhook"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."rotate_incoming_webhook"(uuid, boolean)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rotate_incoming_webhook_secret"(uuid, interval)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."rotate_incoming_webhook_secret"(uuid, interval)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_incoming_webhook"(uuid, text, jsonb, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_incoming_webhook"(uuid, text, jsonb, text, text)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_incoming_webhook_enabled"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_incoming_webhook_enabled"(uuid, boolean)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."delete_incoming_webhook"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_incoming_webhook"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."incoming_webhook_by_token"(text) from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."delete_incoming_webhook"(uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."incoming_webhook_by_token"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."incoming_webhook_by_token"(text) to service_role;
-revoke execute on function "better_supabase"."record_incoming_webhook"(uuid, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_incoming_webhook"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."record_incoming_webhook"(uuid, integer) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."incoming_webhooks" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."incoming_webhooks"
+  as restrictive
+  for select
+  to public
   using (
     "tenant" = any(array(select better_supabase.member_organization_ids()))
     or (tenant = any(array(select "better_supabase"."incoming_webhook_tenant_ids"()))
     and "better_supabase"."incoming_webhook_subject_readable"(subject_type, subject_id, tenant))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."incoming_webhooks" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."incoming_webhooks"
+  as restrictive
+  for insert
+  to public
   with check ("tenant" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."incoming_webhooks" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."incoming_webhooks"
+  as restrictive
+  for update
+  to public
   using ("tenant" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."incoming_webhooks" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."incoming_webhooks"
+  as restrictive
+  for delete
+  to public
   using ("tenant" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.incoming-webhooks.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."list_incoming_webhooks"(tenant uuid, subject_type text default null, subject_id text default null, page_size integer default null, after uuid default null, newest_first boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_incoming_webhooks"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."list_incoming_webhooks"(uuid, text, text, integer, uuid, boolean) from public, anon;
-grant execute on function "api"."list_incoming_webhooks"(uuid, text, text, integer, uuid, boolean) to authenticated, service_role;
+create or replace function "api"."list_incoming_webhooks" (
+  tenant       uuid,
+  subject_type text    default null,
+  subject_id   text    default null,
+  page_size    integer default null,
+  after        uuid    default null,
+  newest_first boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_incoming_webhooks"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."create_incoming_webhook"(tenant uuid, name text, verify text default 'none', metadata jsonb default '{}', signature_header text default null, subject_type text default null, subject_id text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_incoming_webhook"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."create_incoming_webhook"(uuid, text, text, jsonb, text, text, text) from public, anon;
-grant execute on function "api"."create_incoming_webhook"(uuid, text, text, jsonb, text, text, text) to authenticated, service_role;
+revoke execute
+  on function "api"."list_incoming_webhooks"(uuid, text, text, integer, uuid, boolean)
+  from public, anon;
 
-create or replace function "api"."rotate_incoming_webhook"(endpoint uuid, rotate_secret boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rotate_incoming_webhook"($1, $2) $$;
+grant execute
+  on function "api"."list_incoming_webhooks"(uuid, text, text, integer, uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."create_incoming_webhook" (
+  tenant           uuid,
+  name             text,
+  verify           text  default 'none',
+  metadata         jsonb default '{}',
+  signature_header text  default null,
+  subject_type     text  default null,
+  subject_id       text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_incoming_webhook"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."create_incoming_webhook"(uuid, text, text, jsonb, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."create_incoming_webhook"(uuid, text, text, jsonb, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."rotate_incoming_webhook" (
+  endpoint      uuid,
+  rotate_secret boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rotate_incoming_webhook"($1, $2) $$;
+
 revoke execute on function "api"."rotate_incoming_webhook"(uuid, boolean) from public, anon;
-grant execute on function "api"."rotate_incoming_webhook"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."rotate_incoming_webhook_secret"(endpoint uuid, grace interval default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rotate_incoming_webhook_secret"($1, $2) $$;
+grant execute
+  on function "api"."rotate_incoming_webhook"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."rotate_incoming_webhook_secret" (
+  endpoint uuid,
+  grace    interval default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rotate_incoming_webhook_secret"($1, $2) $$;
+
 revoke execute on function "api"."rotate_incoming_webhook_secret"(uuid, interval) from public, anon;
-grant execute on function "api"."rotate_incoming_webhook_secret"(uuid, interval) to authenticated, service_role;
 
-create or replace function "api"."update_incoming_webhook"(endpoint uuid, name text default null, metadata jsonb default null, verify text default null, signature_header text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_incoming_webhook"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."update_incoming_webhook"(uuid, text, jsonb, text, text) from public, anon;
-grant execute on function "api"."update_incoming_webhook"(uuid, text, jsonb, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."rotate_incoming_webhook_secret"(uuid, interval)
+  to authenticated, service_role;
 
-create or replace function "api"."set_incoming_webhook_enabled"(endpoint uuid, enabled boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_incoming_webhook_enabled"($1, $2) $$;
+create or replace function "api"."update_incoming_webhook" (
+  endpoint         uuid,
+  name             text  default null,
+  metadata         jsonb default null,
+  verify           text  default null,
+  signature_header text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_incoming_webhook"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."update_incoming_webhook"(uuid, text, jsonb, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."update_incoming_webhook"(uuid, text, jsonb, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."set_incoming_webhook_enabled" (
+  endpoint uuid,
+  enabled  boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_incoming_webhook_enabled"($1, $2) $$;
+
 revoke execute on function "api"."set_incoming_webhook_enabled"(uuid, boolean) from public, anon;
-grant execute on function "api"."set_incoming_webhook_enabled"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."delete_incoming_webhook"(endpoint uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_incoming_webhook"($1) $$;
+grant execute
+  on function "api"."set_incoming_webhook_enabled"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_incoming_webhook" (
+  endpoint uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_incoming_webhook"($1) $$;
+
 revoke execute on function "api"."delete_incoming_webhook"(uuid) from public, anon;
+
 grant execute on function "api"."delete_incoming_webhook"(uuid) to authenticated, service_role;
 
-create or replace function "api"."incoming_webhook_by_token"(token text)
-returns table (id uuid, tenant text, enabled boolean, verify text, secret text, signature_header text, max_body_bytes integer, previous_secret text, metadata jsonb)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."incoming_webhook_by_token"($1) $$;
+create or replace function "api"."incoming_webhook_by_token" (
+  token text
+)
+  RETURNS TABLE (
+    id               uuid,
+    tenant           text,
+    enabled          boolean,
+    verify           text,
+    secret           text,
+    signature_header text,
+    max_body_bytes   integer,
+    previous_secret  text,
+    metadata         jsonb
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."incoming_webhook_by_token"($1) $$;
+
 revoke execute on function "api"."incoming_webhook_by_token"(text) from public, anon, authenticated;
+
 grant execute on function "api"."incoming_webhook_by_token"(text) to service_role;
 
-create or replace function "api"."record_incoming_webhook"(endpoint uuid, status integer)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_incoming_webhook"($1, $2) $$;
-revoke execute on function "api"."record_incoming_webhook"(uuid, integer) from public, anon, authenticated;
+create or replace function "api"."record_incoming_webhook" (
+  endpoint uuid,
+  status   integer
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_incoming_webhook"($1, $2) $$;
+
+revoke execute
+  on function "api"."record_incoming_webhook"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."record_incoming_webhook"(uuid, integer) to service_role;

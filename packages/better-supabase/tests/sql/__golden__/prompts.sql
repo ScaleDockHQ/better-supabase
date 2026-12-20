@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
--- @bsb-hash sha256:71747bbc9dbdd8ea7e1d366c56fd6d28bdede2b4b6e2180a897539c007a50c07
+-- @bsb-hash sha256:f8c08df7e3d403b440d478897a057b1ee307f894ff24a599fb4a97dd7698fc17
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -292,8 +292,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -329,8 +350,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -361,8 +403,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -393,8 +456,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -425,8 +509,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -457,8 +562,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
@@ -489,10 +615,37 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
       limit v_limit + 1
     ) x
@@ -521,8 +674,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
@@ -553,10 +727,37 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          x.version_count <= (v_after ->> 0)::bigint
+          and (
+            (x.version_count < (v_after ->> 0)::bigint)
+            or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by x.version_count desc, x.name asc
       limit v_limit + 1
     ) x
@@ -580,8 +781,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -611,7 +833,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
--- @bsb-hash sha256:1ae167c5298e770447a3b9fbb3dc9bdc229e480bc4f17498b3e4ac7755047394
+-- @bsb-hash sha256:c693d33c9d5ea60dccb17f4a45da01906e4eb138d9259842eaebdf593d52178a
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -687,7 +909,14 @@ begin
         "version" = excluded."version",
         "updated_at" = now();
       if v_previous is distinct from v_label_version then
-        perform "better_supabase".emit_event('prompt_label.changed', jsonb_build_object('organizationId', create_prompt_version.tenant::text, 'name', create_prompt_version.name, 'label', create_prompt_version.label, 'version', v_label_version, 'previousVersion', v_previous, 'actorId', create_prompt_version.actor::text), 'prompts/' || create_prompt_version.name, (create_prompt_version.tenant)::text, null, 'better-supabase/prompts');
+        perform "better_supabase".emit_event(
+            'prompt_label.changed',
+            jsonb_build_object('organizationId', create_prompt_version.tenant::text, 'name', create_prompt_version.name, 'label', create_prompt_version.label, 'version', v_label_version, 'previousVersion', v_previous, 'actorId', create_prompt_version.actor::text),
+            'prompts/' || create_prompt_version.name,
+            (create_prompt_version.tenant)::text,
+            null,
+            'better-supabase/prompts'
+          );
           perform better_supabase.audit_event(
             event_type => 'prompt_label.changed',
             category => 'configuration',
@@ -777,7 +1006,14 @@ begin
     "version" = excluded."version",
     "updated_at" = now();
   if v_previous is distinct from v_label_version then
-    perform "better_supabase".emit_event('prompt_label.changed', jsonb_build_object('organizationId', set_prompt_label.tenant::text, 'name', set_prompt_label.name, 'label', set_prompt_label.label, 'version', v_label_version, 'previousVersion', v_previous, 'actorId', set_prompt_label.actor::text), 'prompts/' || set_prompt_label.name, (set_prompt_label.tenant)::text, null, 'better-supabase/prompts');
+    perform "better_supabase".emit_event(
+        'prompt_label.changed',
+        jsonb_build_object('organizationId', set_prompt_label.tenant::text, 'name', set_prompt_label.name, 'label', set_prompt_label.label, 'version', v_label_version, 'previousVersion', v_previous, 'actorId', set_prompt_label.actor::text),
+        'prompts/' || set_prompt_label.name,
+        (set_prompt_label.tenant)::text,
+        null,
+        'better-supabase/prompts'
+      );
       perform better_supabase.audit_event(
         event_type => 'prompt_label.changed',
         category => 'configuration',
@@ -922,8 +1158,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -959,8 +1216,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -991,8 +1269,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -1023,8 +1322,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -1055,8 +1375,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -1087,8 +1428,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
@@ -1119,10 +1481,37 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
       limit v_limit + 1
     ) x
@@ -1151,8 +1540,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
@@ -1183,10 +1593,37 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          x.version_count <= (v_after ->> 0)::bigint
+          and (
+            (x.version_count < (v_after ->> 0)::bigint)
+            or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by x.version_count desc, x.name asc
       limit v_limit + 1
     ) x
@@ -1210,8 +1647,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1245,7 +1703,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
--- @bsb-hash sha256:c749d43487727cc07af709faca475b6ca74483cb7860e8af34efb0c11406f178
+-- @bsb-hash sha256:cdb73295d6633dbee7c8e146bf39f181fa64af7f8f5417e8dc57c10253e22ef5
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1541,8 +1999,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1578,8 +2057,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -1610,8 +2110,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -1642,8 +2163,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -1674,8 +2216,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -1706,8 +2269,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
@@ -1738,10 +2322,37 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
       limit v_limit + 1
     ) x
@@ -1770,8 +2381,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
@@ -1802,10 +2434,37 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          x.version_count <= (v_after ->> 0)::bigint
+          and (
+            (x.version_count < (v_after ->> 0)::bigint)
+            or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by x.version_count desc, x.name asc
       limit v_limit + 1
     ) x
@@ -1829,8 +2488,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1860,7 +2540,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
--- @bsb-hash sha256:5a54ca64509202d17bdb0140fd68c4befcd2792460fdc6c7e721caeae566b1df
+-- @bsb-hash sha256:1dc3c5c2fff31faf7f182fc241664ac7ce579fd66bde72f1cc3fea54a24d4360
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2151,8 +2831,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2188,8 +2889,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -2220,8 +2942,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -2252,8 +2995,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -2284,8 +3048,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -2316,8 +3101,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
@@ -2348,10 +3154,37 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
       limit v_limit + 1
     ) x
@@ -2380,8 +3213,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
@@ -2412,10 +3266,37 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          x.version_count <= (v_after ->> 0)::bigint
+          and (
+            (x.version_count < (v_after ->> 0)::bigint)
+            or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by x.version_count desc, x.name asc
       limit v_limit + 1
     ) x
@@ -2439,8 +3320,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2532,7 +3434,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
--- @bsb-hash sha256:9044e2e0dd32a5df6e7afb94a79a1f6e728dc233533677cc6890a54528090b10
+-- @bsb-hash sha256:415e00adddcff07de4ebfc6bd7e2129e1c9f8344823934b8533661d5fac555fc
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2820,8 +3722,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2857,8 +3780,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -2889,8 +3833,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -2921,8 +3886,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -2953,8 +3939,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -2985,8 +3992,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
@@ -3017,10 +4045,37 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
       limit v_limit + 1
     ) x
@@ -3049,8 +4104,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
@@ -3081,10 +4157,37 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          x.version_count <= (v_after ->> 0)::bigint
+          and (
+            (x.version_count < (v_after ->> 0)::bigint)
+            or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by x.version_count desc, x.name asc
       limit v_limit + 1
     ) x
@@ -3108,8 +4211,29 @@ begin
     where coalesce(g."tenant_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3139,7 +4263,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
--- @bsb-hash sha256:d9b0142c0f6e37369426200a95ddd02fb11707b9053eb3a04fabc734425d380b
+-- @bsb-hash sha256:3890b5f34885b0f233fa3cf54e53c5a5ca229c2f39b096bab70f424c31520a6f
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3430,8 +4554,29 @@ begin
     where coalesce(g."org_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3467,8 +4612,29 @@ begin
     where coalesce(g."org_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -3499,8 +4665,29 @@ begin
     where coalesce(g."org_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -3531,8 +4718,29 @@ begin
     where coalesce(g."org_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
@@ -3563,8 +4771,29 @@ begin
     where coalesce(g."org_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
@@ -3595,8 +4824,29 @@ begin
     where coalesce(g."org_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
@@ -3627,10 +4877,37 @@ begin
     where coalesce(g."org_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
       limit v_limit + 1
     ) x
@@ -3659,8 +4936,29 @@ begin
     where coalesce(g."org_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
@@ -3691,10 +4989,37 @@ begin
     where coalesce(g."org_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
-        and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
+        and (v_after is null or (
+          x.version_count <= (v_after ->> 0)::bigint
+          and (
+            (x.version_count < (v_after ->> 0)::bigint)
+            or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text)
+          )
+        ))
       order by x.version_count desc, x.name asc
       limit v_limit + 1
     ) x
@@ -3718,8 +5043,29 @@ begin
     where coalesce(g."org_id"::text, '') = coalesce(page_prompts.tenant::text, '')
     group by g."name"
   ) x
-      where (not (v_filters -> 'name' is not null and jsonb_typeof(v_filters -> 'name') <> 'null' and not (jsonb_typeof(v_filters -> 'name') = 'array' and jsonb_array_length(v_filters -> 'name') = 0)) or (x.name)::text = any((case when jsonb_typeof(v_filters -> 'name') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'name')) else array[v_filters ->> 'name'] end)::text[]))
-        and (not (v_filters -> 'label' is not null and jsonb_typeof(v_filters -> 'label') <> 'null' and not (jsonb_typeof(v_filters -> 'label') = 'array' and jsonb_array_length(v_filters -> 'label') = 0)) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
+      where (
+      not (
+        v_filters -> 'name' is not null
+        and jsonb_typeof(v_filters -> 'name') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'name') = 'array'
+          and jsonb_array_length(v_filters -> 'name') = 0
+        )
+      )
+      or (x.name)::text = any((case
+        when jsonb_typeof(v_filters -> 'name') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'name'))
+        else array[v_filters ->> 'name']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'label' is not null
+        and jsonb_typeof(v_filters -> 'label') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'label') = 'array'
+          and jsonb_array_length(v_filters -> 'label') = 0
+        )
+      ) or x.labels ?| (case when jsonb_typeof(v_filters -> 'label') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'label')) else array[v_filters ->> 'label'] end))
         and (v_search is null or x.name ilike v_search)
       limit v_total_cap + 1
     ) c;

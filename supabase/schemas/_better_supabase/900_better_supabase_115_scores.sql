@@ -1,98 +1,146 @@
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:0b11b87a13a8d881b89ef0b02a790c1c4bc91a5e5bfc7e595218222d1bf47ac2
+-- @bsb-hash sha256:8f2fb80d16fead217864d33ce508ce30739146698edfc22da91f1b7b5d74114d
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."score_models" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
   -- lead, health, or the app's own key.
-  "key" text not null constraint bsb_score_models_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "name" text not null constraint bsb_score_models_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_score_models_description_check check ("description" is null or length("description") <= 2000),
-  "subject_type" text not null constraint bsb_score_models_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "key" text not null constraint bsb_score_models_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "name"         text        not null constraint bsb_score_models_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description"  text        constraint bsb_score_models_description_check
+    check ("description" is null or length("description") <= 2000),
+  "subject_type" text        not null constraint bsb_score_models_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
   -- [{ id, label, conditions, points }]: a filter tree over the rules field
   -- catalog and the points a match adds.
-  "rules" jsonb not null default '[]'::jsonb constraint bsb_score_models_rules_check check (jsonb_typeof("rules") = 'array'),
+  "rules" jsonb not null default '[]'::jsonb constraint bsb_score_models_rules_check
+    check (jsonb_typeof("rules") = 'array'),
   -- [{ id, label, source, field, weight, cap }]: a number times its weight.
-  "metrics" jsonb not null default '[]'::jsonb constraint bsb_score_models_metrics_check check (jsonb_typeof("metrics") = 'array'),
+  "metrics" jsonb not null default '[]'::jsonb constraint bsb_score_models_metrics_check
+    check (jsonb_typeof("metrics") = 'array'),
   -- [{ label, min }], highest min first: the first band the score reaches.
-  "bands" jsonb not null default '[]'::jsonb constraint bsb_score_models_bands_check check (jsonb_typeof("bands") = 'array'),
-  "enabled" boolean not null default true,
-  "version" integer not null default 1,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  "archived_at" timestamptz,
+  "bands" jsonb not null default '[]'::jsonb constraint bsb_score_models_bands_check
+    check (jsonb_typeof("bands") = 'array'),
+  "enabled"      boolean     not null default true,
+  "version"      integer     not null default 1,
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
+  "archived_at"  timestamptz,
   unique ("tenant_id", "key")
 );
-create index "score_models_subject_idx" on "better_supabase"."score_models" ("tenant_id", "subject_type");
+
+create index "score_models_subject_idx"
+  on "better_supabase"."score_models" ("tenant_id", "subject_type");
 
 create table "better_supabase"."score_model_versions" (
-  "model_id" uuid not null references "better_supabase"."score_models" ("id") on delete cascade,
-  "version" integer not null,
-  "tenant_id" uuid not null,
-  "rules" jsonb not null default '[]'::jsonb constraint bsb_score_model_versions_rules_check check (jsonb_typeof("rules") = 'array'),
-  "metrics" jsonb not null default '[]'::jsonb constraint bsb_score_model_versions_metrics_check check (jsonb_typeof("metrics") = 'array'),
-  "bands" jsonb not null default '[]'::jsonb constraint bsb_score_model_versions_bands_check check (jsonb_typeof("bands") = 'array'),
-  "saved_by" uuid,
-  "saved_at" timestamptz not null default now(),
+  "model_id"  uuid        not null references "better_supabase"."score_models" ("id")
+    on delete cascade,
+  "version"   integer     not null,
+  "tenant_id" uuid        not null,
+  "rules"     jsonb       not null default '[]'::jsonb
+    constraint bsb_score_model_versions_rules_check check (jsonb_typeof("rules") = 'array'),
+  "metrics"   jsonb       not null default '[]'::jsonb
+    constraint bsb_score_model_versions_metrics_check check (jsonb_typeof("metrics") = 'array'),
+  "bands"     jsonb       not null default '[]'::jsonb
+    constraint bsb_score_model_versions_bands_check check (jsonb_typeof("bands") = 'array'),
+  "saved_by"  uuid,
+  "saved_at"  timestamptz not null default now(),
   primary key ("model_id", "version")
 );
 
 create table "better_supabase"."scores" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "model_id" uuid not null references "better_supabase"."score_models" ("id") on delete cascade,
-  "model_version" integer not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "score" numeric not null,
-  "band" text,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "model_id"      uuid        not null references "better_supabase"."score_models" ("id")
+    on delete cascade,
+  "model_version" integer     not null,
+  "subject_type"  text        not null,
+  "subject_id"    text        not null,
+  "score"         numeric     not null,
+  "band"          text,
   -- { rules: [{ id, label, matched, points }], metrics: [{ id, label, value, points }] }
-  "breakdown" jsonb not null default '{}'::jsonb constraint bsb_scores_breakdown_check check (jsonb_typeof("breakdown") = 'object'),
-  "is_current" boolean not null default true,
-  "computed_at" timestamptz not null default now()
+  "breakdown" jsonb not null default '{}'::jsonb constraint bsb_scores_breakdown_check
+    check (jsonb_typeof("breakdown") = 'object'),
+  "is_current"    boolean     not null default true,
+  "computed_at"   timestamptz not null default now()
 );
-create unique index "scores_current_idx" on "better_supabase"."scores" ("model_id", "subject_type", "subject_id") where "is_current";
-create index "scores_rank_idx" on "better_supabase"."scores" ("tenant_id", "model_id", "score" desc) where "is_current";
-create index "scores_subject_idx" on "better_supabase"."scores" ("tenant_id", "subject_type", "subject_id") where "is_current";
-create index "scores_history_idx" on "better_supabase"."scores" ("model_id", "subject_type", "subject_id", "computed_at" desc);
 
-alter table "better_supabase"."score_models" enable row level security;
+create unique index "scores_current_idx"
+  on "better_supabase"."scores" ("model_id", "subject_type", "subject_id")
+  where "is_current";
+
+create index "scores_rank_idx" on "better_supabase"."scores" ("tenant_id", "model_id", "score" desc)
+  where "is_current";
+
+create index "scores_subject_idx"
+  on "better_supabase"."scores" ("tenant_id", "subject_type", "subject_id")
+  where "is_current";
+
+create index "scores_history_idx"
+  on "better_supabase"."scores" ("model_id", "subject_type", "subject_id", "computed_at" desc);
+
+alter table "better_supabase"."score_models"
+  enable row level security;
+
 revoke all on "better_supabase"."score_models" from public, anon, authenticated;
+
 grant select on "better_supabase"."score_models" to authenticated;
+
 grant all on "better_supabase"."score_models" to service_role;
+
 create policy bsb_score_models_read on "better_supabase"."score_models"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.read'))));
-alter table "better_supabase"."score_model_versions" enable row level security;
+
+alter table "better_supabase"."score_model_versions"
+  enable row level security;
+
 revoke all on "better_supabase"."score_model_versions" from public, anon, authenticated;
+
 grant select on "better_supabase"."score_model_versions" to authenticated;
+
 grant all on "better_supabase"."score_model_versions" to service_role;
+
 create policy bsb_score_model_versions_read on "better_supabase"."score_model_versions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.read'))));
-alter table "better_supabase"."scores" enable row level security;
+
+alter table "better_supabase"."scores"
+  enable row level security;
+
 revoke all on "better_supabase"."scores" from public, anon, authenticated;
+
 grant select on "better_supabase"."scores" to authenticated;
+
 grant all on "better_supabase"."scores" to service_role;
+
 create policy bsb_scores_read on "better_supabase"."scores"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.read'))));
 
 -- Creates or changes a score model. model is { id?, version?, key, name,
 -- description, subjectType, rules, metrics, bands, enabled }; keys left out
 -- keep their value. Every change saves a new version. version, when given,
 -- must be the stored one.
-create or replace function "better_supabase"."upsert_score_model"(tenant uuid, model jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_score_model" (
+  tenant uuid,
+  model  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -222,7 +270,14 @@ begin
   values (v_row."id", v_row."version", v_row."tenant_id", v_row."rules", v_row."metrics", v_row."bands", auth.uid())
   on conflict do nothing;
   if v_old."id" is null then
-    perform "better_supabase".emit_event('score_model.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'subjectType', v_row."subject_type", 'version', v_row."version"), 'score-models/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/scores');
+    perform "better_supabase".emit_event(
+    'score_model.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'subjectType', v_row."subject_type", 'version', v_row."version"),
+    'score-models/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/scores'
+  );
   perform better_supabase.audit_event(
     event_type => 'score_model.created',
     category => 'data',
@@ -234,7 +289,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'subjectType', v_row."subject_type", 'version', v_row."version")
   );
   else
-    perform "better_supabase".emit_event('score_model.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'subjectType', v_row."subject_type", 'version', v_row."version"), 'score-models/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/scores');
+    perform "better_supabase".emit_event(
+    'score_model.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'subjectType', v_row."subject_type", 'version', v_row."version"),
+    'score-models/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/scores'
+  );
   perform better_supabase.audit_event(
     event_type => 'score_model.updated',
     category => 'data',
@@ -249,19 +311,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'description', v_row."description", 'subjectType', v_row."subject_type", 'rules', v_row."rules", 'metrics', v_row."metrics", 'bands', v_row."bands", 'enabled', v_row."enabled", 'version', v_row."version", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_score_model"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_score_model"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_score_model"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- An organization's score models, by key, for one subject type when given.
 -- Archived models stay out unless include_archived is true.
 
-create or replace function "better_supabase"."list_score_models"(tenant uuid, subject_type text default null, include_archived boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_score_models" (
+  tenant           uuid,
+  subject_type     text    default null,
+  include_archived boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_score_models.tenant, 'scores.read'), false)) then
     raise exception 'not allowed to read scores' using errcode = '42501', hint = 'SCORES_FORBIDDEN';
@@ -275,21 +345,30 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_score_models"(uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."list_score_models"(uuid, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_score_models"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_score_models"(uuid, text, boolean)
+  to authenticated, service_role;
 
 -- The organization's score models as a keyset page, by name (ADR 1077). Needs
 -- scores.read. filters is { subjectType, enabled (each a value or a list),
 -- archived (["true"] lists the archived ones), search (name, key), sort (name,
 -- key, version), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
-create or replace function "better_supabase"."page_score_models"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_score_models" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_score_models.filters, '{}'::jsonb);
@@ -323,9 +402,58 @@ begin
       select (case v_facet when 'subjectType' then (x."subject_type")::text when 'enabled' then (x."enabled"::text)::text end) as v
       from "better_supabase"."score_models" x
       where x."tenant_id" = page_score_models.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -341,9 +469,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."score_models" x
       where x."tenant_id" = page_score_models.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -368,9 +545,58 @@ begin
     from (
       select * from "better_supabase"."score_models" x
       where x."tenant_id" = page_score_models.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
@@ -390,11 +616,66 @@ begin
     from (
       select * from "better_supabase"."score_models" x
       where x."tenant_id" = page_score_models.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."key" <= (v_after ->> 0)::text
+          and (
+            (x."key" < (v_after ->> 0)::text)
+            or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."key" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -412,9 +693,58 @@ begin
     from (
       select * from "better_supabase"."score_models" x
       where x."tenant_id" = page_score_models.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -434,11 +764,66 @@ begin
     from (
       select * from "better_supabase"."score_models" x
       where x."tenant_id" = page_score_models.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -456,9 +841,58 @@ begin
     from (
       select * from "better_supabase"."score_models" x
       where x."tenant_id" = page_score_models.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
@@ -478,11 +912,66 @@ begin
     from (
       select * from "better_supabase"."score_models" x
       where x."tenant_id" = page_score_models.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."key" <= (v_after ->> 0)::text
+          and (
+            (x."key" < (v_after ->> 0)::text)
+            or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."key" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -500,9 +989,58 @@ begin
     from (
       select * from "better_supabase"."score_models" x
       where x."tenant_id" = page_score_models.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" asc, x."id" asc
@@ -522,11 +1060,66 @@ begin
     from (
       select * from "better_supabase"."score_models" x
       where x."tenant_id" = page_score_models.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."version" <= (v_after ->> 0)::integer and ((x."version" < (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."version" <= (v_after ->> 0)::integer
+          and (
+            (x."version" < (v_after ->> 0)::integer)
+            or (x."version" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."version" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -539,9 +1132,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."score_models" x
       where x."tenant_id" = page_score_models.tenant
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -551,17 +1193,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_score_models"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_score_models"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_score_models"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One score model with its saved versions, or null when the caller can't read it.
-create or replace function "better_supabase"."get_score_model"(model_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_score_model" (
+  model_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."score_models";
 begin
@@ -575,17 +1223,20 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_score_model"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_score_model"(uuid) to authenticated, service_role;
 
-
 -- Archives a score model: it leaves the lists, subject_scores and top_scores, and compute_score refuses it. Its versions and scores stay. Needs scores.manage; archiving an archived model returns it unchanged.
-create or replace function "better_supabase"."archive_score_model"(model_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_score_model" (
+  model_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."score_models";
 begin
@@ -608,7 +1259,14 @@ begin
   update "better_supabase"."score_models" x set "archived_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('score_model.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'subjectType', v_row."subject_type", 'version', v_row."version"), 'score-models/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/scores');
+  perform "better_supabase".emit_event(
+    'score_model.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'subjectType', v_row."subject_type", 'version', v_row."version"),
+    'score-models/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/scores'
+  );
   perform better_supabase.audit_event(
     event_type => 'score_model.archived',
     category => 'data',
@@ -622,16 +1280,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'description', v_row."description", 'subjectType', v_row."subject_type", 'rules', v_row."rules", 'metrics', v_row."metrics", 'bands', v_row."bands", 'enabled', v_row."enabled", 'version', v_row."version", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_score_model"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_score_model"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_score_model"(uuid)
+  to authenticated, service_role;
 
 -- Restores an archived score model; it keeps its enabled flag. Needs scores.manage; restoring one that is not archived returns it unchanged.
-create or replace function "better_supabase"."restore_score_model"(model_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_score_model" (
+  model_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."score_models";
 begin
@@ -654,7 +1318,14 @@ begin
   update "better_supabase"."score_models" x set "archived_at" = null, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('score_model.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'subjectType', v_row."subject_type", 'version', v_row."version"), 'score-models/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/scores');
+  perform "better_supabase".emit_event(
+    'score_model.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'subjectType', v_row."subject_type", 'version', v_row."version"),
+    'score-models/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/scores'
+  );
   perform better_supabase.audit_event(
     event_type => 'score_model.restored',
     category => 'data',
@@ -668,19 +1339,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'description', v_row."description", 'subjectType', v_row."subject_type", 'rules', v_row."rules", 'metrics', v_row."metrics", 'bands', v_row."bands", 'enabled', v_row."enabled", 'version', v_row."version", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_score_model"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_score_model"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_score_model"(uuid)
+  to authenticated, service_role;
 
 -- Removes a score model with its versions and scores for good; false when
 -- there is none. Archive keeps them. permissions.purge gates it, falling back
 -- to manage.
 
-create or replace function "better_supabase"."purge_score_model"(model_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_score_model" (
+  model_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."score_models";
 begin
@@ -698,7 +1375,14 @@ begin
     raise exception 'not allowed to purge score models' using errcode = '42501', hint = 'SCORES_FORBIDDEN';
   end if;
   delete from "better_supabase"."score_models" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('score_model.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'subjectType', v_row."subject_type", 'version', v_row."version"), 'score-models/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/scores');
+  perform "better_supabase".emit_event(
+    'score_model.purged',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'subjectType', v_row."subject_type", 'version', v_row."version"),
+    'score-models/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/scores'
+  );
   perform better_supabase.audit_event(
     event_type => 'score_model.purged',
     category => 'data',
@@ -712,7 +1396,9 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_score_model"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_score_model"(uuid) to authenticated, service_role;
 
 -- Scores a subject with an enabled model. subject holds the record's fields
@@ -722,12 +1408,19 @@ grant execute on function "better_supabase"."purge_score_model"(uuid) to authent
 -- from the current one (or comes from a newer model version) is saved as the
 -- new current score and emits score.changed; otherwise the current one is
 -- returned.
-create or replace function "better_supabase"."compute_score"(tenant uuid, model_key text, subject_type text, subject_id text, subject jsonb, time_zone text default 'UTC')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."compute_score" (
+  tenant       uuid,
+  model_key    text,
+  subject_type text,
+  subject_id   text,
+  subject      jsonb,
+  time_zone    text  default 'UTC'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_model "better_supabase"."score_models";
@@ -807,21 +1500,38 @@ begin
   insert into "better_supabase"."scores" ("tenant_id", "model_id", "model_version", "subject_type", "subject_id", "score", "band", "breakdown", "computed_at")
   values (compute_score.tenant, v_model."id", v_model."version", compute_score.subject_type, compute_score.subject_id, v_total, v_band, v_breakdown, clock_timestamp())
   returning * into v_row;
-  perform "better_supabase".emit_event('score.changed', jsonb_build_object('organizationId', v_row."tenant_id", 'modelId', v_row."model_id", 'modelKey', v_model."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'score', v_row."score", 'previousScore', v_current."score", 'band', v_row."band", 'previousBand', v_current."band"), 'scores/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/scores');
+  perform "better_supabase".emit_event(
+    'score.changed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'modelId', v_row."model_id", 'modelKey', v_model."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'score', v_row."score", 'previousScore', v_current."score", 'band', v_row."band", 'previousBand', v_current."band"),
+    'scores/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/scores'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'modelId', v_row."model_id", 'modelKey', v_model."key", 'modelVersion', v_row."model_version", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'score', v_row."score", 'band', v_row."band", 'breakdown', v_row."breakdown", 'current', v_row."is_current", 'computedAt', v_row."computed_at") || jsonb_build_object('changed', true);
 end;
 $$;
-revoke execute on function "better_supabase"."compute_score"(uuid, text, text, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."compute_score"(uuid, text, text, text, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."compute_score"(uuid, text, text, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."compute_score"(uuid, text, text, text, jsonb, text)
+  to authenticated, service_role;
 
 -- A subject's current scores, one per model, by model key.
-create or replace function "better_supabase"."subject_scores"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subject_scores" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', subject_scores.tenant, 'scores.read'), false)) then
     raise exception 'not allowed to read scores' using errcode = '42501', hint = 'SCORES_FORBIDDEN';
@@ -835,17 +1545,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."subject_scores"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."subject_scores"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."subject_scores"(uuid, text, text)
+  to authenticated, service_role;
 
 -- A subject's scores under one model, newest first.
-create or replace function "better_supabase"."score_history"(tenant uuid, model_key text, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."score_history" (
+  tenant       uuid,
+  model_key    text,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', score_history.tenant, 'scores.read'), false)) then
     raise exception 'not allowed to read scores' using errcode = '42501', hint = 'SCORES_FORBIDDEN';
@@ -863,18 +1583,30 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."score_history"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."score_history"(uuid, text, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."score_history"(uuid, text, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."score_history"(uuid, text, text, text, integer)
+  to authenticated, service_role;
 
 -- The highest current scores under one model, in one band or from a minimum
 -- score when given.
-create or replace function "better_supabase"."top_scores"(tenant uuid, model_key text, band text default null, min_score numeric default null, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."top_scores" (
+  tenant    uuid,
+  model_key text,
+  band      text    default null,
+  min_score numeric default null,
+  page_size integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', top_scores.tenant, 'scores.read'), false)) then
     raise exception 'not allowed to read scores' using errcode = '42501', hint = 'SCORES_FORBIDDEN';
@@ -894,178 +1626,303 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."top_scores"(uuid, text, text, numeric, integer) from public, anon;
-grant execute on function "better_supabase"."top_scores"(uuid, text, text, numeric, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."top_scores"(uuid, text, text, numeric, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."top_scores"(uuid, text, text, numeric, integer)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."score_models" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."score_models"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."score_models" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."score_models"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."score_models" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."score_models"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."score_models" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."score_models"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."score_model_versions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."score_model_versions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."score_model_versions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."score_model_versions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."score_model_versions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."score_model_versions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."score_model_versions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."score_model_versions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."scores" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."scores"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."scores" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."scores"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."scores" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."scores"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."scores"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("tenant_id");
+create index "score_model_versions_tenant_idx"
+  on "better_supabase"."score_model_versions" ("tenant_id");
+
 create index "scores_tenant_idx" on "better_supabase"."scores" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."score_models"
+create trigger bsb_updated_at
+  before update on "better_supabase"."score_models"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.score_models deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"score_model","event_prefix":"score_model","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.score_models deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"score_model","event_prefix":"score_model","archive_column":"archived_at"}');
 
 -- blocks.scores.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_score_model"(tenant uuid, model jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_score_model"($1, $2) $$;
+create or replace function "api"."upsert_score_model" (
+  tenant uuid,
+  model  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_score_model"($1, $2) $$;
+
 revoke execute on function "api"."upsert_score_model"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_score_model"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_score_models"(tenant uuid, subject_type text default null, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_score_models"($1, $2, $3) $$;
-revoke execute on function "api"."list_score_models"(uuid, text, boolean) from public, anon;
-grant execute on function "api"."list_score_models"(uuid, text, boolean) to authenticated, service_role;
+create or replace function "api"."list_score_models" (
+  tenant           uuid,
+  subject_type     text    default null,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_score_models"($1, $2, $3) $$;
 
-create or replace function "api"."page_score_models"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_score_models"($1, $2) $$;
+revoke execute on function "api"."list_score_models"(uuid, text, boolean) from public, anon;
+
+grant execute
+  on function "api"."list_score_models"(uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."page_score_models" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_score_models"($1, $2) $$;
+
 revoke execute on function "api"."page_score_models"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_score_models"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_score_model"(model_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_score_model"($1) $$;
+create or replace function "api"."get_score_model" (
+  model_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_score_model"($1) $$;
+
 revoke execute on function "api"."get_score_model"(uuid) from public, anon;
+
 grant execute on function "api"."get_score_model"(uuid) to authenticated, service_role;
 
-create or replace function "api"."archive_score_model"(model_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_score_model"($1) $$;
+create or replace function "api"."archive_score_model" (
+  model_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_score_model"($1) $$;
+
 revoke execute on function "api"."archive_score_model"(uuid) from public, anon;
+
 grant execute on function "api"."archive_score_model"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_score_model"(model_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_score_model"($1) $$;
+create or replace function "api"."restore_score_model" (
+  model_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_score_model"($1) $$;
+
 revoke execute on function "api"."restore_score_model"(uuid) from public, anon;
+
 grant execute on function "api"."restore_score_model"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_score_model"(model_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_score_model"($1) $$;
+create or replace function "api"."purge_score_model" (
+  model_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_score_model"($1) $$;
+
 revoke execute on function "api"."purge_score_model"(uuid) from public, anon;
+
 grant execute on function "api"."purge_score_model"(uuid) to authenticated, service_role;
 
-create or replace function "api"."compute_score"(tenant uuid, model_key text, subject_type text, subject_id text, subject jsonb, time_zone text default 'UTC')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."compute_score"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."compute_score"(uuid, text, text, text, jsonb, text) from public, anon;
-grant execute on function "api"."compute_score"(uuid, text, text, text, jsonb, text) to authenticated, service_role;
+create or replace function "api"."compute_score" (
+  tenant       uuid,
+  model_key    text,
+  subject_type text,
+  subject_id   text,
+  subject      jsonb,
+  time_zone    text  default 'UTC'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."compute_score"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."subject_scores"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."subject_scores"($1, $2, $3) $$;
+revoke execute
+  on function "api"."compute_score"(uuid, text, text, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "api"."compute_score"(uuid, text, text, text, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."subject_scores" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."subject_scores"($1, $2, $3) $$;
+
 revoke execute on function "api"."subject_scores"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."subject_scores"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."score_history"(tenant uuid, model_key text, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."score_history"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."score_history"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "api"."score_history"(uuid, text, text, text, integer) to authenticated, service_role;
+create or replace function "api"."score_history" (
+  tenant       uuid,
+  model_key    text,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."score_history"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."top_scores"(tenant uuid, model_key text, band text default null, min_score numeric default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."top_scores"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."score_history"(uuid, text, text, text, integer) from public, anon;
+
+grant execute
+  on function "api"."score_history"(uuid, text, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."top_scores" (
+  tenant    uuid,
+  model_key text,
+  band      text    default null,
+  min_score numeric default null,
+  page_size integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."top_scores"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."top_scores"(uuid, text, text, numeric, integer) from public, anon;
-grant execute on function "api"."top_scores"(uuid, text, text, numeric, integer) to authenticated, service_role;
+
+grant execute
+  on function "api"."top_scores"(uuid, text, text, numeric, integer)
+  to authenticated, service_role;

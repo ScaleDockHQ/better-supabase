@@ -1,45 +1,58 @@
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 
 import type { ResolvedConfig } from "../../config/index.ts";
 import type { BlockSqlLayout } from "../../sql/index.ts";
+import type { StagedTaskOutcome } from "../commands/gen-stage.ts";
+import type { PlannedFile, Removal } from "../core/files.ts";
 import type { CommandResult } from "../core/io.ts";
+import type { ManifestEntry } from "../gen/manifest.ts";
 import type { Paint } from "../style.ts";
 import type { SqlFlags } from "./args.ts";
 import type { DriftKind } from "./drift.ts";
 import type { Now } from "./migrations.ts";
-import type { SqlWrite } from "./write.ts";
 
 import { moduleTopics, sameBlockFile } from "../../sql/index.ts";
-import { applyPlan, changeLines, planResult } from "../core/files.ts";
+import { commitStagedTasks } from "../commands/gen-stage.ts";
+import {
+  applyPlan,
+  changeLines,
+  HAND_EDITED,
+  handEditedError,
+  planResult,
+} from "../core/files.ts";
 import { display } from "../core/io.ts";
 import { fileDiff } from "../diff.ts";
+import { planEnablePgDelta } from "../enable-pgdelta.ts";
+import { contentHash, manifestPath } from "../gen/manifest.ts";
 import { migrationsDir, sqlPlan } from "../sql-layout.ts";
+import { readSupabaseConfig, sqlWorkflow } from "../supabase-config.ts";
 import { topicPolicyFile } from "../topic-policies.ts";
 import { classifyDrift, driftSummary } from "./drift.ts";
+import { DATA_NEXT, planExtensionsMigration } from "./migrations.ts";
 import {
   latestMigration,
   MODULES_SUFFIX,
+  planLatestMigration,
   renderModuleMigration,
   sameModuleMigration,
-  writesMigrations,
 } from "./module-migration.ts";
 import { orphanedBlockFiles } from "./orphans.ts";
 import { layoutFor } from "./providers.ts";
 import { cacheOf, renderBlocksCached } from "./render-cache.ts";
-import {
-  guardedRemoval,
-  moduleFile,
-  staleModuleTests,
-  write,
-} from "./write.ts";
+import { guardedRemoval, moduleFile, staleModuleTests } from "./write.ts";
 
-export async function syncModules(
+/**
+ * Stages SQL module files, topic policies, removals and any managed migration
+ * into a `StagedTaskPlan` so `gen` can publish them atomically alongside other
+ * artifact tasks. `--check` returns its result directly without writing.
+ */
+export async function stageSqlSync(
   config: ResolvedConfig,
   args: SqlFlags,
   paint: Paint,
   now: Now,
-): Promise<CommandResult> {
+): Promise<StagedTaskOutcome> {
   const blocks = config.blockNames;
 
   const blockLayout =
@@ -54,127 +67,322 @@ export async function syncModules(
 
   if (!hasSql && topics === undefined) {
     return {
-      code: 0,
-      output: "blocks is empty; nothing to sync.",
-      data: { blocks: [] },
+      kind: "done",
+      result: {
+        code: 0,
+        output: "blocks is empty; nothing to sync.",
+        data: { blocks: [] },
+      },
     };
   }
 
-  const migrations = await writesMigrations(config);
+  const workflow = sqlWorkflow(config, await readSupabaseConfig(config.root));
+  const migrations = workflow === "migrations";
   const sqlLayout = blockLayout ?? (await layoutFor(config, args, blocks));
+  const dryRun = args["dry-run"] === true;
 
-  if (migrations) {
-    if (args.check === true) {
-      return checkModuleMigration(config, sqlLayout, paint, topics?.contents);
-    }
-
-    const written = await write(config, args, blocks, sqlLayout, now);
-
-    return {
-      code: written.error === undefined ? 0 : 1,
-      output: written.lines.join("\n"),
-      ...(written.error === undefined
-        ? {}
-        : { error: written.error, errorCode: "file_conflict" as const }),
-      data: { blocks },
-    };
-  }
-
-  const topicsFile =
-    topics === undefined ? [] : [{ ...topics, note: "topics" }];
-
-  if (args.check !== true) {
-    const written: SqlWrite = hasSql
-      ? await write(config, args, blocks, sqlLayout, now)
-      : { lines: [] };
-
-    const lines = [...written.lines];
-
-    if (topics !== undefined) {
-      lines.push(
-        ...changeLines(
-          await applyPlan(
-            {
-              root: config.root,
-              regenerate: "better-supabase upgrade",
-              files: topicsFile,
-            },
-            { "dry-run": args["dry-run"] },
-          ),
+  if (args.check === true) {
+    if (migrations) {
+      return {
+        kind: "done",
+        result: await checkModuleMigration(
+          config,
+          sqlLayout,
+          paint,
+          topics?.contents,
         ),
-      );
+      };
     }
 
+    const rendered = await renderBlocksCached(
+      config,
+      blocks,
+      sqlLayout,
+      cacheOf(args),
+    );
+
+    const topicsFile =
+      topics === undefined ? [] : [{ ...topics, note: "topics" }];
+
+    const plan = sqlPlan(config, {
+      regenerate: "better-supabase upgrade",
+      files: [...rendered.map((file) => moduleFile(file)), ...topicsFile],
+      remove: [
+        ...new Set([
+          ...(await orphanedBlockFiles(
+            config,
+            sqlLayout,
+            new Set(rendered.map((file) => file.path)),
+          )),
+          ...(await staleModuleTests(config, blocks, sqlLayout, rendered)),
+        ]),
+      ].map((path) => guardedRemoval(path)),
+    });
+
+    const result = planResult(
+      plan,
+      await applyPlan(plan, { check: true, force: args.force === true }, paint),
+      { data: { blocks } },
+    );
+
+    if (result.errorCode !== "check_failed") {
+      return { kind: "done", result };
+    }
+
+    const kinds: Record<DriftKind, string[]> = {
+      subjects: [],
+      search: [],
+      other: [],
+    };
+
+    for (const file of rendered.filter((entry) => entry.kind !== "test")) {
+      const current = await readFile(
+        resolve(config.root, file.path),
+        "utf-8",
+      ).catch(() => undefined);
+
+      if (!sameBlockFile(current, file.contents)) {
+        kinds[classifyDrift(current, file.contents)].push(
+          display(config.root, file.path),
+        );
+      }
+    }
+
+    const summary = driftSummary(kinds);
+
     return {
-      code: written.error === undefined ? 0 : 1,
-      output: lines.join("\n"),
-      ...(written.error === undefined
-        ? {}
-        : { error: written.error, errorCode: "file_conflict" as const }),
-      data: { blocks },
+      kind: "done",
+      result:
+        summary === undefined
+          ? result
+          : {
+              ...result,
+              output: [result.output, summary].filter(Boolean).join("\n\n"),
+              data: { blocks, drift: kinds },
+            },
     };
   }
 
-  const rendered = await renderBlocksCached(
-    config,
-    blocks,
-    sqlLayout,
-    cacheOf(args),
+  const rendered = hasSql
+    ? await renderBlocksCached(config, blocks, sqlLayout, cacheOf(args))
+    : [];
+
+  const written = rendered.filter(
+    (file) => !migrations || file.kind === "test",
   );
 
-  const plan = sqlPlan(config, {
-    regenerate: "better-supabase upgrade",
-    files: [...rendered.map((file) => moduleFile(file)), ...topicsFile],
-    remove: [
-      ...new Set([
-        ...(await orphanedBlockFiles(
+  const orphans =
+    hasSql && !migrations
+      ? await orphanedBlockFiles(
           config,
           sqlLayout,
           new Set(rendered.map((file) => file.path)),
-        )),
-        ...(await staleModuleTests(config, blocks, sqlLayout, rendered)),
-      ]),
-    ].map((path) => guardedRemoval(path)),
-  });
+        )
+      : [];
 
-  const result = planResult(
-    plan,
-    await applyPlan(plan, { check: true, force: args.force === true }, paint),
-    { data: { blocks } },
+  const staleTests = hasSql
+    ? await staleModuleTests(config, blocks, sqlLayout, rendered, true)
+    : [];
+
+  const topicsPlanned: PlannedFile[] =
+    topics === undefined || migrations
+      ? []
+      : [{ ...topics, note: "topics", owner: "sql" }];
+
+  const baseFiles: PlannedFile[] = [
+    ...written.map((file) => ({ ...moduleFile(file), owner: "sql" })),
+    ...topicsPlanned,
+  ];
+
+  const removals: Removal[] = [...new Set([...orphans, ...staleTests])].map(
+    (path): Removal => {
+      const entry = guardedRemoval(path);
+
+      return typeof entry === "string"
+        ? { path: entry, owner: "sql" }
+        : { ...entry, owner: "sql" };
+    },
   );
 
-  if (result.errorCode !== "check_failed") {
-    return result;
-  }
+  const pgDelta =
+    hasSql && workflow === "pg-delta"
+      ? await planEnablePgDelta(config.root, dryRun)
+      : { lines: [] };
 
-  const kinds: Record<DriftKind, string[]> = {
-    subjects: [],
-    search: [],
-    other: [],
+  const pgDeltaFiles: PlannedFile[] =
+    pgDelta.file === undefined ? [] : [{ ...pgDelta.file, owner: "sql" }];
+
+  let migrationFile: PlannedFile | undefined;
+  let unchangedMigrationLine: string | undefined;
+
+  const planSqlMigration = async (): Promise<PlannedFile | undefined> => {
+    if (migrations) {
+      const planned = await planLatestMigration(
+        config,
+        MODULES_SUFFIX,
+        renderModuleMigration({
+          files: rendered,
+          ...(topics === undefined ? {} : { topics: topics.contents }),
+        }),
+        { now: now() },
+      );
+
+      unchangedMigrationLine = planned.unchangedLine;
+
+      return planned.file;
+    }
+
+    if (!hasSql) {
+      return undefined;
+    }
+
+    return planExtensionsMigration(config, rendered, now);
   };
 
-  for (const file of rendered.filter((entry) => entry.kind !== "test")) {
-    const current = await readFile(
-      resolve(config.root, file.path),
-      "utf-8",
-    ).catch(() => undefined);
+  migrationFile = await planSqlMigration();
 
-    if (!sameBlockFile(current, file.contents)) {
-      kinds[classifyDrift(current, file.contents)].push(
-        display(config.root, file.path),
-      );
-    }
+  const allFiles = (): PlannedFile[] => [
+    ...baseFiles,
+    ...(migrationFile === undefined ? [] : [migrationFile]),
+    ...pgDeltaFiles,
+  ];
+
+  const manifestEntries: ManifestEntry[] = [
+    ...written.map((file) => ({
+      path: manifestPath(config.root, file.path),
+      hash: contentHash(file.contents),
+      task: "sql",
+    })),
+    ...topicsPlanned.map((file) => ({
+      path: manifestPath(config.root, file.path),
+      hash: contentHash(file.contents),
+      task: "sql",
+    })),
+  ];
+
+  const sqlRoot = sqlPlan(config, {
+    regenerate: "better-supabase upgrade",
+    files: [],
+  }).root;
+
+  const allowedRoots = [
+    resolve(config.root),
+    resolve(sqlRoot),
+    ...(pgDelta.file === undefined ? [] : [dirname(pgDelta.file.path)]),
+  ];
+
+  const staged = new Map<string, string>();
+
+  for (const file of baseFiles) {
+    staged.set(resolve(config.root, file.path), file.contents);
   }
 
-  const summary = driftSummary(kinds);
+  const pgDeltaPath =
+    pgDelta.file === undefined
+      ? undefined
+      : display(config.root, pgDelta.file.path);
 
-  return summary === undefined
-    ? result
-    : {
-        ...result,
-        output: [result.output, summary].filter(Boolean).join("\n\n"),
-        data: { blocks, drift: kinds },
-      };
+  const dataPaths = new Set(
+    written
+      .filter((file) => file.kind === "data")
+      .map((file) => display(config.root, file.path)),
+  );
+
+  return {
+    kind: "plan",
+    plan: {
+      task: "sql",
+      allowedRoots,
+      files: allFiles(),
+      remove: removals,
+      manifestEntries,
+      staged,
+      ...(migrationFile === undefined
+        ? {}
+        : {
+            replanMigrations: async (): Promise<readonly PlannedFile[]> => {
+              migrationFile = await planSqlMigration();
+
+              return allFiles();
+            },
+          }),
+      finalize: (applied) => {
+        const visibleChanges =
+          pgDeltaPath === undefined
+            ? applied.changes
+            : applied.changes.filter((change) => change.file !== pgDeltaPath);
+
+        const lines = changeLines({ ...applied, changes: visibleChanges });
+
+        if (unchangedMigrationLine !== undefined) {
+          lines.push(unchangedMigrationLine);
+        }
+
+        if (!migrations && migrationFile !== undefined && !dryRun) {
+          lines.push(
+            "It creates the extensions the module schemas need, so create the schema migration after it.",
+          );
+        }
+
+        const edited = visibleChanges
+          .filter((change) => change.reason === HAND_EDITED)
+          .map((change) => change.file);
+
+        const data =
+          !dryRun &&
+          visibleChanges.some(
+            (change) =>
+              (change.outcome === "create" || change.outcome === "update") &&
+              dataPaths.has(change.file),
+          );
+
+        if (data) {
+          lines.push("", DATA_NEXT);
+        }
+
+        if (pgDelta.lines.length > 0) {
+          lines.push(...pgDelta.lines);
+        }
+
+        const error = edited.length === 0 ? undefined : handEditedError(edited);
+
+        return {
+          code: error === undefined ? 0 : 1,
+          output: lines.join("\n"),
+          ...(error === undefined
+            ? {}
+            : { error, errorCode: "file_conflict" as const }),
+          data: { blocks },
+        };
+      },
+    },
+  };
+}
+
+export async function syncModules(
+  config: ResolvedConfig,
+  args: SqlFlags,
+  paint: Paint,
+  now: Now,
+): Promise<CommandResult> {
+  const outcome = await stageSqlSync(config, args, paint, now);
+
+  if (outcome.kind === "done") {
+    return outcome.result;
+  }
+
+  const [committed] = await commitStagedTasks(
+    config,
+    [outcome.plan],
+    {
+      "dry-run": args["dry-run"] === true,
+      force: args.force === true,
+      ...(args.preserve === undefined ? {} : { preserve: [args.preserve] }),
+    },
+    paint,
+  );
+
+  return committed!.result;
 }
 
 /**

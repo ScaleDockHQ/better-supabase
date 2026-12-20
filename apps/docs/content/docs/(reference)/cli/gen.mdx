@@ -40,8 +40,14 @@ better-supabase gen --only spec,seed
 ```
 
 A listed task always runs, even when the config doesn't set it up, so a
-missing entry file fails loudly instead of being skipped. A run that writes
-stops at the first task that fails. `--check` runs every task and reports
+missing entry file fails loudly instead of being skipped. Selected artifact
+tasks (`types`, `sql`, `powersync`, `spec` and `seed`) stage their proposed
+writes and removals first, allow later tasks to read staged outputs, preflight
+the combined plan for cross-task path collisions and hand-edited files, and then
+commit every file together with `.better-supabase/gen-manifest.json`. If any
+task, write, removal or manifest update fails, the commit rolls back so
+existing files remain intact. Local `env` writes run outside that commit.
+`--check` runs every task and reports
 everything that is out of date, and leaves `env` out because it writes local
 keys rather than a committed file. With one task, the output is that task's
 own; with several, each gets a section headed by its name.
@@ -50,6 +56,19 @@ subject, search and other files (for example `Drift: 3 subject files, 2 search
 files`), so a new subject case reads differently from unrelated drift. The
 JSON output carries the same counts in `data.drift`.
 `gen --metadata` reads the schema from a document and runs no other task.
+
+### Ownership manifest
+
+`.better-supabase/gen-manifest.json` (format version 2) records every generated
+file's relative path, SHA-256 content hash and producing task (`types`, `sql`,
+`powersync`, `spec` or `seed`). Commit it with your generated files so clean
+checkouts can still identify owned outputs:
+
+- A partial `--only` run preserves entries owned by unselected tasks.
+- A file you edited by hand, a migration history file, or an unowned file in a
+  shared root is refused rather than overwritten or deleted.
+- Isolated `--out` directories stay scoped to their own output tree and never
+  touch files outside it.
 
 `gen` introspects your database with
 [`@supabase/postgrest-typegen`](https://github.com/supabase/postgrest-typegen),

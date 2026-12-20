@@ -1,42 +1,59 @@
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
--- @bsb-hash sha256:cdcc1ea527dba956ea2b38c5d166710a29121b863135f567888122ce1c549227
+-- @bsb-hash sha256:b231bf7cc2cecf6efe1b1a90539f622c35932a5f089b2aaadea641071d3243e0
 -- One action over many rows: up to a limit in one call with a result per row, and larger sets as a background run on the jobs queue that runs as the user who started it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."bulk_runs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "action" text not null,
-  "args" jsonb not null default '{}'::jsonb,
-  "ids" text[] not null,
-  "position" integer not null default 0,
-  "succeeded" integer not null default 0,
-  "failed" integer not null default 0,
-  "results" jsonb not null default '[]'::jsonb,
-  "status" text not null default 'pending' constraint bsb_bulk_runs_status_check check ("status" in ('pending', 'running', 'completed', 'failed')),
-  "created_by" uuid not null,
-  "created_at" timestamptz not null default now(),
-  "finished_at" timestamptz
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "action"       text        not null,
+  "args"         jsonb       not null default '{}'::jsonb,
+  "ids"          text[]      not null,
+  "position"     integer     not null default 0,
+  "succeeded"    integer     not null default 0,
+  "failed"       integer     not null default 0,
+  "results"      jsonb       not null default '[]'::jsonb,
+  "status"       text        not null default 'pending' constraint bsb_bulk_runs_status_check
+    check ("status" in ('pending', 'running', 'completed', 'failed')),
+  "created_by"   uuid        not null,
+  "created_at"   timestamptz not null default now(),
+  "finished_at"  timestamptz
 );
-create index bulk_runs_created_by_idx on "better_supabase"."bulk_runs" ("created_by", "created_at" desc);
+
+create index bulk_runs_created_by_idx
+  on "better_supabase"."bulk_runs" ("created_by", "created_at" desc);
+
 create index "bulk_runs_tenant_idx" on "better_supabase"."bulk_runs" ("tenant_id");
-alter table "better_supabase"."bulk_runs" enable row level security;
+
+alter table "better_supabase"."bulk_runs"
+  enable row level security;
+
 revoke all on "better_supabase"."bulk_runs" from public, anon, authenticated;
+
 grant select on "better_supabase"."bulk_runs" to authenticated;
+
 grant all on "better_supabase"."bulk_runs" to service_role;
+
 create policy bsb_bulk_runs_read on "better_supabase"."bulk_runs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("created_by" = (select auth.uid()));
 
-create or replace function "better_supabase"."bulk_row"(tenant uuid, subject_type text, subject_id text, action text, args jsonb)
-returns void
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bulk_row" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  action       text,
+  args         jsonb
+)
+  returns void
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_tag uuid;
 begin
@@ -63,15 +80,28 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."bulk_row"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."bulk_row"(uuid, text, text, text, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."bulk_apply"(tenant uuid, subject_type text, ids text[], action text, args jsonb, atomic boolean)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."bulk_row"(uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."bulk_row"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."bulk_apply" (
+  tenant       uuid,
+  subject_type text,
+  ids          text[],
+  action       text,
+  args         jsonb,
+  atomic       boolean
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_chunk text[] := coalesce(bulk_apply.ids, array[]::text[]);
   v_id text;
@@ -108,15 +138,27 @@ begin
   return jsonb_build_object('total', cardinality(v_chunk), 'succeeded', v_ok, 'failed', v_failed, 'results', v_results);
 end;
 $$;
-revoke execute on function "better_supabase"."bulk_apply"(uuid, text, text[], text, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."bulk_apply"(uuid, text, text[], text, jsonb, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."start_bulk"(tenant uuid, subject_type text, ids text[], action text, args jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."bulk_apply"(uuid, text, text[], text, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."bulk_apply"(uuid, text, text[], text, jsonb, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."start_bulk" (
+  tenant       uuid,
+  subject_type text,
+  ids          text[],
+  action       text,
+  args         jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_total integer := cardinality(coalesce(start_bulk.ids, array[]::text[]));
@@ -141,16 +183,24 @@ begin
   return jsonb_build_object('id', v_id, 'total', v_total, 'topic', 'bulk:' || v_id::text);
 end;
 $$;
-revoke execute on function "better_supabase"."start_bulk"(uuid, text, text[], text, jsonb) from public, anon;
-grant execute on function "better_supabase"."start_bulk"(uuid, text, text[], text, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."bulk_run"(run_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."start_bulk"(uuid, text, text[], text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."start_bulk"(uuid, text, text[], text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."bulk_run" (
+  run_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', r."id", 'organizationId', r."tenant_id", 'subjectType', r."subject_type",
     'action', r."action", 'status', r."status", 'total', cardinality(r."ids"),
@@ -158,17 +208,22 @@ as $$
     'results', r."results", 'createdAt', r."created_at", 'finishedAt', r."finished_at")
   from "better_supabase"."bulk_runs" r where r."id" = bulk_run.run_id;
 $$;
+
 revoke execute on function "better_supabase"."bulk_run"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."bulk_run"(uuid) to authenticated, service_role;
 
 -- Runs the next rows of a background run as the user who started it, with
 -- their claims and the authenticated role, so their permissions and policies apply.
-create or replace function "better_supabase"."bulk_step"(run_id uuid, size integer)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bulk_step" (
+  run_id uuid,
+  size   integer
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_run "better_supabase"."bulk_runs"%rowtype;
   v_role text := current_user;
@@ -230,80 +285,145 @@ begin
     perform realtime.send(jsonb_build_object('id', v_run."id", 'status', v_status, 'position', v_run."position", 'total', cardinality(v_run."ids"), 'succeeded', v_run."succeeded", 'failed', v_run."failed"), 'progress', 'bulk:' || v_run."id"::text, true);
   end if;
   if v_done then
-    perform "better_supabase".emit_event('bulk_run.completed', jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run."id", 'kind', v_run."action", 'status', v_status, 'count', cardinality(v_run."ids"), 'failed', v_run."failed"), 'bulk-runs/' || v_run."id"::text, (v_run."tenant_id")::text, null, 'better-supabase/bulk-actions');
+    perform "better_supabase".emit_event(
+    'bulk_run.completed',
+    jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run."id", 'kind', v_run."action", 'status', v_status, 'count', cardinality(v_run."ids"), 'failed', v_run."failed"),
+    'bulk-runs/' || v_run."id"::text,
+    (v_run."tenant_id")::text,
+    null,
+    'better-supabase/bulk-actions'
+  );
   end if;
   return jsonb_build_object('id', v_run."id", 'status', v_status, 'position', v_run."position", 'total', cardinality(v_run."ids"), 'succeeded', v_run."succeeded", 'failed', v_run."failed", 'done', v_done);
 end;
 $$;
-revoke execute on function "better_supabase"."bulk_step"(uuid, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."bulk_step"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."bulk_step"(uuid, integer) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."bulk_runs" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."bulk_runs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("created_by" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."bulk_runs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."bulk_runs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bulk_runs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."bulk_runs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.bulk-actions.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."bulk_row"(tenant uuid, subject_type text, subject_id text, action text, args jsonb)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bulk_row"($1, $2, $3, $4, $5) $$;
+create or replace function "api"."bulk_row" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  action       text,
+  args         jsonb
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bulk_row"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."bulk_row"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."bulk_row"(uuid, text, text, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."bulk_apply"(tenant uuid, subject_type text, ids text[], action text, args jsonb, atomic boolean)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bulk_apply"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."bulk_apply"(uuid, text, text[], text, jsonb, boolean) from public, anon;
-grant execute on function "api"."bulk_apply"(uuid, text, text[], text, jsonb, boolean) to authenticated, service_role;
+grant execute
+  on function "api"."bulk_row"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."start_bulk"(tenant uuid, subject_type text, ids text[], action text, args jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_bulk"($1, $2, $3, $4, $5) $$;
+create or replace function "api"."bulk_apply" (
+  tenant       uuid,
+  subject_type text,
+  ids          text[],
+  action       text,
+  args         jsonb,
+  atomic       boolean
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bulk_apply"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."bulk_apply"(uuid, text, text[], text, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."bulk_apply"(uuid, text, text[], text, jsonb, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."start_bulk" (
+  tenant       uuid,
+  subject_type text,
+  ids          text[],
+  action       text,
+  args         jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_bulk"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."start_bulk"(uuid, text, text[], text, jsonb) from public, anon;
-grant execute on function "api"."start_bulk"(uuid, text, text[], text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."bulk_run"(run_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bulk_run"($1) $$;
+grant execute
+  on function "api"."start_bulk"(uuid, text, text[], text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."bulk_run" (
+  run_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bulk_run"($1) $$;
+
 revoke execute on function "api"."bulk_run"(uuid) from public, anon;
+
 grant execute on function "api"."bulk_run"(uuid) to authenticated, service_role;
 
-create or replace function "api"."bulk_step"(run_id uuid, size integer)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bulk_step"($1, $2) $$;
+create or replace function "api"."bulk_step" (
+  run_id uuid,
+  size   integer
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bulk_step"($1, $2) $$;
+
 revoke execute on function "api"."bulk_step"(uuid, integer) from public, anon, authenticated;
+
 grant execute on function "api"."bulk_step"(uuid, integer) to service_role;

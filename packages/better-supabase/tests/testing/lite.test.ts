@@ -193,3 +193,80 @@ describe("createServer backend lite", BOOT, () => {
     ).toThrow('[db] driver = "postgres"');
   });
 });
+
+describe("opt-in Storage on Supabase Lite", BOOT, () => {
+  it.each(["sqlite-postgres", "pglite"] as const)(
+    "supports bucket creation, upload, download, list and remove on %s",
+    async (driver) => {
+      await using stack = await liteStack({
+        driver,
+        storage: { enabled: true, buckets: { attachments: { public: true } } },
+      });
+
+      const created = await stack.admin.storage.createBucket("avatars", {
+        public: true,
+      });
+
+      expect(created.error).toBeNull();
+      expect(created.data?.name).toBe("avatars");
+
+      const uploaded = await stack.admin.storage
+        .from("avatars")
+        .upload("hello.txt", new Blob(["hello lite storage"]), {
+          contentType: "text/plain",
+        });
+
+      expect(uploaded.error).toBeNull();
+      expect(uploaded.data?.path).toBe("hello.txt");
+
+      const downloaded = await stack.admin.storage
+        .from("avatars")
+        .download("hello.txt");
+
+      expect(downloaded.error).toBeNull();
+      expect(await downloaded.data?.text()).toBe("hello lite storage");
+
+      const listed = await stack.admin.storage.from("avatars").list();
+
+      expect(listed.error).toBeNull();
+      expect(listed.data?.map((entry) => entry.name)).toContain("hello.txt");
+
+      const copied = await stack.admin.storage
+        .from("avatars")
+        .copy("hello.txt", "copy.txt");
+
+      expect(copied.error).toBeNull();
+
+      const removed = await stack.admin.storage
+        .from("avatars")
+        .remove(["hello.txt", "copy.txt"]);
+
+      expect(removed.error).toBeNull();
+    },
+  );
+
+  it("keeps Storage off by default and restores experimental state on close", async () => {
+    await using storageStack = await liteStack({
+      driver: "sqlite-postgres",
+      storage: true,
+    });
+
+    const created = await storageStack.admin.storage.createBucket("docs", {
+      public: false,
+    });
+
+    expect(created.error).toBeNull();
+
+    await storageStack.close();
+
+    await using plainStack = await liteStack({ driver: "sqlite-postgres" });
+
+    const response = await plainStack.fetch(
+      new Request(`${plainStack.url}/storage/v1/bucket`, {
+        headers: { apikey: plainStack.secretKey },
+      }),
+    );
+
+    expect(response.status).toBe(404);
+  });
+});

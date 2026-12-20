@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 
 import type { ResolvedConfig } from "../../config/index.ts";
@@ -225,6 +225,11 @@ export interface DbDiffDeps {
     options: InStackDiffOptions,
   ) => Promise<InStackDiffResult>;
   readonly log: (line: string) => void;
+  /**
+   * Writes one reserved migration segment; tests inject a failure to verify
+   * rollback.
+   */
+  readonly writeSegment?: (path: string, contents: string) => Promise<void>;
 }
 
 const DEFAULT_DIFF_DEPS: DbDiffDeps = {
@@ -559,12 +564,15 @@ export async function runDbDiff(
   }
 
   for (const warning of warnings) {
+    const state =
+      warning.routineState === undefined ? "" : ` (${warning.routineState})`;
+
     const loc =
       warning.file === undefined
         ? ""
         : `${warning.file}${warning.line === undefined ? "" : `:${String(warning.line)}`}: `;
 
-    deps.log(`[${warning.code}] ${loc}${warning.message}`);
+    deps.log(`[${warning.code}${state}] ${loc}${warning.message}`);
   }
 
   for (const item of skipped) {
@@ -580,6 +588,7 @@ export async function runDbDiff(
     changes: sql !== "",
     issues: result.issues,
     warnings,
+    diagnostics: result.diagnostics,
     skipped,
     schemaDml,
     segmentProblems,
@@ -709,9 +718,27 @@ export async function runDbDiff(
     migrations,
   );
 
-  for (const entry of planned) {
-    await mkdir(dirname(entry.path), { recursive: true });
-    await writeFile(entry.path, entry.contents, { flag: "wx" });
+  const writeSegment =
+    deps.writeSegment ??
+    (async (path: string, contents: string): Promise<void> => {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, contents, { flag: "wx" });
+    });
+
+  const created: string[] = [];
+
+  try {
+    for (const entry of planned) {
+      await writeSegment(entry.path, entry.contents);
+      created.push(entry.path);
+    }
+  } catch (cause) {
+    await Promise.allSettled(created.map((path) => unlink(path)));
+
+    throw new CliError(
+      "failed",
+      `Failed writing migration files (${errorText(cause)}); rolled back ${String(created.length)} newly created file(s).`,
+    );
   }
 
   const written = planned.map((entry) => display(config.root, entry.path));

@@ -420,7 +420,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
--- @bsb-hash sha256:19d9e5bcbf730fa95480c48deb9510965841d9f5b03cf73e9bfb8277be9f43c4
+-- @bsb-hash sha256:a6bfd0eb381ad65849038dfa1ef769cd4c03ed2b1547b3a0adafc2f646d9b378
 -- A waitlist with positions and approvals, and hashed invite codes with a use limit, an expiry and an optional organization and role. waitlist_admit() backs a before-user-created hook that only lets approved addresses or valid codes sign up.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -581,7 +581,14 @@ begin
     raise exception 'No open waitlist entry %', decide_waitlist_entry.id using errcode = 'P0002', hint = 'WAITLIST_NOT_FOUND';
   end if;
   if decide_waitlist_entry.approve then
-    perform "better_supabase".emit_event('waitlist_entry.approved', jsonb_build_object('entryId', v_row."id"::text, 'email', v_row."email"), 'waitlist-entries/' || v_row."id"::text, null, null, 'better-supabase/waitlist');
+    perform "better_supabase".emit_event(
+    'waitlist_entry.approved',
+    jsonb_build_object('entryId', v_row."id"::text, 'email', v_row."email"),
+    'waitlist-entries/' || v_row."id"::text,
+    null,
+    null,
+    'better-supabase/waitlist'
+  );
   perform better_supabase.audit_event(
     event_type => 'waitlist_entry.approved',
     category => 'access',
@@ -591,7 +598,14 @@ begin
     metadata => jsonb_build_object('entryId', v_row."id"::text, 'email', v_row."email")
   );
   else
-    perform "better_supabase".emit_event('waitlist_entry.rejected', jsonb_build_object('entryId', v_row."id"::text, 'email', v_row."email"), 'waitlist-entries/' || v_row."id"::text, null, null, 'better-supabase/waitlist');
+    perform "better_supabase".emit_event(
+    'waitlist_entry.rejected',
+    jsonb_build_object('entryId', v_row."id"::text, 'email', v_row."email"),
+    'waitlist-entries/' || v_row."id"::text,
+    null,
+    null,
+    'better-supabase/waitlist'
+  );
   perform better_supabase.audit_event(
     event_type => 'waitlist_entry.rejected',
     category => 'access',
@@ -643,7 +657,14 @@ begin
     create_invite_code.role
   )
   returning * into v_row;
-  perform "better_supabase".emit_event('invite_code.created', jsonb_build_object('codeId', v_row."id"::text, 'organizationId', v_row."tenant_id"::text, 'prefix', v_row."prefix", 'role', v_row."role"), 'invite-codes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/waitlist');
+  perform "better_supabase".emit_event(
+    'invite_code.created',
+    jsonb_build_object('codeId', v_row."id"::text, 'organizationId', v_row."tenant_id"::text, 'prefix', v_row."prefix", 'role', v_row."role"),
+    'invite-codes/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/waitlist'
+  );
   perform better_supabase.audit_event(
     event_type => 'invite_code.created',
     category => 'access',
@@ -706,7 +727,14 @@ begin
   if v_code."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event('invite_code.revoked', jsonb_build_object('codeId', v_code."id"::text, 'organizationId', v_tenant::text, 'prefix', v_code."prefix", 'role', v_code."role"), 'invite-codes/' || v_code."id"::text, (v_tenant)::text, null, 'better-supabase/waitlist');
+  perform "better_supabase".emit_event(
+    'invite_code.revoked',
+    jsonb_build_object('codeId', v_code."id"::text, 'organizationId', v_tenant::text, 'prefix', v_code."prefix", 'role', v_code."role"),
+    'invite-codes/' || v_code."id"::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/waitlist'
+  );
   perform better_supabase.audit_event(
     event_type => 'invite_code.revoked',
     category => 'access',
@@ -782,7 +810,14 @@ begin
     on conflict do nothing;
     v_added := found;
     if v_added then
-      perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', v_code."tenant_id"::text, 'userId', redeem_for.member, 'role', v_role), 'organizations/' || v_code."tenant_id"::text, (v_code."tenant_id")::text, null, 'better-supabase/waitlist');
+      perform "better_supabase".emit_event(
+    'organization.member_added',
+    jsonb_build_object('organizationId', v_code."tenant_id"::text, 'userId', redeem_for.member, 'role', v_role),
+    'organizations/' || v_code."tenant_id"::text,
+    (v_code."tenant_id")::text,
+    null,
+    'better-supabase/waitlist'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',
     category => 'membership',

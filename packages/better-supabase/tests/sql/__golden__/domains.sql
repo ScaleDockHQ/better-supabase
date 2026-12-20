@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:bb8703030ff1c26df1a8e8dbe4c71542af7a7429f1cd7826af73c2769cb5ec44
+-- @bsb-hash sha256:8135980922466daaed5cbb4e71639795ee22cf627031239d16f639d6d8a3fc14
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -117,8 +117,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'verified' then ((x."verified_at" is not null))::text end) as v
       from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -133,8 +161,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -158,8 +214,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."is_primary", x."hostname", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_primary" asc, x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -178,9 +262,44 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."is_primary" <= (v_after ->> 0)::boolean and ((x."is_primary" < (v_after ->> 0)::boolean) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."is_primary" <= (v_after ->> 0)::boolean
+          and (
+            (x."is_primary" < (v_after ->> 0)::boolean)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."is_primary" desc, x."hostname" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -198,8 +317,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."hostname", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -218,9 +365,43 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."hostname" <= (v_after ->> 0)::text and ((x."hostname" < (v_after ->> 0)::text) or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."hostname" <= (v_after ->> 0)::text
+          and (
+            (x."hostname" < (v_after ->> 0)::text)
+            or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."hostname" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -238,8 +419,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -258,9 +467,43 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -273,8 +516,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -443,7 +714,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:da31f5bde1ff1542629a782327c3701c7479d486ff9ba0045188f73edab07c16
+-- @bsb-hash sha256:2ab6d72e92b5979249511c82004d2feec96b97930fa7525520762ae301e73be9
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -507,7 +778,14 @@ begin
   insert into "better_supabase"."hostnames" ("tenant_id", "hostname", "kind", "verified_at")
   values (create_hostname.tenant, v_hostname, v_kind, case when v_kind = 'subdomain' then now() end)
   returning * into v_row;
-  perform "better_supabase".emit_event('hostname.added', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'hostnameId', v_row."id"::text, 'hostname', v_row."hostname"), 'hostnames/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/domains');
+  perform "better_supabase".emit_event(
+    'hostname.added',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'hostnameId', v_row."id"::text, 'hostname', v_row."hostname"),
+    'hostnames/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/domains'
+  );
   perform better_supabase.audit_event(
     event_type => 'hostname.added',
     category => 'configuration',
@@ -519,7 +797,14 @@ begin
     actor_id => auth.uid()
   );
   if v_row."verified_at" is not null then
-    perform "better_supabase".emit_event('hostname.verified', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'hostnameId', v_row."id"::text, 'hostname', v_row."hostname"), 'hostnames/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/domains');
+    perform "better_supabase".emit_event(
+    'hostname.verified',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'hostnameId', v_row."id"::text, 'hostname', v_row."hostname"),
+    'hostnames/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/domains'
+  );
   perform better_supabase.audit_event(
     event_type => 'hostname.verified',
     category => 'configuration',
@@ -579,8 +864,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'verified' then ((x."verified_at" is not null))::text end) as v
       from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -595,8 +908,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -620,8 +961,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."is_primary", x."hostname", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_primary" asc, x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -640,9 +1009,44 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."is_primary" <= (v_after ->> 0)::boolean and ((x."is_primary" < (v_after ->> 0)::boolean) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."is_primary" <= (v_after ->> 0)::boolean
+          and (
+            (x."is_primary" < (v_after ->> 0)::boolean)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."is_primary" desc, x."hostname" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -660,8 +1064,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."hostname", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -680,9 +1112,43 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."hostname" <= (v_after ->> 0)::text and ((x."hostname" < (v_after ->> 0)::text) or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."hostname" <= (v_after ->> 0)::text
+          and (
+            (x."hostname" < (v_after ->> 0)::text)
+            or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."hostname" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -700,8 +1166,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -720,9 +1214,43 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -735,8 +1263,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -790,7 +1346,14 @@ begin
     raise exception 'Another organization holds %', v_row."hostname" using errcode = '23505', hint = 'DOMAIN_TAKEN';
   end if;
   update "better_supabase"."hostnames" x set "verified_at" = now() where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('hostname.verified', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'hostnameId', v_row."id"::text, 'hostname', v_row."hostname"), 'hostnames/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/domains');
+  perform "better_supabase".emit_event(
+    'hostname.verified',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'hostnameId', v_row."id"::text, 'hostname', v_row."hostname"),
+    'hostnames/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/domains'
+  );
   perform better_supabase.audit_event(
     event_type => 'hostname.verified',
     category => 'configuration',
@@ -831,7 +1394,14 @@ begin
   end if;
   update "better_supabase"."hostnames" x set "is_primary" = false where x."tenant_id" = v_row."tenant_id" and x."is_primary";
   update "better_supabase"."hostnames" x set "is_primary" = true where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('hostname.primary_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'hostnameId', v_row."id"::text, 'hostname', v_row."hostname"), 'hostnames/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/domains');
+  perform "better_supabase".emit_event(
+    'hostname.primary_changed',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'hostnameId', v_row."id"::text, 'hostname', v_row."hostname"),
+    'hostnames/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/domains'
+  );
   perform better_supabase.audit_event(
     event_type => 'hostname.primary_changed',
     category => 'configuration',
@@ -864,7 +1434,14 @@ begin
     return false;
   end if;
   delete from "better_supabase"."hostnames" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('hostname.deleted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'hostnameId', v_row."id"::text, 'hostname', v_row."hostname"), 'hostnames/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/domains');
+  perform "better_supabase".emit_event(
+    'hostname.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'hostnameId', v_row."id"::text, 'hostname', v_row."hostname"),
+    'hostnames/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/domains'
+  );
   perform better_supabase.audit_event(
     event_type => 'hostname.deleted',
     category => 'configuration',
@@ -935,7 +1512,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:3cf4c386cc610378ab9dc911a473b160e03c11c2467cee3a9ad6123a9e6da0bb
+-- @bsb-hash sha256:7a04b984a352c4aa09984bbcfaad0e16b63de61cd310f26344e14b292aa95876
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1056,8 +1633,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'verified' then ((x."verified_at" is not null))::text end) as v
       from "app_private"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1072,8 +1677,36 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1097,8 +1730,36 @@ begin
     from (
       select * from "app_private"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."is_primary", x."hostname", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_primary" asc, x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -1117,9 +1778,44 @@ begin
     from (
       select * from "app_private"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."is_primary" <= (v_after ->> 0)::boolean and ((x."is_primary" < (v_after ->> 0)::boolean) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."is_primary" <= (v_after ->> 0)::boolean
+          and (
+            (x."is_primary" < (v_after ->> 0)::boolean)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."is_primary" desc, x."hostname" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1137,8 +1833,36 @@ begin
     from (
       select * from "app_private"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."hostname", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -1157,9 +1881,43 @@ begin
     from (
       select * from "app_private"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."hostname" <= (v_after ->> 0)::text and ((x."hostname" < (v_after ->> 0)::text) or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."hostname" <= (v_after ->> 0)::text
+          and (
+            (x."hostname" < (v_after ->> 0)::text)
+            or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."hostname" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1177,8 +1935,36 @@ begin
     from (
       select * from "app_private"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -1197,9 +1983,43 @@ begin
     from (
       select * from "app_private"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1212,8 +2032,36 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1382,7 +2230,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:c3cfe4e8a48f191697fb731f58a86d4940326568dbffca7ec51fdd74680d0b90
+-- @bsb-hash sha256:1860ce835e2155c16ab6ba2d28af5fd3f4421ea5808bec93ab668b11568167f1
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1498,8 +2346,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'verified' then ((x."verified_at" is not null))::text end) as v
       from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1514,8 +2390,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1539,8 +2443,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."is_primary", x."hostname", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_primary" asc, x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -1559,9 +2491,44 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."is_primary" <= (v_after ->> 0)::boolean and ((x."is_primary" < (v_after ->> 0)::boolean) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."is_primary" <= (v_after ->> 0)::boolean
+          and (
+            (x."is_primary" < (v_after ->> 0)::boolean)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."is_primary" desc, x."hostname" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1579,8 +2546,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."hostname", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -1599,9 +2594,43 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."hostname" <= (v_after ->> 0)::text and ((x."hostname" < (v_after ->> 0)::text) or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."hostname" <= (v_after ->> 0)::text
+          and (
+            (x."hostname" < (v_after ->> 0)::text)
+            or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."hostname" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1619,8 +2648,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -1639,9 +2696,43 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1654,8 +2745,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1894,7 +3013,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:8592e049cd2895bee312d44ecccf5fb864c799e4c009572392130f105fd0856b
+-- @bsb-hash sha256:f33b56005cb977b288184cd0a9f1a52c61c21db1aca74227018f49e67e921abd
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2007,8 +3126,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'verified' then ((x."verified_at" is not null))::text end) as v
       from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -2023,8 +3170,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -2048,8 +3223,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."is_primary", x."hostname", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_primary" asc, x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -2068,9 +3271,44 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."is_primary" <= (v_after ->> 0)::boolean and ((x."is_primary" < (v_after ->> 0)::boolean) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."is_primary" <= (v_after ->> 0)::boolean
+          and (
+            (x."is_primary" < (v_after ->> 0)::boolean)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."is_primary" desc, x."hostname" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2088,8 +3326,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."hostname", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -2108,9 +3374,43 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."hostname" <= (v_after ->> 0)::text and ((x."hostname" < (v_after ->> 0)::text) or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."hostname" <= (v_after ->> 0)::text
+          and (
+            (x."hostname" < (v_after ->> 0)::text)
+            or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."hostname" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2128,8 +3428,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -2148,9 +3476,43 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2163,8 +3525,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."hostnames" x
       where x."tenant_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -2333,7 +3723,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:ba35b6f815a2cbe913efb3b48477338fdb7324b6f7c133080ef59a8e03fe63b4
+-- @bsb-hash sha256:2986629bb2018f7c05ae4996a88bc56911a9a001ed3c7b2ab6886822ad93de62
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2449,8 +3839,36 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'verified' then ((x."verified_at" is not null))::text end) as v
       from "better_supabase"."hostnames" x
       where x."org_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -2465,8 +3883,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."hostnames" x
       where x."org_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -2490,8 +3936,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."org_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."is_primary", x."hostname", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_primary" asc, x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -2510,9 +3984,44 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."org_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."is_primary" <= (v_after ->> 0)::boolean and ((x."is_primary" < (v_after ->> 0)::boolean) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text) or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."is_primary" <= (v_after ->> 0)::boolean
+          and (
+            (x."is_primary" < (v_after ->> 0)::boolean)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" > (v_after ->> 1)::text)
+            or (x."is_primary" = (v_after ->> 0)::boolean and x."hostname" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."is_primary" desc, x."hostname" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2530,8 +4039,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."org_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."hostname", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."hostname" asc, x."id" asc
       limit v_limit + 1
@@ -2550,9 +4087,43 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."org_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."hostname" <= (v_after ->> 0)::text and ((x."hostname" < (v_after ->> 0)::text) or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."hostname" <= (v_after ->> 0)::text
+          and (
+            (x."hostname" < (v_after ->> 0)::text)
+            or (x."hostname" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."hostname" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2570,8 +4141,36 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."org_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -2590,9 +4189,43 @@ begin
     from (
       select * from "better_supabase"."hostnames" x
       where x."org_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2605,8 +4238,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."hostnames" x
       where x."org_id" = list_hostnames.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;

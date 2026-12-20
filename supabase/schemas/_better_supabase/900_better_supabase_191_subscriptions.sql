@@ -1,6 +1,6 @@
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:a1b0a12bcd3161ceed98cc68c23f72cf953ed36c364b4008e3c1035292f8405b
+-- @bsb-hash sha256:cf70f90d87b07e9b3abf35f1036112163dc5cbd90bf7d79a23f7a7a0db448b45
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16,56 +16,90 @@
 -- align_to_period_start the first period is a prorated stub up to the next
 -- calendar boundary. grace_days and close_after_days drive the dunning clock.
 create table "better_supabase"."subscription_plans" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "code" text not null constraint bsb_subscription_plans_code_check check ("code" ~ '^[a-z0-9][a-z0-9_.-]{0,60}$'),
-  "name" text not null constraint bsb_subscription_plans_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_subscription_plans_description_check check ("description" is null or length("description") <= 2000),
-  "currency" char(3) not null constraint bsb_subscription_plans_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "id"                    uuid        primary key default gen_random_uuid(),
+  "tenant_id"             uuid        not null,
+  "code"                  text        not null constraint bsb_subscription_plans_code_check
+    check ("code" ~ '^[a-z0-9][a-z0-9_.-]{0,60}$'),
+  "name"                  text        not null constraint bsb_subscription_plans_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description"           text        constraint bsb_subscription_plans_description_check
+    check ("description" is null or length("description") <= 2000),
+  "currency"              char(3)     not null constraint bsb_subscription_plans_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
   -- Minor units per period (ADR 0037). A pricelist can override it per currency.
-  "price" bigint not null default 0 constraint bsb_subscription_plans_price_check check ("price" >= 0),
-  "interval_unit" text not null default 'month' constraint bsb_subscription_plans_interval_unit_check check ("interval_unit" in ('week', 'month', 'year')),
-  "interval_count" integer not null default 1 constraint bsb_subscription_plans_interval_count_check check ("interval_count" >= 1 and "interval_count" <= 120),
-  "billing_mode" text not null default 'prepaid' constraint bsb_subscription_plans_billing_mode_check check ("billing_mode" in ('prepaid', 'postpaid')),
-  "align_to_period_start" boolean not null default false,
+  "price" bigint not null default 0 constraint bsb_subscription_plans_price_check
+    check ("price" >= 0),
+  "interval_unit"         text        not null default 'month'
+    constraint bsb_subscription_plans_interval_unit_check
+    check ("interval_unit" in ('week', 'month', 'year')),
+  "interval_count"        integer     not null default 1
+    constraint bsb_subscription_plans_interval_count_check
+    check ("interval_count" >= 1 and "interval_count" <= 120),
+  "billing_mode"          text        not null default 'prepaid'
+    constraint bsb_subscription_plans_billing_mode_check
+    check ("billing_mode" in ('prepaid', 'postpaid')),
+  "align_to_period_start" boolean     not null default false,
   -- Days past the invoice's due date before a charge failure counts as unpaid.
-  "grace_days" integer not null default 0 constraint bsb_subscription_plans_grace_days_check check ("grace_days" >= 0),
+  "grace_days" integer not null default 0 constraint bsb_subscription_plans_grace_days_check
+    check ("grace_days" >= 0),
   -- The subscription closes by itself this many days after an unpaid invoice's due date.
-  "close_after_days" integer constraint bsb_subscription_plans_close_after_days_check check ("close_after_days" is null or "close_after_days" >= 0),
-  "terms_days" integer constraint bsb_subscription_plans_terms_days_check check ("terms_days" is null or "terms_days" >= 0),
-  "active" boolean not null default true,
-  "metadata" jsonb not null default '{}'::jsonb,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "close_after_days" integer constraint bsb_subscription_plans_close_after_days_check
+    check ("close_after_days" is null or "close_after_days" >= 0),
+  "terms_days"            integer     constraint bsb_subscription_plans_terms_days_check
+    check ("terms_days" is null or "terms_days" >= 0),
+  "active"                boolean     not null default true,
+  "metadata"              jsonb       not null default '{}'::jsonb,
+  "created_at"            timestamptz not null default now(),
+  "updated_at"            timestamptz not null default now(),
   unique ("tenant_id", "code"),
   unique ("tenant_id", "id")
 );
-alter table "better_supabase"."subscription_plans" enable row level security;
+
+alter table "better_supabase"."subscription_plans"
+  enable row level security;
+
 revoke all on "better_supabase"."subscription_plans" from public, anon, authenticated;
+
 grant select on "better_supabase"."subscription_plans" to authenticated;
+
 grant all on "better_supabase"."subscription_plans" to service_role;
+
 create policy bsb_subscription_plans_read on "better_supabase"."subscription_plans"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
 -- A plan's recurring price in one pricelist and currency, for customers whose
 -- subscription names that pricelist ('' is the plan's own price).
 create table "better_supabase"."subscription_plan_prices" (
-  "tenant_id" uuid not null,
-  "plan_id" uuid not null references "better_supabase"."subscription_plans" ("id") on delete cascade,
-  "pricelist" text not null default '' constraint bsb_subscription_plan_prices_pricelist_check check (length("pricelist") <= 100),
-  "currency" char(3) not null constraint bsb_subscription_plan_prices_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "price" bigint not null default 0 constraint bsb_subscription_plan_prices_price_check check ("price" >= 0),
+  "tenant_id"  uuid        not null,
+  "plan_id"    uuid        not null references "better_supabase"."subscription_plans" ("id")
+    on delete cascade,
+  "pricelist"  text        not null default ''
+    constraint bsb_subscription_plan_prices_pricelist_check check (length("pricelist") <= 100),
+  "currency"   char(3)     not null constraint bsb_subscription_plan_prices_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "price"      bigint      not null default 0 constraint bsb_subscription_plan_prices_price_check
+    check ("price" >= 0),
   "updated_at" timestamptz not null default now(),
   primary key ("plan_id", "pricelist", "currency")
 );
-create index "subscription_plan_prices_tenant_idx" on "better_supabase"."subscription_plan_prices" ("tenant_id");
-alter table "better_supabase"."subscription_plan_prices" enable row level security;
+
+create index "subscription_plan_prices_tenant_idx"
+  on "better_supabase"."subscription_plan_prices" ("tenant_id");
+
+alter table "better_supabase"."subscription_plan_prices"
+  enable row level security;
+
 revoke all on "better_supabase"."subscription_plan_prices" from public, anon, authenticated;
+
 grant select on "better_supabase"."subscription_plan_prices" to authenticated;
+
 grant all on "better_supabase"."subscription_plan_prices" to service_role;
+
 create policy bsb_subscription_plan_prices_read on "better_supabase"."subscription_plan_prices"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
 -- A customer's subscription. Periods are numbered from the anchor date: period
@@ -73,175 +107,271 @@ create policy bsb_subscription_plan_prices_read on "better_supabase"."subscripti
 -- before an aligned anchor. period_no is the next period to bill; next_invoice_date
 -- is when it is due to be invoiced (its start when prepaid, its end when postpaid).
 create table "better_supabase"."subscriptions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "plan_id" uuid not null,
+  "id"                    uuid        primary key default gen_random_uuid(),
+  "tenant_id"             uuid        not null,
+  "plan_id"               uuid        not null,
   -- The customer: a registered subject such as a company or contact.
   "party_type" text not null,
-  "party_id" text not null,
+  "party_id"              text        not null,
   -- Which invoice party column the customer goes in.
-  "party_role" text not null default 'company' constraint bsb_subscriptions_party_role_check check ("party_role" in ('company', 'contact')),
-  "title" text not null constraint bsb_subscriptions_title_check check (length("title") >= 1 and length("title") <= 200),
-  "status" text not null default 'draft' constraint bsb_subscriptions_status_check check ("status" in ('draft', 'active', 'paused', 'closed')),
-  "currency" char(3) not null constraint bsb_subscriptions_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "pricelist" text not null default '' constraint bsb_subscriptions_pricelist_check check (length("pricelist") <= 100),
-  "billing_mode" text not null constraint bsb_subscriptions_billing_mode_check check ("billing_mode" in ('prepaid', 'postpaid')),
-  "interval_unit" text not null constraint bsb_subscriptions_interval_unit_check check ("interval_unit" in ('week', 'month', 'year')),
-  "interval_count" integer not null constraint bsb_subscriptions_interval_count_check check ("interval_count" >= 1 and "interval_count" <= 120),
-  "align_to_period_start" boolean not null default false,
-  "start_date" date not null,
-  "anchor_date" date not null,
-  "period_no" integer not null default 0,
+  "party_role" text not null default 'company' constraint bsb_subscriptions_party_role_check
+    check ("party_role" in ('company', 'contact')),
+  "title"                 text        not null constraint bsb_subscriptions_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "status"                text        not null default 'draft'
+    constraint bsb_subscriptions_status_check
+    check ("status" in ('draft', 'active', 'paused', 'closed')),
+  "currency"              char(3)     not null constraint bsb_subscriptions_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "pricelist"             text        not null default ''
+    constraint bsb_subscriptions_pricelist_check check (length("pricelist") <= 100),
+  "billing_mode"          text        not null constraint bsb_subscriptions_billing_mode_check
+    check ("billing_mode" in ('prepaid', 'postpaid')),
+  "interval_unit"         text        not null constraint bsb_subscriptions_interval_unit_check
+    check ("interval_unit" in ('week', 'month', 'year')),
+  "interval_count"        integer     not null constraint bsb_subscriptions_interval_count_check
+    check ("interval_count" >= 1 and "interval_count" <= 120),
+  "align_to_period_start" boolean     not null default false,
+  "start_date"            date        not null,
+  "anchor_date"           date        not null,
+  "period_no"             integer     not null default 0,
   -- Service resumes on this day: the next period starts no earlier.
   "resume_from" date,
-  "next_invoice_date" date,
+  "next_invoice_date"     date,
   -- The last day of service, once a termination is dated.
   "end_date" date,
-  "paused_at" timestamptz,
-  "resumes_on" date,
-  "closed_at" timestamptz,
-  "close_reason" text constraint bsb_subscriptions_close_reason_check check ("close_reason" is null or length("close_reason") <= 2000),
+  "paused_at"             timestamptz,
+  "resumes_on"            date,
+  "closed_at"             timestamptz,
+  "close_reason"          text        constraint bsb_subscriptions_close_reason_check
+    check ("close_reason" is null or length("close_reason") <= 2000),
   -- A failed charge sets the flag and the run skips the subscription until it is cleared.
   "in_exception" boolean not null default false,
-  "exception_reason" text,
-  "exception_at" timestamptz,
+  "exception_reason"      text,
+  "exception_at"          timestamptz,
   -- Charge a saved payment method for each invoice (see the TypeScript collect()).
   "autopay" boolean not null default false,
-  "customer_ref" text constraint bsb_subscriptions_customer_ref_check check ("customer_ref" is null or length("customer_ref") <= 200),
-  "payment_method_ref" text constraint bsb_subscriptions_payment_method_ref_check check ("payment_method_ref" is null or length("payment_method_ref") <= 200),
-  "mandate_ref" text constraint bsb_subscriptions_mandate_ref_check check ("mandate_ref" is null or length("mandate_ref") <= 200),
-  "metadata" jsonb not null default '{}'::jsonb,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "plan_id") references "better_supabase"."subscription_plans" ("tenant_id", "id") on delete restrict,
+  "customer_ref"          text        constraint bsb_subscriptions_customer_ref_check
+    check ("customer_ref" is null or length("customer_ref") <= 200),
+  "payment_method_ref"    text        constraint bsb_subscriptions_payment_method_ref_check
+    check ("payment_method_ref" is null or length("payment_method_ref") <= 200),
+  "mandate_ref"           text        constraint bsb_subscriptions_mandate_ref_check
+    check ("mandate_ref" is null or length("mandate_ref") <= 200),
+  "metadata"              jsonb       not null default '{}'::jsonb,
+  "created_by"            uuid,
+  "created_at"            timestamptz not null default now(),
+  "updated_at"            timestamptz not null default now(),
+  foreign key ("tenant_id", "plan_id")
+    references "better_supabase"."subscription_plans" ("tenant_id", "id") on delete restrict,
   unique ("tenant_id", "id"),
   constraint bsb_subscriptions_check check ("end_date" is null or "end_date" >= "start_date"),
   constraint bsb_subscriptions_check1 check ("status" <> 'closed' or "closed_at" is not null)
 );
-create index "subscriptions_due_idx" on "better_supabase"."subscriptions" ("tenant_id", "next_invoice_date") where "status" = 'active';
-create index "subscriptions_party_idx" on "better_supabase"."subscriptions" ("tenant_id", "party_type", "party_id");
+
+create index "subscriptions_due_idx"
+  on "better_supabase"."subscriptions" ("tenant_id", "next_invoice_date")
+  where "status" = 'active';
+
+create index "subscriptions_party_idx"
+  on "better_supabase"."subscriptions" ("tenant_id", "party_type", "party_id");
+
 create index "subscriptions_plan_idx" on "better_supabase"."subscriptions" ("tenant_id", "plan_id");
-alter table "better_supabase"."subscriptions" enable row level security;
+
+alter table "better_supabase"."subscriptions"
+  enable row level security;
+
 revoke all on "better_supabase"."subscriptions" from public, anon, authenticated;
+
 grant select on "better_supabase"."subscriptions" to authenticated;
+
 grant all on "better_supabase"."subscriptions" to service_role;
+
 create policy bsb_subscriptions_read on "better_supabase"."subscriptions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
 -- What a subscription charges each period: the plan line and add-ons. A line
 -- bills for the days it overlaps a period; the price is copied at the start.
 create table "better_supabase"."subscription_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subscription_id" uuid not null references "better_supabase"."subscriptions" ("id") on delete cascade,
-  "kind" text not null default 'addon' constraint bsb_subscription_lines_kind_check check ("kind" in ('plan', 'addon')),
-  "description" text not null constraint bsb_subscription_lines_description_check check (length("description") >= 1 and length("description") <= 500),
-  "quantity" numeric not null default 1 constraint bsb_subscription_lines_quantity_check check ("quantity" > 0),
-  "unit_price" bigint not null default 0 constraint bsb_subscription_lines_unit_price_check check ("unit_price" >= 0),
-  "starts_on" date not null,
-  "ends_on" date,
-  "created_at" timestamptz not null default now(),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "subscription_id" uuid        not null references "better_supabase"."subscriptions" ("id")
+    on delete cascade,
+  "kind"            text        not null default 'addon'
+    constraint bsb_subscription_lines_kind_check check ("kind" in ('plan', 'addon')),
+  "description"     text        not null constraint bsb_subscription_lines_description_check
+    check (length("description") >= 1 and length("description") <= 500),
+  "quantity"        numeric     not null default 1 constraint bsb_subscription_lines_quantity_check
+    check ("quantity" > 0),
+  "unit_price"      bigint      not null default 0
+    constraint bsb_subscription_lines_unit_price_check check ("unit_price" >= 0),
+  "starts_on"       date        not null,
+  "ends_on"         date,
+  "created_at"      timestamptz not null default now(),
   constraint bsb_subscription_lines_check check ("ends_on" is null or "ends_on" >= "starts_on")
 );
-create index "subscription_lines_subscription_idx" on "better_supabase"."subscription_lines" ("subscription_id", "starts_on");
+
+create index "subscription_lines_subscription_idx"
+  on "better_supabase"."subscription_lines" ("subscription_id", "starts_on");
+
 create index "subscription_lines_tenant_idx" on "better_supabase"."subscription_lines" ("tenant_id");
-alter table "better_supabase"."subscription_lines" enable row level security;
+
+alter table "better_supabase"."subscription_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."subscription_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."subscription_lines" to authenticated;
+
 grant all on "better_supabase"."subscription_lines" to service_role;
+
 create policy bsb_subscription_lines_read on "better_supabase"."subscription_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
 -- One row per billed period, so a period is invoiced once however often the
 -- run repeats. amount is the invoice total; recurring_amount the price of the
 -- subscription's lines alone, which an index correction works from.
 create table "better_supabase"."subscription_periods" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subscription_id" uuid not null references "better_supabase"."subscriptions" ("id") on delete cascade,
-  "period_no" integer not null,
-  "period_start" date not null,
-  "period_end" date not null,
-  "nominal_days" integer not null constraint bsb_subscription_periods_nominal_days_check check ("nominal_days" > 0),
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "subscription_id"  uuid        not null references "better_supabase"."subscriptions" ("id")
+    on delete cascade,
+  "period_no"        integer     not null,
+  "period_start"     date        not null,
+  "period_end"       date        not null,
+  "nominal_days"     integer     not null constraint bsb_subscription_periods_nominal_days_check
+    check ("nominal_days" > 0),
   -- Null for a period with nothing to charge.
   "invoice_id" uuid,
-  "recurring_amount" bigint not null default 0 constraint bsb_subscription_periods_recurring_amount_check check ("recurring_amount" >= 0),
-  "amount" bigint not null default 0 constraint bsb_subscription_periods_amount_check check ("amount" >= 0),
-  "currency" char(3) not null,
-  "invoiced_on" date not null,
-  "charge_status" text not null default 'none' constraint bsb_subscription_periods_charge_status_check check ("charge_status" in ('none', 'pending', 'retry', 'succeeded', 'failed', 'reversed')),
-  "attempts" integer not null default 0 constraint bsb_subscription_periods_attempts_check check ("attempts" >= 0),
-  "next_attempt_at" timestamptz,
-  "payment_ref" text,
-  "failure_reason" text,
-  "paid_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "recurring_amount" bigint      not null default 0
+    constraint bsb_subscription_periods_recurring_amount_check check ("recurring_amount" >= 0),
+  "amount"           bigint      not null default 0 constraint bsb_subscription_periods_amount_check
+    check ("amount" >= 0),
+  "currency"         char(3)     not null,
+  "invoiced_on"      date        not null,
+  "charge_status"    text        not null default 'none'
+    constraint bsb_subscription_periods_charge_status_check
+    check ("charge_status" in ('none', 'pending', 'retry', 'succeeded', 'failed', 'reversed')),
+  "attempts"         integer     not null default 0
+    constraint bsb_subscription_periods_attempts_check check ("attempts" >= 0),
+  "next_attempt_at"  timestamptz,
+  "payment_ref"      text,
+  "failure_reason"   text,
+  "paid_at"          timestamptz,
+  "created_at"       timestamptz not null default now(),
   unique ("subscription_id", "period_no"),
   constraint bsb_subscription_periods_check check ("period_end" > "period_start")
 );
-create index "subscription_periods_tenant_idx" on "better_supabase"."subscription_periods" ("tenant_id", "charge_status", "next_attempt_at");
-create index "subscription_periods_invoice_idx" on "better_supabase"."subscription_periods" ("invoice_id") where "invoice_id" is not null;
-alter table "better_supabase"."subscription_periods" enable row level security;
+
+create index "subscription_periods_tenant_idx"
+  on "better_supabase"."subscription_periods" ("tenant_id", "charge_status", "next_attempt_at");
+
+create index "subscription_periods_invoice_idx"
+  on "better_supabase"."subscription_periods" ("invoice_id")
+  where "invoice_id" is not null;
+
+alter table "better_supabase"."subscription_periods"
+  enable row level security;
+
 revoke all on "better_supabase"."subscription_periods" from public, anon, authenticated;
+
 grant select on "better_supabase"."subscription_periods" to authenticated;
+
 grant all on "better_supabase"."subscription_periods" to service_role;
+
 create policy bsb_subscription_periods_read on "better_supabase"."subscription_periods"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
 -- The history of a subscription: created, renewed, expanded, paused, resumed,
 -- closed, charge failed and the rest. Rows are only ever added.
 create table "better_supabase"."subscription_events" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subscription_id" uuid not null references "better_supabase"."subscriptions" ("id") on delete cascade,
-  "type" text not null constraint bsb_subscription_events_type_check check ("type" ~ '^[a-z][a-z_]{0,60}$'),
-  "data" jsonb not null default '{}'::jsonb,
-  "actor_id" uuid,
-  "occurred_at" timestamptz not null default clock_timestamp()
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "subscription_id" uuid        not null references "better_supabase"."subscriptions" ("id")
+    on delete cascade,
+  "type"            text        not null constraint bsb_subscription_events_type_check
+    check ("type" ~ '^[a-z][a-z_]{0,60}$'),
+  "data"            jsonb       not null default '{}'::jsonb,
+  "actor_id"        uuid,
+  "occurred_at"     timestamptz not null default clock_timestamp()
 );
-create index "subscription_events_subscription_idx" on "better_supabase"."subscription_events" ("subscription_id", "occurred_at");
-create index "subscription_events_tenant_idx" on "better_supabase"."subscription_events" ("tenant_id", "type");
-alter table "better_supabase"."subscription_events" enable row level security;
+
+create index "subscription_events_subscription_idx"
+  on "better_supabase"."subscription_events" ("subscription_id", "occurred_at");
+
+create index "subscription_events_tenant_idx"
+  on "better_supabase"."subscription_events" ("tenant_id", "type");
+
+alter table "better_supabase"."subscription_events"
+  enable row level security;
+
 revoke all on "better_supabase"."subscription_events" from public, anon, authenticated;
+
 grant select on "better_supabase"."subscription_events" to authenticated;
+
 grant all on "better_supabase"."subscription_events" to service_role;
+
 create policy bsb_subscription_events_read on "better_supabase"."subscription_events"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
 -- Every change to a live subscription, typed and dated: a price, a quantity, a
 -- line added or removed, a plan switch, a termination, an upsell or an index
 -- correction. A change effective later stays scheduled until a run reaches it.
 create table "better_supabase"."subscription_changes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subscription_id" uuid not null references "better_supabase"."subscriptions" ("id") on delete cascade,
-  "kind" text not null constraint bsb_subscription_changes_kind_check check ("kind" in ('price', 'quantity', 'add_line', 'remove_line', 'plan', 'termination', 'upsell', 'index_correction')),
-  "effective_on" date not null,
-  "status" text not null default 'applied' constraint bsb_subscription_changes_status_check check ("status" in ('scheduled', 'applied', 'cancelled')),
-  "payload" jsonb not null default '{}'::jsonb,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "subscription_id" uuid        not null references "better_supabase"."subscriptions" ("id")
+    on delete cascade,
+  "kind"            text        not null constraint bsb_subscription_changes_kind_check
+    check
+    ("kind" in ('price', 'quantity', 'add_line', 'remove_line', 'plan', 'termination', 'upsell',
+    'index_correction')),
+  "effective_on"    date        not null,
+  "status"          text        not null default 'applied'
+    constraint bsb_subscription_changes_status_check
+    check ("status" in ('scheduled', 'applied', 'cancelled')),
+  "payload"         jsonb       not null default '{}'::jsonb,
   -- What an upsell charged at once.
-  "amount" bigint not null default 0 constraint bsb_subscription_changes_amount_check check ("amount" >= 0),
-  "invoice_id" uuid,
+  "amount" bigint not null default 0 constraint bsb_subscription_changes_amount_check
+    check ("amount" >= 0),
+  "invoice_id"      uuid,
   -- The period whose invoice carries an index correction's lines.
-  "billed_period_id" uuid references "better_supabase"."subscription_periods" ("id") on delete set null,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "applied_at" timestamptz
+  "billed_period_id" uuid references "better_supabase"."subscription_periods" ("id") on delete
+    set null,
+  "created_by"      uuid,
+  "created_at"      timestamptz not null default now(),
+  "applied_at"      timestamptz
 );
-create index "subscription_changes_subscription_idx" on "better_supabase"."subscription_changes" ("subscription_id", "effective_on");
-create index "subscription_changes_tenant_idx" on "better_supabase"."subscription_changes" ("tenant_id", "status");
-create index "subscription_changes_period_idx" on "better_supabase"."subscription_changes" ("billed_period_id") where "billed_period_id" is not null;
-alter table "better_supabase"."subscription_changes" enable row level security;
+
+create index "subscription_changes_subscription_idx"
+  on "better_supabase"."subscription_changes" ("subscription_id", "effective_on");
+
+create index "subscription_changes_tenant_idx"
+  on "better_supabase"."subscription_changes" ("tenant_id", "status");
+
+create index "subscription_changes_period_idx"
+  on "better_supabase"."subscription_changes" ("billed_period_id")
+  where "billed_period_id" is not null;
+
+alter table "better_supabase"."subscription_changes"
+  enable row level security;
+
 revoke all on "better_supabase"."subscription_changes" from public, anon, authenticated;
+
 grant select on "better_supabase"."subscription_changes" to authenticated;
+
 grant all on "better_supabase"."subscription_changes" to service_role;
+
 create policy bsb_subscription_changes_read on "better_supabase"."subscription_changes"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
 -- Creates or updates a plan. item: { id (to update), code, name, description,
@@ -250,12 +380,15 @@ create policy bsb_subscription_changes_read on "better_supabase"."subscription_c
 -- closeAfterDays, termsDays, active, metadata, expectedVersion (the plan's
 -- updatedAt as the caller read it, for an update) }. A plan change never touches
 -- subscriptions that already run: their lines copied the price.
-create or replace function "better_supabase"."save_subscription_plan"(tenant uuid, item jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_subscription_plan" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_item jsonb := coalesce(save_subscription_plan.item, '{}'::jsonb);
@@ -303,7 +436,14 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   if v_created then
-    perform "better_supabase".emit_event('subscription_plan.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'intervalUnit', v_row."interval_unit", 'intervalCount', v_row."interval_count", 'billingMode', v_row."billing_mode", 'currency', v_row."currency", 'price', v_row."price"::text, 'active', v_row."active"), 'subscription-plans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription_plan.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'intervalUnit', v_row."interval_unit", 'intervalCount', v_row."interval_count", 'billingMode', v_row."billing_mode", 'currency', v_row."currency", 'price', v_row."price"::text, 'active', v_row."active"),
+    'subscription-plans/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription_plan.created',
     category => 'billing',
@@ -315,7 +455,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'intervalUnit', v_row."interval_unit", 'intervalCount', v_row."interval_count", 'billingMode', v_row."billing_mode", 'currency', v_row."currency", 'price', v_row."price"::text, 'active', v_row."active")
   );
   else
-    perform "better_supabase".emit_event('subscription_plan.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'intervalUnit', v_row."interval_unit", 'intervalCount', v_row."interval_count", 'billingMode', v_row."billing_mode", 'currency', v_row."currency", 'price', v_row."price"::text, 'active', v_row."active"), 'subscription-plans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription_plan.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'intervalUnit', v_row."interval_unit", 'intervalCount', v_row."interval_count", 'billingMode', v_row."billing_mode", 'currency', v_row."currency", 'price', v_row."price"::text, 'active', v_row."active"),
+    'subscription-plans/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription_plan.updated',
     category => 'billing',
@@ -341,17 +488,26 @@ exception
     raise exception 'a plan needs a lowercase code, a name, a currency code, a price of zero or more and a period of weeks, months or years' using errcode = '22023', hint = 'SUBSCRIPTION_PLAN_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."save_subscription_plan"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."save_subscription_plan"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."save_subscription_plan"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Sets a plan's recurring price in one pricelist and currency. The pricelist
 -- '' is the plan's own price list for other currencies.
-create or replace function "better_supabase"."set_subscription_plan_price"(plan_id uuid, pricelist text, currency text, price bigint)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_subscription_plan_price" (
+  plan_id   uuid,
+  pricelist text,
+  currency  text,
+  price     bigint
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_plan "better_supabase"."subscription_plans"%rowtype;
@@ -380,16 +536,25 @@ exception
     raise exception 'a price is zero or more, in a currency code' using errcode = '22023', hint = 'SUBSCRIPTION_PLAN_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_subscription_plan_price"(uuid, text, text, bigint) from public, anon;
-grant execute on function "better_supabase"."set_subscription_plan_price"(uuid, text, text, bigint) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_subscription_plans"(tenant uuid, include_inactive boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."set_subscription_plan_price"(uuid, text, text, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_subscription_plan_price"(uuid, text, text, bigint)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_subscription_plans" (
+  tenant           uuid,
+  include_inactive boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_subscription_plans.tenant, 'subscriptions.read'), false)) then
     raise exception 'not allowed to read subscriptions' using errcode = '42501', hint = 'SUBSCRIPTIONS_FORBIDDEN';
@@ -408,8 +573,14 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_subscription_plans"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_subscription_plans"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_subscription_plans"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_subscription_plans"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Creates a draft subscription to a plan for a party and copies the plan's
 -- price into its first line. options: title, startDate, quantity, pricelist,
@@ -417,12 +588,18 @@ grant execute on function "better_supabase"."list_subscription_plans"(uuid, bool
 -- goes in), autopay, customerRef, paymentMethodRef, mandateRef, metadata,
 -- endDate and addons ([{ description, quantity, unitPrice }]).
 
-create or replace function "better_supabase"."create_subscription"(tenant uuid, plan_id uuid, party_type text, party_id text, options jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_subscription" (
+  tenant     uuid,
+  plan_id    uuid,
+  party_type text,
+  party_id   text,
+  options    jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_options jsonb := coalesce(create_subscription.options, '{}'::jsonb);
@@ -557,7 +734,14 @@ begin
   end loop;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'created', jsonb_build_object('planId', v_plan."id"), auth.uid());
-    perform "better_supabase".emit_event('subscription.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.created',
     category => 'billing',
@@ -591,17 +775,26 @@ exception
     raise exception 'a subscription needs a plan, a customer, valid dates, a quantity above zero and add-on prices of zero or more' using errcode = '22023', hint = 'SUBSCRIPTION_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."create_subscription"(uuid, uuid, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_subscription"(uuid, uuid, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_subscription"(uuid, uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_subscription"(uuid, uuid, text, text, jsonb)
+  to authenticated, service_role;
 
 -- Starts a draft: its first period is due from start_date (or from on, which
 -- moves the start).
-create or replace function "better_supabase"."activate_subscription"(subscription_id uuid, on_date date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activate_subscription" (
+  subscription_id uuid,
+  on_date         date default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
@@ -629,7 +822,14 @@ begin
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_row."id";
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'activated', jsonb_build_object('startDate', v_row."start_date"), auth.uid());
-    perform "better_supabase".emit_event('subscription.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.activated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.activated',
     category => 'billing',
@@ -652,17 +852,25 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."activate_subscription"(uuid, date) from public, anon;
-grant execute on function "better_supabase"."activate_subscription"(uuid, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."activate_subscription"(uuid, date)
+  to authenticated, service_role;
 
 -- Stops the billing run for a subscription. It bills nothing while paused;
 -- on_date says when it resumes, for the record.
-create or replace function "better_supabase"."pause_subscription"(subscription_id uuid, resume_on date default null, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pause_subscription" (
+  subscription_id uuid,
+  resume_on       date default null,
+  reason          text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
@@ -682,7 +890,14 @@ begin
     returning * into v_row;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'paused', jsonb_strip_nulls(jsonb_build_object('resumeOn', pause_subscription.resume_on, 'reason', nullif(trim(pause_subscription.reason), ''))), auth.uid());
-    perform "better_supabase".emit_event('subscription.paused', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.paused',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.paused',
     category => 'billing',
@@ -705,17 +920,26 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."pause_subscription"(uuid, date, text) from public, anon;
-grant execute on function "better_supabase"."pause_subscription"(uuid, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."pause_subscription"(uuid, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."pause_subscription"(uuid, date, text)
+  to authenticated, service_role;
 
 -- Resumes a paused subscription: billing continues from on_date (today by
 -- default). The days between the last billed period and then are not billed.
-create or replace function "better_supabase"."resume_subscription"(subscription_id uuid, on_date date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resume_subscription" (
+  subscription_id uuid,
+  on_date         date default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
@@ -738,7 +962,14 @@ begin
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_row."id";
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'resumed', jsonb_build_object('resumeFrom', v_from), auth.uid());
-    perform "better_supabase".emit_event('subscription.resumed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.resumed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.resumed',
     category => 'billing',
@@ -761,18 +992,26 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."resume_subscription"(uuid, date) from public, anon;
-grant execute on function "better_supabase"."resume_subscription"(uuid, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."resume_subscription"(uuid, date)
+  to authenticated, service_role;
 
 -- Dates the end of the subscription: end_date is its last day of service. The
 -- billing run invoices the full periods up to it and a prorated final period,
 -- then closes it. A dated termination refuses later price and line changes.
-create or replace function "better_supabase"."terminate_subscription"(subscription_id uuid, end_date date, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."terminate_subscription" (
+  subscription_id uuid,
+  end_date        date,
+  reason          text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
@@ -802,7 +1041,14 @@ begin
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_row."id";
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'end_scheduled', jsonb_build_object('endDate', terminate_subscription.end_date), auth.uid());
-    perform "better_supabase".emit_event('subscription.end_scheduled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_change."id", 'kind', 'termination', 'effectiveOn', terminate_subscription.end_date, 'amount', '0', 'currency', v_row."currency"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.end_scheduled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_change."id", 'kind', 'termination', 'effectiveOn', terminate_subscription.end_date, 'amount', '0', 'currency', v_row."currency"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.end_scheduled',
     category => 'billing',
@@ -825,16 +1071,24 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."terminate_subscription"(uuid, date, text) from public, anon;
-grant execute on function "better_supabase"."terminate_subscription"(uuid, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."terminate_subscription"(uuid, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."terminate_subscription"(uuid, date, text)
+  to authenticated, service_role;
 
 -- Takes back a dated termination.
-create or replace function "better_supabase"."cancel_subscription_termination"(subscription_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_subscription_termination" (
+  subscription_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
@@ -867,17 +1121,27 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."cancel_subscription_termination"(uuid) from public, anon;
-grant execute on function "better_supabase"."cancel_subscription_termination"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."cancel_subscription_termination"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."cancel_subscription_termination"(uuid)
+  to authenticated, service_role;
 
 -- Closes a subscription now, with a reason. A subscription must be invoiced up
 -- to today before it closes (SUBSCRIPTION_UNBILLED) unless force is set.
-create or replace function "better_supabase"."close_subscription"(subscription_id uuid, reason text default null, force boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_subscription" (
+  subscription_id uuid,
+  reason          text    default null,
+  force           boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
@@ -910,7 +1174,14 @@ begin
     returning * into v_row;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'closed', jsonb_strip_nulls(jsonb_build_object('reason', v_row."close_reason")), auth.uid());
-    perform "better_supabase".emit_event('subscription.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.closed',
     category => 'billing',
@@ -941,19 +1212,28 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."close_subscription"(uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."close_subscription"(uuid, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."close_subscription"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."close_subscription"(uuid, text, boolean)
+  to authenticated, service_role;
 
 -- Renews a running subscription: clears a dated termination or sets a new one
 -- (options.endDate), switches to options.planId (the same period length) and,
 -- with options.reprice, copies the plan's current price into the plan line.
 -- Returns the subscription and the schedule of its next three periods.
-create or replace function "better_supabase"."renew_subscription"(subscription_id uuid, options jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."renew_subscription" (
+  subscription_id uuid,
+  options         jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_options jsonb := coalesce(renew_subscription.options, '{}'::jsonb);
@@ -992,7 +1272,14 @@ begin
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_row."id";
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'renewed', jsonb_strip_nulls(jsonb_build_object('planId', v_row."plan_id", 'endDate', v_row."end_date")), auth.uid());
-    perform "better_supabase".emit_event('subscription.renewed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.renewed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.renewed',
     category => 'billing',
@@ -1018,8 +1305,12 @@ exception
     raise exception 'a renewal takes a plan, an end date and a billing mode that are valid' using errcode = '22023', hint = 'SUBSCRIPTION_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."renew_subscription"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."renew_subscription"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."renew_subscription"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Records a change to a live subscription. change: { kind, effectiveOn,
 -- lineId, quantity, unitPrice, percentBps, description, planId }, with kind
@@ -1029,12 +1320,15 @@ grant execute on function "better_supabase"."renew_subscription"(uuid, jsonb) to
 -- invoiced since). A change effective later stays scheduled until a billing
 -- run reaches it. A subscription with a dated termination refuses all but
 -- remove_line (SUBSCRIPTION_TERMINATING).
-create or replace function "better_supabase"."change_subscription"(subscription_id uuid, change jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."change_subscription" (
+  subscription_id uuid,
+  change          jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_change jsonb := coalesce(change_subscription.change, '{}'::jsonb);
@@ -1073,7 +1367,14 @@ begin
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_row."id";
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'changed', jsonb_build_object('changeId', v_new."id", 'kind', v_kind, 'effectiveOn', v_on), auth.uid());
-    perform "better_supabase".emit_event('subscription.changed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', v_kind, 'effectiveOn', v_on, 'amount', v_new."amount"::text, 'currency', v_row."currency"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.changed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', v_kind, 'effectiveOn', v_on, 'amount', v_new."amount"::text, 'currency', v_row."currency"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.changed',
     category => 'billing',
@@ -1093,19 +1394,27 @@ exception
     raise exception 'a change names valid dates, prices of zero or more, quantities above zero and lines of this subscription' using errcode = '22023', hint = 'SUBSCRIPTION_CHANGE_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."change_subscription"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."change_subscription"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."change_subscription"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Adds a line to a running subscription from on_date (today by default). When
 -- a period covering that day is already invoiced, the rest of it is charged
 -- at once in proportion to its days; otherwise the next invoice carries it.
 -- line: { description, quantity, unitPrice }.
-create or replace function "better_supabase"."upsell_subscription"(subscription_id uuid, line jsonb, on_date date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsell_subscription" (
+  subscription_id uuid,
+  line            jsonb,
+  on_date         date  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_line jsonb := coalesce(upsell_subscription.line, '{}'::jsonb);
@@ -1160,7 +1469,14 @@ begin
   returning * into v_new;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'expanded', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
-    perform "better_supabase".emit_event('subscription.expanded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', 'upsell', 'effectiveOn', v_on, 'amount', v_amount::text, 'currency', v_row."currency"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.expanded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', 'upsell', 'effectiveOn', v_on, 'amount', v_amount::text, 'currency', v_row."currency"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.expanded',
     category => 'billing',
@@ -1180,17 +1496,26 @@ exception
     raise exception 'an upsell line needs a description, a quantity above zero and a price of zero or more' using errcode = '22023', hint = 'SUBSCRIPTION_CHANGE_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."upsell_subscription"(uuid, jsonb, date) from public, anon;
-grant execute on function "better_supabase"."upsell_subscription"(uuid, jsonb, date) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsell_subscription"(uuid, jsonb, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsell_subscription"(uuid, jsonb, date)
+  to authenticated, service_role;
 
 -- Saves how the customer pays: payment: { customerRef, paymentMethodRef,
 -- mandateRef, autopay }. Only the keys present change.
-create or replace function "better_supabase"."set_subscription_payment"(subscription_id uuid, payment jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_subscription_payment" (
+  subscription_id uuid,
+  payment         jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_pay jsonb := coalesce(set_subscription_payment.payment, '{}'::jsonb);
@@ -1229,17 +1554,25 @@ exception
     raise exception 'payment references are short text and autopay is true or false' using errcode = '22023', hint = 'SUBSCRIPTION_PAYMENT_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_subscription_payment"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_subscription_payment"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_subscription_payment"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_subscription_payment"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Clears the exception a failed charge set, so the billing run bills the
 -- subscription again, and puts its failed charges back in the queue.
-create or replace function "better_supabase"."clear_subscription_exception"(subscription_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."clear_subscription_exception" (
+  subscription_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
@@ -1261,7 +1594,14 @@ begin
     returning * into v_row;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'exception_cleared', '{}'::jsonb, auth.uid());
-    perform "better_supabase".emit_event('subscription.exception_cleared', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.exception_cleared',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.exception_cleared',
     category => 'billing',
@@ -1284,16 +1624,22 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."clear_subscription_exception"(uuid) from public, anon;
-grant execute on function "better_supabase"."clear_subscription_exception"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_subscription"(subscription_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."clear_subscription_exception"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."clear_subscription_exception"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_subscription" (
+  subscription_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
 begin
@@ -1313,19 +1659,24 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_subscription"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_subscription"(uuid) to authenticated, service_role;
 
 -- Subscriptions, newest first. filters is { status, planId, partyType,
 -- partyId, inException (each a value or a list), search, sort, direction,
 -- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_subscriptions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_subscriptions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_subscriptions.filters, '{}'::jsonb);
@@ -1359,11 +1710,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'planId' then (x."plan_id")::text when 'inException' then (x."in_exception")::text end) as v
       from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1379,11 +1800,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1417,11 +1908,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1450,13 +2011,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1483,11 +2120,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1516,13 +2223,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1549,11 +2332,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."next_invoice_date", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."next_invoice_date" asc, x."id" asc
@@ -1582,13 +2435,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."next_invoice_date" <= (v_after ->> 0)::date and ((x."next_invoice_date" < (v_after ->> 0)::date) or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."next_invoice_date" <= (v_after ->> 0)::date
+          and (
+            (x."next_invoice_date" < (v_after ->> 0)::date)
+            or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."next_invoice_date" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1601,11 +2530,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1615,16 +2614,22 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."list_subscriptions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_subscriptions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_subscription_lines"(subscription_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."list_subscriptions"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_subscriptions"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_subscription_lines" (
+  subscription_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
 begin
@@ -1640,16 +2645,22 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_subscription_lines"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_subscription_lines"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_subscription_periods"(subscription_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."list_subscription_lines"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_subscription_lines"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_subscription_periods" (
+  subscription_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
 begin
@@ -1667,16 +2678,22 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_subscription_periods"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_subscription_periods"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_subscription_events"(subscription_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."list_subscription_periods"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_subscription_periods"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_subscription_events" (
+  subscription_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
 begin
@@ -1691,16 +2708,22 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_subscription_events"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_subscription_events"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_subscription_changes"(subscription_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."list_subscription_events"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_subscription_events"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_subscription_changes" (
+  subscription_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
 begin
@@ -1717,18 +2740,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_subscription_changes"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_subscription_changes"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."list_subscription_changes"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_subscription_changes"(uuid)
+  to authenticated, service_role;
 
 -- The start of period n: the anchor plus n whole intervals. Each period counts
 -- from the anchor, so a month that ends on the 31st does not drift.
-create or replace function "better_supabase"."subscription_boundary"(a_anchor date, a_unit text, a_count integer, a_n integer)
-returns date
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subscription_boundary" (
+  a_anchor date,
+  a_unit   text,
+  a_count  integer,
+  a_n      integer
+)
+  returns date
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case a_unit
     when 'week' then a_anchor + 7 * a_count * a_n
     when 'year' then (a_anchor + make_interval(months => 12 * a_count * a_n))::date
@@ -1738,12 +2769,16 @@ $$;
 
 -- The day periods align to: the start itself, or with alignment the next
 -- calendar boundary (the 1st of the month, Monday, 1 January).
-create or replace function "better_supabase"."subscription_anchor"(a_start date, a_unit text, a_align boolean)
-returns date
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subscription_anchor" (
+  a_start date,
+  a_unit  text,
+  a_align boolean
+)
+  returns date
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case
     when not coalesce(a_align, false) then a_start
     when a_unit = 'week' then case when extract(isodow from a_start) = 1 then a_start else (a_start + (8 - extract(isodow from a_start)::integer)) end
@@ -1755,12 +2790,28 @@ $$;
 -- The window of the next period to bill: its nominal bounds (a whole interval),
 -- the days actually served (after the start, a resume and before a dated end),
 -- the days that count for proration and the day it is invoiced.
-create or replace function "better_supabase"."subscription_window"(a_anchor date, a_start date, a_unit text, a_count integer, a_no integer, a_resume date, a_end date, a_mode text)
-returns table (nominal_start date, nominal_end date, period_start date, period_end date, nominal_days integer, invoice_on date)
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subscription_window" (
+  a_anchor date,
+  a_start  date,
+  a_unit   text,
+  a_count  integer,
+  a_no     integer,
+  a_resume date,
+  a_end    date,
+  a_mode   text
+)
+  RETURNS TABLE (
+    nominal_start date,
+    nominal_end   date,
+    period_start  date,
+    period_end    date,
+    nominal_days  integer,
+    invoice_on    date
+  )
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select b.ns, b.ne, w.ps, w.pe, b.ne - b.ns,
     case when a_mode = 'prepaid' then w.ps else w.pe end
   from (select "better_supabase"."subscription_boundary"(a_anchor, a_unit, a_count, a_no) as ns,
@@ -1768,18 +2819,30 @@ as $$
   cross join lateral (select greatest(b.ns, a_start, coalesce(a_resume, b.ns)) as ps,
       least(b.ne, coalesce(a_end + 1, b.ne)) as pe) w
 $$;
-revoke execute on function "better_supabase"."subscription_boundary"(date, text, integer, integer) from public, anon, authenticated;
-revoke execute on function "better_supabase"."subscription_anchor"(date, text, boolean) from public, anon, authenticated;
-revoke execute on function "better_supabase"."subscription_window"(date, date, text, integer, integer, date, date, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."subscription_boundary"(date, text, integer, integer)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."subscription_anchor"(date, text, boolean)
+  from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."subscription_window"(date, date, text, integer, integer, date, date, text)
+  from public, anon, authenticated;
 
 -- Sets period_no and next_invoice_date to the next period with something to
 -- serve, and closes a subscription whose dated end has been billed through.
-create or replace function "better_supabase"."subscription_refresh"(sub_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subscription_refresh" (
+  sub_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
@@ -1822,7 +2885,14 @@ begin
     returning * into v_row;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'closed', jsonb_strip_nulls(jsonb_build_object('reason', v_row."close_reason")), auth.uid());
-    perform "better_supabase".emit_event('subscription.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.closed',
     category => 'billing',
@@ -1836,17 +2906,25 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."subscription_refresh"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."subscription_refresh"(uuid)
+  from public, anon, authenticated;
 
 -- The invoice lines of one period: each line for the days it overlaps the
 -- period, its price in proportion when that is not the whole nominal period.
-create or replace function "better_supabase"."subscription_period_lines"(sub_id uuid, a_start date, a_end date, a_days integer)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subscription_period_lines" (
+  sub_id  uuid,
+  a_start date,
+  a_end   date,
+  a_days  integer
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'description', y."description" || ' ' || a_start::text || ' to ' || (a_end - 1)::text
       || case when t.days < a_days then ' (' || t.days || ' of ' || a_days || ' days)' else '' end,
@@ -1857,16 +2935,28 @@ as $$
   cross join lateral (select greatest(0, least(a_end, coalesce(y."ends_on" + 1, a_end)) - greatest(a_start, y."starts_on")) as days) t
   where y."subscription_id" = subscription_period_lines.sub_id and t.days > 0 and y."unit_price" > 0
 $$;
-revoke execute on function "better_supabase"."subscription_period_lines"(uuid, date, date, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."subscription_period_lines"(uuid, date, date, integer)
+  from public, anon, authenticated;
 
 -- Creates, and unless issue is false issues, an invoice for the subscription's
 -- customer through the invoices block. Returns its id and total.
-create or replace function "better_supabase"."subscription_invoice"(sub_id uuid, a_lines jsonb, a_title text, a_on date, a_issue boolean)
-returns table (invoice_id uuid, total bigint)
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subscription_invoice" (
+  sub_id  uuid,
+  a_lines jsonb,
+  a_title text,
+  a_on    date,
+  a_issue boolean
+)
+  RETURNS TABLE (
+    invoice_id uuid,
+    total      bigint
+  )
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_sub "better_supabase"."subscriptions"%rowtype;
@@ -1887,18 +2977,23 @@ begin
   return query select v_id, (select i."total" from "better_supabase"."invoices" i where i."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."subscription_invoice"(uuid, jsonb, text, date, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."subscription_invoice"(uuid, jsonb, text, date, boolean)
+  from public, anon, authenticated;
 
 -- Applies a change to the lines and the plan. An index correction raises the
 -- price of every open line by percentBps and works out, for each invoiced
 -- period from effectiveOn, the extra the new price would have cost; the next
 -- invoice carries those as correction lines.
-create or replace function "better_supabase"."subscription_apply_change"(change_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subscription_apply_change" (
+  change_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_change "better_supabase"."subscription_changes"%rowtype;
@@ -1971,18 +3066,27 @@ begin
   update "better_supabase"."subscription_changes" y set "status" = 'applied', "applied_at" = now() where y."id" = v_change."id";
 end;
 $$;
-revoke execute on function "better_supabase"."subscription_apply_change"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."subscription_apply_change"(uuid)
+  from public, anon, authenticated;
 
 -- The billing run: every active subscription whose next period falls due on or
 -- before as_of, oldest first, at most 24 periods each. A period bills once: the
 -- (subscription, period) row is the key, so a second run finds it done. The
 -- ids are null in a preview, whose work the caller rolls back.
-create or replace function "better_supabase"."subscription_bill_all"(tenant uuid, as_of date, only_subscription uuid, do_issue boolean, preview boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subscription_bill_all" (
+  tenant            uuid,
+  as_of             date,
+  only_subscription uuid,
+  do_issue          boolean,
+  preview           boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_sub "better_supabase"."subscriptions"%rowtype;
@@ -2051,7 +3155,14 @@ begin
         update "better_supabase"."subscription_changes" y set "billed_period_id" = v_inserted where y."id" = any(v_correction_ids);
         insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_sub."tenant_id", v_sub."id", 'invoiced', jsonb_build_object('periodId', v_inserted, 'invoiceId', v_inv.invoice_id, 'amount', v_inv.total::text), auth.uid());
-    perform "better_supabase".emit_event('subscription.invoiced', jsonb_build_object('organizationId', v_sub."tenant_id", 'id', v_sub."id", 'periodId', v_period."id", 'periodStart', v_period."period_start", 'periodEnd', v_period."period_end", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency"), 'subscriptions/' || v_sub."id"::text, (v_sub."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.invoiced',
+    jsonb_build_object('organizationId', v_sub."tenant_id", 'id', v_sub."id", 'periodId', v_period."id", 'periodStart', v_period."period_start", 'periodEnd', v_period."period_end", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency"),
+    'subscriptions/' || v_sub."id"::text,
+    (v_sub."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.invoiced',
     category => 'billing',
@@ -2081,19 +3192,28 @@ begin
   return jsonb_build_object('invoices', v_billed, 'skipped', v_skipped);
 end;
 $$;
-revoke execute on function "better_supabase"."subscription_bill_all"(uuid, date, uuid, boolean, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."subscription_bill_all"(uuid, date, uuid, boolean, boolean)
+  from public, anon, authenticated;
 
 -- Bills the subscriptions due on or before as_of (today by default) through
 -- the invoices block. pro_forma runs the same steps and rolls them back, so it
 -- shows what a run would invoice and creates nothing. Running a period again
 -- finds it billed. only_subscription limits the run; issue says whether the
 -- invoices are issued (the block option by default). Needs subscriptions.collect.
-create or replace function "better_supabase"."run_subscription_billing"(tenant uuid, as_of date default null, pro_forma boolean default false, only_subscription uuid default null, issue boolean default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_subscription_billing" (
+  tenant            uuid,
+  as_of             date    default null,
+  pro_forma         boolean default false,
+  only_subscription uuid    default null,
+  issue             boolean default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_as_of date := coalesce(run_subscription_billing.as_of, current_date);
@@ -2121,18 +3241,28 @@ begin
   return jsonb_build_object('proForma', coalesce(run_subscription_billing.pro_forma, false), 'asOf', v_as_of) || v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."run_subscription_billing"(uuid, date, boolean, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."run_subscription_billing"(uuid, date, boolean, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."run_subscription_billing"(uuid, date, boolean, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."run_subscription_billing"(uuid, date, boolean, uuid, boolean)
+  to authenticated, service_role;
 
 -- The charges a collect run takes: invoiced periods of subscriptions that pay
 -- automatically, not in exception, with an open balance and no try waiting.
-create or replace function "better_supabase"."list_subscription_charges_due"(tenant uuid, as_of timestamptz default null, max_rows integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_subscription_charges_due" (
+  tenant   uuid,
+  as_of    timestamptz default null,
+  max_rows integer     default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_subscription_charges_due.tenant, 'subscriptions.collect'), false)) then
@@ -2156,8 +3286,14 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_subscription_charges_due"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_subscription_charges_due"(uuid, timestamptz, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_subscription_charges_due"(uuid, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_subscription_charges_due"(uuid, timestamptz, integer)
+  to authenticated, service_role;
 
 -- Records what a charge came to. outcome: { status: succeeded | failed |
 -- reversed, paymentId, amount, failure: { reason, retryable, message },
@@ -2165,12 +3301,15 @@ grant execute on function "better_supabase"."list_subscription_charges_due"(uuid
 -- (or, with none left, flags the subscription in exception so the run skips it,
 -- for staff to clear); a reversal takes a payment back. Recording the same
 -- success twice changes nothing.
-create or replace function "better_supabase"."record_subscription_charge"(period_id uuid, outcome jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_subscription_charge" (
+  period_id uuid,
+  outcome   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_outcome jsonb := coalesce(record_subscription_charge.outcome, '{}'::jsonb);
@@ -2233,7 +3372,14 @@ begin
     end if;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'charged', jsonb_build_object('periodId', v_period."id", 'amount', v_period."amount"::text), auth.uid());
-    perform "better_supabase".emit_event('subscription.charged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', null::text, 'nextAttemptAt', null::text), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.charged',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', null::text, 'nextAttemptAt', null::text),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.charged',
     category => 'billing',
@@ -2267,7 +3413,14 @@ begin
     end if;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'charge_failed', jsonb_strip_nulls(jsonb_build_object('periodId', v_period."id", 'reason', v_reason, 'attempt', v_period."attempts", 'nextAttemptAt', v_next)), auth.uid());
-    perform "better_supabase".emit_event('subscription.charge_failed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', v_reason, 'nextAttemptAt', v_next::text), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.charge_failed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', v_reason, 'nextAttemptAt', v_next::text),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.charge_failed',
     category => 'billing',
@@ -2301,7 +3454,14 @@ begin
       returning * into v_row;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'charge_failed', jsonb_build_object('periodId', v_period."id", 'reason', v_reason, 'reversed', true), auth.uid());
-    perform "better_supabase".emit_event('subscription.charge_failed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', v_reason, 'nextAttemptAt', null::text), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.charge_failed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', v_reason, 'nextAttemptAt', null::text),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.charge_failed',
     category => 'billing',
@@ -2331,18 +3491,27 @@ exception
     raise exception 'a charge outcome carries valid amounts and timestamps' using errcode = '22023', hint = 'SUBSCRIPTION_CHARGE_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."record_subscription_charge"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_subscription_charge"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_subscription_charge"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_subscription_charge"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Closes the subscriptions whose plan sets close_after_days and that have an
 -- invoice unpaid for that many days (plus the plan's grace days) past its due
 -- date. Returns the closed subscription ids.
-create or replace function "better_supabase"."close_overdue_subscriptions"(tenant uuid, as_of date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_overdue_subscriptions" (
+  tenant uuid,
+  as_of  date default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
@@ -2380,7 +3549,14 @@ begin
     returning * into v_row;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'closed', jsonb_strip_nulls(jsonb_build_object('reason', v_row."close_reason")), auth.uid());
-    perform "better_supabase".emit_event('subscription.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.closed',
     category => 'billing',
@@ -2404,18 +3580,27 @@ begin
   return v_closed;
 end;
 $$;
-revoke execute on function "better_supabase"."close_overdue_subscriptions"(uuid, date) from public, anon;
-grant execute on function "better_supabase"."close_overdue_subscriptions"(uuid, date) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."close_overdue_subscriptions"(uuid, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."close_overdue_subscriptions"(uuid, date)
+  to authenticated, service_role;
 
 -- The next periods a subscription would bill from its lines and dates as they
 -- stand: the schedule a renewal regenerates. Scheduled changes are not applied.
-create or replace function "better_supabase"."preview_subscription_schedule"(subscription_id uuid, periods integer default 6)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."preview_subscription_schedule" (
+  subscription_id uuid,
+  periods         integer default 6
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."subscriptions"%rowtype;
@@ -2448,19 +3633,28 @@ begin
   return v_out;
 end;
 $$;
-revoke execute on function "better_supabase"."preview_subscription_schedule"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."preview_subscription_schedule"(uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."preview_subscription_schedule"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."preview_subscription_schedule"(uuid, integer)
+  to authenticated, service_role;
 
 -- MRR and ARR per currency (each line's price normalized to a month), the
 -- subscriptions by status, and over the 30 days to as_of the new and churned
 -- ones and the retention of those that started before the window.
-create or replace function "better_supabase"."subscription_metrics"(tenant uuid, as_of date default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subscription_metrics" (
+  tenant uuid,
+  as_of  date default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_as_of date := coalesce(subscription_metrics.as_of, current_date);
@@ -2498,17 +3692,25 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."subscription_metrics"(uuid, date) from public, anon;
-grant execute on function "better_supabase"."subscription_metrics"(uuid, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."subscription_metrics"(uuid, date)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."subscriptions_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subscriptions_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -2519,29 +3721,37 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."subscriptions_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."subscriptions_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."subscriptions_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."subscriptions_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- B14: subscription origin columns, start_subscription_for, change_subscription_quantity
 alter table "better_supabase"."subscriptions"
   add column origin_document text,
   add column origin_id uuid,
   add column origin_line_id uuid,
-  add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
+  add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check
+    check (quantity > 0);
 
 create unique index bsb_subscriptions_origin_idx
-  on "better_supabase"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  on "better_supabase"."subscriptions"
+    ("tenant_id", origin_document, origin_id, coalesce(origin_line_id,
+    '00000000-0000-0000-0000-000000000000'::uuid))
   where origin_document is not null and origin_id is not null;
 
-create or replace function "better_supabase"."start_subscription_for"(
+create or replace function "better_supabase"."start_subscription_for" (
   origin_type text,
-  origin_id uuid
+  origin_id   uuid
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   _row "better_supabase"."subscriptions"%rowtype;
@@ -2563,17 +3773,17 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."change_subscription_quantity"(
+create or replace function "better_supabase"."change_subscription_quantity" (
   subscription_id uuid,
-  new_quantity numeric,
-  on_date date default current_date,
-  prorate boolean default true
+  new_quantity    numeric,
+  on_date         date    default current_date,
+  prorate         boolean default true
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   _row "better_supabase"."subscriptions"%rowtype;
   _prev numeric;
@@ -2599,401 +3809,695 @@ begin
   );
 end;
 $$;
-create trigger bsb_transition_subscription before insert or update of "status" on "better_supabase"."subscriptions"
-for each row execute function better_supabase.bsb_transition_subscription();
-create trigger bsb_insert_status_subscription before insert on "better_supabase"."subscriptions"
-for each row execute function better_supabase.bsb_insert_status_subscription();
+
+create trigger bsb_transition_subscription
+  before insert or update of "status" on "better_supabase"."subscriptions"
+  for each row
+  execute function better_supabase.bsb_transition_subscription();
+
+create trigger bsb_insert_status_subscription
+  before insert on "better_supabase"."subscriptions"
+  for each row
+  execute function better_supabase.bsb_insert_status_subscription();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."subscription_plans" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."subscription_plans"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."subscription_plans" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."subscription_plans"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."subscription_plans" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."subscription_plans"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."subscription_plans" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."subscription_plan_prices" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."subscription_plan_prices" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."subscription_plan_prices" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."subscription_plan_prices" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."subscriptions" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."subscriptions" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."subscriptions" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."subscriptions" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."subscription_lines" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."subscription_lines" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."subscription_lines" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."subscription_lines" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."subscription_periods" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."subscription_periods" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."subscription_periods" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."subscription_periods" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."subscription_events" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."subscription_events" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."subscription_events" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."subscription_events" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."subscription_changes" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."subscription_changes" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."subscription_changes" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."subscription_changes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."subscription_plans"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."subscription_plans"
+create policy bsb_tenant_scope_select on "better_supabase"."subscription_plan_prices"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."subscription_plan_prices"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."subscription_plan_prices"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."subscription_plan_prices"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."subscriptions"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."subscriptions"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."subscriptions"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."subscriptions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."subscription_lines"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."subscription_lines"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."subscription_lines"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."subscription_lines"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."subscription_periods"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."subscription_periods"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."subscription_periods"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."subscription_periods"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."subscription_events"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."subscription_events"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."subscription_events"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."subscription_events"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."subscription_changes"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."subscription_changes"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."subscription_changes"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."subscription_changes"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."subscription_plans"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."subscription_plan_prices"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."subscription_plan_prices"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_subscription_index"
   after insert or delete on "better_supabase"."subscriptions"
-  for each row execute function "better_supabase"."search_index_row"('subscription', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('subscription', 'id');
+
 create trigger "bsb_search_subscription_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."subscriptions"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('subscription', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.subscriptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subscription","event_prefix":"subscription"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.subscription_plans deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subscription_plan","event_prefix":"subscription_plan"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.subscriptions deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subscription","event_prefix":"subscription"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.subscription_plans deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subscription_plan","event_prefix":"subscription_plan"}');
 
 -- blocks.subscriptions.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."save_subscription_plan"(tenant uuid, item jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_subscription_plan"($1, $2) $$;
+create or replace function "api"."save_subscription_plan" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_subscription_plan"($1, $2) $$;
+
 revoke execute on function "api"."save_subscription_plan"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."save_subscription_plan"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_subscription_plan_price"(plan_id uuid, pricelist text, currency text, price bigint)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_subscription_plan_price"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_subscription_plan_price"(uuid, text, text, bigint) from public, anon;
-grant execute on function "api"."set_subscription_plan_price"(uuid, text, text, bigint) to authenticated, service_role;
+create or replace function "api"."set_subscription_plan_price" (
+  plan_id   uuid,
+  pricelist text,
+  currency  text,
+  price     bigint
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_subscription_plan_price"($1, $2, $3, $4) $$;
 
-create or replace function "api"."list_subscription_plans"(tenant uuid, include_inactive boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_subscription_plans"($1, $2) $$;
+revoke execute
+  on function "api"."set_subscription_plan_price"(uuid, text, text, bigint)
+  from public, anon;
+
+grant execute
+  on function "api"."set_subscription_plan_price"(uuid, text, text, bigint)
+  to authenticated, service_role;
+
+create or replace function "api"."list_subscription_plans" (
+  tenant           uuid,
+  include_inactive boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_subscription_plans"($1, $2) $$;
+
 revoke execute on function "api"."list_subscription_plans"(uuid, boolean) from public, anon;
-grant execute on function "api"."list_subscription_plans"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."create_subscription"(tenant uuid, plan_id uuid, party_type text, party_id text, options jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_subscription"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_subscription"(uuid, uuid, text, text, jsonb) from public, anon;
-grant execute on function "api"."create_subscription"(uuid, uuid, text, text, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."list_subscription_plans"(uuid, boolean)
+  to authenticated, service_role;
 
-create or replace function "api"."activate_subscription"(subscription_id uuid, on_date date default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activate_subscription"($1, $2) $$;
+create or replace function "api"."create_subscription" (
+  tenant     uuid,
+  plan_id    uuid,
+  party_type text,
+  party_id   text,
+  options    jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_subscription"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."create_subscription"(uuid, uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."create_subscription"(uuid, uuid, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."activate_subscription" (
+  subscription_id uuid,
+  on_date         date default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activate_subscription"($1, $2) $$;
+
 revoke execute on function "api"."activate_subscription"(uuid, date) from public, anon;
+
 grant execute on function "api"."activate_subscription"(uuid, date) to authenticated, service_role;
 
-create or replace function "api"."pause_subscription"(subscription_id uuid, resume_on date default null, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pause_subscription"($1, $2, $3) $$;
-revoke execute on function "api"."pause_subscription"(uuid, date, text) from public, anon;
-grant execute on function "api"."pause_subscription"(uuid, date, text) to authenticated, service_role;
+create or replace function "api"."pause_subscription" (
+  subscription_id uuid,
+  resume_on       date default null,
+  reason          text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pause_subscription"($1, $2, $3) $$;
 
-create or replace function "api"."resume_subscription"(subscription_id uuid, on_date date default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resume_subscription"($1, $2) $$;
+revoke execute on function "api"."pause_subscription"(uuid, date, text) from public, anon;
+
+grant execute
+  on function "api"."pause_subscription"(uuid, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."resume_subscription" (
+  subscription_id uuid,
+  on_date         date default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resume_subscription"($1, $2) $$;
+
 revoke execute on function "api"."resume_subscription"(uuid, date) from public, anon;
+
 grant execute on function "api"."resume_subscription"(uuid, date) to authenticated, service_role;
 
-create or replace function "api"."terminate_subscription"(subscription_id uuid, end_date date, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."terminate_subscription"($1, $2, $3) $$;
+create or replace function "api"."terminate_subscription" (
+  subscription_id uuid,
+  end_date        date,
+  reason          text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."terminate_subscription"($1, $2, $3) $$;
+
 revoke execute on function "api"."terminate_subscription"(uuid, date, text) from public, anon;
-grant execute on function "api"."terminate_subscription"(uuid, date, text) to authenticated, service_role;
 
-create or replace function "api"."cancel_subscription_termination"(subscription_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_subscription_termination"($1) $$;
+grant execute
+  on function "api"."terminate_subscription"(uuid, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."cancel_subscription_termination" (
+  subscription_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_subscription_termination"($1) $$;
+
 revoke execute on function "api"."cancel_subscription_termination"(uuid) from public, anon;
-grant execute on function "api"."cancel_subscription_termination"(uuid) to authenticated, service_role;
 
-create or replace function "api"."close_subscription"(subscription_id uuid, reason text default null, force boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_subscription"($1, $2, $3) $$;
+grant execute
+  on function "api"."cancel_subscription_termination"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."close_subscription" (
+  subscription_id uuid,
+  reason          text    default null,
+  force           boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_subscription"($1, $2, $3) $$;
+
 revoke execute on function "api"."close_subscription"(uuid, text, boolean) from public, anon;
-grant execute on function "api"."close_subscription"(uuid, text, boolean) to authenticated, service_role;
 
-create or replace function "api"."renew_subscription"(subscription_id uuid, options jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."renew_subscription"($1, $2) $$;
+grant execute
+  on function "api"."close_subscription"(uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."renew_subscription" (
+  subscription_id uuid,
+  options         jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."renew_subscription"($1, $2) $$;
+
 revoke execute on function "api"."renew_subscription"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."renew_subscription"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."change_subscription"(subscription_id uuid, change jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."change_subscription"($1, $2) $$;
+create or replace function "api"."change_subscription" (
+  subscription_id uuid,
+  change          jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."change_subscription"($1, $2) $$;
+
 revoke execute on function "api"."change_subscription"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."change_subscription"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."upsell_subscription"(subscription_id uuid, line jsonb, on_date date default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsell_subscription"($1, $2, $3) $$;
+create or replace function "api"."upsell_subscription" (
+  subscription_id uuid,
+  line            jsonb,
+  on_date         date  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsell_subscription"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsell_subscription"(uuid, jsonb, date) from public, anon;
-grant execute on function "api"."upsell_subscription"(uuid, jsonb, date) to authenticated, service_role;
 
-create or replace function "api"."set_subscription_payment"(subscription_id uuid, payment jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_subscription_payment"($1, $2) $$;
+grant execute
+  on function "api"."upsell_subscription"(uuid, jsonb, date)
+  to authenticated, service_role;
+
+create or replace function "api"."set_subscription_payment" (
+  subscription_id uuid,
+  payment         jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_subscription_payment"($1, $2) $$;
+
 revoke execute on function "api"."set_subscription_payment"(uuid, jsonb) from public, anon;
-grant execute on function "api"."set_subscription_payment"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."clear_subscription_exception"(subscription_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."clear_subscription_exception"($1) $$;
+grant execute
+  on function "api"."set_subscription_payment"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."clear_subscription_exception" (
+  subscription_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."clear_subscription_exception"($1) $$;
+
 revoke execute on function "api"."clear_subscription_exception"(uuid) from public, anon;
+
 grant execute on function "api"."clear_subscription_exception"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_subscription"(subscription_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_subscription"($1) $$;
+create or replace function "api"."get_subscription" (
+  subscription_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_subscription"($1) $$;
+
 revoke execute on function "api"."get_subscription"(uuid) from public, anon;
+
 grant execute on function "api"."get_subscription"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_subscriptions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_subscriptions"($1, $2) $$;
+create or replace function "api"."list_subscriptions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_subscriptions"($1, $2) $$;
+
 revoke execute on function "api"."list_subscriptions"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_subscriptions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_subscription_lines"(subscription_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_subscription_lines"($1) $$;
+create or replace function "api"."list_subscription_lines" (
+  subscription_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_subscription_lines"($1) $$;
+
 revoke execute on function "api"."list_subscription_lines"(uuid) from public, anon;
+
 grant execute on function "api"."list_subscription_lines"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_subscription_periods"(subscription_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_subscription_periods"($1) $$;
+create or replace function "api"."list_subscription_periods" (
+  subscription_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_subscription_periods"($1) $$;
+
 revoke execute on function "api"."list_subscription_periods"(uuid) from public, anon;
+
 grant execute on function "api"."list_subscription_periods"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_subscription_events"(subscription_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_subscription_events"($1) $$;
+create or replace function "api"."list_subscription_events" (
+  subscription_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_subscription_events"($1) $$;
+
 revoke execute on function "api"."list_subscription_events"(uuid) from public, anon;
+
 grant execute on function "api"."list_subscription_events"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_subscription_changes"(subscription_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_subscription_changes"($1) $$;
+create or replace function "api"."list_subscription_changes" (
+  subscription_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_subscription_changes"($1) $$;
+
 revoke execute on function "api"."list_subscription_changes"(uuid) from public, anon;
+
 grant execute on function "api"."list_subscription_changes"(uuid) to authenticated, service_role;
 
-create or replace function "api"."run_subscription_billing"(tenant uuid, as_of date default null, pro_forma boolean default false, only_subscription uuid default null, issue boolean default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_subscription_billing"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."run_subscription_billing"(uuid, date, boolean, uuid, boolean) from public, anon;
-grant execute on function "api"."run_subscription_billing"(uuid, date, boolean, uuid, boolean) to authenticated, service_role;
+create or replace function "api"."run_subscription_billing" (
+  tenant            uuid,
+  as_of             date    default null,
+  pro_forma         boolean default false,
+  only_subscription uuid    default null,
+  issue             boolean default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_subscription_billing"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."list_subscription_charges_due"(tenant uuid, as_of timestamptz default null, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_subscription_charges_due"($1, $2, $3) $$;
-revoke execute on function "api"."list_subscription_charges_due"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "api"."list_subscription_charges_due"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute
+  on function "api"."run_subscription_billing"(uuid, date, boolean, uuid, boolean)
+  from public, anon;
 
-create or replace function "api"."record_subscription_charge"(period_id uuid, outcome jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_subscription_charge"($1, $2) $$;
+grant execute
+  on function "api"."run_subscription_billing"(uuid, date, boolean, uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."list_subscription_charges_due" (
+  tenant   uuid,
+  as_of    timestamptz default null,
+  max_rows integer     default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_subscription_charges_due"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."list_subscription_charges_due"(uuid, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_subscription_charges_due"(uuid, timestamptz, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."record_subscription_charge" (
+  period_id uuid,
+  outcome   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_subscription_charge"($1, $2) $$;
+
 revoke execute on function "api"."record_subscription_charge"(uuid, jsonb) from public, anon;
-grant execute on function "api"."record_subscription_charge"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."close_overdue_subscriptions"(tenant uuid, as_of date default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_overdue_subscriptions"($1, $2) $$;
+grant execute
+  on function "api"."record_subscription_charge"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."close_overdue_subscriptions" (
+  tenant uuid,
+  as_of  date default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_overdue_subscriptions"($1, $2) $$;
+
 revoke execute on function "api"."close_overdue_subscriptions"(uuid, date) from public, anon;
-grant execute on function "api"."close_overdue_subscriptions"(uuid, date) to authenticated, service_role;
 
-create or replace function "api"."preview_subscription_schedule"(subscription_id uuid, periods integer default 6)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."preview_subscription_schedule"($1, $2) $$;
+grant execute
+  on function "api"."close_overdue_subscriptions"(uuid, date)
+  to authenticated, service_role;
+
+create or replace function "api"."preview_subscription_schedule" (
+  subscription_id uuid,
+  periods         integer default 6
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."preview_subscription_schedule"($1, $2) $$;
+
 revoke execute on function "api"."preview_subscription_schedule"(uuid, integer) from public, anon;
-grant execute on function "api"."preview_subscription_schedule"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."subscription_metrics"(tenant uuid, as_of date default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."subscription_metrics"($1, $2) $$;
+grant execute
+  on function "api"."preview_subscription_schedule"(uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."subscription_metrics" (
+  tenant uuid,
+  as_of  date default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."subscription_metrics"($1, $2) $$;
+
 revoke execute on function "api"."subscription_metrics"(uuid, date) from public, anon;
+
 grant execute on function "api"."subscription_metrics"(uuid, date) to authenticated, service_role;

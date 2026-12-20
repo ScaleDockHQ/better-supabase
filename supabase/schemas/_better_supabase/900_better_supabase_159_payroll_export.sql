@@ -1,6 +1,6 @@
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:929076bf710677a64d779eeb6fe4c4b9f6a8e076dbc736c9b9472c617083550d
+-- @bsb-hash sha256:bb1262c3d30838eecef68ffaecf4f6719b35d35cbef8b830bc774f1515830130
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,71 +10,104 @@
 -- person. A PayrollExportFormat renders the lines in TypeScript; exporting
 -- locks the run and keeps the checksum of the file.
 create table "better_supabase"."payroll_runs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "period_from" date not null,
-  "period_to" date not null,
-  "label" text constraint bsb_payroll_runs_label_check check ("label" is null or length("label") >= 1 and length("label") <= 200),
-  "status" text not null default 'draft' constraint bsb_payroll_runs_status_check check ("status" in ('draft', 'exported')),
-  "format" text constraint bsb_payroll_runs_format_check check ("format" is null or length("format") >= 1 and length("format") <= 100),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "period_from" date        not null,
+  "period_to"   date        not null,
+  "label"       text        constraint bsb_payroll_runs_label_check
+    check ("label" is null or length("label") >= 1 and length("label") <= 200),
+  "status"      text        not null default 'draft' constraint bsb_payroll_runs_status_check
+    check ("status" in ('draft', 'exported')),
+  "format"      text        constraint bsb_payroll_runs_format_check
+    check ("format" is null or length("format") >= 1 and length("format") <= 100),
   -- The hex SHA-256 of the exported file.
-  "checksum" text constraint bsb_payroll_runs_checksum_check check ("checksum" is null or "checksum" ~ '^[0-9a-f]{64}$'),
+  "checksum" text constraint bsb_payroll_runs_checksum_check
+    check ("checksum" is null or "checksum" ~ '^[0-9a-f]{64}$'),
   "exported_at" timestamptz,
   "exported_by" uuid,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "id"),
   constraint bsb_payroll_runs_check check ("period_from" <= "period_to"),
   constraint bsb_payroll_runs_check1 check ("period_to" - "period_from" <= 400),
-  constraint bsb_payroll_runs_check2 check (("status" = 'exported') = ("exported_at" is not null and "format" is not null and "checksum" is not null))
+  constraint bsb_payroll_runs_check2 check (("status" = 'exported') = ("exported_at" is
+    not null and "format" is not null and "checksum" is not null))
 );
-create index "payroll_runs_tenant_idx" on "better_supabase"."payroll_runs" ("tenant_id", "period_from" desc);
-alter table "better_supabase"."payroll_runs" enable row level security;
+
+create index "payroll_runs_tenant_idx"
+  on "better_supabase"."payroll_runs" ("tenant_id", "period_from" desc);
+
+alter table "better_supabase"."payroll_runs"
+  enable row level security;
+
 revoke all on "better_supabase"."payroll_runs" from public, anon, authenticated;
+
 grant select on "better_supabase"."payroll_runs" to authenticated;
+
 grant all on "better_supabase"."payroll_runs" to service_role;
+
 create policy bsb_payroll_runs_read on "better_supabase"."payroll_runs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payroll_export.read'))));
 
 create table "better_supabase"."payroll_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "run_id" uuid not null,
-  "user_id" uuid,
+  "id"          uuid           primary key default gen_random_uuid(),
+  "tenant_id"   uuid           not null,
+  "run_id"      uuid           not null,
+  "user_id"     uuid,
   "employee_id" uuid,
   -- The name when the run was collected, so an exported file stays reproducible.
   "employee_name" text,
-  "kind" text not null constraint bsb_payroll_lines_kind_check check ("kind" in ('worked', 'leave', 'scheduled')),
+  "kind"        text           not null constraint bsb_payroll_lines_kind_check
+    check ("kind" in ('worked', 'leave', 'scheduled')),
   -- The leave type's key; null for worked and scheduled time.
-  "code" text constraint bsb_payroll_lines_code_check check ("code" is null or length("code") >= 1 and length("code") <= 200),
-  "paid" boolean not null default true,
-  "unit" text not null constraint bsb_payroll_lines_unit_check check ("unit" in ('hours', 'days')),
-  "quantity" numeric(12, 2) not null constraint bsb_payroll_lines_quantity_check check ("quantity" >= 0),
+  "code" text constraint bsb_payroll_lines_code_check
+    check ("code" is null or length("code") >= 1 and length("code") <= 200),
+  "paid"        boolean        not null default true,
+  "unit"        text           not null constraint bsb_payroll_lines_unit_check
+    check ("unit" in ('hours', 'days')),
+  "quantity"    numeric(12, 2) not null constraint bsb_payroll_lines_quantity_check
+    check ("quantity" >= 0),
   -- How many entries, requests or assignments the line adds up.
-  "source_count" integer not null default 1 constraint bsb_payroll_lines_source_count_check check ("source_count" >= 0),
-  "created_at" timestamptz not null default now(),
+  "source_count" integer not null default 1 constraint bsb_payroll_lines_source_count_check
+    check ("source_count" >= 0),
+  "created_at"  timestamptz    not null default now(),
   constraint bsb_payroll_lines_check check ("user_id" is not null or "employee_id" is not null),
-  foreign key ("tenant_id", "run_id") references "better_supabase"."payroll_runs" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "run_id")
+    references "better_supabase"."payroll_runs" ("tenant_id", "id") on delete cascade
 );
-create unique index "payroll_lines_person_key" on "better_supabase"."payroll_lines" ("run_id", coalesce("user_id", "employee_id"), "kind", coalesce("code", ''));
+
+create unique index "payroll_lines_person_key"
+  on "better_supabase"."payroll_lines"
+  ("run_id", coalesce("user_id", "employee_id"), "kind", coalesce("code", ''));
+
 create index "payroll_lines_run_idx" on "better_supabase"."payroll_lines" ("tenant_id", "run_id");
-alter table "better_supabase"."payroll_lines" enable row level security;
+
+alter table "better_supabase"."payroll_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."payroll_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."payroll_lines" to authenticated;
+
 grant all on "better_supabase"."payroll_lines" to service_role;
+
 create policy bsb_payroll_lines_read on "better_supabase"."payroll_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payroll_export.read'))));
 
 -- Rebuilds the lines of a draft run from the sources in options.sources.
-create or replace function "better_supabase"."collect_payroll_lines"(run_id uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."collect_payroll_lines" (
+  run_id uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."payroll_runs"%rowtype;
@@ -116,17 +149,23 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."collect_payroll_lines"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."collect_payroll_lines"(uuid)
+  from public, anon, authenticated;
 
 -- Creates a draft run for { from, to, label } (dates as YYYY-MM-DD, at most 400
 -- days) and collects its lines. A period an exported run already covers is
 -- refused, so nobody is paid twice for the same days.
-create or replace function "better_supabase"."create_payroll_run"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_payroll_run" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."payroll_runs"%rowtype;
@@ -156,7 +195,14 @@ begin
   values (v_run."tenant_id", v_run."period_from", v_run."period_to", nullif(trim(create_payroll_run.input ->> 'label'), ''), auth.uid())
   returning * into v_run;
   perform "better_supabase"."collect_payroll_lines"(v_run."id");
-  perform "better_supabase".emit_event('payroll_run.created', jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run."id", 'periodFrom', v_run."period_from", 'periodTo', v_run."period_to", 'status', v_run."status", 'lineCount', (select count(*) from "better_supabase"."payroll_lines" y where y."run_id" = v_run."id")), 'payroll-runs/' || v_run."id"::text, (v_run."tenant_id")::text, null, 'better-supabase/payroll-export');
+  perform "better_supabase".emit_event(
+    'payroll_run.created',
+    jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run."id", 'periodFrom', v_run."period_from", 'periodTo', v_run."period_to", 'status', v_run."status", 'lineCount', (select count(*) from "better_supabase"."payroll_lines" y where y."run_id" = v_run."id")),
+    'payroll-runs/' || v_run."id"::text,
+    (v_run."tenant_id")::text,
+    null,
+    'better-supabase/payroll-export'
+  );
   perform better_supabase.audit_event(
     event_type => 'payroll_run.created',
     category => 'data',
@@ -175,16 +221,22 @@ exception
     raise exception 'from and to must be real dates' using errcode = '22023', hint = 'PAYROLL_RUN_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_payroll_run"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_payroll_run"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_payroll_run"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Collects the lines of a draft run again, for time that changed since.
-create or replace function "better_supabase"."refresh_payroll_run"(run_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."refresh_payroll_run" (
+  run_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."payroll_runs"%rowtype;
@@ -210,17 +262,23 @@ begin
   return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'periodFrom', v_run."period_from", 'periodTo', v_run."period_to", 'label', v_run."label", 'status', v_run."status", 'format', v_run."format", 'checksum', v_run."checksum", 'exportedAt', v_run."exported_at", 'exportedBy', v_run."exported_by", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'updatedAt', v_run."updated_at", 'lineCount', (select count(*) from "better_supabase"."payroll_lines" y where y."run_id" = v_run."id"), 'lines', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'userId', y."user_id", 'employeeId', y."employee_id", 'employeeName', y."employee_name", 'kind', y."kind", 'code', y."code", 'paid', y."paid", 'unit', y."unit", 'quantity', y."quantity"::text, 'sourceCount', y."source_count") order by y."employee_name" nulls last, coalesce(y."user_id", y."employee_id"), y."kind", y."code" nulls first) from "better_supabase"."payroll_lines" y where y."run_id" = v_run."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."refresh_payroll_run"(uuid) from public, anon;
-grant execute on function "better_supabase"."refresh_payroll_run"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."refresh_payroll_run"(uuid)
+  to authenticated, service_role;
 
 -- A run with its lines, or null when it doesn't exist or isn't visible.
-create or replace function "better_supabase"."get_payroll_run"(run_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_payroll_run" (
+  run_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."payroll_runs"%rowtype;
@@ -232,19 +290,23 @@ begin
   return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'periodFrom', v_run."period_from", 'periodTo', v_run."period_to", 'label', v_run."label", 'status', v_run."status", 'format', v_run."format", 'checksum', v_run."checksum", 'exportedAt', v_run."exported_at", 'exportedBy', v_run."exported_by", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'updatedAt', v_run."updated_at", 'lineCount', (select count(*) from "better_supabase"."payroll_lines" y where y."run_id" = v_run."id"), 'lines', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'userId', y."user_id", 'employeeId', y."employee_id", 'employeeName', y."employee_name", 'kind', y."kind", 'code', y."code", 'paid', y."paid", 'unit', y."unit", 'quantity', y."quantity"::text, 'sourceCount', y."source_count") order by y."employee_name" nulls last, coalesce(y."user_id", y."employee_id"), y."kind", y."code" nulls first) from "better_supabase"."payroll_lines" y where y."run_id" = v_run."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_payroll_run"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_payroll_run"(uuid) to authenticated, service_role;
 
 -- The input check of a run: the time and leave of its period that the run
 -- leaves out (running entries, weeks not approved, pending leave), per person.
 -- An empty list means the run holds everything its period has.
-create or replace function "better_supabase"."check_payroll_run_input"(run_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."check_payroll_run_input" (
+  run_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."payroll_runs"%rowtype;
@@ -276,17 +338,23 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."check_payroll_run_input"(uuid) from public, anon;
-grant execute on function "better_supabase"."check_payroll_run_input"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."check_payroll_run_input"(uuid)
+  to authenticated, service_role;
 
 -- The organization's runs, newest period first, without their lines.
-create or replace function "better_supabase"."list_payroll_runs"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_payroll_runs" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_payroll_runs.tenant is not null and coalesce(better_supabase.can('tenant', list_payroll_runs.tenant, 'payroll_export.read'), false))) then
     raise exception 'not allowed to do this with payroll runs' using errcode = '42501', hint = 'PAYROLL_FORBIDDEN';
@@ -298,19 +366,24 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_payroll_runs"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_payroll_runs"(uuid) to authenticated, service_role;
 
 -- The organization's runs as a keyset page, newest period first (ADR 0749,
 -- 0779). filters is { status (a value or a list of them), sort, direction,
 -- facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_payroll_runs"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_payroll_runs" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_payroll_runs.filters, '{}'::jsonb);
@@ -342,7 +415,21 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text end) as v
       from "better_supabase"."payroll_runs" x
       where x."tenant_id" = page_payroll_runs.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -357,7 +444,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."payroll_runs" x
       where x."tenant_id" = page_payroll_runs.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -381,8 +482,29 @@ begin
     from (
       select * from "better_supabase"."payroll_runs" x
       where x."tenant_id" = page_payroll_runs.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."period_from" >= (v_after ->> 0)::date and ((x."period_from" > (v_after ->> 0)::date) or (x."period_from" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."period_from" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."period_from" >= (v_after ->> 0)::date
+          and (
+            (x."period_from" > (v_after ->> 0)::date)
+            or (x."period_from" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."period_from" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."period_from" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -400,8 +522,29 @@ begin
     from (
       select * from "better_supabase"."payroll_runs" x
       where x."tenant_id" = page_payroll_runs.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."period_from" <= (v_after ->> 0)::date and ((x."period_from" < (v_after ->> 0)::date) or (x."period_from" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."period_from" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."period_from" <= (v_after ->> 0)::date
+          and (
+            (x."period_from" < (v_after ->> 0)::date)
+            or (x."period_from" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."period_from" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."period_from" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -419,8 +562,29 @@ begin
     from (
       select * from "better_supabase"."payroll_runs" x
       where x."tenant_id" = page_payroll_runs.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."period_from" >= (v_after ->> 0)::date and ((x."period_from" > (v_after ->> 0)::date) or (x."period_from" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."period_from" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."period_from" >= (v_after ->> 0)::date
+          and (
+            (x."period_from" > (v_after ->> 0)::date)
+            or (x."period_from" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."period_from" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."period_from" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -438,8 +602,29 @@ begin
     from (
       select * from "better_supabase"."payroll_runs" x
       where x."tenant_id" = page_payroll_runs.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."period_from" <= (v_after ->> 0)::date and ((x."period_from" < (v_after ->> 0)::date) or (x."period_from" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."period_from" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."period_from" <= (v_after ->> 0)::date
+          and (
+            (x."period_from" < (v_after ->> 0)::date)
+            or (x."period_from" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."period_from" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."period_from" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -457,7 +642,21 @@ begin
     from (
       select * from "better_supabase"."payroll_runs" x
       where x."tenant_id" = page_payroll_runs.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -476,8 +675,28 @@ begin
     from (
       select * from "better_supabase"."payroll_runs" x
       where x."tenant_id" = page_payroll_runs.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -490,7 +709,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."payroll_runs" x
       where x."tenant_id" = page_payroll_runs.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -499,17 +732,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_payroll_runs"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_payroll_runs"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_payroll_runs"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Locks a draft run after its file was rendered: keeps the format and the
 -- SHA-256 of the file. Exporting the same file again returns the run.
-create or replace function "better_supabase"."mark_payroll_run_exported"(run_id uuid, format text, checksum text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_payroll_run_exported" (
+  run_id   uuid,
+  format   text,
+  checksum text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."payroll_runs"%rowtype;
@@ -556,7 +797,14 @@ begin
     "updated_at" = now()
   where x."id" = v_run."id"
   returning * into v_run;
-  perform "better_supabase".emit_event('payroll_run.exported', jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run."id", 'periodFrom', v_run."period_from", 'periodTo', v_run."period_to", 'status', v_run."status", 'lineCount', (select count(*) from "better_supabase"."payroll_lines" y where y."run_id" = v_run."id"), 'format', v_run."format", 'checksum', v_run."checksum"), 'payroll-runs/' || v_run."id"::text, (v_run."tenant_id")::text, null, 'better-supabase/payroll-export');
+  perform "better_supabase".emit_event(
+    'payroll_run.exported',
+    jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run."id", 'periodFrom', v_run."period_from", 'periodTo', v_run."period_to", 'status', v_run."status", 'lineCount', (select count(*) from "better_supabase"."payroll_lines" y where y."run_id" = v_run."id"), 'format', v_run."format", 'checksum', v_run."checksum"),
+    'payroll-runs/' || v_run."id"::text,
+    (v_run."tenant_id")::text,
+    null,
+    'better-supabase/payroll-export'
+  );
   perform better_supabase.audit_event(
     event_type => 'payroll_run.exported',
     category => 'data',
@@ -570,16 +818,24 @@ begin
   return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'periodFrom', v_run."period_from", 'periodTo', v_run."period_to", 'label', v_run."label", 'status', v_run."status", 'format', v_run."format", 'checksum', v_run."checksum", 'exportedAt', v_run."exported_at", 'exportedBy', v_run."exported_by", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'updatedAt', v_run."updated_at", 'lineCount', (select count(*) from "better_supabase"."payroll_lines" y where y."run_id" = v_run."id"), 'lines', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'userId', y."user_id", 'employeeId', y."employee_id", 'employeeName', y."employee_name", 'kind', y."kind", 'code', y."code", 'paid', y."paid", 'unit', y."unit", 'quantity', y."quantity"::text, 'sourceCount', y."source_count") order by y."employee_name" nulls last, coalesce(y."user_id", y."employee_id"), y."kind", y."code" nulls first) from "better_supabase"."payroll_lines" y where y."run_id" = v_run."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."mark_payroll_run_exported"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."mark_payroll_run_exported"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."mark_payroll_run_exported"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."mark_payroll_run_exported"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Deletes a draft run and its lines.
-create or replace function "better_supabase"."delete_payroll_run"(run_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_payroll_run" (
+  run_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."payroll_runs"%rowtype;
@@ -603,17 +859,21 @@ begin
   delete from "better_supabase"."payroll_runs" x where x."id" = v_run."id";
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_payroll_run"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_payroll_run"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_payroll_run"(uuid)
+  to authenticated, service_role;
 
 -- The payroll_run status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_payroll_run_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -621,7 +881,11 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>exported' then 'export' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>exported' then 'export'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -635,17 +899,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_payroll_run_status"() from public, anon, authenticated;
-create trigger "bsb_payroll_run_status_guard" after update on "better_supabase"."payroll_runs"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_payroll_run_status"();
+
+revoke execute
+  on function "better_supabase"."guard_payroll_run_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payroll_run_status_guard"
+  after update on "better_supabase"."payroll_runs"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_payroll_run_status"();
+
 -- Records each payroll_run status change. An import records none.
 create or replace function "better_supabase"."record_payroll_run_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -653,137 +924,241 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('payroll_run.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payroll_run', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>exported' then 'export' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payroll-runs/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/payroll-export');
+  perform "better_supabase".emit_event(
+    'payroll_run.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'payroll_run',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'draft>exported' then 'export'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'payroll-runs/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/payroll-export'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'payroll_run', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_payroll_run_status"() from public, anon, authenticated;
-create trigger "bsb_payroll_run_status_record" after update on "better_supabase"."payroll_runs"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_payroll_run_status"();
+
+revoke execute
+  on function "better_supabase"."record_payroll_run_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payroll_run_status_record"
+  after update on "better_supabase"."payroll_runs"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_payroll_run_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."payroll_runs" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."payroll_runs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payroll_export.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."payroll_runs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payroll_runs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payroll_runs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."payroll_runs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payroll_runs" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."payroll_lines" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payroll_export.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."payroll_lines" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payroll_lines" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payroll_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payroll_runs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."payroll_runs"
+create policy bsb_tenant_scope_select on "better_supabase"."payroll_lines"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payroll_export.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payroll_lines"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."payroll_lines"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payroll_lines"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."payroll_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.payroll_runs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payroll_run","event_prefix":"payroll_run"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.payroll_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payroll_line","event_prefix":"payroll_line"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.payroll_runs deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payroll_run","event_prefix":"payroll_run"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.payroll_lines deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payroll_line","event_prefix":"payroll_line"}');
 
 -- blocks.payroll-export.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_payroll_run"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_payroll_run"($1, $2) $$;
+create or replace function "api"."create_payroll_run" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_payroll_run"($1, $2) $$;
+
 revoke execute on function "api"."create_payroll_run"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_payroll_run"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."refresh_payroll_run"(run_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."refresh_payroll_run"($1) $$;
+create or replace function "api"."refresh_payroll_run" (
+  run_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."refresh_payroll_run"($1) $$;
+
 revoke execute on function "api"."refresh_payroll_run"(uuid) from public, anon;
+
 grant execute on function "api"."refresh_payroll_run"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_payroll_run"(run_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_payroll_run"($1) $$;
+create or replace function "api"."get_payroll_run" (
+  run_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_payroll_run"($1) $$;
+
 revoke execute on function "api"."get_payroll_run"(uuid) from public, anon;
+
 grant execute on function "api"."get_payroll_run"(uuid) to authenticated, service_role;
 
-create or replace function "api"."check_payroll_run_input"(run_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_payroll_run_input"($1) $$;
+create or replace function "api"."check_payroll_run_input" (
+  run_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_payroll_run_input"($1) $$;
+
 revoke execute on function "api"."check_payroll_run_input"(uuid) from public, anon;
+
 grant execute on function "api"."check_payroll_run_input"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_payroll_runs"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_payroll_runs"($1) $$;
+create or replace function "api"."list_payroll_runs" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_payroll_runs"($1) $$;
+
 revoke execute on function "api"."list_payroll_runs"(uuid) from public, anon;
+
 grant execute on function "api"."list_payroll_runs"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_payroll_runs"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_payroll_runs"($1, $2) $$;
+create or replace function "api"."page_payroll_runs" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_payroll_runs"($1, $2) $$;
+
 revoke execute on function "api"."page_payroll_runs"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_payroll_runs"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."mark_payroll_run_exported"(run_id uuid, format text, checksum text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_payroll_run_exported"($1, $2, $3) $$;
-revoke execute on function "api"."mark_payroll_run_exported"(uuid, text, text) from public, anon;
-grant execute on function "api"."mark_payroll_run_exported"(uuid, text, text) to authenticated, service_role;
+create or replace function "api"."mark_payroll_run_exported" (
+  run_id   uuid,
+  format   text,
+  checksum text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_payroll_run_exported"($1, $2, $3) $$;
 
-create or replace function "api"."delete_payroll_run"(run_id uuid)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_payroll_run"($1) $$;
+revoke execute on function "api"."mark_payroll_run_exported"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "api"."mark_payroll_run_exported"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_payroll_run" (
+  run_id uuid
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_payroll_run"($1) $$;
+
 revoke execute on function "api"."delete_payroll_run"(uuid) from public, anon;
+
 grant execute on function "api"."delete_payroll_run"(uuid) to authenticated, service_role;

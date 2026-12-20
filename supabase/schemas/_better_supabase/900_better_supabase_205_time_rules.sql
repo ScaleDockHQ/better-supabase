@@ -1,6 +1,6 @@
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:65bf95a68d36a1a29cd866631012d06fd4c7626a3496e01e5a33c71b48957ca7
+-- @bsb-hash sha256:f547d8e26b26915f73e94fa9b3f176551129b9d57436cd40d82bb1b99ff600a4
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14,27 +14,46 @@
 -- break taken off long entries, and the country and region whose public
 -- holidays the rules read.
 create table "better_supabase"."time_rule_profiles" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_time_rule_profiles_name_check check (length("name") >= 1 and length("name") <= 200),
-  "default_type" text not null default 'regular' constraint bsb_time_rule_profiles_default_type_check check (length("default_type") >= 1 and length("default_type") <= 60),
-  "break_after_minutes" integer constraint bsb_time_rule_profiles_break_after_minutes_check check ("break_after_minutes" is null or "break_after_minutes" > 0),
-  "break_minutes" integer constraint bsb_time_rule_profiles_break_minutes_check check ("break_minutes" is null or "break_minutes" > 0),
-  "time_zone" text not null default 'UTC' constraint bsb_time_rule_profiles_time_zone_check check (length("time_zone") >= 1 and length("time_zone") <= 100),
-  "country" char(2) constraint bsb_time_rule_profiles_country_check check ("country" is null or "country" ~ '^[A-Z]{2}$'),
-  "region" text constraint bsb_time_rule_profiles_region_check check ("region" is null or "region" ~ '^[A-Z0-9]{1,6}$'),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  constraint bsb_time_rule_profiles_check check (("break_after_minutes" is null) = ("break_minutes" is null))
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "name"                text        not null constraint bsb_time_rule_profiles_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "default_type"        text        not null default 'regular'
+    constraint bsb_time_rule_profiles_default_type_check
+    check (length("default_type") >= 1 and length("default_type") <= 60),
+  "break_after_minutes" integer     constraint bsb_time_rule_profiles_break_after_minutes_check
+    check ("break_after_minutes" is null or "break_after_minutes" > 0),
+  "break_minutes"       integer     constraint bsb_time_rule_profiles_break_minutes_check
+    check ("break_minutes" is null or "break_minutes" > 0),
+  "time_zone"           text        not null default 'UTC'
+    constraint bsb_time_rule_profiles_time_zone_check
+    check (length("time_zone") >= 1 and length("time_zone") <= 100),
+  "country"             char(2)     constraint bsb_time_rule_profiles_country_check
+    check ("country" is null or "country" ~ '^[A-Z]{2}$'),
+  "region"              text        constraint bsb_time_rule_profiles_region_check
+    check ("region" is null or "region" ~ '^[A-Z0-9]{1,6}$'),
+  "created_by"          uuid,
+  "created_at"          timestamptz not null default now(),
+  "updated_at"          timestamptz not null default now(),
+  constraint bsb_time_rule_profiles_check
+    check (("break_after_minutes" is null) = ("break_minutes" is null))
 );
-create unique index "time_rule_profiles_name_key" on "better_supabase"."time_rule_profiles" ("tenant_id", lower("name"));
-alter table "better_supabase"."time_rule_profiles" enable row level security;
+
+create unique index "time_rule_profiles_name_key"
+  on "better_supabase"."time_rule_profiles" ("tenant_id", lower("name"));
+
+alter table "better_supabase"."time_rule_profiles"
+  enable row level security;
+
 revoke all on "better_supabase"."time_rule_profiles" from public, anon, authenticated;
+
 grant select on "better_supabase"."time_rule_profiles" to authenticated;
+
 grant all on "better_supabase"."time_rule_profiles" to service_role;
+
 create policy bsb_time_rule_profiles_read on "better_supabase"."time_rule_profiles"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('time_rules.read'))));
 
 -- The rules of a profile in order. The first rule a minute matches claims it:
@@ -44,83 +63,124 @@ create policy bsb_time_rule_profiles_read on "better_supabase"."time_rule_profil
 -- the profile's zone; from after to wraps midnight), publicHoliday (true or
 -- false) and weeklyAfterHours (minutes past this many hours in the ISO week).
 create table "better_supabase"."time_rules" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "profile_id" uuid not null references "better_supabase"."time_rule_profiles" ("id") on delete cascade,
-  "position" integer not null constraint bsb_time_rules_position_check check ("position" >= 0),
-  "name" text not null constraint bsb_time_rules_name_check check (length("name") >= 1 and length("name") <= 200),
-  "hour_type" text not null constraint bsb_time_rules_hour_type_check check (length("hour_type") >= 1 and length("hour_type") <= 60),
-  "component" text constraint bsb_time_rules_component_check check ("component" is null or length("component") >= 1 and length("component") <= 60),
-  "multiplier_bps" integer not null default 10000 constraint bsb_time_rules_multiplier_bps_check check ("multiplier_bps" >= 0 and "multiplier_bps" <= 100000),
-  "conditions" jsonb not null default '{}'::jsonb constraint bsb_time_rules_conditions_check check (jsonb_typeof("conditions") = 'object'),
+  "id"             uuid    primary key default gen_random_uuid(),
+  "tenant_id"      uuid    not null,
+  "profile_id"     uuid    not null references "better_supabase"."time_rule_profiles" ("id")
+    on delete cascade,
+  "position"       integer not null constraint bsb_time_rules_position_check
+    check ("position" >= 0),
+  "name"           text    not null constraint bsb_time_rules_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "hour_type"      text    not null constraint bsb_time_rules_hour_type_check
+    check (length("hour_type") >= 1 and length("hour_type") <= 60),
+  "component"      text    constraint bsb_time_rules_component_check
+    check ("component" is null or length("component") >= 1 and length("component") <= 60),
+  "multiplier_bps" integer not null default 10000 constraint bsb_time_rules_multiplier_bps_check
+    check ("multiplier_bps" >= 0 and "multiplier_bps" <= 100000),
+  "conditions"     jsonb   not null default '{}'::jsonb constraint bsb_time_rules_conditions_check
+    check (jsonb_typeof("conditions") = 'object'),
   unique ("profile_id", "position")
 );
-alter table "better_supabase"."time_rules" enable row level security;
+
+alter table "better_supabase"."time_rules"
+  enable row level security;
+
 revoke all on "better_supabase"."time_rules" from public, anon, authenticated;
+
 grant select on "better_supabase"."time_rules" to authenticated;
+
 grant all on "better_supabase"."time_rules" to service_role;
+
 create policy bsb_time_rules_read on "better_supabase"."time_rules"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('time_rules.read'))));
 
 -- A run unravels the logged hours of a period, for one person or everyone,
 -- by a profile. Raw time entries are never changed: a run only adds lines, and
 -- reversing it takes them out of use, so what is paid goes back to the entries.
 create table "better_supabase"."time_rule_runs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "profile_id" uuid not null references "better_supabase"."time_rule_profiles" ("id") on delete restrict,
-  "user_id" uuid,
-  "from_date" date not null,
-  "to_date" date not null,
-  "status" text not null default 'applied' constraint bsb_time_rule_runs_status_check check ("status" in ('applied', 'reversed')),
-  "minutes" integer not null default 0 constraint bsb_time_rule_runs_minutes_check check ("minutes" >= 0),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "profile_id"  uuid        not null references "better_supabase"."time_rule_profiles" ("id")
+    on delete restrict,
+  "user_id"     uuid,
+  "from_date"   date        not null,
+  "to_date"     date        not null,
+  "status"      text        not null default 'applied' constraint bsb_time_rule_runs_status_check
+    check ("status" in ('applied', 'reversed')),
+  "minutes"     integer     not null default 0 constraint bsb_time_rule_runs_minutes_check
+    check ("minutes" >= 0),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
   "reversed_by" uuid,
   "reversed_at" timestamptz,
   constraint bsb_time_rule_runs_check check ("to_date" >= "from_date"),
-  constraint bsb_time_rule_runs_check1 check (("status" = 'reversed') = ("reversed_at" is not null)),
+  constraint bsb_time_rule_runs_check1 check (("status" = 'reversed') = ("reversed_at" is
+    not null)),
   unique ("tenant_id", "id")
 );
-create index "time_rule_runs_tenant_idx" on "better_supabase"."time_rule_runs" ("tenant_id", "from_date" desc);
+
+create index "time_rule_runs_tenant_idx"
+  on "better_supabase"."time_rule_runs" ("tenant_id", "from_date" desc);
+
 create index "time_rule_runs_profile_idx" on "better_supabase"."time_rule_runs" ("profile_id");
-alter table "better_supabase"."time_rule_runs" enable row level security;
+
+alter table "better_supabase"."time_rule_runs"
+  enable row level security;
+
 revoke all on "better_supabase"."time_rule_runs" from public, anon, authenticated;
+
 grant select on "better_supabase"."time_rule_runs" to authenticated;
+
 grant all on "better_supabase"."time_rule_runs" to service_role;
+
 create policy bsb_time_rule_runs_read on "better_supabase"."time_rule_runs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('time_rules.read'))));
 
 -- One stretch of a time entry that one rule claimed, with the minutes it
 -- covers. The rule's name is kept, so a line still says what moved it after
 -- the rule is edited or deleted.
 create table "better_supabase"."time_rule_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "run_id" uuid not null,
-  "user_id" uuid not null,
-  "entry_id" uuid not null,
-  "on_date" date not null,
-  "starts_at" timestamptz not null,
-  "ends_at" timestamptz not null,
-  "minutes" integer not null constraint bsb_time_rule_lines_minutes_check check ("minutes" > 0),
-  "rule_id" uuid,
-  "rule_name" text not null,
-  "hour_type" text not null,
-  "component" text,
-  "multiplier_bps" integer not null default 10000,
-  foreign key ("tenant_id", "run_id") references "better_supabase"."time_rule_runs" ("tenant_id", "id") on delete cascade
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "run_id"         uuid        not null,
+  "user_id"        uuid        not null,
+  "entry_id"       uuid        not null,
+  "on_date"        date        not null,
+  "starts_at"      timestamptz not null,
+  "ends_at"        timestamptz not null,
+  "minutes"        integer     not null constraint bsb_time_rule_lines_minutes_check
+    check ("minutes" > 0),
+  "rule_id"        uuid,
+  "rule_name"      text        not null,
+  "hour_type"      text        not null,
+  "component"      text,
+  "multiplier_bps" integer     not null default 10000,
+  foreign key ("tenant_id", "run_id")
+    references "better_supabase"."time_rule_runs" ("tenant_id", "id") on delete cascade
 );
-create index "time_rule_lines_run_idx" on "better_supabase"."time_rule_lines" ("tenant_id", "run_id");
-create index "time_rule_lines_user_idx" on "better_supabase"."time_rule_lines" ("tenant_id", "user_id", "on_date");
-alter table "better_supabase"."time_rule_lines" enable row level security;
+
+create index "time_rule_lines_run_idx"
+  on "better_supabase"."time_rule_lines" ("tenant_id", "run_id");
+
+create index "time_rule_lines_user_idx"
+  on "better_supabase"."time_rule_lines" ("tenant_id", "user_id", "on_date");
+
+alter table "better_supabase"."time_rule_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."time_rule_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."time_rule_lines" to authenticated;
+
 grant all on "better_supabase"."time_rule_lines" to service_role;
+
 create policy bsb_time_rule_lines_read on "better_supabase"."time_rule_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('time_rules.read'))));
 
 -- Saves a time rule profile by name, replacing the one with that name.
@@ -128,12 +188,16 @@ create policy bsb_time_rule_lines_read on "better_supabase"."time_rule_lines"
 -- country, region }. rules, when given, replace the profile's rules, in
 -- order: [{ name, hourType, component, multiplierBps, conditions }].
 
-create or replace function "better_supabase"."save_time_rule_profile"(tenant uuid, profile jsonb, rules jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_time_rule_profile" (
+  tenant  uuid,
+  profile jsonb,
+  rules   jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_input jsonb := coalesce(save_time_rule_profile.profile, '{}'::jsonb);
@@ -221,7 +285,14 @@ begin
       v_position := v_position + 1;
     end loop;
   end if;
-  perform "better_supabase".emit_event('time_rule_profile.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'rules', (select count(*) from "better_supabase"."time_rules" y where y."profile_id" = v_row."id")), 'time-rule-profiles/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-rules');
+  perform "better_supabase".emit_event(
+    'time_rule_profile.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'rules', (select count(*) from "better_supabase"."time_rules" y where y."profile_id" = v_row."id")),
+    'time-rule-profiles/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/time-rules'
+  );
   perform better_supabase.audit_event(
     event_type => 'time_rule_profile.updated',
     category => 'configuration',
@@ -243,17 +314,25 @@ begin
         from "better_supabase"."time_rules" y where y."profile_id" = v_row."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."save_time_rule_profile"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."save_time_rule_profile"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."save_time_rule_profile"(uuid, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."save_time_rule_profile"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- A profile with its rules.
-create or replace function "better_supabase"."get_time_rule_profile"(profile_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_time_rule_profile" (
+  profile_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."time_rule_profiles"%rowtype;
@@ -272,17 +351,23 @@ begin
         from "better_supabase"."time_rules" y where y."profile_id" = v_row."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_time_rule_profile"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_time_rule_profile"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_time_rule_profile"(uuid)
+  to authenticated, service_role;
 
 -- The organization's profiles by name.
-create or replace function "better_supabase"."list_time_rule_profiles"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_time_rule_profiles" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_time_rule_profiles.tenant, 'time_rules.read'), false)) then
@@ -301,17 +386,23 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_time_rule_profiles"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_time_rule_profiles"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_time_rule_profiles"(uuid)
+  to authenticated, service_role;
 
 -- Deletes a profile and its rules. A profile that runs used is kept: the
 -- runs and their lines still name it.
-create or replace function "better_supabase"."delete_time_rule_profile"(profile_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_time_rule_profile" (
+  profile_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."time_rule_profiles"%rowtype;
@@ -335,7 +426,14 @@ begin
         'hourType', y."hour_type", 'component', y."component", 'multiplierBps', y."multiplier_bps",
         'conditions', y."conditions") order by y."position"), '[]'::jsonb)
         from "better_supabase"."time_rules" y where y."profile_id" = v_row."id"));
-  perform "better_supabase".emit_event('time_rule_profile.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'rules', (select count(*) from "better_supabase"."time_rules" y where y."profile_id" = v_row."id")), 'time-rule-profiles/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-rules');
+  perform "better_supabase".emit_event(
+    'time_rule_profile.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'rules', (select count(*) from "better_supabase"."time_rules" y where y."profile_id" = v_row."id")),
+    'time-rule-profiles/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/time-rules'
+  );
   perform better_supabase.audit_event(
     event_type => 'time_rule_profile.deleted',
     category => 'configuration',
@@ -350,8 +448,12 @@ begin
   return v_result;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_time_rule_profile"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_time_rule_profile"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_time_rule_profile"(uuid)
+  to authenticated, service_role;
 
 -- The stretches of finished time entries between two dates (in the profile's
 -- zone) and which rule claimed each, as a list of { userId, entryId, on,
@@ -360,13 +462,19 @@ grant execute on function "better_supabase"."delete_time_rule_profile"(uuid) to 
 -- reads is the person's minutes since Monday, breaks left out, so a period
 -- that starts mid-week still counts the days before it. It checks no
 -- permission: unravel_time does.
-create or replace function "better_supabase"."time_rules_evaluate"(tenant uuid, profile_id uuid, from_date date, to_date date, user_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."time_rules_evaluate" (
+  tenant     uuid,
+  profile_id uuid,
+  from_date  date,
+  to_date    date,
+  user_id    uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_profile "better_supabase"."time_rule_profiles"%rowtype;
@@ -461,7 +569,10 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."time_rules_evaluate"(uuid, uuid, date, date, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."time_rules_evaluate"(uuid, uuid, date, date, uuid)
+  from public, anon, authenticated;
 
 -- Unravels the logged hours of a period by a profile, for one person or
 -- everyone. A dry run (the default) saves nothing: it returns the lines, the
@@ -469,12 +580,19 @@ revoke execute on function "better_supabase"."time_rules_evaluate"(uuid, uuid, d
 -- result differs from the lines an earlier applied run left in the period.
 -- Without dry_run it saves a run with its lines; a period an applied run
 -- already covers must be reversed first.
-create or replace function "better_supabase"."unravel_time"(tenant uuid, profile_id uuid, from_date date, to_date date, user_id uuid default null, dry_run boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unravel_time" (
+  tenant     uuid,
+  profile_id uuid,
+  from_date  date,
+  to_date    date,
+  user_id    uuid    default null,
+  dry_run    boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_profile "better_supabase"."time_rule_profiles"%rowtype;
@@ -537,7 +655,14 @@ begin
     select v_run."tenant_id", v_run."id", s."userId", s."entryId", s."on", s."startsAt", s."endsAt", s.minutes, s."ruleId", s."ruleName", s."hourType", s.component, s."multiplierBps"
     from jsonb_to_recordset(v_spans) as s("userId" uuid, "entryId" uuid, "on" date, "startsAt" timestamptz, "endsAt" timestamptz, minutes integer,
       "ruleId" uuid, "ruleName" text, "hourType" text, component text, "multiplierBps" integer);
-    perform "better_supabase".emit_event('time_rule_run.applied', jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run."id", 'profileId', v_run."profile_id", 'userId', v_run."user_id", 'fromDate', v_run."from_date", 'toDate', v_run."to_date", 'minutes', v_run."minutes"), 'time-rule-runs/' || v_run."id"::text, (v_run."tenant_id")::text, null, 'better-supabase/time-rules');
+    perform "better_supabase".emit_event(
+    'time_rule_run.applied',
+    jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run."id", 'profileId', v_run."profile_id", 'userId', v_run."user_id", 'fromDate', v_run."from_date", 'toDate', v_run."to_date", 'minutes', v_run."minutes"),
+    'time-rule-runs/' || v_run."id"::text,
+    (v_run."tenant_id")::text,
+    null,
+    'better-supabase/time-rules'
+  );
   perform better_supabase.audit_event(
     event_type => 'time_rule_run.applied',
     category => 'data',
@@ -569,17 +694,25 @@ begin
     'diff', v_diff);
 end;
 $$;
-revoke execute on function "better_supabase"."unravel_time"(uuid, uuid, date, date, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."unravel_time"(uuid, uuid, date, date, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."unravel_time"(uuid, uuid, date, date, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."unravel_time"(uuid, uuid, date, date, uuid, boolean)
+  to authenticated, service_role;
 
 -- Takes a run out of use. Its lines stay for the record; the time entries it
 -- was built from were never changed. A reversed run cannot be applied again.
-create or replace function "better_supabase"."reverse_time_rule_run"(run_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reverse_time_rule_run" (
+  run_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."time_rule_runs"%rowtype;
@@ -596,7 +729,14 @@ begin
   end if;
   update "better_supabase"."time_rule_runs" x set "status" = 'reversed', "reversed_at" = now(), "reversed_by" = (select auth.uid())
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('time_rule_run.reversed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'profileId', v_row."profile_id", 'userId', v_row."user_id", 'fromDate', v_row."from_date", 'toDate', v_row."to_date", 'minutes', v_row."minutes"), 'time-rule-runs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-rules');
+  perform "better_supabase".emit_event(
+    'time_rule_run.reversed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'profileId', v_row."profile_id", 'userId', v_row."user_id", 'fromDate', v_row."from_date", 'toDate', v_row."to_date", 'minutes', v_row."minutes"),
+    'time-rule-runs/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/time-rules'
+  );
   perform better_supabase.audit_event(
     event_type => 'time_rule_run.reversed',
     category => 'data',
@@ -613,17 +753,23 @@ begin
       'reversedAt', v_row."reversed_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."reverse_time_rule_run"(uuid) from public, anon;
-grant execute on function "better_supabase"."reverse_time_rule_run"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."reverse_time_rule_run"(uuid)
+  to authenticated, service_role;
 
 -- A run with its lines.
-create or replace function "better_supabase"."get_time_rule_run"(run_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_time_rule_run" (
+  run_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."time_rule_runs"%rowtype;
@@ -642,17 +788,21 @@ begin
     from "better_supabase"."time_rule_lines" y where y."tenant_id" = v_row."tenant_id" and y."run_id" = v_row."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_time_rule_run"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_time_rule_run"(uuid) to authenticated, service_role;
 
 -- The organization's runs, newest first.
-create or replace function "better_supabase"."list_time_rule_runs"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_time_rule_runs" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_time_rule_runs.tenant, 'time_rules.read'), false)) then
@@ -667,19 +817,28 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_time_rule_runs"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_time_rule_runs"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_time_rule_runs"(uuid)
+  to authenticated, service_role;
 
 -- What applied runs leave for the days between two dates, per person, hour
 -- type and wage component. Breaks are left out. This is what payroll export
 -- and invoice suggestions read.
-create or replace function "better_supabase"."time_rule_totals"(tenant uuid, from_date date, to_date date, user_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."time_rule_totals" (
+  tenant    uuid,
+  from_date date,
+  to_date   date,
+  user_id   uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', time_rule_totals.tenant, 'time_rules.read'), false)) then
@@ -700,17 +859,23 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid) from public, anon;
-grant execute on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid)
+  to authenticated, service_role;
 
 -- The time_rule_run status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_time_rule_run_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -718,7 +883,11 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'applied>reversed' then 'reverse' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'applied>reversed' then 'reverse'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -732,17 +901,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_time_rule_run_status"() from public, anon, authenticated;
-create trigger "bsb_time_rule_run_status_guard" after update on "better_supabase"."time_rule_runs"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_time_rule_run_status"();
+
+revoke execute
+  on function "better_supabase"."guard_time_rule_run_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_time_rule_run_status_guard"
+  after update on "better_supabase"."time_rule_runs"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_time_rule_run_status"();
+
 -- Records each time_rule_run status change. An import records none.
 create or replace function "better_supabase"."record_time_rule_run_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -750,183 +926,328 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('time_rule_run.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'time_rule_run', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'applied>reversed' then 'reverse' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'time-rule-runs/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/time-rules');
+  perform "better_supabase".emit_event(
+    'time_rule_run.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'time_rule_run',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'applied>reversed' then 'reverse'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'time-rule-runs/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/time-rules'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'time_rule_run', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_time_rule_run_status"() from public, anon, authenticated;
-create trigger "bsb_time_rule_run_status_record" after update on "better_supabase"."time_rule_runs"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_time_rule_run_status"();
+
+revoke execute
+  on function "better_supabase"."record_time_rule_run_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_time_rule_run_status_record"
+  after update on "better_supabase"."time_rule_runs"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_time_rule_run_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."time_rule_profiles" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."time_rule_profiles"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('time_rules.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."time_rule_profiles" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."time_rule_profiles"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."time_rule_profiles" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."time_rule_profiles"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."time_rule_profiles" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."time_rule_profiles"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."time_rules" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."time_rules"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('time_rules.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."time_rules" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."time_rules"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."time_rules" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."time_rules"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."time_rules" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."time_rules"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."time_rule_runs" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."time_rule_runs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('time_rules.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."time_rule_runs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."time_rule_runs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."time_rule_runs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."time_rule_runs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."time_rule_runs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."time_rule_runs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."time_rule_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."time_rule_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('time_rules.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."time_rule_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."time_rule_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."time_rule_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."time_rule_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."time_rule_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."time_rule_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "time_rules_tenant_idx" on "better_supabase"."time_rules" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."time_rule_profiles"
+create trigger bsb_updated_at
+  before update on "better_supabase"."time_rule_profiles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rule_profiles deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rule_profile","event_prefix":"time_rule_profile"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rule_runs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rule_run","event_prefix":"time_rule_run"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.time_rule_profiles deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rule_profile","event_prefix":"time_rule_profile"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.time_rule_runs deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rule_run","event_prefix":"time_rule_run"}');
 
 -- blocks.time-rules.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."save_time_rule_profile"(tenant uuid, profile jsonb, rules jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_time_rule_profile"($1, $2, $3) $$;
-revoke execute on function "api"."save_time_rule_profile"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "api"."save_time_rule_profile"(uuid, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."save_time_rule_profile" (
+  tenant  uuid,
+  profile jsonb,
+  rules   jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_time_rule_profile"($1, $2, $3) $$;
 
-create or replace function "api"."get_time_rule_profile"(profile_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_time_rule_profile"($1) $$;
+revoke execute on function "api"."save_time_rule_profile"(uuid, jsonb, jsonb) from public, anon;
+
+grant execute
+  on function "api"."save_time_rule_profile"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_time_rule_profile" (
+  profile_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_time_rule_profile"($1) $$;
+
 revoke execute on function "api"."get_time_rule_profile"(uuid) from public, anon;
+
 grant execute on function "api"."get_time_rule_profile"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_time_rule_profiles"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_time_rule_profiles"($1) $$;
+create or replace function "api"."list_time_rule_profiles" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_time_rule_profiles"($1) $$;
+
 revoke execute on function "api"."list_time_rule_profiles"(uuid) from public, anon;
+
 grant execute on function "api"."list_time_rule_profiles"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_time_rule_profile"(profile_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_time_rule_profile"($1) $$;
+create or replace function "api"."delete_time_rule_profile" (
+  profile_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_time_rule_profile"($1) $$;
+
 revoke execute on function "api"."delete_time_rule_profile"(uuid) from public, anon;
+
 grant execute on function "api"."delete_time_rule_profile"(uuid) to authenticated, service_role;
 
-create or replace function "api"."unravel_time"(tenant uuid, profile_id uuid, from_date date, to_date date, user_id uuid default null, dry_run boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unravel_time"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."unravel_time"(uuid, uuid, date, date, uuid, boolean) from public, anon;
-grant execute on function "api"."unravel_time"(uuid, uuid, date, date, uuid, boolean) to authenticated, service_role;
+create or replace function "api"."unravel_time" (
+  tenant     uuid,
+  profile_id uuid,
+  from_date  date,
+  to_date    date,
+  user_id    uuid    default null,
+  dry_run    boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unravel_time"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."reverse_time_rule_run"(run_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reverse_time_rule_run"($1) $$;
+revoke execute
+  on function "api"."unravel_time"(uuid, uuid, date, date, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."unravel_time"(uuid, uuid, date, date, uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."reverse_time_rule_run" (
+  run_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reverse_time_rule_run"($1) $$;
+
 revoke execute on function "api"."reverse_time_rule_run"(uuid) from public, anon;
+
 grant execute on function "api"."reverse_time_rule_run"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_time_rule_run"(run_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_time_rule_run"($1) $$;
+create or replace function "api"."get_time_rule_run" (
+  run_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_time_rule_run"($1) $$;
+
 revoke execute on function "api"."get_time_rule_run"(uuid) from public, anon;
+
 grant execute on function "api"."get_time_rule_run"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_time_rule_runs"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_time_rule_runs"($1) $$;
+create or replace function "api"."list_time_rule_runs" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_time_rule_runs"($1) $$;
+
 revoke execute on function "api"."list_time_rule_runs"(uuid) from public, anon;
+
 grant execute on function "api"."list_time_rule_runs"(uuid) to authenticated, service_role;
 
-create or replace function "api"."time_rule_totals"(tenant uuid, from_date date, to_date date, user_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."time_rule_totals"($1, $2, $3, $4) $$;
+create or replace function "api"."time_rule_totals" (
+  tenant    uuid,
+  from_date date,
+  to_date   date,
+  user_id   uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."time_rule_totals"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."time_rule_totals"(uuid, date, date, uuid) from public, anon;
-grant execute on function "api"."time_rule_totals"(uuid, date, date, uuid) to authenticated, service_role;
+
+grant execute
+  on function "api"."time_rule_totals"(uuid, date, date, uuid)
+  to authenticated, service_role;

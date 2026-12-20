@@ -24,14 +24,16 @@ const SCHEMA_DML_HEAD = /^(?:insert|update|delete|merge|truncate)\b/iu;
 const BLOCK_DATA_FILE = /(?:^|\/)(?:data\.sql|[^/]+[_.-]data\.sql)$/u;
 
 /**
- * Flags DML statements skipped by pg-delta in declarative schema files
- * (including `_custom/`). Seed/data statements belong in migrations or block
- * data files so declarative schemas stay pure DDL.
+ * Flags DML statements skipped by pg-delta or reported via `data_statement`
+ * diagnostics in declarative schema files (including `_custom/`). Seed/data
+ * statements belong in migrations or block data files so declarative schemas
+ * stay pure DDL.
  */
 export function findSchemaDml(
   skipped: readonly { readonly file: string; readonly stmt: string }[],
+  diagnostics: readonly Diagnostic[] = [],
 ): readonly SchemaDmlFinding[] {
-  return skipped.flatMap((entry) => {
+  const fromSkipped = skipped.flatMap((entry) => {
     if (BLOCK_DATA_FILE.test(entry.file)) {
       return [];
     }
@@ -42,6 +44,25 @@ export function findSchemaDml(
       ? [{ file: entry.file, stmt: entry.stmt.trim() }]
       : [];
   });
+
+  const fromDiagnostics = diagnostics.flatMap((diagnostic) => {
+    if (diagnostic.code !== "data_statement") {
+      return [];
+    }
+
+    const file =
+      typeof diagnostic.context?.["file"] === "string"
+        ? diagnostic.context["file"]
+        : "declarative schema";
+
+    if (BLOCK_DATA_FILE.test(file)) {
+      return [];
+    }
+
+    return [{ file, stmt: diagnostic.message }];
+  });
+
+  return [...fromSkipped, ...fromDiagnostics];
 }
 
 /** Counts top-level executable SQL statements in a rendered file body. */
@@ -188,17 +209,19 @@ export function extractDiffWarnings(
       const file = typeof ctx["file"] === "string" ? ctx["file"] : undefined;
       const line = typeof ctx["line"] === "number" ? ctx["line"] : undefined;
 
-      const isRoutine =
-        /routine|function|procedure|body/iu.test(diagnostic.code) ||
-        /function body|check_function_bodies|routine body/iu.test(
-          diagnostic.message,
-        );
-
-      const routineState: DiffWarning["routineState"] = isRoutine
-        ? diagnostic.severity === "error"
+      const routineState: DiffWarning["routineState"] =
+        diagnostic.code === "invalid_routine_body"
           ? "invalid"
-          : "unvalidated"
-        : undefined;
+          : diagnostic.code === "routine_body_not_validated"
+            ? "unvalidated"
+            : /routine|function|procedure|body/iu.test(diagnostic.code) ||
+                /function body|check_function_bodies|routine body/iu.test(
+                  diagnostic.message,
+                )
+              ? diagnostic.severity === "error"
+                ? "invalid"
+                : "unvalidated"
+              : undefined;
 
       if (diagnostic.severity !== "warning" && routineState === undefined) {
         return [];

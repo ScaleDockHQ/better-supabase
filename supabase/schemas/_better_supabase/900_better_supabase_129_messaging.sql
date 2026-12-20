@@ -1,6 +1,6 @@
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:4d4dc502829f03aee136675914ddff03c276d1da602cde847050dc08d89b6786
+-- @bsb-hash sha256:28629f9ffbb147082d5f8d6eb54b7c78baf56bedb4132e56b7376e6c219822e4
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,225 +11,357 @@
 -- the functions; Realtime pings carry ids only.
 
 create table "better_supabase"."conversations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_conversations_kind_check check ("kind" in ('channel', 'dm', 'group_dm', 'subject', 'inbox')),
-  "access" text not null default 'members' constraint bsb_conversations_access_check check ("access" in ('members', 'tenant', 'subject')),
-  "subject_type" text,
-  "subject_id" text,
-  "title" text constraint bsb_conversations_title_check check ("title" is null or length("title") >= 1 and length("title") <= 200),
-  "member_key" text,
-  "created_by" uuid,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "kind"            text        not null constraint bsb_conversations_kind_check
+    check ("kind" in ('channel', 'dm', 'group_dm', 'subject', 'inbox')),
+  "access"          text        not null default 'members' constraint bsb_conversations_access_check
+    check ("access" in ('members', 'tenant', 'subject')),
+  "subject_type"    text,
+  "subject_id"      text,
+  "title"           text        constraint bsb_conversations_title_check
+    check ("title" is null or length("title") >= 1 and length("title") <= 200),
+  "member_key"      text,
+  "created_by"      uuid,
   "last_message_at" timestamptz,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "archived_at"     timestamptz,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   constraint bsb_conversations_check check (("subject_type" is null) = ("subject_id" is null)),
   constraint bsb_conversations_check1 check ("access" <> 'subject' or "subject_type" is not null)
 );
-create unique index messaging_conversations_subject_idx on "better_supabase"."conversations" ("tenant_id", "subject_type", "subject_id") where "kind" = 'subject';
-create index messaging_conversations_subject_lookup_idx on "better_supabase"."conversations" ("subject_type", "subject_id") where "kind" = 'subject';
-create unique index messaging_conversations_member_key_idx on "better_supabase"."conversations" ("tenant_id", "kind", "member_key") where "member_key" is not null;
-create index messaging_conversations_list_idx on "better_supabase"."conversations" ("tenant_id", "last_message_at" desc nulls last, "id");
-alter table "better_supabase"."conversations" enable row level security;
+
+create unique index messaging_conversations_subject_idx
+  on "better_supabase"."conversations" ("tenant_id", "subject_type", "subject_id")
+  where "kind" = 'subject';
+
+create index messaging_conversations_subject_lookup_idx
+  on "better_supabase"."conversations" ("subject_type", "subject_id")
+  where "kind" = 'subject';
+
+create unique index messaging_conversations_member_key_idx
+  on "better_supabase"."conversations" ("tenant_id", "kind", "member_key")
+  where "member_key" is not null;
+
+create index messaging_conversations_list_idx
+  on "better_supabase"."conversations" ("tenant_id", "last_message_at" desc nulls last, "id");
+
+alter table "better_supabase"."conversations"
+  enable row level security;
+
 revoke all on "better_supabase"."conversations" from public, anon, authenticated;
+
 grant select on "better_supabase"."conversations" to authenticated;
+
 grant all on "better_supabase"."conversations" to service_role;
 
 create table "better_supabase"."conversation_members" (
-  "conversation_id" uuid not null references "better_supabase"."conversations" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "user_id" uuid not null,
-  "role" text not null default 'member' constraint bsb_conversation_members_role_check check ("role" in ('owner', 'member')),
-  "notify" text not null default 'all' constraint bsb_conversation_members_notify_check check ("notify" in ('all', 'mentions', 'none')),
-  "last_read_at" timestamptz,
-  "joined_at" timestamptz not null default now(),
+  "conversation_id" uuid        not null references "better_supabase"."conversations" ("id")
+    on delete cascade,
+  "tenant_id"       uuid        not null,
+  "user_id"         uuid        not null,
+  "role"            text        not null default 'member'
+    constraint bsb_conversation_members_role_check check ("role" in ('owner', 'member')),
+  "notify"          text        not null default 'all'
+    constraint bsb_conversation_members_notify_check
+    check ("notify" in ('all', 'mentions', 'none')),
+  "last_read_at"    timestamptz,
+  "joined_at"       timestamptz not null default now(),
   primary key ("conversation_id", "user_id")
 );
-create index messaging_members_user_idx on "better_supabase"."conversation_members" ("user_id", "tenant_id");
-alter table "better_supabase"."conversation_members" enable row level security;
+
+create index messaging_members_user_idx
+  on "better_supabase"."conversation_members" ("user_id", "tenant_id");
+
+alter table "better_supabase"."conversation_members"
+  enable row level security;
+
 revoke all on "better_supabase"."conversation_members" from public, anon, authenticated;
+
 grant select on "better_supabase"."conversation_members" to authenticated;
+
 grant all on "better_supabase"."conversation_members" to service_role;
 
 -- Membership for the conversation policy. It runs as its owner, because the
 -- members policy reads conversations and would call it again.
-create or replace function "better_supabase"."is_conversation_member"(conversation uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."is_conversation_member" (
+  conversation uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."conversation_members" m
     where m."conversation_id" = is_conversation_member.conversation and m."user_id" = auth.uid()
   )
 $$;
+
 revoke execute on function "better_supabase"."is_conversation_member"(uuid) from public, anon;
-grant execute on function "better_supabase"."is_conversation_member"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."is_conversation_member"(uuid)
+  to authenticated, service_role;
+
 create policy bsb_conversations_read on "better_supabase"."conversations"
-  for select to authenticated
+  for select
+  to authenticated
   using ((case when "better_supabase"."conversations"."kind" = 'inbox'
-    then "better_supabase"."inbox_conversation_allowed"("better_supabase"."conversations"."id"::text)
-    else (("better_supabase"."conversations"."tenant_id" = any(array(select better_supabase.tenant_ids_with('messages.read')))
-    or ("better_supabase"."conversations"."access" = 'subject' and "better_supabase"."conversations"."subject_type" in ('drive_node')))
+    then
+      "better_supabase"."inbox_conversation_allowed"("better_supabase"."conversations"."id"::text)
+    else
+      (("better_supabase"."conversations"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('messages.read')))
+    or
+      ("better_supabase"."conversations"."access" = 'subject' and
+      "better_supabase"."conversations"."subject_type" in ('drive_node')))
     and case "better_supabase"."conversations"."access"
       when 'tenant' then true
-      when 'members' then "better_supabase"."is_conversation_member"("better_supabase"."conversations"."id")
-      when 'subject' then coalesce("better_supabase"."can_subject"("better_supabase"."conversations"."subject_type", "better_supabase"."conversations"."subject_id", 'read'), false)
+      when 'members' then
+        "better_supabase"."is_conversation_member"("better_supabase"."conversations"."id")
+      when 'subject' then
+        coalesce("better_supabase"."can_subject"("better_supabase"."conversations"."subject_type",
+        "better_supabase"."conversations"."subject_id", 'read'), false)
       else false
     end)
-    or ("better_supabase"."conversations"."kind" = 'subject' and (("better_supabase"."conversations"."tenant_id")::text, ("better_supabase"."conversations"."subject_type")::text, ("better_supabase"."conversations"."subject_id")::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)) end));
+    or
+      ("better_supabase"."conversations"."kind" = 'subject' and
+      (("better_supabase"."conversations"."tenant_id")::text,
+      ("better_supabase"."conversations"."subject_type")::text,
+      ("better_supabase"."conversations"."subject_id")::text) in
+      (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read')
+      g)) end));
+
 create policy bsb_conversation_members_read on "better_supabase"."conversation_members"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid())
   or exists (select 1 from "better_supabase"."conversations" c where c."id" = "conversation_id"));
 
 create table "better_supabase"."messages" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "conversation_id" uuid not null references "better_supabase"."conversations" ("id") on delete cascade,
-  "parent_id" uuid references "better_supabase"."messages" ("id") on delete set null,
-  "thread_id" uuid references "better_supabase"."messages" ("id") on delete cascade,
-  "author_id" uuid,
-  "author_kind" text,
-  "author_name" text,
-  "kind" text not null default 'message' constraint bsb_messages_kind_check check ("kind" in ('message', 'note')),
-  "body" text not null default '' constraint bsb_messages_body_check check (length("body") <= 40000),
-  "document" jsonb,
-  "anchor" jsonb,
-  "mentions" uuid[] not null default '{}',
-  "mention_scope" text constraint bsb_messages_mention_scope_check check ("mention_scope" in ('channel', 'here')),
-  "broadcast" boolean not null default false,
-  "reply_count" integer not null default 0,
-  "last_reply_at" timestamptz,
-  "reply_user_ids" uuid[] not null default '{}',
-  "pinned_at" timestamptz,
-  "pinned_by" uuid,
-  "resolved_at" timestamptz,
-  "resolved_by" uuid,
-  "scheduled_at" timestamptz,
-  "sent_at" timestamptz,
-  "edited_at" timestamptz,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "conversation_id" uuid        not null references "better_supabase"."conversations" ("id")
+    on delete cascade,
+  "parent_id"       uuid        references "better_supabase"."messages" ("id") on delete set null,
+  "thread_id"       uuid        references "better_supabase"."messages" ("id") on delete cascade,
+  "author_id"       uuid,
+  "author_kind"     text,
+  "author_name"     text,
+  "kind"            text        not null default 'message' constraint bsb_messages_kind_check
+    check ("kind" in ('message', 'note')),
+  "body"            text        not null default '' constraint bsb_messages_body_check
+    check (length("body") <= 40000),
+  "document"        jsonb,
+  "anchor"          jsonb,
+  "mentions"        uuid[]      not null default '{}',
+  "mention_scope"   text        constraint bsb_messages_mention_scope_check
+    check ("mention_scope" in ('channel', 'here')),
+  "broadcast"       boolean     not null default false,
+  "reply_count"     integer     not null default 0,
+  "last_reply_at"   timestamptz,
+  "reply_user_ids"  uuid[]      not null default '{}',
+  "pinned_at"       timestamptz,
+  "pinned_by"       uuid,
+  "resolved_at"     timestamptz,
+  "resolved_by"     uuid,
+  "scheduled_at"    timestamptz,
+  "sent_at"         timestamptz,
+  "edited_at"       timestamptz,
+  "archived_at"     timestamptz,
+  "created_at"      timestamptz not null default now(),
   constraint bsb_messages_check check (("thread_id" is null) = ("parent_id" is null))
 );
-create index messaging_messages_conversation_idx on "better_supabase"."messages" ("conversation_id", "sent_at", "id") where "thread_id" is null or "broadcast";
-create index messaging_messages_conversation_all_idx on "better_supabase"."messages" ("conversation_id");
-create index messaging_messages_thread_idx on "better_supabase"."messages" ("thread_id", "sent_at", "id") where "thread_id" is not null;
-create index messaging_messages_parent_idx on "better_supabase"."messages" ("parent_id") where "parent_id" is not null;
+
+create index messaging_messages_conversation_idx
+  on "better_supabase"."messages" ("conversation_id", "sent_at", "id")
+  where "thread_id" is null or "broadcast";
+
+create index messaging_messages_conversation_all_idx
+  on "better_supabase"."messages" ("conversation_id");
+
+create index messaging_messages_thread_idx
+  on "better_supabase"."messages" ("thread_id", "sent_at", "id")
+  where "thread_id" is not null;
+
+create index messaging_messages_parent_idx on "better_supabase"."messages" ("parent_id")
+  where "parent_id" is not null;
+
 create index messaging_messages_author_idx on "better_supabase"."messages" ("author_id");
-create index messaging_messages_due_idx on "better_supabase"."messages" ("scheduled_at") where "sent_at" is null;
-create index messaging_messages_file_anchor_idx on "better_supabase"."messages" (("anchor" ->> 'attachmentId')) where "anchor" ->> 'kind' = 'file';
-create index messaging_messages_pinned_idx on "better_supabase"."messages" ("conversation_id", "pinned_at" desc) where "pinned_at" is not null;
-alter table "better_supabase"."messages" enable row level security;
+
+create index messaging_messages_due_idx on "better_supabase"."messages" ("scheduled_at")
+  where "sent_at" is null;
+
+create index messaging_messages_file_anchor_idx
+  on "better_supabase"."messages" (("anchor" ->> 'attachmentId'))
+  where "anchor" ->> 'kind' = 'file';
+
+create index messaging_messages_pinned_idx
+  on "better_supabase"."messages" ("conversation_id", "pinned_at" desc)
+  where "pinned_at" is not null;
+
+alter table "better_supabase"."messages"
+  enable row level security;
+
 revoke all on "better_supabase"."messages" from public, anon, authenticated;
+
 grant select on "better_supabase"."messages" to authenticated;
+
 grant all on "better_supabase"."messages" to service_role;
 
 -- A message shows to whoever reads its conversation once it is sent; a
 -- scheduled one shows to its author only.
 
 create policy bsb_messages_read on "better_supabase"."messages"
-  for select to authenticated
+  for select
+  to authenticated
   using (("sent_at" is not null or "author_id" = (select auth.uid()))
   and exists (select 1 from "better_supabase"."conversations" c where c."id" = "conversation_id")
   and ("kind" = 'message' or "better_supabase"."inbox_note_readable"("conversation_id")));
 
 create table "better_supabase"."message_edits" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "message_id" uuid not null references "better_supabase"."messages" ("id") on delete cascade,
-  "body" text not null,
-  "document" jsonb,
-  "edited_by" uuid,
-  "edited_at" timestamptz not null default now()
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "message_id" uuid        not null references "better_supabase"."messages" ("id")
+    on delete cascade,
+  "body"       text        not null,
+  "document"   jsonb,
+  "edited_by"  uuid,
+  "edited_at"  timestamptz not null default now()
 );
-create index messaging_edits_message_idx on "better_supabase"."message_edits" ("message_id", "edited_at");
-alter table "better_supabase"."message_edits" enable row level security;
+
+create index messaging_edits_message_idx
+  on "better_supabase"."message_edits" ("message_id", "edited_at");
+
+alter table "better_supabase"."message_edits"
+  enable row level security;
+
 revoke all on "better_supabase"."message_edits" from public, anon, authenticated;
+
 grant select on "better_supabase"."message_edits" to authenticated;
+
 grant all on "better_supabase"."message_edits" to service_role;
+
 create policy bsb_message_edits_read on "better_supabase"."message_edits"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."messages" m where m."id" = "message_id"));
 
 -- Where a user has read to, per conversation (thread null) or per thread
 -- root. Members keep the conversation marker on their member row too; a
 -- record's thread has no members, so its readers keep it here.
 create table "better_supabase"."thread_reads" (
-  "tenant_id" uuid not null,
-  "user_id" uuid not null,
-  "conversation_id" uuid not null references "better_supabase"."conversations" ("id") on delete cascade,
-  "thread_id" uuid references "better_supabase"."messages" ("id") on delete cascade,
-  "last_read_at" timestamptz not null default now(),
+  "tenant_id"       uuid        not null,
+  "user_id"         uuid        not null,
+  "conversation_id" uuid        not null references "better_supabase"."conversations" ("id")
+    on delete cascade,
+  "thread_id"       uuid        references "better_supabase"."messages" ("id") on delete cascade,
+  "last_read_at"    timestamptz not null default now(),
   unique nulls not distinct ("user_id", "conversation_id", "thread_id")
 );
-create index messaging_reads_conversation_idx on "better_supabase"."thread_reads" ("conversation_id");
+
+create index messaging_reads_conversation_idx
+  on "better_supabase"."thread_reads" ("conversation_id");
+
 create index messaging_reads_thread_idx on "better_supabase"."thread_reads" ("thread_id");
-alter table "better_supabase"."thread_reads" enable row level security;
+
+alter table "better_supabase"."thread_reads"
+  enable row level security;
+
 revoke all on "better_supabase"."thread_reads" from public, anon, authenticated;
+
 grant select on "better_supabase"."thread_reads" to authenticated;
+
 grant all on "better_supabase"."thread_reads" to service_role;
+
 create policy bsb_thread_reads_read on "better_supabase"."thread_reads"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
 
 -- The records a sent message mentions, for a record's backlinks. A row shows
 -- with its message; list_record_mentions also asks can_subject on the record.
 create table "better_supabase"."message_record_mentions" (
-  "tenant_id" uuid not null,
-  "message_id" uuid not null references "better_supabase"."messages" ("id") on delete cascade,
-  "conversation_id" uuid not null references "better_supabase"."conversations" ("id") on delete cascade,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "created_at" timestamptz not null default now(),
+  "tenant_id"       uuid        not null,
+  "message_id"      uuid        not null references "better_supabase"."messages" ("id")
+    on delete cascade,
+  "conversation_id" uuid        not null references "better_supabase"."conversations" ("id")
+    on delete cascade,
+  "subject_type"    text        not null,
+  "subject_id"      text        not null,
+  "created_at"      timestamptz not null default now(),
   primary key ("message_id", "subject_type", "subject_id")
 );
-create index messaging_record_mentions_subject_idx on "better_supabase"."message_record_mentions" ("subject_type", "subject_id", "created_at" desc, "message_id");
-create index messaging_record_mentions_conversation_idx on "better_supabase"."message_record_mentions" ("conversation_id");
-alter table "better_supabase"."message_record_mentions" enable row level security;
+
+create index messaging_record_mentions_subject_idx
+  on "better_supabase"."message_record_mentions"
+  ("subject_type", "subject_id", "created_at" desc, "message_id");
+
+create index messaging_record_mentions_conversation_idx
+  on "better_supabase"."message_record_mentions" ("conversation_id");
+
+alter table "better_supabase"."message_record_mentions"
+  enable row level security;
+
 revoke all on "better_supabase"."message_record_mentions" from public, anon, authenticated;
+
 grant select on "better_supabase"."message_record_mentions" to authenticated;
+
 grant all on "better_supabase"."message_record_mentions" to service_role;
+
 create policy bsb_message_record_mentions_read on "better_supabase"."message_record_mentions"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."messages" m where m."id" = "message_id"));
 
 -- A thread's or a conversation's summary, which the service role writes
 -- through upsert_thread_summary. It shows to whoever reads the conversation.
 create table "better_supabase"."thread_summaries" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "conversation_id" uuid not null references "better_supabase"."conversations" ("id") on delete cascade,
-  "thread_id" uuid references "better_supabase"."messages" ("id") on delete cascade,
-  "summary" text not null constraint bsb_thread_summaries_summary_check check (char_length("summary") >= 1 and char_length("summary") <= 20000),
-  "model" text constraint bsb_thread_summaries_model_check check (char_length("model") <= 200),
-  "message_count" integer not null default 0 constraint bsb_thread_summaries_message_count_check check ("message_count" >= 0),
-  "through_at" timestamptz not null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "conversation_id" uuid        not null references "better_supabase"."conversations" ("id")
+    on delete cascade,
+  "thread_id"       uuid        references "better_supabase"."messages" ("id") on delete cascade,
+  "summary"         text        not null constraint bsb_thread_summaries_summary_check
+    check (char_length("summary") >= 1 and char_length("summary") <= 20000),
+  "model"           text        constraint bsb_thread_summaries_model_check
+    check (char_length("model") <= 200),
+  "message_count"   integer     not null default 0
+    constraint bsb_thread_summaries_message_count_check check ("message_count" >= 0),
+  "through_at"      timestamptz not null,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   unique nulls not distinct ("conversation_id", "thread_id")
 );
-create index messaging_thread_summaries_thread_idx on "better_supabase"."thread_summaries" ("thread_id");
-alter table "better_supabase"."thread_summaries" enable row level security;
+
+create index messaging_thread_summaries_thread_idx
+  on "better_supabase"."thread_summaries" ("thread_id");
+
+alter table "better_supabase"."thread_summaries"
+  enable row level security;
+
 revoke all on "better_supabase"."thread_summaries" from public, anon, authenticated;
+
 grant select on "better_supabase"."thread_summaries" to authenticated;
+
 grant all on "better_supabase"."thread_summaries" to service_role;
+
 create policy bsb_thread_summaries_read on "better_supabase"."thread_summaries"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."conversations" c where c."id" = "conversation_id"));
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."conversations" c
+    where c."id" = "conversation_id"));
 
 -- Keeps the thread root's reply count, last reply and first three repliers,
 -- and the conversation's last message time, as a reply is sent or deleted.
 create or replace function "better_supabase"."messaging_message_written"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."sent_at" is null then
     return null;
@@ -273,22 +405,27 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."messaging_message_written"() from public, anon, authenticated;
-create trigger "bsb_messaging_message_written" after insert or update of "sent_at", "archived_at" on "better_supabase"."messages"
-  for each row execute function "better_supabase"."messaging_message_written"();
 
+revoke execute
+  on function "better_supabase"."messaging_message_written"()
+  from public, anon, authenticated;
 
-
+create trigger "bsb_messaging_message_written"
+  after insert or update of "sent_at", "archived_at" on "better_supabase"."messages"
+  for each row
+  execute function "better_supabase"."messaging_message_written"();
 
 -- The name and avatar of each message's author, keyed by message id,
 -- for the messages of ids the caller may read.
-create or replace function "better_supabase"."message_authors"(ids uuid[])
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."message_authors" (
+  ids uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(y."id"::text, jsonb_build_object('id', pr."id", 'name', coalesce(nullif(pr."full_name", ''), nullif(trim(concat_ws(' ', pr."first_name", pr."last_name")), ''), pr."username"), 'avatarUrl', pr."avatar_url")), '{}'::jsonb)
   from "better_supabase"."messages" y
   join "better_supabase"."profiles" pr on pr."id" = y."author_id"
@@ -305,20 +442,24 @@ as $$
     end)
     or (c."kind" = 'subject' and ((c."tenant_id")::text, (c."subject_type")::text, (c."subject_id")::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)) end)))
 $$;
+
 revoke execute on function "better_supabase"."message_authors"(uuid[]) from public, anon;
+
 grant execute on function "better_supabase"."message_authors"(uuid[]) to authenticated, service_role;
 
 -- The messages of ids the caller may read, as their owner: each distinct
 -- conversation of ids is checked once, so a read never weighs every
 -- conversation the caller can see. A sent message shows to the
 -- conversation's readers, an unsent one to its author.
-create or replace function "better_supabase"."messaging_message_rows"(ids uuid[])
-returns setof "better_supabase"."messages"
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."messaging_message_rows" (
+  ids uuid[]
+)
+  returns setof "better_supabase"."messages"
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select m.* from "better_supabase"."messages" m
   where m."id" = any (messaging_message_rows.ids)
     and m."conversation_id" = any (array(
@@ -339,20 +480,26 @@ as $$
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or ((m."sent_at" is not null or m."author_id" = (select auth.uid()))
   and (m."kind" = 'message' or "better_supabase"."inbox_note_readable"(m."conversation_id"))))
 $$;
+
 revoke execute on function "better_supabase"."messaging_message_rows"(uuid[]) from public, anon;
-grant execute on function "better_supabase"."messaging_message_rows"(uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."messaging_message_rows"(uuid[])
+  to authenticated, service_role;
 
 -- The messages of ids the caller may read, oldest first, each with its
 -- author, files and reactions when those modules are installed. The rows
 -- come from messaging_message_rows, and the conversations they belong to
 -- are read once more under the caller's policies.
-create or replace function "better_supabase"."messaging_messages_json"(ids uuid[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."messaging_messages_json" (
+  ids uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with checked as materialized (
     select m.* from "better_supabase"."messaging_message_rows"(messaging_messages_json.ids) m
   ),
@@ -384,20 +531,26 @@ as $$
   select coalesce(jsonb_agg(to_jsonb(x) || jsonb_build_object('author', a.authors -> x.id::text) || jsonb_build_object('attachments', coalesce(f.files -> x.id::text, '[]'::jsonb)) || jsonb_build_object('reactions', coalesce(r.reactions -> x."tenant_id"::text -> x.id::text, '[]'::jsonb)) order by coalesce(x."sent_at", x."scheduled_at", x."created_at"), x."id"), '[]'::jsonb)
   from page_rows x, a, f, r
 $$;
+
 revoke execute on function "better_supabase"."messaging_messages_json"(uuid[]) from public, anon;
-grant execute on function "better_supabase"."messaging_messages_json"(uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."messaging_messages_json"(uuid[])
+  to authenticated, service_role;
 
 -- messaging_messages_json without any access check, for a security definer
 -- function that has already checked the caller reads every conversation of
 -- ids. Never grant it to anon or authenticated: it returns any message,
 -- sent or not, with its files and reactions.
-create or replace function "better_supabase"."messaging_messages_json_unchecked"(ids uuid[])
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."messaging_messages_json_unchecked" (
+  ids uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with page_rows as (
     select m.* from "better_supabase"."messages" m where m."id" = any (messaging_messages_json_unchecked.ids)
   ),
@@ -422,17 +575,25 @@ as $$
   select coalesce(jsonb_agg(to_jsonb(x) || jsonb_build_object('author', a.authors -> x.id::text) || jsonb_build_object('attachments', coalesce(f.files -> x.id::text, '[]'::jsonb)) || jsonb_build_object('reactions', coalesce(r.reactions -> x."tenant_id"::text -> x.id::text, '[]'::jsonb)) order by coalesce(x."sent_at", x."scheduled_at", x."created_at"), x."id"), '[]'::jsonb)
   from page_rows x, a, f, r
 $$;
-revoke execute on function "better_supabase"."messaging_messages_json_unchecked"(uuid[]) from public, anon, authenticated;
-grant execute on function "better_supabase"."messaging_messages_json_unchecked"(uuid[]) to service_role;
+
+revoke execute
+  on function "better_supabase"."messaging_messages_json_unchecked"(uuid[])
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."messaging_messages_json_unchecked"(uuid[])
+  to service_role;
 
 -- Runs once a message is sent (now or when its schedule comes due): the
 -- event, the notifications and the after hook.
-create or replace function "better_supabase"."messaging_message_sent"(message uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."messaging_message_sent" (
+  message uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_msg "better_supabase"."messages";
   v_conv "better_supabase"."conversations";
@@ -443,8 +604,15 @@ begin
   select * into v_msg from "better_supabase"."messages" m where m."id" = messaging_message_sent.message;
   select * into v_conv from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id";
   perform "better_supabase"."index_record_mentions"(v_msg."id");
-  perform "better_supabase".emit_event('message.sent', jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'mentionIds', to_jsonb(v_msg."mentions"), 'recordMentions', (select coalesce(jsonb_agg(jsonb_build_object('type', x."subject_type", 'id', x."subject_id") order by x."subject_type", x."subject_id"), '[]'::jsonb) from "better_supabase"."message_record_mentions" x where x."message_id" = v_msg."id"))
-      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb), 'messages/' || v_msg."id"::text, (v_msg."tenant_id"::text)::text, null, 'better-supabase/messaging');
+  perform "better_supabase".emit_event(
+    'message.sent',
+    jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'mentionIds', to_jsonb(v_msg."mentions"), 'recordMentions', (select coalesce(jsonb_agg(jsonb_build_object('type', x."subject_type", 'id', x."subject_id") order by x."subject_type", x."subject_id"), '[]'::jsonb) from "better_supabase"."message_record_mentions" x where x."message_id" = v_msg."id"))
+      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb),
+    'messages/' || v_msg."id"::text,
+    (v_msg."tenant_id"::text)::text,
+    null,
+    'better-supabase/messaging'
+  );
   -- Mentioned users who can read the conversation.
   v_mentioned := array(
     select distinct x from unnest(v_msg."mentions") x
@@ -558,17 +726,23 @@ begin
   end;
 end;
 $$;
-revoke execute on function "better_supabase"."messaging_message_sent"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."messaging_message_sent"(uuid)
+  from public, anon, authenticated;
 
 -- Whether the caller may act on a conversation: read it, send to it (the send
 -- key, and membership unless anyone in the tenant may post), or moderate it.
-create or replace function "better_supabase"."can_conversation"(conversation uuid, action text)
-returns boolean
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."can_conversation" (
+  conversation uuid,
+  action       text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_conv "better_supabase"."conversations";
 begin
@@ -612,20 +786,29 @@ begin
   end case;
 end;
 $$;
+
 revoke execute on function "better_supabase"."can_conversation"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."can_conversation"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."can_conversation"(uuid, text)
+  to authenticated, service_role;
 
 -- Opens a conversation. kind channel: attrs.title, attrs.access ('members'
 -- for a private one, 'tenant' for one anyone in the tenant reads). kind dm or
 -- group_dm: the caller and members, one conversation per member set. kind
 -- subject: attrs.subjectType and attrs.subjectId, one conversation per
 -- record, read by whoever reads the record. Returns the conversation.
-create or replace function "better_supabase"."open_conversation"(tenant uuid, kind text, attrs jsonb default '{}', members uuid[] default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_conversation" (
+  tenant  uuid,
+  kind    text,
+  attrs   jsonb  default '{}',
+  members uuid[] default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_users uuid[];
   v_key text;
@@ -784,23 +967,39 @@ begin
     insert into "better_supabase"."conversation_members" ("conversation_id", "tenant_id", "user_id", "role")
     select v_id, open_conversation.tenant, x, case when x = auth.uid() then 'owner' else 'member' end from unnest(v_users) x
     on conflict do nothing;
-    perform "better_supabase".emit_event('conversation.created', jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'recordType', v_conv."subject_type", 'recordId', v_conv."subject_id"), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id"::text)::text, null, 'better-supabase/messaging');
+    perform "better_supabase".emit_event(
+    'conversation.created',
+    jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'recordType', v_conv."subject_type", 'recordId', v_conv."subject_id"),
+    'conversations/' || v_conv."id"::text,
+    (v_conv."tenant_id"::text)::text,
+    null,
+    'better-supabase/messaging'
+  );
   end if;
   return to_jsonb(v_conv);
 end;
 $$;
-revoke execute on function "better_supabase"."open_conversation"(uuid, text, jsonb, uuid[]) from public, anon;
-grant execute on function "better_supabase"."open_conversation"(uuid, text, jsonb, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."open_conversation"(uuid, text, jsonb, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."open_conversation"(uuid, text, jsonb, uuid[])
+  to authenticated, service_role;
 
 -- Adds members. A member adds others to a members-only conversation, anyone
 -- who reads a tenant one joins it (users is the caller), and a moderator adds
 -- anyone. Direct messages keep their members. Returns how many joined.
-create or replace function "better_supabase"."create_conversation_members"(conversation uuid, users uuid[])
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_conversation_members" (
+  conversation uuid,
+  users        uuid[]
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_conv "better_supabase"."conversations";
   v_user uuid;
@@ -831,23 +1030,39 @@ begin
     on conflict do nothing;
     if found then
       v_added := v_added + 1;
-      perform "better_supabase".emit_event('conversation.member_added', jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'userId', v_user), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id"::text)::text, null, 'better-supabase/messaging');
+      perform "better_supabase".emit_event(
+    'conversation.member_added',
+    jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'userId', v_user),
+    'conversations/' || v_conv."id"::text,
+    (v_conv."tenant_id"::text)::text,
+    null,
+    'better-supabase/messaging'
+  );
     end if;
   end loop;
   return v_added;
 end;
 $$;
-revoke execute on function "better_supabase"."create_conversation_members"(uuid, uuid[]) from public, anon;
-grant execute on function "better_supabase"."create_conversation_members"(uuid, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_conversation_members"(uuid, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_conversation_members"(uuid, uuid[])
+  to authenticated, service_role;
 
 -- Removes a member: the member leaves, or a moderator or the conversation's
 -- owner removes them.
-create or replace function "better_supabase"."delete_conversation_member"(conversation uuid, member uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_conversation_member" (
+  conversation uuid,
+  member       uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_conv "better_supabase"."conversations";
 begin
@@ -871,21 +1086,37 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event('conversation.member_removed', jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'userId', delete_conversation_member.member), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id"::text)::text, null, 'better-supabase/messaging');
+  perform "better_supabase".emit_event(
+    'conversation.member_removed',
+    jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'userId', delete_conversation_member.member),
+    'conversations/' || v_conv."id"::text,
+    (v_conv."tenant_id"::text)::text,
+    null,
+    'better-supabase/messaging'
+  );
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_conversation_member"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."delete_conversation_member"(uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delete_conversation_member"(uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_conversation_member"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Archives a conversation (read-only from then on) or restores it: its owner
 -- or a moderator.
-create or replace function "better_supabase"."archive_conversation"(conversation uuid, archived boolean default true)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_conversation" (
+  conversation uuid,
+  archived     boolean default true
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_conv "better_supabase"."conversations";
   v_was timestamptz;
@@ -909,26 +1140,48 @@ begin
   where c."id" = v_conv."id"
   returning * into v_conv;
   if archive_conversation.archived then
-    perform "better_supabase".emit_event('conversation.archived', jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id"::text)::text, null, 'better-supabase/messaging');
+    perform "better_supabase".emit_event(
+    'conversation.archived',
+    jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text),
+    'conversations/' || v_conv."id"::text,
+    (v_conv."tenant_id"::text)::text,
+    null,
+    'better-supabase/messaging'
+  );
   elsif v_was is not null then
-    perform "better_supabase".emit_event('conversation.restored', jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id"::text)::text, null, 'better-supabase/messaging');
+    perform "better_supabase".emit_event(
+    'conversation.restored',
+    jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text),
+    'conversations/' || v_conv."id"::text,
+    (v_conv."tenant_id"::text)::text,
+    null,
+    'better-supabase/messaging'
+  );
   end if;
   return archive_conversation.archived;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_conversation"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."archive_conversation"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_conversation"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The caller's conversations, latest message first: those they are a member
 -- of, with kinds when given. Each has unread, the caller's unread top-level
 -- messages, and mentions, how many of those mention them.
-create or replace function "better_supabase"."list_conversations"(tenant uuid, kinds text[] default null, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_conversations" (
+  tenant   uuid,
+  kinds    text[]  default null,
+  max_rows integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(
     to_jsonb(c) || jsonb_build_object(
       'unread', u.unread,
@@ -956,21 +1209,30 @@ as $$
       and m."author_id" is distinct from auth.uid()
   ) u
 $$;
-revoke execute on function "better_supabase"."list_conversations"(uuid, text[], integer) from public, anon;
-grant execute on function "better_supabase"."list_conversations"(uuid, text[], integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_conversations"(uuid, text[], integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_conversations"(uuid, text[], integer)
+  to authenticated, service_role;
 
 -- The caller's conversations as a keyset page (ADR 1077), latest message
 -- first. filters is { kind (a value or a list; every kind but inbox when
 -- left out), search (title), sort (lastMessageAt, createdAt, title),
 -- direction, facet (kind), count, limit, after, paged, total,
 -- totalCap }. Each row carries unread and mentions as list_conversations does.
-create or replace function "better_supabase"."page_conversations"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_conversations" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_conversations.filters, '{}'::jsonb);
@@ -1002,7 +1264,28 @@ begin
       from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then x."kind" <> 'inbox' else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
+        and (case when not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) then x."kind" <> 'inbox' else (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    ) end)
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1019,7 +1302,28 @@ begin
       select 1 from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then x."kind" <> 'inbox' else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
+        and (case when not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) then x."kind" <> 'inbox' else (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    ) end)
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1050,7 +1354,28 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then x."kind" <> 'inbox' else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
+        and (case when not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) then x."kind" <> 'inbox' else (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    ) end)
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."last_message_at", 'epoch'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."last_message_at", 'epoch'::timestamptz) asc, x."id" asc
@@ -1076,9 +1401,36 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then x."kind" <> 'inbox' else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
+        and (case when not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) then x."kind" <> 'inbox' else (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    ) end)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (coalesce(x."last_message_at", 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."last_message_at", 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."last_message_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."last_message_at", 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."last_message_at", 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."last_message_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."last_message_at", 'epoch'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1102,7 +1454,28 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then x."kind" <> 'inbox' else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
+        and (case when not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) then x."kind" <> 'inbox' else (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    ) end)
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."last_message_at", 'epoch'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."last_message_at", 'epoch'::timestamptz) asc, x."id" asc
@@ -1128,9 +1501,36 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then x."kind" <> 'inbox' else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
+        and (case when not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) then x."kind" <> 'inbox' else (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    ) end)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (coalesce(x."last_message_at", 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."last_message_at", 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."last_message_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."last_message_at", 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."last_message_at", 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."last_message_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."last_message_at", 'epoch'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1154,7 +1554,28 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then x."kind" <> 'inbox' else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
+        and (case when not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) then x."kind" <> 'inbox' else (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    ) end)
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1180,9 +1601,36 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then x."kind" <> 'inbox' else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
+        and (case when not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) then x."kind" <> 'inbox' else (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    ) end)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1206,7 +1654,28 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then x."kind" <> 'inbox' else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
+        and (case when not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) then x."kind" <> 'inbox' else (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    ) end)
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(coalesce(x."title", '')), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."title", '')) asc, x."id" asc
@@ -1232,9 +1701,36 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then x."kind" <> 'inbox' else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
+        and (case when not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) then x."kind" <> 'inbox' else (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    ) end)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (lower(coalesce(x."title", '')) <= (v_after ->> 0)::text and ((lower(coalesce(x."title", '')) < (v_after ->> 0)::text) or (lower(coalesce(x."title", '')) = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(coalesce(x."title", '')) <= (v_after ->> 0)::text
+          and (
+            (lower(coalesce(x."title", '')) < (v_after ->> 0)::text)
+            or (lower(coalesce(x."title", '')) = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(coalesce(x."title", '')) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1248,7 +1744,28 @@ begin
       select 1 from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then x."kind" <> 'inbox' else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
+        and (case when not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) then x."kind" <> 'inbox' else (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    ) end)
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1258,17 +1775,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_conversations"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_conversations"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_conversations"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One conversation the caller is a member of, as list_conversations returns it, or null.
-create or replace function "better_supabase"."get_conversation_summary"(conversation uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_conversation_summary" (
+  conversation uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(c) || jsonb_build_object(
       'unread', (select count(*) from "better_supabase"."messages" m, "better_supabase"."conversation_members" k where k."conversation_id" = c."id" and k."user_id" = auth.uid() and m."conversation_id" = c."id" and (m."thread_id" is null or m."broadcast") and m."sent_at" > coalesce(k."last_read_at", '-infinity'::timestamptz) and m."archived_at" is null and m."author_id" is distinct from auth.uid()),
       'mentions', (select count(*) filter (where auth.uid() = any (m."mentions") or m."mention_scope" is not null) from "better_supabase"."messages" m, "better_supabase"."conversation_members" k where k."conversation_id" = c."id" and k."user_id" = auth.uid() and m."conversation_id" = c."id" and (m."thread_id" is null or m."broadcast") and m."sent_at" > coalesce(k."last_read_at", '-infinity'::timestamptz) and m."archived_at" is null and m."author_id" is distinct from auth.uid()),
@@ -1279,18 +1802,24 @@ as $$
   where c."id" = get_conversation_summary.conversation
     and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = c."id" and k."user_id" = auth.uid())
 $$;
+
 revoke execute on function "better_supabase"."get_conversation_summary"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_conversation_summary"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_conversation_summary"(uuid)
+  to authenticated, service_role;
 
 -- Unread top-level messages and mentions per member conversation of the
 -- caller in a tenant: { conversationId: { unread, mentions } }, for badges.
-create or replace function "better_supabase"."unread_counts"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unread_counts" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(k."conversation_id"::text, jsonb_build_object('unread', u.unread, 'mentions', u.mentions)), '{}'::jsonb)
   from "better_supabase"."conversation_members" k
   cross join lateral (
@@ -1308,18 +1837,24 @@ as $$
     and not exists (select 1 from "better_supabase"."conversations" c where c."id" = k."conversation_id" and c."kind" = 'inbox')
     and u.unread > 0
 $$;
+
 revoke execute on function "better_supabase"."unread_counts"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."unread_counts"(uuid) to authenticated, service_role;
 
 -- Marks a conversation (thread null) or a thread read up to read_at, default
 -- now. A member's conversation marker lives on their member row; everyone
 -- else's, and every thread marker, in thread_reads. Markers only move forward.
-create or replace function "better_supabase"."mark_read"(conversation uuid, thread uuid default null, read_at timestamptz default null)
-returns timestamptz
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_read" (
+  conversation uuid,
+  thread       uuid        default null,
+  read_at      timestamptz default null
+)
+  returns timestamptz
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_at timestamptz := least(coalesce(mark_read.read_at, now()), now());
@@ -1350,33 +1885,47 @@ begin
   return v_at;
 end;
 $$;
+
 revoke execute on function "better_supabase"."mark_read"(uuid, uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."mark_read"(uuid, uuid, timestamptz) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."mark_read"(uuid, uuid, timestamptz)
+  to authenticated, service_role;
 
 -- Where user (default the caller) has read a conversation to: the member
 -- marker, else the thread_reads one. For counters such as record_summary.
-create or replace function "better_supabase"."conversation_read_at"(conversation uuid, member uuid default null)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."conversation_read_at" (
+  conversation uuid,
+  member       uuid default null
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(
     (select k."last_read_at" from "better_supabase"."conversation_members" k where k."conversation_id" = conversation_read_at.conversation and k."user_id" = coalesce(conversation_read_at.member, auth.uid())),
     (select r."last_read_at" from "better_supabase"."thread_reads" r where r."conversation_id" = conversation_read_at.conversation and r."user_id" = coalesce(conversation_read_at.member, auth.uid()) and r."thread_id" is null)
   )
 $$;
+
 revoke execute on function "better_supabase"."conversation_read_at"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."conversation_read_at"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."conversation_read_at"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Sets how a member hears of a conversation: all, mentions or none.
-create or replace function "better_supabase"."set_conversation_notify"(conversation uuid, level text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_conversation_notify" (
+  conversation uuid,
+  level        text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1389,19 +1938,27 @@ begin
   return found;
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_conversation_notify"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_conversation_notify"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_conversation_notify"(uuid, text)
+  to authenticated, service_role;
 
 -- Broadcasts that the caller is typing (or stopped) on the conversation's
 -- private topic, for clients that don't send the broadcast themselves. The
 -- service names who types in actor (a bot's name), default 'bot'.
 
-create or replace function "better_supabase"."set_typing"(conversation uuid, typing boolean default true, actor text default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_typing" (
+  conversation uuid,
+  typing       boolean default true,
+  actor        text    default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_who text;
 begin
@@ -1424,18 +1981,26 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_typing"(uuid, boolean, text) from public, anon;
-grant execute on function "better_supabase"."set_typing"(uuid, boolean, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_typing"(uuid, boolean, text)
+  to authenticated, service_role;
 
 -- Follows or unfollows a conversation or a thread (its root message) through
 -- the notifications module's subscriptions: following hears of every message
 -- (level all), unfollowing ignores it.
-create or replace function "better_supabase"."follow"(target_type text, target_id uuid, following boolean default true)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."follow" (
+  target_type text,
+  target_id   uuid,
+  following   boolean default true
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_type text;
@@ -1463,18 +2028,23 @@ begin
   return follow.following;
 end;
 $$;
-revoke execute on function "better_supabase"."follow"(text, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."follow"(text, uuid, boolean) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."follow"(text, uuid, boolean) from public, anon;
+
+grant execute
+  on function "better_supabase"."follow"(text, uuid, boolean)
+  to authenticated, service_role;
 
 -- The mentions in a body: @[Name](user:<id>) or @[Name](<id>) users,
 -- @[Name](subject:<type>/<id>) records, and @channel or @here.
-create or replace function "better_supabase"."parse_mentions"(body text)
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."parse_mentions" (
+  body text
+)
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'users', coalesce((
       select jsonb_agg(distinct lower(m[1]))
@@ -1490,19 +2060,23 @@ as $$
     end
   )
 $$;
+
 revoke execute on function "better_supabase"."parse_mentions"(text) from public, anon;
+
 grant execute on function "better_supabase"."parse_mentions"(text) to authenticated, service_role;
 
 -- Whether a file anchor has a valid shape: an attachmentId, and optionally a
 -- page from 1, a region as fractions of the page or frame (x, y, width,
 -- height, inside 0 to 1), and a time span in seconds (start from 0, end
 -- after start).
-create or replace function "better_supabase"."messaging_file_anchor_valid"(anchor jsonb)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."messaging_file_anchor_valid" (
+  anchor jsonb
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select coalesce(
     jsonb_typeof(anchor) = 'object'
     and anchor ->> 'kind' = 'file'
@@ -1529,18 +2103,24 @@ as $$
         and (anchor ->> 'end')::numeric > (anchor ->> 'start')::numeric)),
     false)
 $$;
+
 revoke execute on function "better_supabase"."messaging_file_anchor_valid"(jsonb) from public, anon;
-grant execute on function "better_supabase"."messaging_file_anchor_valid"(jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."messaging_file_anchor_valid"(jsonb)
+  to authenticated, service_role;
 
 -- Stores the records a sent message mentions, at most 20 of registered
 -- subject types, in place of the ones stored before. A deleted or unsent
 -- message keeps none.
-create or replace function "better_supabase"."index_record_mentions"(message uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."index_record_mentions" (
+  message uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   delete from "better_supabase"."message_record_mentions" x where x."message_id" = index_record_mentions.message;
   insert into "better_supabase"."message_record_mentions" ("tenant_id", "message_id", "conversation_id", "subject_type", "subject_id", "created_at")
@@ -1557,19 +2137,28 @@ begin
   on conflict do nothing;
 end;
 $$;
-revoke execute on function "better_supabase"."index_record_mentions"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."index_record_mentions"(uuid)
+  from public, anon, authenticated;
 
 -- The sent messages that mention a record, newest first: before
 -- (before, before_id) when given. Each item has the message and its
 -- conversation's id, kind, title and record. Runs as the caller, so it lists
 -- the messages they read, and nothing when they can't read the record.
-create or replace function "better_supabase"."list_record_mentions"(subject_type text, subject_id text, before timestamptz default null, before_id uuid default null, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_record_mentions" (
+  subject_type text,
+  subject_id   text,
+  before       timestamptz default null,
+  before_id    uuid        default null,
+  max_rows     integer     default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select case when not coalesce("better_supabase"."can_subject"(list_record_mentions.subject_type, list_record_mentions.subject_id, 'read'), false)
     then '[]'::jsonb
     else coalesce((
@@ -1595,8 +2184,14 @@ as $$
     ), '[]'::jsonb)
   end
 $$;
-revoke execute on function "better_supabase"."list_record_mentions"(text, text, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_record_mentions"(text, text, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_record_mentions"(text, text, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_record_mentions"(text, text, timestamptz, uuid, integer)
+  to authenticated, service_role;
 
 -- Sends a message. attrs: parentId (a reply), document (rich text next to
 -- body as plain text), anchor (where on the record a top-level message
@@ -1604,12 +2199,17 @@ grant execute on function "better_supabase"."list_record_mentions"(text, text, t
 -- markup), broadcast (a reply also shown in the conversation), scheduledFor (sends
 -- later) and fields (the extra columns). attachments: ids of files the caller
 -- uploaded to the conversation. Returns the message.
-create or replace function "better_supabase"."send_message"(conversation uuid, body text, attrs jsonb default '{}', attachments uuid[] default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."send_message" (
+  conversation uuid,
+  body         text,
+  attrs        jsonb  default '{}',
+  attachments  uuid[] default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_conv "better_supabase"."conversations";
   v_id uuid;
@@ -1726,18 +2326,26 @@ begin
   return "better_supabase"."messaging_messages_json"(array[v_id]) -> 0;
 end;
 $$;
-revoke execute on function "better_supabase"."send_message"(uuid, text, jsonb, uuid[]) from public, anon;
-grant execute on function "better_supabase"."send_message"(uuid, text, jsonb, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."send_message"(uuid, text, jsonb, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."send_message"(uuid, text, jsonb, uuid[])
+  to authenticated, service_role;
 
 -- Sends the scheduled messages that are due, oldest first, at most max_rows.
 -- The jobs queue (options.scheduleQueue) or a cron calls it as the service
 -- role. Returns how many it sent.
-create or replace function "better_supabase"."publish_due_messages"(max_rows integer default 100)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_due_messages" (
+  max_rows integer default 100
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_sent integer := 0;
@@ -1759,17 +2367,25 @@ begin
   return v_sent;
 end;
 $$;
-revoke execute on function "better_supabase"."publish_due_messages"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."publish_due_messages"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."publish_due_messages"(integer) to service_role;
 
 -- Edits the caller's own message; the old body goes to
 -- message_edits. attrs: document (null removes it), mentions, fields.
-create or replace function "better_supabase"."edit_message"(message uuid, body text, attrs jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."edit_message" (
+  message uuid,
+  body    text,
+  attrs   jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_msg "better_supabase"."messages";
   v_parsed jsonb := "better_supabase"."parse_mentions"(edit_message.body);
@@ -1825,8 +2441,15 @@ begin
   end;
   if v_msg."sent_at" is not null then
     perform "better_supabase"."index_record_mentions"(v_msg."id");
-    perform "better_supabase".emit_event('message.updated', jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text)
-      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb), 'messages/' || v_msg."id"::text, (v_msg."tenant_id"::text)::text, null, 'better-supabase/messaging');
+    perform "better_supabase".emit_event(
+    'message.updated',
+    jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text)
+      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb),
+    'messages/' || v_msg."id"::text,
+    (v_msg."tenant_id"::text)::text,
+    null,
+    'better-supabase/messaging'
+  );
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_message_edit"(uuid)');
@@ -1839,17 +2462,23 @@ begin
   return "better_supabase"."messaging_messages_json"(array[v_msg."id"]) -> 0;
 end;
 $$;
+
 revoke execute on function "better_supabase"."edit_message"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."edit_message"(uuid, text, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."edit_message"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- Deletes a message: its author or a moderator. It stays as a placeholder
 -- (empty body, archived_at) so its thread keeps its place, and its files go.
-create or replace function "better_supabase"."delete_message"(message uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_message" (
+  message uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_msg "better_supabase"."messages";
 begin
@@ -1874,22 +2503,34 @@ begin
   delete from "better_supabase"."attachments" a
   where a."subject_type" = 'message' and a."subject_id" = v_msg."id"::text;
   if v_msg."sent_at" is not null then
-    perform "better_supabase".emit_event('message.deleted', jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text)
-      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb), 'messages/' || v_msg."id"::text, (v_msg."tenant_id"::text)::text, null, 'better-supabase/messaging');
+    perform "better_supabase".emit_event(
+    'message.deleted',
+    jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text)
+      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb),
+    'messages/' || v_msg."id"::text,
+    (v_msg."tenant_id"::text)::text,
+    null,
+    'better-supabase/messaging'
+  );
   end if;
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_message"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_message"(uuid) to authenticated, service_role;
 
 -- Pins or unpins a message: anyone who may send to the conversation.
-create or replace function "better_supabase"."pin_message"(message uuid, pinned boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pin_message" (
+  message uuid,
+  pinned  boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_msg "better_supabase"."messages";
 begin
@@ -1906,22 +2547,36 @@ begin
     "pinned_by" = case when pin_message.pinned then coalesce(m."pinned_by", auth.uid()) end
   where m."id" = v_msg."id"
   returning * into v_msg;
-  perform "better_supabase".emit_event('message.pinned', jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'pinned', pin_message.pinned)
-      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb), 'messages/' || v_msg."id"::text, (v_msg."tenant_id"::text)::text, null, 'better-supabase/messaging');
+  perform "better_supabase".emit_event(
+    'message.pinned',
+    jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'pinned', pin_message.pinned)
+      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb),
+    'messages/' || v_msg."id"::text,
+    (v_msg."tenant_id"::text)::text,
+    null,
+    'better-supabase/messaging'
+  );
   return "better_supabase"."messaging_messages_json"(array[v_msg."id"]) -> 0;
 end;
 $$;
+
 revoke execute on function "better_supabase"."pin_message"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."pin_message"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."pin_message"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Resolves a thread (its root message) or opens it again: the root's author,
 -- or anyone who may send to the conversation.
-create or replace function "better_supabase"."resolve_message"(message uuid, resolved boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_message" (
+  message  uuid,
+  resolved boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_msg "better_supabase"."messages";
 begin
@@ -1938,25 +2593,43 @@ begin
     "resolved_by" = case when resolve_message.resolved then coalesce(m."resolved_by", auth.uid()) end
   where m."id" = v_msg."id"
   returning * into v_msg;
-  perform "better_supabase".emit_event('message.resolved', jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'resolved', resolve_message.resolved)
-      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb), 'messages/' || v_msg."id"::text, (v_msg."tenant_id"::text)::text, null, 'better-supabase/messaging');
+  perform "better_supabase".emit_event(
+    'message.resolved',
+    jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'resolved', resolve_message.resolved)
+      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb),
+    'messages/' || v_msg."id"::text,
+    (v_msg."tenant_id"::text)::text,
+    null,
+    'better-supabase/messaging'
+  );
   return "better_supabase"."messaging_messages_json"(array[v_msg."id"]) -> 0;
 end;
 $$;
+
 revoke execute on function "better_supabase"."resolve_message"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."resolve_message"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."resolve_message"(uuid, boolean)
+  to authenticated, service_role;
 
 -- A page of a conversation's top-level messages (and replies sent to it too),
 -- oldest first: the newest max_rows before (before, before_id), or with
 -- after, the oldest after (after, after_id). Scheduled messages show to their
 -- author only, after the sent ones.
-create or replace function "better_supabase"."list_messages"(conversation uuid, after timestamptz default null, after_id uuid default null, before timestamptz default null, before_id uuid default null, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_messages" (
+  conversation uuid,
+  after        timestamptz default null,
+  after_id     uuid        default null,
+  before       timestamptz default null,
+  before_id    uuid        default null,
+  max_rows     integer     default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select "better_supabase"."messaging_messages_json"(array(
     select p."id" from (
       select m."id" from "better_supabase"."messages" m
@@ -1981,17 +2654,28 @@ as $$
       and list_messages.after is null and list_messages.before is null
   ))
 $$;
-revoke execute on function "better_supabase"."list_messages"(uuid, timestamptz, uuid, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_messages"(uuid, timestamptz, uuid, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_messages"(uuid, timestamptz, uuid, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_messages"(uuid, timestamptz, uuid, timestamptz, uuid, integer)
+  to authenticated, service_role;
 
 -- A thread's replies, oldest first, after (after, after_id) when given.
-create or replace function "better_supabase"."list_replies"(message uuid, after timestamptz default null, after_id uuid default null, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_replies" (
+  message  uuid,
+  after    timestamptz default null,
+  after_id uuid        default null,
+  max_rows integer     default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select "better_supabase"."messaging_messages_json"(array(
     select m."id" from "better_supabase"."messages" m
     where m."thread_id" = list_replies.message
@@ -2002,18 +2686,27 @@ as $$
     limit least(greatest(coalesce(list_replies.max_rows, 100), 1), 500)
   ))
 $$;
-revoke execute on function "better_supabase"."list_replies"(uuid, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_replies"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_replies"(uuid, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_replies"(uuid, timestamptz, uuid, integer)
+  to authenticated, service_role;
 
 -- The top-level messages anchored to a file, oldest first: the comments on
 -- its pages, regions and moments. Only the conversations the caller can read.
-create or replace function "better_supabase"."list_file_anchors"(attachment uuid, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_file_anchors" (
+  attachment uuid,
+  max_rows   integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select "better_supabase"."messaging_messages_json"(array(
     select m."id" from "better_supabase"."messages" m
     where m."anchor" ->> 'kind' = 'file'
@@ -2023,66 +2716,88 @@ as $$
     limit least(greatest(coalesce(list_file_anchors.max_rows, 100), 1), 500)
   ))
 $$;
+
 revoke execute on function "better_supabase"."list_file_anchors"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_file_anchors"(uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_file_anchors"(uuid, integer)
+  to authenticated, service_role;
 
 -- One message the caller can read, or null: for a Realtime ping's id.
-create or replace function "better_supabase"."get_message"(message uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_message" (
+  message uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select "better_supabase"."messaging_messages_json"(array[get_message.message]) -> 0
 $$;
+
 revoke execute on function "better_supabase"."get_message"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_message"(uuid) to authenticated, service_role;
 
 -- A message's earlier versions, newest first.
-create or replace function "better_supabase"."list_message_edits"(message uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_message_edits" (
+  message uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x) order by x."edited_at" desc), '[]'::jsonb)
   from "better_supabase"."message_edits" x where x."message_id" = list_message_edits.message
 $$;
+
 revoke execute on function "better_supabase"."list_message_edits"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_message_edits"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_message_edits"(uuid)
+  to authenticated, service_role;
 
 -- Pinned messages of a conversation, latest pin first.
-create or replace function "better_supabase"."list_pinned_messages"(conversation uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_pinned_messages" (
+  conversation uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select "better_supabase"."messaging_messages_json"(array(
     select m."id" from "better_supabase"."messages" m
     where m."conversation_id" = list_pinned_messages.conversation and m."pinned_at" is not null
     order by m."pinned_at" desc limit 100
   ))
 $$;
-revoke execute on function "better_supabase"."list_pinned_messages"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_pinned_messages"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."list_pinned_messages"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_pinned_messages"(uuid)
+  to authenticated, service_role;
 
 -- The summary of a thread (by its root message) or of a conversation's
 -- top-level messages (thread null), or null. stale is true once a message in
 -- scope was sent after through_at, or edited or deleted after the summary was
 -- saved. Notes never count. Runs as the caller, so it shows only summaries of
 -- conversations they read.
-create or replace function "better_supabase"."thread_summary"(conversation uuid default null, thread uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."thread_summary" (
+  conversation uuid default null,
+  thread       uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(s) || jsonb_build_object(
     'stale', exists (
       select 1 from "better_supabase"."messages" m
@@ -2100,20 +2815,29 @@ as $$
       (select m."conversation_id" from "better_supabase"."messages" m where m."id" = thread_summary.thread))
     and s."thread_id" is not distinct from thread_summary.thread
 $$;
+
 revoke execute on function "better_supabase"."thread_summary"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."thread_summary"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."thread_summary"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Saves the summary of a thread (by its sent root message) or of a
 -- conversation (thread null), in place of the one saved before. attrs: model,
 -- messageCount and throughAt (when the newest summarized message was sent).
 -- The service role calls it after the app read the messages as the user.
 -- Returns the summary as thread_summary does.
-create or replace function "better_supabase"."upsert_thread_summary"(conversation uuid, thread uuid, summary text, attrs jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_thread_summary" (
+  conversation uuid,
+  thread       uuid,
+  summary      text,
+  attrs        jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_conversation uuid;
@@ -2158,34 +2882,44 @@ begin
   return "better_supabase"."thread_summary"(v_conversation, upsert_thread_summary.thread);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_thread_summary"(uuid, uuid, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."upsert_thread_summary"(uuid, uuid, text, jsonb) to service_role;
 
+revoke execute
+  on function "better_supabase"."upsert_thread_summary"(uuid, uuid, text, jsonb)
+  from public, anon, authenticated;
 
+grant execute
+  on function "better_supabase"."upsert_thread_summary"(uuid, uuid, text, jsonb)
+  to service_role;
 
 -- Whether the caller reads conversation `id` (text, from a topic name).
-create or replace function "better_supabase"."conversation_topic_allowed"(id text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."conversation_topic_allowed" (
+  id text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select case
     when conversation_topic_allowed.id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       then exists (select 1 from "better_supabase"."conversations" c where c."id" = conversation_topic_allowed.id::uuid)
     else false
   end
 $$;
+
 revoke execute on function "better_supabase"."conversation_topic_allowed"(text) from public, anon;
-grant execute on function "better_supabase"."conversation_topic_allowed"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."conversation_topic_allowed"(text)
+  to authenticated, service_role;
 
 create or replace function "better_supabase"."messaging_message_broadcast"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if to_regprocedure('realtime.send(jsonb, text, text, boolean)') is not null and new."sent_at" is not null then
     perform realtime.send(
@@ -2198,43 +2932,62 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."messaging_message_broadcast"() from public, anon, authenticated;
-create trigger "bsb_messaging_message_broadcast" after insert or update on "better_supabase"."messages"
-  for each row execute function "better_supabase"."messaging_message_broadcast"();
+
+revoke execute
+  on function "better_supabase"."messaging_message_broadcast"()
+  from public, anon, authenticated;
+
+create trigger "bsb_messaging_message_broadcast"
+  after insert or update on "better_supabase"."messages"
+  for each row
+  execute function "better_supabase"."messaging_message_broadcast"();
 
 create policy bsb_messaging_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension in ('broadcast', 'presence')
         and (select realtime.topic()) like 'messages:' || '%'
         and "better_supabase"."conversation_topic_allowed"(substr((select realtime.topic()), 10)));
+
 create policy bsb_messaging_broadcast on realtime.messages
-  for insert to authenticated
+  for insert
+  to authenticated
   with check ((realtime.messages.extension in ('broadcast', 'presence')
         and (select realtime.topic()) like 'messages:' || '%'
-        and "better_supabase"."conversation_topic_allowed"(substr((select realtime.topic()), 10))) and (select better_supabase.actor_may_write()));
-
+        and "better_supabase"."conversation_topic_allowed"(substr((select realtime.topic()), 10)))
+          and (select better_supabase.actor_may_write()));
 
 -- The inbox's conversations and message details belong to core rows.
 
-alter table "better_supabase"."inbox_conversations" add constraint "inbox_conversations_core_fkey"
+alter table "better_supabase"."inbox_conversations"
+  add constraint "inbox_conversations_core_fkey"
   foreign key ("id") references "better_supabase"."conversations" ("id") on delete cascade;
-alter table "better_supabase"."inbox_message_details" add constraint "inbox_message_details_core_fkey"
+
+alter table "better_supabase"."inbox_message_details"
+  add constraint "inbox_message_details_core_fkey"
   foreign key ("message_id") references "better_supabase"."messages" ("id") on delete cascade;
-create trigger "bsb_messaging_inbox_broadcast" after insert or update on "better_supabase"."messages"
-  for each row execute function "better_supabase"."inbox_message_broadcast"();
-create policy bsb_messages_moderation on "better_supabase"."messages" as restrictive
-  for select to authenticated
+
+create trigger "bsb_messaging_inbox_broadcast"
+  after insert or update on "better_supabase"."messages"
+  for each row
+  execute function "better_supabase"."inbox_message_broadcast"();
+
+create policy bsb_messages_moderation on "better_supabase"."messages"
+  as restrictive
+  for select
+  to authenticated
   using ("author_id" = (select auth.uid())
     or not "better_supabase"."moderation_hidden"('message', "better_supabase"."messages"."id"::text)
-    or "better_supabase"."messages"."tenant_id" = any(array(select better_supabase.tenant_ids_with('moderation.read'))));
+    or "better_supabase"."messages"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('moderation.read'))));
 
 -- Refuses messages from members banned in the organization.
 create or replace function "better_supabase"."messages_moderation_guard"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if "better_supabase"."moderation_banned"(new."tenant_id", new."author_id") then
     raise exception 'you are banned in this organization' using errcode = '42501', hint = 'MODERATION_BANNED';
@@ -2242,19 +2995,28 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."messages_moderation_guard"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."messages_moderation_guard"()
+  from public, anon, authenticated;
+
 create trigger "bsb_messages_moderation_guard"
   before insert on "better_supabase"."messages"
-  for each row execute function "better_supabase"."messages_moderation_guard"();
+  for each row
+  execute function "better_supabase"."messages_moderation_guard"();
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."messaging_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."messaging_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -2278,460 +3040,785 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."messaging_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."messaging_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."messaging_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."messaging_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."conversations" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."conversations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ((case when "better_supabase"."conversations"."kind" = 'inbox'
-    then "better_supabase"."inbox_conversation_allowed"("better_supabase"."conversations"."id"::text)
-    else (("better_supabase"."conversations"."tenant_id" = any(array(select better_supabase.tenant_ids_with('messages.read')))
-    or ("better_supabase"."conversations"."access" = 'subject' and "better_supabase"."conversations"."subject_type" in ('drive_node')))
+    then
+      "better_supabase"."inbox_conversation_allowed"("better_supabase"."conversations"."id"::text)
+    else
+      (("better_supabase"."conversations"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('messages.read')))
+    or
+      ("better_supabase"."conversations"."access" = 'subject' and
+      "better_supabase"."conversations"."subject_type" in ('drive_node')))
     and case "better_supabase"."conversations"."access"
       when 'tenant' then true
-      when 'members' then "better_supabase"."is_conversation_member"("better_supabase"."conversations"."id")
-      when 'subject' then coalesce("better_supabase"."can_subject"("better_supabase"."conversations"."subject_type", "better_supabase"."conversations"."subject_id", 'read'), false)
+      when 'members' then
+        "better_supabase"."is_conversation_member"("better_supabase"."conversations"."id")
+      when 'subject' then
+        coalesce("better_supabase"."can_subject"("better_supabase"."conversations"."subject_type",
+        "better_supabase"."conversations"."subject_id", 'read'), false)
       else false
     end)
-    or ("better_supabase"."conversations"."kind" = 'subject' and (("better_supabase"."conversations"."tenant_id")::text, ("better_supabase"."conversations"."subject_type")::text, ("better_supabase"."conversations"."subject_id")::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)) end))
+    or
+      ("better_supabase"."conversations"."kind" = 'subject' and
+      (("better_supabase"."conversations"."tenant_id")::text,
+      ("better_supabase"."conversations"."subject_type")::text,
+      ("better_supabase"."conversations"."subject_id")::text) in
+      (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read')
+      g)) end))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."conversations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."conversations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."conversations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."conversations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."conversations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."conversations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."conversation_members" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."conversation_members"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid())
   or exists (select 1 from "better_supabase"."conversations" c where c."id" = "conversation_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."conversation_members" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."conversation_members"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."conversation_members" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."conversation_members"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."conversation_members" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."conversation_members"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."messages" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."messages"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (("sent_at" is not null or "author_id" = (select auth.uid()))
   and exists (select 1 from "better_supabase"."conversations" c where c."id" = "conversation_id")
   and ("kind" = 'message' or "better_supabase"."inbox_note_readable"("conversation_id")))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."messages" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."messages"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."messages" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."messages"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."messages" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."messages"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."message_edits" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."message_edits"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."messages" m where m."id" = "message_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."message_edits" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."message_edits"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."message_edits" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."message_edits"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."message_edits" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."message_edits"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."thread_reads" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."thread_reads"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."thread_reads" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."thread_reads"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."thread_reads" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."thread_reads"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."thread_reads" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."thread_reads"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."message_record_mentions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."message_record_mentions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."messages" m where m."id" = "message_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."message_record_mentions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."message_record_mentions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."message_record_mentions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."message_record_mentions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."message_record_mentions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."message_record_mentions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."thread_summaries" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."thread_summaries"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."conversations" c where c."id" = "conversation_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."thread_summaries" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."thread_summaries"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."thread_summaries" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."thread_summaries"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."thread_summaries" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."thread_summaries"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "conversation_members_tenant_idx" on "better_supabase"."conversation_members" ("tenant_id");
+create index "conversation_members_tenant_idx"
+  on "better_supabase"."conversation_members" ("tenant_id");
+
 create index "messages_tenant_idx" on "better_supabase"."messages" ("tenant_id");
+
 create index "message_edits_tenant_idx" on "better_supabase"."message_edits" ("tenant_id");
+
 create index "thread_reads_tenant_idx" on "better_supabase"."thread_reads" ("tenant_id");
-create index "message_record_mentions_tenant_idx" on "better_supabase"."message_record_mentions" ("tenant_id");
+
+create index "message_record_mentions_tenant_idx"
+  on "better_supabase"."message_record_mentions" ("tenant_id");
+
 create index "thread_summaries_tenant_idx" on "better_supabase"."thread_summaries" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."conversations"
+create trigger bsb_updated_at
+  before update on "better_supabase"."conversations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."thread_summaries"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."thread_summaries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_message_index"
   after insert or delete on "better_supabase"."messages"
-  for each row execute function "better_supabase"."search_index_row"('message', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('message', 'id');
+
 create trigger "bsb_search_message_index_u"
   after update of "id", "tenant_id", "body", "archived_at" on "better_supabase"."messages"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."body" is distinct from new."body" or old."archived_at" is distinct from new."archived_at")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."body" is distinct from new."body" or old."archived_at" is distinct from new."archived_at")
   execute function "better_supabase"."search_index_row"('message', 'id');
+
 create trigger "bsb_search_conversation_index"
   after insert or delete on "better_supabase"."conversations"
-  for each row execute function "better_supabase"."search_index_row"('conversation', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('conversation', 'id');
+
 create trigger "bsb_search_conversation_index_u"
   after update of "id", "tenant_id", "title", "archived_at" on "better_supabase"."conversations"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."archived_at" is distinct from new."archived_at")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."archived_at" is distinct from
+    new."archived_at")
   execute function "better_supabase"."search_index_row"('conversation', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.messages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"message","event_prefix":"message"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.conversations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"conversation","event_prefix":"conversation","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.messages deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"message","event_prefix":"message"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.conversations deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"conversation","event_prefix":"conversation","archive_column":"archived_at"}');
 
 -- blocks.messaging.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."can_conversation"(conversation uuid, action text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."can_conversation"($1, $2) $$;
+create or replace function "api"."can_conversation" (
+  conversation uuid,
+  action       text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."can_conversation"($1, $2) $$;
+
 revoke execute on function "api"."can_conversation"(uuid, text) from public, anon;
+
 grant execute on function "api"."can_conversation"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."open_conversation"(tenant uuid, kind text, attrs jsonb default '{}', members uuid[] default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_conversation"($1, $2, $3, $4) $$;
+create or replace function "api"."open_conversation" (
+  tenant  uuid,
+  kind    text,
+  attrs   jsonb  default '{}',
+  members uuid[] default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_conversation"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."open_conversation"(uuid, text, jsonb, uuid[]) from public, anon;
-grant execute on function "api"."open_conversation"(uuid, text, jsonb, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."create_conversation_members"(conversation uuid, users uuid[])
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_conversation_members"($1, $2) $$;
+grant execute
+  on function "api"."open_conversation"(uuid, text, jsonb, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."create_conversation_members" (
+  conversation uuid,
+  users        uuid[]
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_conversation_members"($1, $2) $$;
+
 revoke execute on function "api"."create_conversation_members"(uuid, uuid[]) from public, anon;
-grant execute on function "api"."create_conversation_members"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."delete_conversation_member"(conversation uuid, member uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_conversation_member"($1, $2) $$;
+grant execute
+  on function "api"."create_conversation_members"(uuid, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."delete_conversation_member" (
+  conversation uuid,
+  member       uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_conversation_member"($1, $2) $$;
+
 revoke execute on function "api"."delete_conversation_member"(uuid, uuid) from public, anon;
-grant execute on function "api"."delete_conversation_member"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."archive_conversation"(conversation uuid, archived boolean default true)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_conversation"($1, $2) $$;
+grant execute
+  on function "api"."delete_conversation_member"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_conversation" (
+  conversation uuid,
+  archived     boolean default true
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_conversation"($1, $2) $$;
+
 revoke execute on function "api"."archive_conversation"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."archive_conversation"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."list_conversations"(tenant uuid, kinds text[] default null, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_conversations"($1, $2, $3) $$;
-revoke execute on function "api"."list_conversations"(uuid, text[], integer) from public, anon;
-grant execute on function "api"."list_conversations"(uuid, text[], integer) to authenticated, service_role;
+create or replace function "api"."list_conversations" (
+  tenant   uuid,
+  kinds    text[]  default null,
+  max_rows integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_conversations"($1, $2, $3) $$;
 
-create or replace function "api"."page_conversations"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_conversations"($1, $2) $$;
+revoke execute on function "api"."list_conversations"(uuid, text[], integer) from public, anon;
+
+grant execute
+  on function "api"."list_conversations"(uuid, text[], integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_conversations" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_conversations"($1, $2) $$;
+
 revoke execute on function "api"."page_conversations"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_conversations"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_conversation_summary"(conversation uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_conversation_summary"($1) $$;
+create or replace function "api"."get_conversation_summary" (
+  conversation uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_conversation_summary"($1) $$;
+
 revoke execute on function "api"."get_conversation_summary"(uuid) from public, anon;
+
 grant execute on function "api"."get_conversation_summary"(uuid) to authenticated, service_role;
 
-create or replace function "api"."unread_counts"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unread_counts"($1) $$;
+create or replace function "api"."unread_counts" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unread_counts"($1) $$;
+
 revoke execute on function "api"."unread_counts"(uuid) from public, anon;
+
 grant execute on function "api"."unread_counts"(uuid) to authenticated, service_role;
 
-create or replace function "api"."mark_read"(conversation uuid, thread uuid default null, read_at timestamptz default null)
-returns timestamptz
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_read"($1, $2, $3) $$;
+create or replace function "api"."mark_read" (
+  conversation uuid,
+  thread       uuid        default null,
+  read_at      timestamptz default null
+)
+  returns timestamptz
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_read"($1, $2, $3) $$;
+
 revoke execute on function "api"."mark_read"(uuid, uuid, timestamptz) from public, anon;
+
 grant execute on function "api"."mark_read"(uuid, uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."conversation_read_at"(conversation uuid, member uuid default null)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."conversation_read_at"($1, $2) $$;
+create or replace function "api"."conversation_read_at" (
+  conversation uuid,
+  member       uuid default null
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."conversation_read_at"($1, $2) $$;
+
 revoke execute on function "api"."conversation_read_at"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."conversation_read_at"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."set_conversation_notify"(conversation uuid, level text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_conversation_notify"($1, $2) $$;
+create or replace function "api"."set_conversation_notify" (
+  conversation uuid,
+  level        text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_conversation_notify"($1, $2) $$;
+
 revoke execute on function "api"."set_conversation_notify"(uuid, text) from public, anon;
+
 grant execute on function "api"."set_conversation_notify"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."set_typing"(conversation uuid, typing boolean default true, actor text default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_typing"($1, $2, $3) $$;
+create or replace function "api"."set_typing" (
+  conversation uuid,
+  typing       boolean default true,
+  actor        text    default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_typing"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_typing"(uuid, boolean, text) from public, anon;
+
 grant execute on function "api"."set_typing"(uuid, boolean, text) to authenticated, service_role;
 
-create or replace function "api"."follow"(target_type text, target_id uuid, following boolean default true)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."follow"($1, $2, $3) $$;
+create or replace function "api"."follow" (
+  target_type text,
+  target_id   uuid,
+  following   boolean default true
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."follow"($1, $2, $3) $$;
+
 revoke execute on function "api"."follow"(text, uuid, boolean) from public, anon;
+
 grant execute on function "api"."follow"(text, uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."messaging_file_anchor_valid"(anchor jsonb)
-returns boolean
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."messaging_file_anchor_valid"($1) $$;
+create or replace function "api"."messaging_file_anchor_valid" (
+  anchor jsonb
+)
+  returns boolean
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."messaging_file_anchor_valid"($1) $$;
+
 revoke execute on function "api"."messaging_file_anchor_valid"(jsonb) from public, anon;
+
 grant execute on function "api"."messaging_file_anchor_valid"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_record_mentions"(subject_type text, subject_id text, before timestamptz default null, before_id uuid default null, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_record_mentions"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_record_mentions"(text, text, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."list_record_mentions"(text, text, timestamptz, uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_record_mentions" (
+  subject_type text,
+  subject_id   text,
+  before       timestamptz default null,
+  before_id    uuid        default null,
+  max_rows     integer     default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_record_mentions"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."send_message"(conversation uuid, body text, attrs jsonb default '{}', attachments uuid[] default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."send_message"($1, $2, $3, $4) $$;
+revoke execute
+  on function "api"."list_record_mentions"(text, text, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_record_mentions"(text, text, timestamptz, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."send_message" (
+  conversation uuid,
+  body         text,
+  attrs        jsonb  default '{}',
+  attachments  uuid[] default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."send_message"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."send_message"(uuid, text, jsonb, uuid[]) from public, anon;
-grant execute on function "api"."send_message"(uuid, text, jsonb, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."publish_due_messages"(max_rows integer default 100)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_due_messages"($1) $$;
+grant execute
+  on function "api"."send_message"(uuid, text, jsonb, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."publish_due_messages" (
+  max_rows integer default 100
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_due_messages"($1) $$;
+
 revoke execute on function "api"."publish_due_messages"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."publish_due_messages"(integer) to service_role;
 
-create or replace function "api"."edit_message"(message uuid, body text, attrs jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."edit_message"($1, $2, $3) $$;
+create or replace function "api"."edit_message" (
+  message uuid,
+  body    text,
+  attrs   jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."edit_message"($1, $2, $3) $$;
+
 revoke execute on function "api"."edit_message"(uuid, text, jsonb) from public, anon;
+
 grant execute on function "api"."edit_message"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_message"(message uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_message"($1) $$;
+create or replace function "api"."delete_message" (
+  message uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_message"($1) $$;
+
 revoke execute on function "api"."delete_message"(uuid) from public, anon;
+
 grant execute on function "api"."delete_message"(uuid) to authenticated, service_role;
 
-create or replace function "api"."pin_message"(message uuid, pinned boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pin_message"($1, $2) $$;
+create or replace function "api"."pin_message" (
+  message uuid,
+  pinned  boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pin_message"($1, $2) $$;
+
 revoke execute on function "api"."pin_message"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."pin_message"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."resolve_message"(message uuid, resolved boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resolve_message"($1, $2) $$;
+create or replace function "api"."resolve_message" (
+  message  uuid,
+  resolved boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resolve_message"($1, $2) $$;
+
 revoke execute on function "api"."resolve_message"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."resolve_message"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."list_messages"(conversation uuid, after timestamptz default null, after_id uuid default null, before timestamptz default null, before_id uuid default null, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_messages"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."list_messages"(uuid, timestamptz, uuid, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."list_messages"(uuid, timestamptz, uuid, timestamptz, uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_messages" (
+  conversation uuid,
+  after        timestamptz default null,
+  after_id     uuid        default null,
+  before       timestamptz default null,
+  before_id    uuid        default null,
+  max_rows     integer     default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_messages"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."list_replies"(message uuid, after timestamptz default null, after_id uuid default null, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_replies"($1, $2, $3, $4) $$;
+revoke execute
+  on function "api"."list_messages"(uuid, timestamptz, uuid, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_messages"(uuid, timestamptz, uuid, timestamptz, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."list_replies" (
+  message  uuid,
+  after    timestamptz default null,
+  after_id uuid        default null,
+  max_rows integer     default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_replies"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."list_replies"(uuid, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."list_replies"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."list_file_anchors"(attachment uuid, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_file_anchors"($1, $2) $$;
+grant execute
+  on function "api"."list_replies"(uuid, timestamptz, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."list_file_anchors" (
+  attachment uuid,
+  max_rows   integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_file_anchors"($1, $2) $$;
+
 revoke execute on function "api"."list_file_anchors"(uuid, integer) from public, anon;
+
 grant execute on function "api"."list_file_anchors"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."get_message"(message uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_message"($1) $$;
+create or replace function "api"."get_message" (
+  message uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_message"($1) $$;
+
 revoke execute on function "api"."get_message"(uuid) from public, anon;
+
 grant execute on function "api"."get_message"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_message_edits"(message uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_message_edits"($1) $$;
+create or replace function "api"."list_message_edits" (
+  message uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_message_edits"($1) $$;
+
 revoke execute on function "api"."list_message_edits"(uuid) from public, anon;
+
 grant execute on function "api"."list_message_edits"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_pinned_messages"(conversation uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_pinned_messages"($1) $$;
+create or replace function "api"."list_pinned_messages" (
+  conversation uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_pinned_messages"($1) $$;
+
 revoke execute on function "api"."list_pinned_messages"(uuid) from public, anon;
+
 grant execute on function "api"."list_pinned_messages"(uuid) to authenticated, service_role;
 
-create or replace function "api"."thread_summary"(conversation uuid default null, thread uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."thread_summary"($1, $2) $$;
+create or replace function "api"."thread_summary" (
+  conversation uuid default null,
+  thread       uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."thread_summary"($1, $2) $$;
+
 revoke execute on function "api"."thread_summary"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."thread_summary"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_thread_summary"(conversation uuid, thread uuid, summary text, attrs jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_thread_summary"($1, $2, $3, $4) $$;
-revoke execute on function "api"."upsert_thread_summary"(uuid, uuid, text, jsonb) from public, anon, authenticated;
+create or replace function "api"."upsert_thread_summary" (
+  conversation uuid,
+  thread       uuid,
+  summary      text,
+  attrs        jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_thread_summary"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."upsert_thread_summary"(uuid, uuid, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."upsert_thread_summary"(uuid, uuid, text, jsonb) to service_role;

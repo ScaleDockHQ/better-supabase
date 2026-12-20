@@ -1,6 +1,6 @@
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:bd80fc58179201575c5d532cf8bd37f2d7804a7f15ae2fb6ee5da6c7596c026d
+-- @bsb-hash sha256:6b319b71c61722f6ef8129eb47cacd2884c024c295281d29b0ed6c733763e618
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,101 +11,187 @@
 -- Shipments: packages going from one address to another, labeled through a
 -- carrier, with a status that follows the latest tracking event.
 create table "better_supabase"."shipments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "reference" text not null constraint bsb_shipments_reference_check check (length("reference") >= 1 and length("reference") <= 100),
-  "status" text not null default 'draft' constraint bsb_shipments_status_check check ("status" in ('draft', 'label_created', 'in_transit', 'out_for_delivery', 'delivered', 'exception', 'returned', 'cancelled')),
-  "from_address" jsonb not null constraint bsb_shipments_from_address_check check (jsonb_typeof("from_address") = 'object' and coalesce("from_address" ->> 'country', '') ~ '^[A-Z]{2}$' and length(btrim(coalesce("from_address" ->> 'line1', ''))) >= 1 and length(btrim(coalesce("from_address" ->> 'city', ''))) >= 1 and length("from_address"::text) <= 4000),
-  "to_address" jsonb not null constraint bsb_shipments_to_address_check check (jsonb_typeof("to_address") = 'object' and coalesce("to_address" ->> 'country', '') ~ '^[A-Z]{2}$' and length(btrim(coalesce("to_address" ->> 'line1', ''))) >= 1 and length(btrim(coalesce("to_address" ->> 'city', ''))) >= 1 and length("to_address"::text) <= 4000),
-  "direction" text not null default 'outbound' constraint bsb_shipments_direction check ("direction" in ('outbound', 'inbound')),
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "reference"        text        not null constraint bsb_shipments_reference_check
+    check (length("reference") >= 1 and length("reference") <= 100),
+  "status"           text        not null default 'draft' constraint bsb_shipments_status_check
+    check
+    ("status" in ('draft', 'label_created', 'in_transit', 'out_for_delivery', 'delivered',
+    'exception', 'returned', 'cancelled')),
+  "from_address"     jsonb       not null constraint bsb_shipments_from_address_check
+    check
+    (jsonb_typeof("from_address") = 'object' and coalesce("from_address" ->> 'country', '') ~
+    '^[A-Z]{2}$' and length(btrim(coalesce("from_address" ->> 'line1', ''))) >= 1 and
+    length(btrim(coalesce("from_address" ->> 'city', ''))) >= 1 and length("from_address"::text) <=
+    4000),
+  "to_address"       jsonb       not null constraint bsb_shipments_to_address_check
+    check
+    (jsonb_typeof("to_address") = 'object' and coalesce("to_address" ->> 'country', '') ~
+    '^[A-Z]{2}$' and length(btrim(coalesce("to_address" ->> 'line1', ''))) >= 1 and
+    length(btrim(coalesce("to_address" ->> 'city', ''))) >= 1 and length("to_address"::text) <=
+    4000),
+  "direction"        text        not null default 'outbound' constraint bsb_shipments_direction
+    check ("direction" in ('outbound', 'inbound')),
   "from_location_id" uuid,
-  "subject_type" text constraint bsb_shipments_subject_type_check check ("subject_type" is null or "subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "subject_id" text constraint bsb_shipments_subject_id_check check ("subject_id" is null or length("subject_id") >= 1 and length("subject_id") <= 200),
-  "carrier" text constraint bsb_shipments_carrier_check check ("carrier" is null or length("carrier") >= 1 and length("carrier") <= 100),
-  "service" text constraint bsb_shipments_service_check check ("service" is null or length("service") >= 1 and length("service") <= 100),
-  "tracking_number" text constraint bsb_shipments_tracking_number_check check ("tracking_number" is null or length("tracking_number") >= 1 and length("tracking_number") <= 100),
-  "tracking_url" text constraint bsb_shipments_tracking_url_check check ("tracking_url" is null or "tracking_url" ~ '^https://' and length("tracking_url") <= 2000),
-  "label_id" text constraint bsb_shipments_label_id_check check ("label_id" is null or length("label_id") >= 1 and length("label_id") <= 200),
-  "label_url" text constraint bsb_shipments_label_url_check check ("label_url" is null or "label_url" ~ '^https://' and length("label_url") <= 2000),
-  "label_format" text constraint bsb_shipments_label_format_check check ("label_format" is null or "label_format" in ('pdf', 'png', 'zpl')),
-  "label_cost" bigint constraint bsb_shipments_label_cost_check check ("label_cost" is null or "label_cost" >= 0),
-  "currency" text constraint bsb_shipments_currency_check check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
-  "labeled_at" timestamptz,
-  "delivered_at" timestamptz,
-  "cancelled_at" timestamptz,
-  "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "subject_type"     text        constraint bsb_shipments_subject_type_check
+    check ("subject_type" is null or "subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "subject_id"       text        constraint bsb_shipments_subject_id_check
+    check ("subject_id" is null or length("subject_id") >= 1 and length("subject_id") <= 200),
+  "carrier"          text        constraint bsb_shipments_carrier_check
+    check ("carrier" is null or length("carrier") >= 1 and length("carrier") <= 100),
+  "service"          text        constraint bsb_shipments_service_check
+    check ("service" is null or length("service") >= 1 and length("service") <= 100),
+  "tracking_number"  text        constraint bsb_shipments_tracking_number_check
+    check
+    ("tracking_number" is null or length("tracking_number") >= 1 and length("tracking_number") <=
+    100),
+  "tracking_url"     text        constraint bsb_shipments_tracking_url_check
+    check
+    ("tracking_url" is null or "tracking_url" ~ '^https://' and length("tracking_url") <= 2000),
+  "label_id"         text        constraint bsb_shipments_label_id_check
+    check ("label_id" is null or length("label_id") >= 1 and length("label_id") <= 200),
+  "label_url"        text        constraint bsb_shipments_label_url_check
+    check ("label_url" is null or "label_url" ~ '^https://' and length("label_url") <= 2000),
+  "label_format"     text        constraint bsb_shipments_label_format_check
+    check ("label_format" is null or "label_format" in ('pdf', 'png', 'zpl')),
+  "label_cost"       bigint      constraint bsb_shipments_label_cost_check
+    check ("label_cost" is null or "label_cost" >= 0),
+  "currency"         text        constraint bsb_shipments_currency_check
+    check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
+  "labeled_at"       timestamptz,
+  "delivered_at"     timestamptz,
+  "cancelled_at"     timestamptz,
+  "archived_at"      timestamptz,
+  "created_by"       uuid,
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now(),
   constraint bsb_shipments_check check (("subject_type" is null) = ("subject_id" is null)),
   constraint bsb_shipments_check1 check (("label_cost" is null) = ("currency" is null)),
-  constraint bsb_shipments_check2 check ("status" in ('draft', 'cancelled') or ("carrier" is not null and "tracking_number" is not null))
+  constraint bsb_shipments_check2 check ("status" in ('draft', 'cancelled') or ("carrier" is
+    not null and "tracking_number" is not null))
 );
-create index "shipments_tenant_idx" on "better_supabase"."shipments" ("tenant_id", "created_at" desc, "id" desc);
+
+create index "shipments_tenant_idx"
+  on "better_supabase"."shipments" ("tenant_id", "created_at" desc, "id" desc);
+
 create index "shipments_status_idx" on "better_supabase"."shipments" ("tenant_id", "status");
-create unique index "shipments_tracking_key" on "better_supabase"."shipments" ("carrier", "tracking_number") where "tracking_number" is not null;
-create index "shipments_subject_idx" on "better_supabase"."shipments" ("tenant_id", "subject_type", "subject_id");
+
+create unique index "shipments_tracking_key"
+  on "better_supabase"."shipments" ("carrier", "tracking_number")
+  where "tracking_number" is not null;
+
+create index "shipments_subject_idx"
+  on "better_supabase"."shipments" ("tenant_id", "subject_type", "subject_id");
+
 create index "shipments_location_idx" on "better_supabase"."shipments" ("from_location_id");
-alter table "better_supabase"."shipments" enable row level security;
+
+alter table "better_supabase"."shipments"
+  enable row level security;
+
 revoke all on "better_supabase"."shipments" from public, anon, authenticated;
+
 grant select on "better_supabase"."shipments" to authenticated;
+
 grant all on "better_supabase"."shipments" to service_role;
+
 create policy bsb_shipments_read on "better_supabase"."shipments"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))));
-create table "better_supabase"."shipment_packages" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "shipment_id" uuid not null references "better_supabase"."shipments" ("id") on delete cascade,
-  "position" integer not null constraint bsb_shipment_packages_position_check check ("position" >= 1),
-  "weight_grams" integer not null constraint bsb_shipment_packages_weight_grams_check check ("weight_grams" > 0),
-  "length_mm" integer constraint bsb_shipment_packages_length_mm_check check ("length_mm" is null or "length_mm" > 0),
-  "width_mm" integer constraint bsb_shipment_packages_width_mm_check check ("width_mm" is null or "width_mm" > 0),
-  "height_mm" integer constraint bsb_shipment_packages_height_mm_check check ("height_mm" is null or "height_mm" > 0),
-  "reference" text constraint bsb_shipment_packages_reference_check check ("reference" is null or length("reference") <= 100),
-  unique ("shipment_id", "position")
-);
-alter table "better_supabase"."shipment_packages" enable row level security;
-revoke all on "better_supabase"."shipment_packages" from public, anon, authenticated;
-grant select on "better_supabase"."shipment_packages" to authenticated;
-grant all on "better_supabase"."shipment_packages" to service_role;
-create policy bsb_shipment_packages_read on "better_supabase"."shipment_packages"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))));
 
-alter table "better_supabase"."shipments" add column "delivered_to" text;
-alter table "better_supabase"."shipments" add column "proof_reference" text;
-alter table "better_supabase"."shipments" add column "proof_attachment_id" uuid;
-alter table "better_supabase"."shipments" add column "proof_recorded_at" timestamptz;
+create table "better_supabase"."shipment_packages" (
+  "id"           uuid    primary key default gen_random_uuid(),
+  "tenant_id"    uuid    not null,
+  "shipment_id"  uuid    not null references "better_supabase"."shipments" ("id") on delete cascade,
+  "position"     integer not null constraint bsb_shipment_packages_position_check
+    check ("position" >= 1),
+  "weight_grams" integer not null constraint bsb_shipment_packages_weight_grams_check
+    check ("weight_grams" > 0),
+  "length_mm"    integer constraint bsb_shipment_packages_length_mm_check
+    check ("length_mm" is null or "length_mm" > 0),
+  "width_mm"     integer constraint bsb_shipment_packages_width_mm_check
+    check ("width_mm" is null or "width_mm" > 0),
+  "height_mm"    integer constraint bsb_shipment_packages_height_mm_check
+    check ("height_mm" is null or "height_mm" > 0),
+  "reference"    text    constraint bsb_shipment_packages_reference_check
+    check ("reference" is null or length("reference") <= 100),
+  unique ("shipment_id", "position")
+);
+
+alter table "better_supabase"."shipment_packages"
+  enable row level security;
+
+revoke all on "better_supabase"."shipment_packages" from public, anon, authenticated;
+
+grant select on "better_supabase"."shipment_packages" to authenticated;
+
+grant all on "better_supabase"."shipment_packages" to service_role;
+
+create policy bsb_shipment_packages_read on "better_supabase"."shipment_packages"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))));
+
+alter table "better_supabase"."shipments"
+  add column "delivered_to" text;
+
+alter table "better_supabase"."shipments"
+  add column "proof_reference" text;
+
+alter table "better_supabase"."shipments"
+  add column "proof_attachment_id" uuid;
+
+alter table "better_supabase"."shipments"
+  add column "proof_recorded_at" timestamptz;
+
 -- The tracking timeline. A carrier event id is recorded once per shipment, so
 -- a redelivered webhook or a repeated poll changes nothing.
 create table "better_supabase"."shipment_tracking_events" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "shipment_id" uuid not null references "better_supabase"."shipments" ("id") on delete cascade,
-  "external_id" text not null constraint bsb_shipment_tracking_events_external_id_check check (length("external_id") >= 1 and length("external_id") <= 200),
-  "status" text not null constraint bsb_shipment_tracking_events_status_check check ("status" in ('label_created', 'in_transit', 'out_for_delivery', 'delivered', 'exception', 'returned')),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "shipment_id" uuid        not null references "better_supabase"."shipments" ("id")
+    on delete cascade,
+  "external_id" text        not null constraint bsb_shipment_tracking_events_external_id_check
+    check (length("external_id") >= 1 and length("external_id") <= 200),
+  "status"      text        not null constraint bsb_shipment_tracking_events_status_check
+    check
+    ("status" in ('label_created', 'in_transit', 'out_for_delivery', 'delivered', 'exception',
+    'returned')),
   "occurred_at" timestamptz not null,
-  "description" text constraint bsb_shipment_tracking_events_description_check check ("description" is null or length("description") <= 1000),
-  "location" text constraint bsb_shipment_tracking_events_location_check check ("location" is null or length("location") <= 200),
-  "source" text not null constraint bsb_shipment_tracking_events_source_check check ("source" in ('carrier', 'webhook', 'manual')),
-  "created_at" timestamptz not null default now(),
+  "description" text        constraint bsb_shipment_tracking_events_description_check
+    check ("description" is null or length("description") <= 1000),
+  "location"    text        constraint bsb_shipment_tracking_events_location_check
+    check ("location" is null or length("location") <= 200),
+  "source"      text        not null constraint bsb_shipment_tracking_events_source_check
+    check ("source" in ('carrier', 'webhook', 'manual')),
+  "created_at"  timestamptz not null default now(),
   unique ("shipment_id", "external_id")
 );
-create index "shipment_tracking_events_timeline_idx" on "better_supabase"."shipment_tracking_events" ("shipment_id", "occurred_at");
-alter table "better_supabase"."shipment_tracking_events" enable row level security;
+
+create index "shipment_tracking_events_timeline_idx"
+  on "better_supabase"."shipment_tracking_events" ("shipment_id", "occurred_at");
+
+alter table "better_supabase"."shipment_tracking_events"
+  enable row level security;
+
 revoke all on "better_supabase"."shipment_tracking_events" from public, anon, authenticated;
+
 grant select on "better_supabase"."shipment_tracking_events" to authenticated;
+
 grant all on "better_supabase"."shipment_tracking_events" to service_role;
+
 create policy bsb_shipment_tracking_events_read on "better_supabase"."shipment_tracking_events"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))));
+
 -- Tracking events are append-only: a correction is a later event.
 create or replace function "better_supabase"."shipment_events_append_only"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'DELETE' and current_setting('better_supabase.purge_tenant', true) = to_jsonb(old) ->> tg_argv[0] then
     if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and exists (
@@ -119,42 +205,72 @@ begin
   raise exception 'tracking events can''t be changed or deleted; record a later event' using errcode = '55000', hint = 'SHIPMENT_EVENTS_APPEND_ONLY';
 end;
 $$;
-revoke execute on function "better_supabase"."shipment_events_append_only"() from public, anon, authenticated;
-create trigger "bsb_shipment_events_append_only" before update or delete on "better_supabase"."shipment_tracking_events"
-  for each row execute function "better_supabase"."shipment_events_append_only"('tenant_id');
-alter table "better_supabase"."shipments" add constraint "shipments_from_location_fkey"
-  foreign key ("from_location_id") references "better_supabase"."asset_locations" ("id") on delete set null;
+
+revoke execute
+  on function "better_supabase"."shipment_events_append_only"()
+  from public, anon, authenticated;
+
+create trigger "bsb_shipment_events_append_only"
+  before update or delete on "better_supabase"."shipment_tracking_events"
+  for each row
+  execute function "better_supabase"."shipment_events_append_only"('tenant_id');
+
+alter table "better_supabase"."shipments"
+  add constraint "shipments_from_location_fkey"
+  foreign key ("from_location_id") references "better_supabase"."asset_locations" ("id") on delete
+    set null;
 
 -- The stock a shipment carries out, and what comes back. An outbound line
 -- leaves stock when the shipment gets its label; a return line comes back
 -- with a disposition.
 create table "better_supabase"."shipment_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "shipment_id" uuid not null references "better_supabase"."shipments" ("id") on delete cascade,
-  "position" integer not null constraint bsb_shipment_lines_position_check check ("position" >= 1),
-  "direction" text not null default 'outbound' constraint bsb_shipment_lines_direction_check check ("direction" in ('outbound', 'return')),
-  "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete restrict,
-  "location_id" uuid not null references "better_supabase"."inventory_locations" ("id") on delete restrict,
-  "quantity" numeric(20, 6) not null constraint bsb_shipment_lines_quantity_check check ("quantity" > 0),
-  "allocation_id" uuid references "better_supabase"."stock_allocations" ("id") on delete set null,
-  "detail" jsonb constraint bsb_shipment_lines_detail_check check ("detail" is null or jsonb_typeof("detail") = 'object'),
-  "disposition" text constraint bsb_shipment_lines_disposition_check check ("disposition" is null or "disposition" in ('restock', 'hold', 'scrap')),
-  "movement_id" uuid,
-  "moved_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  constraint bsb_shipment_lines_check check (("direction" = 'return') = ("disposition" is not null)),
+  "id"            uuid           primary key default gen_random_uuid(),
+  "tenant_id"     uuid           not null,
+  "shipment_id"   uuid           not null references "better_supabase"."shipments" ("id")
+    on delete cascade,
+  "position"      integer        not null constraint bsb_shipment_lines_position_check
+    check ("position" >= 1),
+  "direction"     text           not null default 'outbound'
+    constraint bsb_shipment_lines_direction_check check ("direction" in ('outbound', 'return')),
+  "variant_id"    uuid           not null references "better_supabase"."product_variants" ("id")
+    on delete restrict,
+  "location_id"   uuid           not null references "better_supabase"."inventory_locations" ("id")
+    on delete restrict,
+  "quantity"      numeric(20, 6) not null constraint bsb_shipment_lines_quantity_check
+    check ("quantity" > 0),
+  "allocation_id" uuid           references "better_supabase"."stock_allocations" ("id") on delete
+    set null,
+  "detail"        jsonb          constraint bsb_shipment_lines_detail_check
+    check ("detail" is null or jsonb_typeof("detail") = 'object'),
+  "disposition"   text           constraint bsb_shipment_lines_disposition_check
+    check ("disposition" is null or "disposition" in ('restock', 'hold', 'scrap')),
+  "movement_id"   uuid,
+  "moved_at"      timestamptz,
+  "created_at"    timestamptz    not null default now(),
+  constraint bsb_shipment_lines_check check (("direction" = 'return') = ("disposition" is
+    not null)),
   unique ("shipment_id", "position")
 );
-create index "shipment_lines_variant_idx" on "better_supabase"."shipment_lines" ("variant_id", "location_id");
+
+create index "shipment_lines_variant_idx"
+  on "better_supabase"."shipment_lines" ("variant_id", "location_id");
+
 create index "shipment_lines_location_idx" on "better_supabase"."shipment_lines" ("location_id");
+
 create index "shipment_lines_allocation_idx" on "better_supabase"."shipment_lines" ("allocation_id");
-alter table "better_supabase"."shipment_lines" enable row level security;
+
+alter table "better_supabase"."shipment_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."shipment_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."shipment_lines" to authenticated;
+
 grant all on "better_supabase"."shipment_lines" to service_role;
+
 create policy bsb_shipment_lines_read on "better_supabase"."shipment_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))));
 
 -- One line of the monthly Intrastat declaration. A shipment line that leaves for
@@ -163,41 +279,75 @@ create policy bsb_shipment_lines_read on "better_supabase"."shipment_lines"
 -- prepare_intrastat; a manual line is saved by hand and stays when the month is
 -- prepared again.
 create table "better_supabase"."intrastat_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "period" date not null constraint bsb_intrastat_lines_period_check check ("period" = date_trunc('month', "period")::date),
-  "flow" text not null constraint bsb_intrastat_lines_flow_check check ("flow" in ('arrival', 'dispatch')),
-  "source" text not null default 'shipment' constraint bsb_intrastat_lines_source_check check ("source" in ('shipment', 'receipt', 'manual')),
-  "shipment_line_id" uuid unique references "better_supabase"."shipment_lines" ("id") on delete cascade,
-  "receipt_line_id" uuid unique references "better_supabase"."inventory_receipt_lines" ("id") on delete cascade,
-  "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete set null,
-  "trade_code" text constraint bsb_intrastat_lines_trade_code_check check ("trade_code" is null or "trade_code" ~ '^[0-9]{4,10}$'),
-  "country" char(2) constraint bsb_intrastat_lines_country_check check ("country" is null or "country" ~ '^[A-Z]{2}$'),
-  "net_mass_kg" numeric(20, 3) constraint bsb_intrastat_lines_net_mass_kg_check check ("net_mass_kg" is null or "net_mass_kg" >= 0),
-  "quantity" numeric(20, 6) constraint bsb_intrastat_lines_quantity_check check ("quantity" is null or "quantity" > 0),
-  "value" bigint constraint bsb_intrastat_lines_value_check check ("value" is null or "value" >= 0),
-  "currency" char(3) constraint bsb_intrastat_lines_currency_check check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"               uuid           primary key default gen_random_uuid(),
+  "tenant_id"        uuid           not null,
+  "period"           date           not null constraint bsb_intrastat_lines_period_check
+    check ("period" = date_trunc('month', "period")::date),
+  "flow"             text           not null constraint bsb_intrastat_lines_flow_check
+    check ("flow" in ('arrival', 'dispatch')),
+  "source"           text           not null default 'shipment'
+    constraint bsb_intrastat_lines_source_check
+    check ("source" in ('shipment', 'receipt', 'manual')),
+  "shipment_line_id" uuid           unique references "better_supabase"."shipment_lines" ("id")
+    on delete cascade,
+  "receipt_line_id"  uuid           unique
+    references "better_supabase"."inventory_receipt_lines" ("id") on delete cascade,
+  "variant_id"       uuid           references "better_supabase"."product_variants" ("id") on delete
+    set null,
+  "trade_code"       text           constraint bsb_intrastat_lines_trade_code_check
+    check ("trade_code" is null or "trade_code" ~ '^[0-9]{4,10}$'),
+  "country"          char(2)        constraint bsb_intrastat_lines_country_check
+    check ("country" is null or "country" ~ '^[A-Z]{2}$'),
+  "net_mass_kg"      numeric(20, 3) constraint bsb_intrastat_lines_net_mass_kg_check
+    check ("net_mass_kg" is null or "net_mass_kg" >= 0),
+  "quantity"         numeric(20, 6) constraint bsb_intrastat_lines_quantity_check
+    check ("quantity" is null or "quantity" > 0),
+  "value"            bigint         constraint bsb_intrastat_lines_value_check
+    check ("value" is null or "value" >= 0),
+  "currency"         char(3)        constraint bsb_intrastat_lines_currency_check
+    check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
+  "created_at"       timestamptz    not null default now(),
+  "updated_at"       timestamptz    not null default now()
 );
-create index "intrastat_lines_period_idx" on "better_supabase"."intrastat_lines" ("tenant_id", "period");
-create index "intrastat_lines_variant_idx" on "better_supabase"."intrastat_lines" ("variant_id") where "variant_id" is not null;
-alter table "better_supabase"."intrastat_lines" enable row level security;
+
+create index "intrastat_lines_period_idx"
+  on "better_supabase"."intrastat_lines" ("tenant_id", "period");
+
+create index "intrastat_lines_variant_idx" on "better_supabase"."intrastat_lines" ("variant_id")
+  where "variant_id" is not null;
+
+alter table "better_supabase"."intrastat_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."intrastat_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."intrastat_lines" to authenticated;
+
 grant all on "better_supabase"."intrastat_lines" to service_role;
+
 create policy bsb_intrastat_lines_read on "better_supabase"."intrastat_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))));
+
 -- Creates a draft shipment in tenant from from_address to to_address with its
 -- packages: a jsonb array of { weightGrams, lengthMm?, widthMm?, heightMm?,
 -- reference? }. reference defaults to a generated code.
-create or replace function "better_supabase"."create_shipment"(tenant uuid, from_address jsonb, to_address jsonb, packages jsonb, reference text default null, from_location_id uuid default null, subject_type text default null, subject_id text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_shipment" (
+  tenant           uuid,
+  from_address     jsonb,
+  to_address       jsonb,
+  packages         jsonb,
+  reference        text  default null,
+  from_location_id uuid  default null,
+  subject_type     text  default null,
+  subject_id       text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -319,7 +469,14 @@ begin
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
     raise exception 'each package needs a weightGrams and sizes in whole millimeters above zero' using errcode = '22023', hint = 'SHIPMENT_PACKAGE_INVALID';
   end;
-  perform "better_supabase".emit_event('shipment.created', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'reference', v_ship."reference", 'subjectType', v_ship."subject_type", 'subjectId', v_ship."subject_id"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+  perform "better_supabase".emit_event(
+    'shipment.created',
+    jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'reference', v_ship."reference", 'subjectType', v_ship."subject_type", 'subjectId', v_ship."subject_id"),
+    'shipments/' || v_ship."id"::text,
+    (v_ship."tenant_id")::text,
+    null,
+    'better-supabase/shipments'
+  );
   perform better_supabase.audit_event(
     event_type => 'shipment.created',
     category => 'data',
@@ -336,17 +493,25 @@ begin
     order by sl."position"), '[]'::jsonb) from "better_supabase"."shipment_lines" sl where sl."shipment_id" = v_ship."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."create_shipment"(uuid, jsonb, jsonb, jsonb, text, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."create_shipment"(uuid, jsonb, jsonb, jsonb, text, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_shipment"(uuid, jsonb, jsonb, jsonb, text, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_shipment"(uuid, jsonb, jsonb, jsonb, text, uuid, text, text)
+  to authenticated, service_role;
 
 -- One shipment with its packages and label, or null.
-create or replace function "better_supabase"."get_shipment"(shipment_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_shipment" (
+  shipment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -361,19 +526,24 @@ begin
     order by sl."position"), '[]'::jsonb) from "better_supabase"."shipment_lines" sl where sl."shipment_id" = v_ship."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_shipment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_shipment"(uuid) to authenticated, service_role;
 
 -- A tenant's shipments, newest first. filters is { status, carrier (each a
 -- value or a list), subjectType, subjectId, before, sort, direction, facet,
 -- count, limit, after, paged, total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_shipments"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_shipments" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_shipments.filters, '{}'::jsonb);
@@ -407,9 +577,58 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'carrier' then (x."carrier")::text end) as v
       from "better_supabase"."shipments" x
       where x."tenant_id" = list_shipments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'carrier' is not null and jsonb_typeof(v_filters -> 'carrier') <> 'null' and not (jsonb_typeof(v_filters -> 'carrier') = 'array' and jsonb_array_length(v_filters -> 'carrier') = 0)) or (x."carrier")::text = any((case when jsonb_typeof(v_filters -> 'carrier') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'carrier')) else array[v_filters ->> 'carrier'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'carrier' is not null
+        and jsonb_typeof(v_filters -> 'carrier') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'carrier') = 'array'
+          and jsonb_array_length(v_filters -> 'carrier') = 0
+        )
+      )
+      or (x."carrier")::text = any((case
+        when jsonb_typeof(v_filters -> 'carrier') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'carrier'))
+        else array[v_filters ->> 'carrier']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (not v_filters ? 'subjectType' or (x."subject_type" = v_filters ->> 'subjectType' and x."subject_id" = v_filters ->> 'subjectId'))
         and (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '') is null or x."created_at" < nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '')::timestamptz)
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
@@ -427,9 +646,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."shipments" x
       where x."tenant_id" = list_shipments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'carrier' is not null and jsonb_typeof(v_filters -> 'carrier') <> 'null' and not (jsonb_typeof(v_filters -> 'carrier') = 'array' and jsonb_array_length(v_filters -> 'carrier') = 0)) or (x."carrier")::text = any((case when jsonb_typeof(v_filters -> 'carrier') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'carrier')) else array[v_filters ->> 'carrier'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'carrier' is not null
+        and jsonb_typeof(v_filters -> 'carrier') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'carrier') = 'array'
+          and jsonb_array_length(v_filters -> 'carrier') = 0
+        )
+      )
+      or (x."carrier")::text = any((case
+        when jsonb_typeof(v_filters -> 'carrier') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'carrier'))
+        else array[v_filters ->> 'carrier']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (not v_filters ? 'subjectType' or (x."subject_type" = v_filters ->> 'subjectType' and x."subject_id" = v_filters ->> 'subjectId'))
         and (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '') is null or x."created_at" < nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '')::timestamptz)
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
@@ -459,13 +727,68 @@ begin
     from (
       select * from "better_supabase"."shipments" x
       where x."tenant_id" = list_shipments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'carrier' is not null and jsonb_typeof(v_filters -> 'carrier') <> 'null' and not (jsonb_typeof(v_filters -> 'carrier') = 'array' and jsonb_array_length(v_filters -> 'carrier') = 0)) or (x."carrier")::text = any((case when jsonb_typeof(v_filters -> 'carrier') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'carrier')) else array[v_filters ->> 'carrier'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'carrier' is not null
+        and jsonb_typeof(v_filters -> 'carrier') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'carrier') = 'array'
+          and jsonb_array_length(v_filters -> 'carrier') = 0
+        )
+      )
+      or (x."carrier")::text = any((case
+        when jsonb_typeof(v_filters -> 'carrier') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'carrier'))
+        else array[v_filters ->> 'carrier']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (not v_filters ? 'subjectType' or (x."subject_type" = v_filters ->> 'subjectType' and x."subject_id" = v_filters ->> 'subjectId'))
         and (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '') is null or x."created_at" < nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '')::timestamptz)
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -486,9 +809,58 @@ begin
     from (
       select * from "better_supabase"."shipments" x
       where x."tenant_id" = list_shipments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'carrier' is not null and jsonb_typeof(v_filters -> 'carrier') <> 'null' and not (jsonb_typeof(v_filters -> 'carrier') = 'array' and jsonb_array_length(v_filters -> 'carrier') = 0)) or (x."carrier")::text = any((case when jsonb_typeof(v_filters -> 'carrier') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'carrier')) else array[v_filters ->> 'carrier'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'carrier' is not null
+        and jsonb_typeof(v_filters -> 'carrier') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'carrier') = 'array'
+          and jsonb_array_length(v_filters -> 'carrier') = 0
+        )
+      )
+      or (x."carrier")::text = any((case
+        when jsonb_typeof(v_filters -> 'carrier') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'carrier'))
+        else array[v_filters ->> 'carrier']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (not v_filters ? 'subjectType' or (x."subject_type" = v_filters ->> 'subjectType' and x."subject_id" = v_filters ->> 'subjectId'))
         and (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '') is null or x."created_at" < nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '')::timestamptz)
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
@@ -513,13 +885,68 @@ begin
     from (
       select * from "better_supabase"."shipments" x
       where x."tenant_id" = list_shipments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'carrier' is not null and jsonb_typeof(v_filters -> 'carrier') <> 'null' and not (jsonb_typeof(v_filters -> 'carrier') = 'array' and jsonb_array_length(v_filters -> 'carrier') = 0)) or (x."carrier")::text = any((case when jsonb_typeof(v_filters -> 'carrier') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'carrier')) else array[v_filters ->> 'carrier'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'carrier' is not null
+        and jsonb_typeof(v_filters -> 'carrier') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'carrier') = 'array'
+          and jsonb_array_length(v_filters -> 'carrier') = 0
+        )
+      )
+      or (x."carrier")::text = any((case
+        when jsonb_typeof(v_filters -> 'carrier') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'carrier'))
+        else array[v_filters ->> 'carrier']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (not v_filters ? 'subjectType' or (x."subject_type" = v_filters ->> 'subjectType' and x."subject_id" = v_filters ->> 'subjectId'))
         and (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '') is null or x."created_at" < nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '')::timestamptz)
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -540,9 +967,58 @@ begin
     from (
       select * from "better_supabase"."shipments" x
       where x."tenant_id" = list_shipments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'carrier' is not null and jsonb_typeof(v_filters -> 'carrier') <> 'null' and not (jsonb_typeof(v_filters -> 'carrier') = 'array' and jsonb_array_length(v_filters -> 'carrier') = 0)) or (x."carrier")::text = any((case when jsonb_typeof(v_filters -> 'carrier') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'carrier')) else array[v_filters ->> 'carrier'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'carrier' is not null
+        and jsonb_typeof(v_filters -> 'carrier') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'carrier') = 'array'
+          and jsonb_array_length(v_filters -> 'carrier') = 0
+        )
+      )
+      or (x."carrier")::text = any((case
+        when jsonb_typeof(v_filters -> 'carrier') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'carrier'))
+        else array[v_filters ->> 'carrier']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (not v_filters ? 'subjectType' or (x."subject_type" = v_filters ->> 'subjectType' and x."subject_id" = v_filters ->> 'subjectId'))
         and (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '') is null or x."created_at" < nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '')::timestamptz)
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
@@ -567,13 +1043,68 @@ begin
     from (
       select * from "better_supabase"."shipments" x
       where x."tenant_id" = list_shipments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'carrier' is not null and jsonb_typeof(v_filters -> 'carrier') <> 'null' and not (jsonb_typeof(v_filters -> 'carrier') = 'array' and jsonb_array_length(v_filters -> 'carrier') = 0)) or (x."carrier")::text = any((case when jsonb_typeof(v_filters -> 'carrier') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'carrier')) else array[v_filters ->> 'carrier'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'carrier' is not null
+        and jsonb_typeof(v_filters -> 'carrier') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'carrier') = 'array'
+          and jsonb_array_length(v_filters -> 'carrier') = 0
+        )
+      )
+      or (x."carrier")::text = any((case
+        when jsonb_typeof(v_filters -> 'carrier') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'carrier'))
+        else array[v_filters ->> 'carrier']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (not v_filters ? 'subjectType' or (x."subject_type" = v_filters ->> 'subjectType' and x."subject_id" = v_filters ->> 'subjectId'))
         and (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '') is null or x."created_at" < nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '')::timestamptz)
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
-        and (v_after is null or (coalesce(x."delivered_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."delivered_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."delivered_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."delivered_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."delivered_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."delivered_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."delivered_at", 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -594,9 +1125,58 @@ begin
     from (
       select * from "better_supabase"."shipments" x
       where x."tenant_id" = list_shipments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'carrier' is not null and jsonb_typeof(v_filters -> 'carrier') <> 'null' and not (jsonb_typeof(v_filters -> 'carrier') = 'array' and jsonb_array_length(v_filters -> 'carrier') = 0)) or (x."carrier")::text = any((case when jsonb_typeof(v_filters -> 'carrier') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'carrier')) else array[v_filters ->> 'carrier'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'carrier' is not null
+        and jsonb_typeof(v_filters -> 'carrier') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'carrier') = 'array'
+          and jsonb_array_length(v_filters -> 'carrier') = 0
+        )
+      )
+      or (x."carrier")::text = any((case
+        when jsonb_typeof(v_filters -> 'carrier') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'carrier'))
+        else array[v_filters ->> 'carrier']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (not v_filters ? 'subjectType' or (x."subject_type" = v_filters ->> 'subjectType' and x."subject_id" = v_filters ->> 'subjectId'))
         and (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '') is null or x."created_at" < nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '')::timestamptz)
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
@@ -613,9 +1193,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."shipments" x
       where x."tenant_id" = list_shipments.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'carrier' is not null and jsonb_typeof(v_filters -> 'carrier') <> 'null' and not (jsonb_typeof(v_filters -> 'carrier') = 'array' and jsonb_array_length(v_filters -> 'carrier') = 0)) or (x."carrier")::text = any((case when jsonb_typeof(v_filters -> 'carrier') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'carrier')) else array[v_filters ->> 'carrier'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'carrier' is not null
+        and jsonb_typeof(v_filters -> 'carrier') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'carrier') = 'array'
+          and jsonb_array_length(v_filters -> 'carrier') = 0
+        )
+      )
+      or (x."carrier")::text = any((case
+        when jsonb_typeof(v_filters -> 'carrier') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'carrier'))
+        else array[v_filters ->> 'carrier']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (not v_filters ? 'subjectType' or (x."subject_type" = v_filters ->> 'subjectType' and x."subject_id" = v_filters ->> 'subjectId'))
         and (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '') is null or x."created_at" < nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, '')::timestamptz)
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
@@ -627,17 +1256,32 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_shipments"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_shipments"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_shipments"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Stores the label a carrier sold for a draft shipment and starts its
 -- timeline with a label_created event.
-create or replace function "better_supabase"."set_shipment_label"(shipment_id uuid, carrier text, service text, tracking_number text, label_id text, label_cost bigint, currency text, label_format text default 'pdf', label_url text default null, tracking_url text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_shipment_label" (
+  shipment_id     uuid,
+  carrier         text,
+  service         text,
+  tracking_number text,
+  label_id        text,
+  label_cost      bigint,
+  currency        text,
+  label_format    text   default 'pdf',
+  label_url       text   default null,
+  tracking_url    text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -712,7 +1356,14 @@ begin
   insert into "better_supabase"."shipment_tracking_events" ("tenant_id", "shipment_id", "external_id", "status", "occurred_at", "description", "source")
   values (v_ship."tenant_id", v_ship."id", 'label:' || v_ship."label_id", 'label_created', now(), 'Label created', 'carrier')
   on conflict ("shipment_id", "external_id") do nothing;
-  perform "better_supabase".emit_event('shipment.labeled', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'carrier', v_ship."carrier", 'service', v_ship."service", 'trackingNumber', v_ship."tracking_number"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+  perform "better_supabase".emit_event(
+    'shipment.labeled',
+    jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'carrier', v_ship."carrier", 'service', v_ship."service", 'trackingNumber', v_ship."tracking_number"),
+    'shipments/' || v_ship."id"::text,
+    (v_ship."tenant_id")::text,
+    null,
+    'better-supabase/shipments'
+  );
   perform better_supabase.audit_event(
     event_type => 'shipment.labeled',
     category => 'data',
@@ -736,7 +1387,55 @@ begin
       "updated_at" = now()
     where x."id" = v_ship."id"
     returning * into v_ship;
-    perform "better_supabase".emit_event('shipment.status_changed', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'transition', (case v_from || '>' || v_ship."status"::text when 'draft>label_created' then 'label' when 'in_transit>label_created' then 'label' when 'out_for_delivery>label_created' then 'label' when 'delivered>label_created' then 'label' when 'exception>label_created' then 'label' when 'returned>label_created' then 'label' when 'draft>in_transit' then 'move' when 'label_created>in_transit' then 'move' when 'out_for_delivery>in_transit' then 'move' when 'delivered>in_transit' then 'move' when 'exception>in_transit' then 'move' when 'returned>in_transit' then 'move' when 'draft>out_for_delivery' then 'take_out' when 'label_created>out_for_delivery' then 'take_out' when 'in_transit>out_for_delivery' then 'take_out' when 'delivered>out_for_delivery' then 'take_out' when 'exception>out_for_delivery' then 'take_out' when 'returned>out_for_delivery' then 'take_out' when 'draft>delivered' then 'deliver' when 'label_created>delivered' then 'deliver' when 'in_transit>delivered' then 'deliver' when 'out_for_delivery>delivered' then 'deliver' when 'exception>delivered' then 'deliver' when 'returned>delivered' then 'deliver' when 'draft>exception' then 'hold_up' when 'label_created>exception' then 'hold_up' when 'in_transit>exception' then 'hold_up' when 'out_for_delivery>exception' then 'hold_up' when 'delivered>exception' then 'hold_up' when 'returned>exception' then 'hold_up' when 'draft>returned' then 'return' when 'label_created>returned' then 'return' when 'in_transit>returned' then 'return' when 'out_for_delivery>returned' then 'return' when 'delivered>returned' then 'return' when 'exception>returned' then 'return' when 'draft>cancelled' then 'cancel' when 'label_created>cancelled' then 'cancel' end), 'trackingNumber', v_ship."tracking_number"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+    perform "better_supabase".emit_event(
+    'shipment.status_changed',
+    jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'transition', (
+      case v_from || '>' || v_ship."status"::text
+        when 'draft>label_created' then 'label'
+        when 'in_transit>label_created' then 'label'
+        when 'out_for_delivery>label_created' then 'label'
+        when 'delivered>label_created' then 'label'
+        when 'exception>label_created' then 'label'
+        when 'returned>label_created' then 'label'
+        when 'draft>in_transit' then 'move'
+        when 'label_created>in_transit' then 'move'
+        when 'out_for_delivery>in_transit' then 'move'
+        when 'delivered>in_transit' then 'move'
+        when 'exception>in_transit' then 'move'
+        when 'returned>in_transit' then 'move'
+        when 'draft>out_for_delivery' then 'take_out'
+        when 'label_created>out_for_delivery' then 'take_out'
+        when 'in_transit>out_for_delivery' then 'take_out'
+        when 'delivered>out_for_delivery' then 'take_out'
+        when 'exception>out_for_delivery' then 'take_out'
+        when 'returned>out_for_delivery' then 'take_out'
+        when 'draft>delivered' then 'deliver'
+        when 'label_created>delivered' then 'deliver'
+        when 'in_transit>delivered' then 'deliver'
+        when 'out_for_delivery>delivered' then 'deliver'
+        when 'exception>delivered' then 'deliver'
+        when 'returned>delivered' then 'deliver'
+        when 'draft>exception' then 'hold_up'
+        when 'label_created>exception' then 'hold_up'
+        when 'in_transit>exception' then 'hold_up'
+        when 'out_for_delivery>exception' then 'hold_up'
+        when 'delivered>exception' then 'hold_up'
+        when 'returned>exception' then 'hold_up'
+        when 'draft>returned' then 'return'
+        when 'label_created>returned' then 'return'
+        when 'in_transit>returned' then 'return'
+        when 'out_for_delivery>returned' then 'return'
+        when 'delivered>returned' then 'return'
+        when 'exception>returned' then 'return'
+        when 'draft>cancelled' then 'cancel'
+        when 'label_created>cancelled' then 'cancel'
+      end
+    ), 'trackingNumber', v_ship."tracking_number"),
+    'shipments/' || v_ship."id"::text,
+    (v_ship."tenant_id")::text,
+    null,
+    'better-supabase/shipments'
+  );
   end if;
   return jsonb_build_object('id', v_ship."id", 'organizationId', v_ship."tenant_id"::text, 'reference', v_ship."reference", 'status', v_ship."status", 'from', v_ship."from_address", 'to', v_ship."to_address", 'direction', v_ship."direction", 'fromLocationId', v_ship."from_location_id", 'subjectType', v_ship."subject_type", 'subjectId', v_ship."subject_id", 'carrier', v_ship."carrier", 'service', v_ship."service", 'trackingNumber', v_ship."tracking_number", 'trackingUrl', v_ship."tracking_url", 'labelId', v_ship."label_id", 'labelUrl', v_ship."label_url", 'labelFormat', v_ship."label_format", 'labelCost', v_ship."label_cost"::text, 'currency', v_ship."currency", 'labeledAt', v_ship."labeled_at", 'deliveredAt', v_ship."delivered_at", 'deliveredTo', v_ship."delivered_to", 'proofReference', v_ship."proof_reference", 'proofAttachmentId', v_ship."proof_attachment_id", 'proofRecordedAt', v_ship."proof_recorded_at", 'cancelledAt', v_ship."cancelled_at", 'archivedAt', v_ship."archived_at", 'createdBy', v_ship."created_by", 'createdAt', v_ship."created_at", 'updatedAt', v_ship."updated_at", 'packages', (select coalesce(jsonb_agg(jsonb_build_object('id', pk."id", 'position', pk."position", 'weightGrams', pk."weight_grams", 'lengthMm', pk."length_mm", 'widthMm', pk."width_mm", 'heightMm', pk."height_mm", 'reference', pk."reference") order by pk."position"), '[]'::jsonb) from "better_supabase"."shipment_packages" pk where pk."shipment_id" = v_ship."id"), 'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', sl."id", 'position', sl."position", 'direction', sl."direction",
     'variantId', sl."variant_id", 'locationId', sl."location_id", 'quantity', sl."quantity"::text, 'allocationId', sl."allocation_id",
@@ -744,18 +1443,32 @@ begin
     order by sl."position"), '[]'::jsonb) from "better_supabase"."shipment_lines" sl where sl."shipment_id" = v_ship."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."set_shipment_label"(uuid, text, text, text, text, bigint, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."set_shipment_label"(uuid, text, text, text, text, bigint, text, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."set_shipment_label"(uuid, text, text, text, text, bigint, text, text, text,
+    text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."set_shipment_label"(uuid, text, text, text, text, bigint, text, text, text,
+    text)
+  to authenticated, service_role;
 
 -- Records tracking events on a labeled shipment: a jsonb array of { id,
 -- status, occurredAt, description?, location? }. Ids it already has are
 -- skipped; the status follows the latest event.
-create or replace function "better_supabase"."record_tracking_events"(shipment_id uuid, events jsonb, source text default 'manual')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_tracking_events" (
+  shipment_id uuid,
+  events      jsonb,
+  source      text  default 'manual'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -805,7 +1518,55 @@ begin
       "updated_at" = now()
     where x."id" = v_ship."id"
     returning * into v_ship;
-    perform "better_supabase".emit_event('shipment.status_changed', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'transition', (case v_from || '>' || v_ship."status"::text when 'draft>label_created' then 'label' when 'in_transit>label_created' then 'label' when 'out_for_delivery>label_created' then 'label' when 'delivered>label_created' then 'label' when 'exception>label_created' then 'label' when 'returned>label_created' then 'label' when 'draft>in_transit' then 'move' when 'label_created>in_transit' then 'move' when 'out_for_delivery>in_transit' then 'move' when 'delivered>in_transit' then 'move' when 'exception>in_transit' then 'move' when 'returned>in_transit' then 'move' when 'draft>out_for_delivery' then 'take_out' when 'label_created>out_for_delivery' then 'take_out' when 'in_transit>out_for_delivery' then 'take_out' when 'delivered>out_for_delivery' then 'take_out' when 'exception>out_for_delivery' then 'take_out' when 'returned>out_for_delivery' then 'take_out' when 'draft>delivered' then 'deliver' when 'label_created>delivered' then 'deliver' when 'in_transit>delivered' then 'deliver' when 'out_for_delivery>delivered' then 'deliver' when 'exception>delivered' then 'deliver' when 'returned>delivered' then 'deliver' when 'draft>exception' then 'hold_up' when 'label_created>exception' then 'hold_up' when 'in_transit>exception' then 'hold_up' when 'out_for_delivery>exception' then 'hold_up' when 'delivered>exception' then 'hold_up' when 'returned>exception' then 'hold_up' when 'draft>returned' then 'return' when 'label_created>returned' then 'return' when 'in_transit>returned' then 'return' when 'out_for_delivery>returned' then 'return' when 'delivered>returned' then 'return' when 'exception>returned' then 'return' when 'draft>cancelled' then 'cancel' when 'label_created>cancelled' then 'cancel' end), 'trackingNumber', v_ship."tracking_number"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+    perform "better_supabase".emit_event(
+    'shipment.status_changed',
+    jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'transition', (
+      case v_from || '>' || v_ship."status"::text
+        when 'draft>label_created' then 'label'
+        when 'in_transit>label_created' then 'label'
+        when 'out_for_delivery>label_created' then 'label'
+        when 'delivered>label_created' then 'label'
+        when 'exception>label_created' then 'label'
+        when 'returned>label_created' then 'label'
+        when 'draft>in_transit' then 'move'
+        when 'label_created>in_transit' then 'move'
+        when 'out_for_delivery>in_transit' then 'move'
+        when 'delivered>in_transit' then 'move'
+        when 'exception>in_transit' then 'move'
+        when 'returned>in_transit' then 'move'
+        when 'draft>out_for_delivery' then 'take_out'
+        when 'label_created>out_for_delivery' then 'take_out'
+        when 'in_transit>out_for_delivery' then 'take_out'
+        when 'delivered>out_for_delivery' then 'take_out'
+        when 'exception>out_for_delivery' then 'take_out'
+        when 'returned>out_for_delivery' then 'take_out'
+        when 'draft>delivered' then 'deliver'
+        when 'label_created>delivered' then 'deliver'
+        when 'in_transit>delivered' then 'deliver'
+        when 'out_for_delivery>delivered' then 'deliver'
+        when 'exception>delivered' then 'deliver'
+        when 'returned>delivered' then 'deliver'
+        when 'draft>exception' then 'hold_up'
+        when 'label_created>exception' then 'hold_up'
+        when 'in_transit>exception' then 'hold_up'
+        when 'out_for_delivery>exception' then 'hold_up'
+        when 'delivered>exception' then 'hold_up'
+        when 'returned>exception' then 'hold_up'
+        when 'draft>returned' then 'return'
+        when 'label_created>returned' then 'return'
+        when 'in_transit>returned' then 'return'
+        when 'out_for_delivery>returned' then 'return'
+        when 'delivered>returned' then 'return'
+        when 'exception>returned' then 'return'
+        when 'draft>cancelled' then 'cancel'
+        when 'label_created>cancelled' then 'cancel'
+      end
+    ), 'trackingNumber', v_ship."tracking_number"),
+    'shipments/' || v_ship."id"::text,
+    (v_ship."tenant_id")::text,
+    null,
+    'better-supabase/shipments'
+  );
   end if;
   return jsonb_build_object('recorded', v_count, 'shipment', jsonb_build_object('id', v_ship."id", 'organizationId', v_ship."tenant_id"::text, 'reference', v_ship."reference", 'status', v_ship."status", 'from', v_ship."from_address", 'to', v_ship."to_address", 'direction', v_ship."direction", 'fromLocationId', v_ship."from_location_id", 'subjectType', v_ship."subject_type", 'subjectId', v_ship."subject_id", 'carrier', v_ship."carrier", 'service', v_ship."service", 'trackingNumber', v_ship."tracking_number", 'trackingUrl', v_ship."tracking_url", 'labelId', v_ship."label_id", 'labelUrl', v_ship."label_url", 'labelFormat', v_ship."label_format", 'labelCost', v_ship."label_cost"::text, 'currency', v_ship."currency", 'labeledAt', v_ship."labeled_at", 'deliveredAt', v_ship."delivered_at", 'deliveredTo', v_ship."delivered_to", 'proofReference', v_ship."proof_reference", 'proofAttachmentId', v_ship."proof_attachment_id", 'proofRecordedAt', v_ship."proof_recorded_at", 'cancelledAt', v_ship."cancelled_at", 'archivedAt', v_ship."archived_at", 'createdBy', v_ship."created_by", 'createdAt', v_ship."created_at", 'updatedAt', v_ship."updated_at", 'packages', (select coalesce(jsonb_agg(jsonb_build_object('id', pk."id", 'position', pk."position", 'weightGrams', pk."weight_grams", 'lengthMm', pk."length_mm", 'widthMm', pk."width_mm", 'heightMm', pk."height_mm", 'reference', pk."reference") order by pk."position"), '[]'::jsonb) from "better_supabase"."shipment_packages" pk where pk."shipment_id" = v_ship."id"), 'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', sl."id", 'position', sl."position", 'direction', sl."direction",
     'variantId', sl."variant_id", 'locationId', sl."location_id", 'quantity', sl."quantity"::text, 'allocationId', sl."allocation_id",
@@ -813,18 +1574,28 @@ begin
     order by sl."position"), '[]'::jsonb) from "better_supabase"."shipment_lines" sl where sl."shipment_id" = v_ship."id")));
 end;
 $$;
-revoke execute on function "better_supabase"."record_tracking_events"(uuid, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."record_tracking_events"(uuid, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_tracking_events"(uuid, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_tracking_events"(uuid, jsonb, text)
+  to authenticated, service_role;
 
 -- Records a carrier webhook's tracking events on the shipment with that
 -- carrier and tracking number. Service role only: the webhook route verifies
 -- the signature first. Null when no shipment has the tracking number.
-create or replace function "better_supabase"."ingest_tracking_events"(carrier text, tracking_number text, events jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ingest_tracking_events" (
+  carrier         text,
+  tracking_number text,
+  events          jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -868,22 +1639,78 @@ begin
       "updated_at" = now()
     where x."id" = v_ship."id"
     returning * into v_ship;
-    perform "better_supabase".emit_event('shipment.status_changed', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'transition', (case v_from || '>' || v_ship."status"::text when 'draft>label_created' then 'label' when 'in_transit>label_created' then 'label' when 'out_for_delivery>label_created' then 'label' when 'delivered>label_created' then 'label' when 'exception>label_created' then 'label' when 'returned>label_created' then 'label' when 'draft>in_transit' then 'move' when 'label_created>in_transit' then 'move' when 'out_for_delivery>in_transit' then 'move' when 'delivered>in_transit' then 'move' when 'exception>in_transit' then 'move' when 'returned>in_transit' then 'move' when 'draft>out_for_delivery' then 'take_out' when 'label_created>out_for_delivery' then 'take_out' when 'in_transit>out_for_delivery' then 'take_out' when 'delivered>out_for_delivery' then 'take_out' when 'exception>out_for_delivery' then 'take_out' when 'returned>out_for_delivery' then 'take_out' when 'draft>delivered' then 'deliver' when 'label_created>delivered' then 'deliver' when 'in_transit>delivered' then 'deliver' when 'out_for_delivery>delivered' then 'deliver' when 'exception>delivered' then 'deliver' when 'returned>delivered' then 'deliver' when 'draft>exception' then 'hold_up' when 'label_created>exception' then 'hold_up' when 'in_transit>exception' then 'hold_up' when 'out_for_delivery>exception' then 'hold_up' when 'delivered>exception' then 'hold_up' when 'returned>exception' then 'hold_up' when 'draft>returned' then 'return' when 'label_created>returned' then 'return' when 'in_transit>returned' then 'return' when 'out_for_delivery>returned' then 'return' when 'delivered>returned' then 'return' when 'exception>returned' then 'return' when 'draft>cancelled' then 'cancel' when 'label_created>cancelled' then 'cancel' end), 'trackingNumber', v_ship."tracking_number"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+    perform "better_supabase".emit_event(
+    'shipment.status_changed',
+    jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'from', v_from, 'to', v_ship."status", 'transition', (
+      case v_from || '>' || v_ship."status"::text
+        when 'draft>label_created' then 'label'
+        when 'in_transit>label_created' then 'label'
+        when 'out_for_delivery>label_created' then 'label'
+        when 'delivered>label_created' then 'label'
+        when 'exception>label_created' then 'label'
+        when 'returned>label_created' then 'label'
+        when 'draft>in_transit' then 'move'
+        when 'label_created>in_transit' then 'move'
+        when 'out_for_delivery>in_transit' then 'move'
+        when 'delivered>in_transit' then 'move'
+        when 'exception>in_transit' then 'move'
+        when 'returned>in_transit' then 'move'
+        when 'draft>out_for_delivery' then 'take_out'
+        when 'label_created>out_for_delivery' then 'take_out'
+        when 'in_transit>out_for_delivery' then 'take_out'
+        when 'delivered>out_for_delivery' then 'take_out'
+        when 'exception>out_for_delivery' then 'take_out'
+        when 'returned>out_for_delivery' then 'take_out'
+        when 'draft>delivered' then 'deliver'
+        when 'label_created>delivered' then 'deliver'
+        when 'in_transit>delivered' then 'deliver'
+        when 'out_for_delivery>delivered' then 'deliver'
+        when 'exception>delivered' then 'deliver'
+        when 'returned>delivered' then 'deliver'
+        when 'draft>exception' then 'hold_up'
+        when 'label_created>exception' then 'hold_up'
+        when 'in_transit>exception' then 'hold_up'
+        when 'out_for_delivery>exception' then 'hold_up'
+        when 'delivered>exception' then 'hold_up'
+        when 'returned>exception' then 'hold_up'
+        when 'draft>returned' then 'return'
+        when 'label_created>returned' then 'return'
+        when 'in_transit>returned' then 'return'
+        when 'out_for_delivery>returned' then 'return'
+        when 'delivered>returned' then 'return'
+        when 'exception>returned' then 'return'
+        when 'draft>cancelled' then 'cancel'
+        when 'label_created>cancelled' then 'cancel'
+      end
+    ), 'trackingNumber', v_ship."tracking_number"),
+    'shipments/' || v_ship."id"::text,
+    (v_ship."tenant_id")::text,
+    null,
+    'better-supabase/shipments'
+  );
   end if;
   return jsonb_build_object('id', v_ship."id", 'organizationId', v_ship."tenant_id"::text, 'status', v_ship."status", 'recorded', v_count);
 end;
 $$;
-revoke execute on function "better_supabase"."ingest_tracking_events"(text, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."ingest_tracking_events"(text, text, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."ingest_tracking_events"(text, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."ingest_tracking_events"(text, text, jsonb)
+  to service_role;
 
 -- Cancels a shipment that hasn't shipped: a draft, or one whose label the
 -- carrier voided.
-create or replace function "better_supabase"."cancel_shipment"(shipment_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_shipment" (
+  shipment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -933,7 +1760,14 @@ begin
     "updated_at" = now()
   where x."id" = v_ship."id"
   returning * into v_ship;
-  perform "better_supabase".emit_event('shipment.cancelled', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'trackingNumber', v_ship."tracking_number"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+  perform "better_supabase".emit_event(
+    'shipment.cancelled',
+    jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'trackingNumber', v_ship."tracking_number"),
+    'shipments/' || v_ship."id"::text,
+    (v_ship."tenant_id")::text,
+    null,
+    'better-supabase/shipments'
+  );
   perform better_supabase.audit_event(
     event_type => 'shipment.cancelled',
     category => 'data',
@@ -950,16 +1784,20 @@ begin
     order by sl."position"), '[]'::jsonb) from "better_supabase"."shipment_lines" sl where sl."shipment_id" = v_ship."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_shipment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."cancel_shipment"(uuid) to authenticated, service_role;
 
 -- Archives a shipment that ended (delivered, returned or cancelled): it leaves the lists and keeps its packages, lines and tracking.
-create or replace function "better_supabase"."archive_shipment"(shipment_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_shipment" (
+  shipment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -985,7 +1823,14 @@ begin
     "updated_at" = now()
   where x."id" = v_ship."id"
   returning * into v_ship;
-  perform "better_supabase".emit_event('shipment.archived', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+  perform "better_supabase".emit_event(
+    'shipment.archived',
+    jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id"),
+    'shipments/' || v_ship."id"::text,
+    (v_ship."tenant_id")::text,
+    null,
+    'better-supabase/shipments'
+  );
   perform better_supabase.audit_event(
     event_type => 'shipment.archived',
     category => 'data',
@@ -1002,16 +1847,20 @@ begin
     order by sl."position"), '[]'::jsonb) from "better_supabase"."shipment_lines" sl where sl."shipment_id" = v_ship."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_shipment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_shipment"(uuid) to authenticated, service_role;
 
 -- Restores an archived shipment to the lists.
-create or replace function "better_supabase"."restore_shipment"(shipment_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_shipment" (
+  shipment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -1034,7 +1883,14 @@ begin
     "updated_at" = now()
   where x."id" = v_ship."id"
   returning * into v_ship;
-  perform "better_supabase".emit_event('shipment.restored', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+  perform "better_supabase".emit_event(
+    'shipment.restored',
+    jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id"),
+    'shipments/' || v_ship."id"::text,
+    (v_ship."tenant_id")::text,
+    null,
+    'better-supabase/shipments'
+  );
   perform better_supabase.audit_event(
     event_type => 'shipment.restored',
     category => 'data',
@@ -1051,17 +1907,22 @@ begin
     order by sl."position"), '[]'::jsonb) from "better_supabase"."shipment_lines" sl where sl."shipment_id" = v_ship."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_shipment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_shipment"(uuid) to authenticated, service_role;
 
 -- Sets whether a draft shipment leaves the organization (outbound) or comes
 -- to it (inbound). Lines keep their own direction.
-create or replace function "better_supabase"."set_shipment_direction"(shipment_id uuid, direction text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_shipment_direction" (
+  shipment_id uuid,
+  direction   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -1088,17 +1949,26 @@ begin
     order by sl."position"), '[]'::jsonb) from "better_supabase"."shipment_lines" sl where sl."shipment_id" = v_ship."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_shipment_direction"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_shipment_direction"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_shipment_direction"(uuid, text)
+  to authenticated, service_role;
 
 -- Records the proof of a delivered shipment: who received it, the carrier's
 -- reference and the attachment that holds the receipt. It can be set once.
-create or replace function "better_supabase"."record_delivery_proof"(shipment_id uuid, delivered_to text, proof_reference text default null, attachment_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_delivery_proof" (
+  shipment_id     uuid,
+  delivered_to    text,
+  proof_reference text default null,
+  attachment_id   uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -1127,7 +1997,14 @@ begin
     "updated_at" = now()
   where x."id" = v_ship."id"
   returning * into v_ship;
-  perform "better_supabase".emit_event('shipment.proof_recorded', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'deliveredTo', v_ship."delivered_to"), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+  perform "better_supabase".emit_event(
+    'shipment.proof_recorded',
+    jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'deliveredTo', v_ship."delivered_to"),
+    'shipments/' || v_ship."id"::text,
+    (v_ship."tenant_id")::text,
+    null,
+    'better-supabase/shipments'
+  );
   perform better_supabase.audit_event(
     event_type => 'shipment.proof_recorded',
     category => 'data',
@@ -1144,17 +2021,27 @@ begin
     order by sl."position"), '[]'::jsonb) from "better_supabase"."shipment_lines" sl where sl."shipment_id" = v_ship."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."record_delivery_proof"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."record_delivery_proof"(uuid, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_delivery_proof"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_delivery_proof"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
 -- Replaces the outbound lines of a draft shipment: [{ variantId, locationId,
 -- quantity, allocationId?, detail? { binId, lotId, serials } }]. The stock
 -- leaves when the shipment gets its label.
-create or replace function "better_supabase"."set_shipment_lines"(shipment_id uuid, lines jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_shipment_lines" (
+  shipment_id uuid,
+  lines       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -1204,19 +2091,26 @@ begin
     order by sl."position"), '[]'::jsonb) from "better_supabase"."shipment_lines" sl where sl."shipment_id" = v_ship."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_shipment_lines"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_shipment_lines"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_shipment_lines"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Receives stock a recipient sent back on a shipment that left: [{
 -- variantId, locationId, quantity, disposition, detail? }]. restock puts it
 -- back in stock, hold puts it in the hold bin detail.binId names, and scrap
 -- writes it off. A variant comes back at most as often as it went out.
-create or replace function "better_supabase"."receive_shipment_return"(shipment_id uuid, lines jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."receive_shipment_return" (
+  shipment_id uuid,
+  lines       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -1284,7 +2178,14 @@ begin
       (v_item ->> 'quantity')::numeric, v_detail, v_item ->> 'disposition', v_movement, now());
     v_quantity := v_quantity + (v_item ->> 'quantity')::numeric;
   end loop;
-  perform "better_supabase".emit_event('shipment.return_received', jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'lines', v_count, 'quantity', v_quantity::text), 'shipments/' || v_ship."id"::text, (v_ship."tenant_id")::text, null, 'better-supabase/shipments');
+  perform "better_supabase".emit_event(
+    'shipment.return_received',
+    jsonb_build_object('organizationId', v_ship."tenant_id"::text, 'id', v_ship."id", 'lines', v_count, 'quantity', v_quantity::text),
+    'shipments/' || v_ship."id"::text,
+    (v_ship."tenant_id")::text,
+    null,
+    'better-supabase/shipments'
+  );
   perform better_supabase.audit_event(
     event_type => 'shipment.return_received',
     category => 'data',
@@ -1301,8 +2202,14 @@ begin
     order by sl."position"), '[]'::jsonb) from "better_supabase"."shipment_lines" sl where sl."shipment_id" = v_ship."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."receive_shipment_return"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."receive_shipment_return"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."receive_shipment_return"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."receive_shipment_return"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Derives the Intrastat lines of a month (period is any date in it) from the
 -- shipment lines moved in it and the goods receipt lines received in it, and
@@ -1318,12 +2225,15 @@ grant execute on function "better_supabase"."receive_shipment_return"(uuid, json
 -- a country, a net mass or a value is an exception. Preparing again replaces the
 -- derived lines of the month and keeps the manual ones. Returns { period,
 -- lines, exceptions }.
-create or replace function "better_supabase"."prepare_intrastat"(tenant uuid, period date)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."prepare_intrastat" (
+  tenant uuid,
+  period date
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_start date := date_trunc('month', prepare_intrastat.period)::date;
@@ -1405,19 +2315,27 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."prepare_intrastat"(uuid, date) from public, anon;
-grant execute on function "better_supabase"."prepare_intrastat"(uuid, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."prepare_intrastat"(uuid, date)
+  to authenticated, service_role;
 
 -- Saves a line the shipments and receipts don't derive (line
 -- null creates one). attrs: { period, flow, country, tradeCode?, netMassKg?,
 -- quantity?, value? (minor units as text), currency?, variantId? }. Returns the
 -- line's id and whether it was created.
-create or replace function "better_supabase"."upsert_intrastat_line"(tenant uuid, line uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_intrastat_line" (
+  tenant uuid,
+  line   uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_attrs jsonb := coalesce(upsert_intrastat_line.attrs, '{}'::jsonb);
@@ -1461,16 +2379,24 @@ begin
   return jsonb_build_object('id', v_id, 'created', false);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_intrastat_line"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_intrastat_line"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_intrastat_line"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_intrastat_line"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Deletes a manual line; derived lines come from the shipments.
-create or replace function "better_supabase"."delete_intrastat_line"(line uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_intrastat_line" (
+  line uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1491,17 +2417,23 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_intrastat_line"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_intrastat_line"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_intrastat_line"(uuid)
+  to authenticated, service_role;
 
 -- A shipment's tracking timeline, oldest first.
-create or replace function "better_supabase"."list_tracking_events"(shipment_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_tracking_events" (
+  shipment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ship "better_supabase"."shipments"%rowtype;
@@ -1517,17 +2449,25 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_tracking_events"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_tracking_events"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_tracking_events"(uuid)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."shipments_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."shipments_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -1538,17 +2478,22 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."shipments_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."shipments_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."shipments_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."shipments_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- The shipment status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_shipment_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -1556,7 +2501,48 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>label_created' then 'label' when 'in_transit>label_created' then 'label' when 'out_for_delivery>label_created' then 'label' when 'delivered>label_created' then 'label' when 'exception>label_created' then 'label' when 'returned>label_created' then 'label' when 'draft>in_transit' then 'move' when 'label_created>in_transit' then 'move' when 'out_for_delivery>in_transit' then 'move' when 'delivered>in_transit' then 'move' when 'exception>in_transit' then 'move' when 'returned>in_transit' then 'move' when 'draft>out_for_delivery' then 'take_out' when 'label_created>out_for_delivery' then 'take_out' when 'in_transit>out_for_delivery' then 'take_out' when 'delivered>out_for_delivery' then 'take_out' when 'exception>out_for_delivery' then 'take_out' when 'returned>out_for_delivery' then 'take_out' when 'draft>delivered' then 'deliver' when 'label_created>delivered' then 'deliver' when 'in_transit>delivered' then 'deliver' when 'out_for_delivery>delivered' then 'deliver' when 'exception>delivered' then 'deliver' when 'returned>delivered' then 'deliver' when 'draft>exception' then 'hold_up' when 'label_created>exception' then 'hold_up' when 'in_transit>exception' then 'hold_up' when 'out_for_delivery>exception' then 'hold_up' when 'delivered>exception' then 'hold_up' when 'returned>exception' then 'hold_up' when 'draft>returned' then 'return' when 'label_created>returned' then 'return' when 'in_transit>returned' then 'return' when 'out_for_delivery>returned' then 'return' when 'delivered>returned' then 'return' when 'exception>returned' then 'return' when 'draft>cancelled' then 'cancel' when 'label_created>cancelled' then 'cancel' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>label_created' then 'label'
+        when 'in_transit>label_created' then 'label'
+        when 'out_for_delivery>label_created' then 'label'
+        when 'delivered>label_created' then 'label'
+        when 'exception>label_created' then 'label'
+        when 'returned>label_created' then 'label'
+        when 'draft>in_transit' then 'move'
+        when 'label_created>in_transit' then 'move'
+        when 'out_for_delivery>in_transit' then 'move'
+        when 'delivered>in_transit' then 'move'
+        when 'exception>in_transit' then 'move'
+        when 'returned>in_transit' then 'move'
+        when 'draft>out_for_delivery' then 'take_out'
+        when 'label_created>out_for_delivery' then 'take_out'
+        when 'in_transit>out_for_delivery' then 'take_out'
+        when 'delivered>out_for_delivery' then 'take_out'
+        when 'exception>out_for_delivery' then 'take_out'
+        when 'returned>out_for_delivery' then 'take_out'
+        when 'draft>delivered' then 'deliver'
+        when 'label_created>delivered' then 'deliver'
+        when 'in_transit>delivered' then 'deliver'
+        when 'out_for_delivery>delivered' then 'deliver'
+        when 'exception>delivered' then 'deliver'
+        when 'returned>delivered' then 'deliver'
+        when 'draft>exception' then 'hold_up'
+        when 'label_created>exception' then 'hold_up'
+        when 'in_transit>exception' then 'hold_up'
+        when 'out_for_delivery>exception' then 'hold_up'
+        when 'delivered>exception' then 'hold_up'
+        when 'returned>exception' then 'hold_up'
+        when 'draft>returned' then 'return'
+        when 'label_created>returned' then 'return'
+        when 'in_transit>returned' then 'return'
+        when 'out_for_delivery>returned' then 'return'
+        when 'delivered>returned' then 'return'
+        when 'exception>returned' then 'return'
+        when 'draft>cancelled' then 'cancel'
+        when 'label_created>cancelled' then 'cancel'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -1570,17 +2556,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_shipment_status"() from public, anon, authenticated;
-create trigger "bsb_shipment_status_guard" after update on "better_supabase"."shipments"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_shipment_status"();
+
+revoke execute
+  on function "better_supabase"."guard_shipment_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_shipment_status_guard"
+  after update on "better_supabase"."shipments"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_shipment_status"();
+
 -- Records each shipment status change. An import records none.
 create or replace function "better_supabase"."record_shipment_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -1593,277 +2586,506 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_shipment_status"() from public, anon, authenticated;
-create trigger "bsb_shipment_status_record" after update on "better_supabase"."shipments"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_shipment_status"();
+
+revoke execute
+  on function "better_supabase"."record_shipment_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_shipment_status_record"
+  after update on "better_supabase"."shipments"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_shipment_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."shipments" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."shipments"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."shipments" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."shipments"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."shipments" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."shipments"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."shipments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."shipments"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."shipment_packages" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."shipment_packages"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."shipment_packages" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."shipment_packages"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."shipment_packages" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."shipment_packages"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."shipment_packages" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."shipment_packages"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."shipment_tracking_events" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."shipment_tracking_events"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."shipment_tracking_events" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."shipment_tracking_events"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."shipment_tracking_events" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."shipment_tracking_events"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."shipment_tracking_events" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."shipment_tracking_events"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."shipment_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."shipment_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."shipment_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."shipment_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."shipment_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."shipment_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."shipment_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."shipment_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."intrastat_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."intrastat_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."intrastat_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."intrastat_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."intrastat_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."intrastat_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."intrastat_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."intrastat_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "shipment_packages_tenant_idx" on "better_supabase"."shipment_packages" ("tenant_id");
-create index "shipment_tracking_events_tenant_idx" on "better_supabase"."shipment_tracking_events" ("tenant_id");
+
+create index "shipment_tracking_events_tenant_idx"
+  on "better_supabase"."shipment_tracking_events" ("tenant_id");
+
 create index "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."shipments"
+create trigger bsb_updated_at
+  before update on "better_supabase"."shipments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."intrastat_lines"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."intrastat_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_shipment_index"
   after insert or delete on "better_supabase"."shipments"
-  for each row execute function "better_supabase"."search_index_row"('shipment', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('shipment', 'id');
+
 create trigger "bsb_search_shipment_index_u"
   after update of "id", "tenant_id", "reference" on "better_supabase"."shipments"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."reference" is distinct from new."reference")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."reference" is distinct from new."reference")
   execute function "better_supabase"."search_index_row"('shipment', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.shipments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment","event_prefix":"shipment","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.shipment_packages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment_package","event_prefix":"shipment_package"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.shipment_tracking_events deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment_tracking_event","event_prefix":"shipment_tracking_event"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.shipment_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment_line","event_prefix":"shipment_line"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.shipments deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment","event_prefix":"shipment","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.shipment_packages deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment_package","event_prefix":"shipment_package"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.shipment_tracking_events deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment_tracking_event","event_prefix":"shipment_tracking_event"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.shipment_lines deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment_line","event_prefix":"shipment_line"}');
 
 -- blocks.shipments.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_shipment"(tenant uuid, from_address jsonb, to_address jsonb, packages jsonb, reference text default null, from_location_id uuid default null, subject_type text default null, subject_id text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_shipment"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."create_shipment"(uuid, jsonb, jsonb, jsonb, text, uuid, text, text) from public, anon;
-grant execute on function "api"."create_shipment"(uuid, jsonb, jsonb, jsonb, text, uuid, text, text) to authenticated, service_role;
+create or replace function "api"."create_shipment" (
+  tenant           uuid,
+  from_address     jsonb,
+  to_address       jsonb,
+  packages         jsonb,
+  reference        text  default null,
+  from_location_id uuid  default null,
+  subject_type     text  default null,
+  subject_id       text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_shipment"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."get_shipment"(shipment_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_shipment"($1) $$;
+revoke execute
+  on function "api"."create_shipment"(uuid, jsonb, jsonb, jsonb, text, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."create_shipment"(uuid, jsonb, jsonb, jsonb, text, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_shipment" (
+  shipment_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_shipment"($1) $$;
+
 revoke execute on function "api"."get_shipment"(uuid) from public, anon;
+
 grant execute on function "api"."get_shipment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_shipments"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_shipments"($1, $2) $$;
+create or replace function "api"."list_shipments" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_shipments"($1, $2) $$;
+
 revoke execute on function "api"."list_shipments"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_shipments"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_shipment_label"(shipment_id uuid, carrier text, service text, tracking_number text, label_id text, label_cost bigint, currency text, label_format text default 'pdf', label_url text default null, tracking_url text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_shipment_label"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."set_shipment_label"(uuid, text, text, text, text, bigint, text, text, text, text) from public, anon;
-grant execute on function "api"."set_shipment_label"(uuid, text, text, text, text, bigint, text, text, text, text) to authenticated, service_role;
+create or replace function "api"."set_shipment_label" (
+  shipment_id     uuid,
+  carrier         text,
+  service         text,
+  tracking_number text,
+  label_id        text,
+  label_cost      bigint,
+  currency        text,
+  label_format    text   default 'pdf',
+  label_url       text   default null,
+  tracking_url    text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_shipment_label"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."record_tracking_events"(shipment_id uuid, events jsonb, source text default 'manual')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_tracking_events"($1, $2, $3) $$;
+revoke execute
+  on function
+    "api"."set_shipment_label"(uuid, text, text, text, text, bigint, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."set_shipment_label"(uuid, text, text, text, text, bigint, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."record_tracking_events" (
+  shipment_id uuid,
+  events      jsonb,
+  source      text  default 'manual'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_tracking_events"($1, $2, $3) $$;
+
 revoke execute on function "api"."record_tracking_events"(uuid, jsonb, text) from public, anon;
-grant execute on function "api"."record_tracking_events"(uuid, jsonb, text) to authenticated, service_role;
 
-create or replace function "api"."ingest_tracking_events"(carrier text, tracking_number text, events jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ingest_tracking_events"($1, $2, $3) $$;
-revoke execute on function "api"."ingest_tracking_events"(text, text, jsonb) from public, anon, authenticated;
+grant execute
+  on function "api"."record_tracking_events"(uuid, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."ingest_tracking_events" (
+  carrier         text,
+  tracking_number text,
+  events          jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ingest_tracking_events"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."ingest_tracking_events"(text, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."ingest_tracking_events"(text, text, jsonb) to service_role;
 
-create or replace function "api"."cancel_shipment"(shipment_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_shipment"($1) $$;
+create or replace function "api"."cancel_shipment" (
+  shipment_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_shipment"($1) $$;
+
 revoke execute on function "api"."cancel_shipment"(uuid) from public, anon;
+
 grant execute on function "api"."cancel_shipment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."archive_shipment"(shipment_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_shipment"($1) $$;
+create or replace function "api"."archive_shipment" (
+  shipment_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_shipment"($1) $$;
+
 revoke execute on function "api"."archive_shipment"(uuid) from public, anon;
+
 grant execute on function "api"."archive_shipment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_shipment"(shipment_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_shipment"($1) $$;
+create or replace function "api"."restore_shipment" (
+  shipment_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_shipment"($1) $$;
+
 revoke execute on function "api"."restore_shipment"(uuid) from public, anon;
+
 grant execute on function "api"."restore_shipment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_shipment_direction"(shipment_id uuid, direction text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_shipment_direction"($1, $2) $$;
+create or replace function "api"."set_shipment_direction" (
+  shipment_id uuid,
+  direction   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_shipment_direction"($1, $2) $$;
+
 revoke execute on function "api"."set_shipment_direction"(uuid, text) from public, anon;
+
 grant execute on function "api"."set_shipment_direction"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."record_delivery_proof"(shipment_id uuid, delivered_to text, proof_reference text default null, attachment_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_delivery_proof"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_delivery_proof"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."record_delivery_proof"(uuid, text, text, uuid) to authenticated, service_role;
+create or replace function "api"."record_delivery_proof" (
+  shipment_id     uuid,
+  delivered_to    text,
+  proof_reference text default null,
+  attachment_id   uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_delivery_proof"($1, $2, $3, $4) $$;
 
-create or replace function "api"."set_shipment_lines"(shipment_id uuid, lines jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_shipment_lines"($1, $2) $$;
+revoke execute on function "api"."record_delivery_proof"(uuid, text, text, uuid) from public, anon;
+
+grant execute
+  on function "api"."record_delivery_proof"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."set_shipment_lines" (
+  shipment_id uuid,
+  lines       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_shipment_lines"($1, $2) $$;
+
 revoke execute on function "api"."set_shipment_lines"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_shipment_lines"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."receive_shipment_return"(shipment_id uuid, lines jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."receive_shipment_return"($1, $2) $$;
-revoke execute on function "api"."receive_shipment_return"(uuid, jsonb) from public, anon;
-grant execute on function "api"."receive_shipment_return"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."receive_shipment_return" (
+  shipment_id uuid,
+  lines       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."receive_shipment_return"($1, $2) $$;
 
-create or replace function "api"."prepare_intrastat"(tenant uuid, period date)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."prepare_intrastat"($1, $2) $$;
+revoke execute on function "api"."receive_shipment_return"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."receive_shipment_return"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."prepare_intrastat" (
+  tenant uuid,
+  period date
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."prepare_intrastat"($1, $2) $$;
+
 revoke execute on function "api"."prepare_intrastat"(uuid, date) from public, anon;
+
 grant execute on function "api"."prepare_intrastat"(uuid, date) to authenticated, service_role;
 
-create or replace function "api"."upsert_intrastat_line"(tenant uuid, line uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_intrastat_line"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_intrastat_line"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_intrastat_line"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_intrastat_line" (
+  tenant uuid,
+  line   uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_intrastat_line"($1, $2, $3) $$;
 
-create or replace function "api"."delete_intrastat_line"(line uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_intrastat_line"($1) $$;
+revoke execute on function "api"."upsert_intrastat_line"(uuid, uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_intrastat_line"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_intrastat_line" (
+  line uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_intrastat_line"($1) $$;
+
 revoke execute on function "api"."delete_intrastat_line"(uuid) from public, anon;
+
 grant execute on function "api"."delete_intrastat_line"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_tracking_events"(shipment_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_tracking_events"($1) $$;
+create or replace function "api"."list_tracking_events" (
+  shipment_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_tracking_events"($1) $$;
+
 revoke execute on function "api"."list_tracking_events"(uuid) from public, anon;
+
 grant execute on function "api"."list_tracking_events"(uuid) to authenticated, service_role;

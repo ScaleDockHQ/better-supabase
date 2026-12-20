@@ -1,6 +1,6 @@
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:d2ebc066da5594045a2d38a0f7b8b831671c7c7336d84468a60649565abd0732
+-- @bsb-hash sha256:3c79969a118fa28dfe363ba0c650334b5f712d7a557b07f712e7e783a26a8456
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,128 +13,207 @@
 -- when the last low-balance notice went out. Debits lock this row, so two
 -- calls cannot both spend the last credits.
 create table "better_supabase"."credit_accounts" (
-  "tenant_id" uuid primary key,
-  "low_threshold" numeric constraint bsb_credit_accounts_low_threshold_check check ("low_threshold" is null or "low_threshold" >= 0),
+  "tenant_id"       uuid        primary key,
+  "low_threshold"   numeric     constraint bsb_credit_accounts_low_threshold_check
+    check ("low_threshold" is null or "low_threshold" >= 0),
   "low_notified_at" timestamptz,
-  "updated_at" timestamptz not null default now()
+  "updated_at"      timestamptz not null default now()
 );
-alter table "better_supabase"."credit_accounts" enable row level security;
+
+alter table "better_supabase"."credit_accounts"
+  enable row level security;
+
 revoke all on "better_supabase"."credit_accounts" from public, anon, authenticated;
+
 grant select on "better_supabase"."credit_accounts" to authenticated;
+
 grant all on "better_supabase"."credit_accounts" to service_role;
+
 create policy bsb_credit_accounts_read on "better_supabase"."credit_accounts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('credits.read'))));
 
 -- Credits a tenant holds: a plan's allowance for one period, a top-up pack
 -- or a manual adjustment. The balance is the remaining of the active grants
 -- that have not expired; debits take the grant that expires first.
 create table "better_supabase"."credit_grants" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_credit_grants_kind_check check ("kind" in ('allowance', 'top_up', 'adjustment')),
-  "amount" numeric not null constraint bsb_credit_grants_amount_check check ("amount" > 0),
-  "remaining" numeric not null constraint bsb_credit_grants_remaining_check check ("remaining" >= 0),
-  "expires_at" timestamptz,
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "kind"             text        not null constraint bsb_credit_grants_kind_check
+    check ("kind" in ('allowance', 'top_up', 'adjustment')),
+  "amount"           numeric     not null constraint bsb_credit_grants_amount_check
+    check ("amount" > 0),
+  "remaining"        numeric     not null constraint bsb_credit_grants_remaining_check
+    check ("remaining" >= 0),
+  "expires_at"       timestamptz,
   "period_starts_at" timestamptz,
-  "status" text not null default 'active' constraint bsb_credit_grants_status_check check ("status" in ('active', 'exhausted', 'expired', 'revoked')),
-  "reason" text constraint bsb_credit_grants_reason_check check ("reason" is null or length("reason") <= 2000),
-  "reference_type" text constraint bsb_credit_grants_reference_type_check check ("reference_type" is null or length("reference_type") <= 100),
-  "reference_id" text constraint bsb_credit_grants_reference_id_check check ("reference_id" is null or length("reference_id") <= 200),
-  "request_key" text constraint bsb_credit_grants_request_key_check check ("request_key" is null or length("request_key") <= 200),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "status"           text        not null default 'active' constraint bsb_credit_grants_status_check
+    check ("status" in ('active', 'exhausted', 'expired', 'revoked')),
+  "reason"           text        constraint bsb_credit_grants_reason_check
+    check ("reason" is null or length("reason") <= 2000),
+  "reference_type"   text        constraint bsb_credit_grants_reference_type_check
+    check ("reference_type" is null or length("reference_type") <= 100),
+  "reference_id"     text        constraint bsb_credit_grants_reference_id_check
+    check ("reference_id" is null or length("reference_id") <= 200),
+  "request_key"      text        constraint bsb_credit_grants_request_key_check
+    check ("request_key" is null or length("request_key") <= 200),
+  "created_by"       uuid,
+  "created_at"       timestamptz not null default now(),
   constraint bsb_credit_grants_check check ("remaining" <= "amount"),
-  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_starts_at" is not null)),
+  constraint bsb_credit_grants_check1 check (("kind" = 'allowance') = ("period_starts_at" is
+    not null)),
   constraint bsb_credit_grants_check2 check ("kind" <> 'adjustment' or "reason" is not null)
 );
-create index "credit_grants_spend_idx" on "better_supabase"."credit_grants" ("tenant_id", "expires_at") where "status" = 'active';
-create index "credit_grants_tenant_idx" on "better_supabase"."credit_grants" ("tenant_id", "created_at" desc);
-create index "credit_grants_expiry_idx" on "better_supabase"."credit_grants" ("expires_at") where "status" = 'active' and "expires_at" is not null;
-create unique index "credit_grants_period_key" on "better_supabase"."credit_grants" ("tenant_id", "period_starts_at") where "kind" = 'allowance';
-create unique index "credit_grants_request_key" on "better_supabase"."credit_grants" ("tenant_id", "request_key") where "request_key" is not null;
-alter table "better_supabase"."credit_grants" enable row level security;
+
+create index "credit_grants_spend_idx"
+  on "better_supabase"."credit_grants" ("tenant_id", "expires_at")
+  where "status" = 'active';
+
+create index "credit_grants_tenant_idx"
+  on "better_supabase"."credit_grants" ("tenant_id", "created_at" desc);
+
+create index "credit_grants_expiry_idx" on "better_supabase"."credit_grants" ("expires_at")
+  where "status" = 'active' and "expires_at" is not null;
+
+create unique index "credit_grants_period_key"
+  on "better_supabase"."credit_grants" ("tenant_id", "period_starts_at")
+  where "kind" = 'allowance';
+
+create unique index "credit_grants_request_key"
+  on "better_supabase"."credit_grants" ("tenant_id", "request_key")
+  where "request_key" is not null;
+
+alter table "better_supabase"."credit_grants"
+  enable row level security;
+
 revoke all on "better_supabase"."credit_grants" from public, anon, authenticated;
+
 grant select on "better_supabase"."credit_grants" to authenticated;
+
 grant all on "better_supabase"."credit_grants" to service_role;
+
 create policy bsb_credit_grants_read on "better_supabase"."credit_grants"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('credits.read'))));
 
 -- The append-only history of a tenant's credits. amount is signed: a grant
 -- adds, a consume, adjust, expire or revoke takes away. A debit that spans
 -- several grants is one row, with the grants it took from in slices.
 create table "better_supabase"."credit_transactions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_credit_transactions_kind_check check ("kind" in ('grant', 'consume', 'adjust', 'expire', 'revoke')),
-  "amount" numeric not null,
-  "uncovered" numeric not null default 0 constraint bsb_credit_transactions_uncovered_check check ("uncovered" >= 0),
-  "grant_id" uuid references "better_supabase"."credit_grants" ("id") on delete cascade,
-  "meter" text,
-  "quantity" numeric,
-  "slices" jsonb not null default '[]'::jsonb,
-  "balance_after" numeric not null default 0,
-  "reason" text constraint bsb_credit_transactions_reason_check check ("reason" is null or length("reason") <= 2000),
-  "request_key" text constraint bsb_credit_transactions_request_key_check check ("request_key" is null or length("request_key") <= 200),
-  "actor_id" uuid,
-  "created_at" timestamptz not null default clock_timestamp()
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "kind"          text        not null constraint bsb_credit_transactions_kind_check
+    check ("kind" in ('grant', 'consume', 'adjust', 'expire', 'revoke')),
+  "amount"        numeric     not null,
+  "uncovered"     numeric     not null default 0 constraint bsb_credit_transactions_uncovered_check
+    check ("uncovered" >= 0),
+  "grant_id"      uuid        references "better_supabase"."credit_grants" ("id") on delete cascade,
+  "meter"         text,
+  "quantity"      numeric,
+  "slices"        jsonb       not null default '[]'::jsonb,
+  "balance_after" numeric     not null default 0,
+  "reason"        text        constraint bsb_credit_transactions_reason_check
+    check ("reason" is null or length("reason") <= 2000),
+  "request_key"   text        constraint bsb_credit_transactions_request_key_check
+    check ("request_key" is null or length("request_key") <= 200),
+  "actor_id"      uuid,
+  "created_at"    timestamptz not null default clock_timestamp()
 );
-create index "credit_transactions_tenant_idx" on "better_supabase"."credit_transactions" ("tenant_id", "created_at" desc);
-create index "credit_transactions_grant_idx" on "better_supabase"."credit_transactions" ("grant_id") where "grant_id" is not null;
-create unique index "credit_transactions_request_key" on "better_supabase"."credit_transactions" ("tenant_id", "request_key") where "request_key" is not null;
-alter table "better_supabase"."credit_transactions" enable row level security;
+
+create index "credit_transactions_tenant_idx"
+  on "better_supabase"."credit_transactions" ("tenant_id", "created_at" desc);
+
+create index "credit_transactions_grant_idx" on "better_supabase"."credit_transactions" ("grant_id")
+  where "grant_id" is not null;
+
+create unique index "credit_transactions_request_key"
+  on "better_supabase"."credit_transactions" ("tenant_id", "request_key")
+  where "request_key" is not null;
+
+alter table "better_supabase"."credit_transactions"
+  enable row level security;
+
 revoke all on "better_supabase"."credit_transactions" from public, anon, authenticated;
+
 grant select on "better_supabase"."credit_transactions" to authenticated;
+
 grant all on "better_supabase"."credit_transactions" to service_role;
+
 create policy bsb_credit_transactions_read on "better_supabase"."credit_transactions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('credits.read'))));
 
 -- The rate card: what one use of a usage meter costs. credits are charged
 -- per "per" units, so 1 credit per 1000 tokens is credits 1, per 1000.
 -- Every signed-in user may read it, so an app can show prices up front.
 create table "better_supabase"."credit_rates" (
-  "meter" text primary key constraint bsb_credit_rates_meter_check check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,99}$'),
-  "credits" numeric not null constraint bsb_credit_rates_credits_check check ("credits" >= 0),
-  "per" numeric not null default 1 constraint bsb_credit_rates_per_check check ("per" > 0),
-  "unit" text constraint bsb_credit_rates_unit_check check ("unit" is null or length("unit") <= 40),
-  "label" text constraint bsb_credit_rates_label_check check ("label" is null or length("label") <= 200),
+  "meter"      text        primary key constraint bsb_credit_rates_meter_check
+    check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,99}$'),
+  "credits"    numeric     not null constraint bsb_credit_rates_credits_check
+    check ("credits" >= 0),
+  "per"        numeric     not null default 1 constraint bsb_credit_rates_per_check
+    check ("per" > 0),
+  "unit"       text        constraint bsb_credit_rates_unit_check
+    check ("unit" is null or length("unit") <= 40),
+  "label"      text        constraint bsb_credit_rates_label_check
+    check ("label" is null or length("label") <= 200),
   "updated_at" timestamptz not null default now()
 );
-alter table "better_supabase"."credit_rates" enable row level security;
+
+alter table "better_supabase"."credit_rates"
+  enable row level security;
+
 revoke all on "better_supabase"."credit_rates" from public, anon, authenticated;
+
 grant select on "better_supabase"."credit_rates" to authenticated;
+
 grant all on "better_supabase"."credit_rates" to service_role;
+
 create policy bsb_credit_rates_read on "better_supabase"."credit_rates"
-  for select to authenticated
+  for select
+  to authenticated
   using (true);
 
 -- The credits each plan grants per period, or one tenant's own allowance.
 -- plan '*' applies to every tenant; a tenant's row wins over its plans.
 create table "better_supabase"."credit_allowances" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "plan" text not null constraint bsb_credit_allowances_plan_check check (length("plan") >= 1 and length("plan") <= 100),
-  "amount" numeric not null constraint bsb_credit_allowances_amount_check check ("amount" > 0),
-  "period" text not null default 'billing' constraint bsb_credit_allowances_period_check check ("period" in ('day', 'week', 'month', 'year', 'billing')),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid,
+  "plan"       text        not null constraint bsb_credit_allowances_plan_check
+    check (length("plan") >= 1 and length("plan") <= 100),
+  "amount"     numeric     not null constraint bsb_credit_allowances_amount_check
+    check ("amount" > 0),
+  "period"     text        not null default 'billing' constraint bsb_credit_allowances_period_check
+    check ("period" in ('day', 'week', 'month', 'year', 'billing')),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique nulls not distinct ("tenant_id", "plan")
 );
+
 create index "credit_allowances_tenant_idx" on "better_supabase"."credit_allowances" ("tenant_id");
-alter table "better_supabase"."credit_allowances" enable row level security;
+
+alter table "better_supabase"."credit_allowances"
+  enable row level security;
+
 revoke all on "better_supabase"."credit_allowances" from public, anon, authenticated;
+
 grant all on "better_supabase"."credit_allowances" to service_role;
 
 -- Posts a credit change on the ledger: the tenant's credit balance account
 -- against the credits pool, in units at the module's precision. Internal.
-create or replace function "better_supabase"."credit_post"(tenant uuid, transaction_id uuid, amount numeric)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_post" (
+  tenant         uuid,
+  transaction_id uuid,
+  amount         numeric
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if amount = 0 then
     return;
@@ -148,50 +227,70 @@ begin
     'credit_transactions', credit_post.transaction_id::text, null, 'credits:' || credit_post.transaction_id::text);
 end;
 $$;
-revoke execute on function "better_supabase"."credit_post"(uuid, uuid, numeric) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credit_post"(uuid, uuid, numeric)
+  from public, anon, authenticated;
 
 -- The tenant's account row, created on first use and locked for the rest of
 -- the transaction, so debits on one tenant run one at a time. Internal.
-create or replace function "better_supabase"."credit_lock"(tenant uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_lock" (
+  tenant uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   insert into "better_supabase"."credit_accounts" ("tenant_id") values (credit_lock.tenant) on conflict do nothing;
   perform 1 from "better_supabase"."credit_accounts" x where x."tenant_id" = credit_lock.tenant for update;
 end;
 $$;
+
 revoke execute on function "better_supabase"."credit_lock"(uuid) from public, anon, authenticated;
 
 -- The allowance that applies to tenant: its own row, else the largest of its
 -- plans' rows (plan '*' for every tenant). No row without an allowance.
-create or replace function "better_supabase"."credit_allowance_for"(tenant uuid)
-returns table (amount numeric, period text)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_allowance_for" (
+  tenant uuid
+)
+  RETURNS TABLE (
+    amount numeric,
+    period text
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."amount", x."period" from "better_supabase"."credit_allowances" x
   where x."tenant_id" = credit_allowance_for.tenant
      or (x."tenant_id" is null and (x."plan" = '*' or x."plan" = any (better_supabase.tenant_entitlements(tenant))))
   order by (x."tenant_id" is not null) desc, x."amount" desc
   limit 1
 $$;
-revoke execute on function "better_supabase"."credit_allowance_for"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credit_allowance_for"(uuid)
+  from public, anon, authenticated;
 
 -- The allowance of the current period that no grant holds yet: amount and
 -- window. Reads show it as part of the balance before the first debit of the
 -- period writes its grant. Internal.
-create or replace function "better_supabase"."credit_pending_allowance"(tenant uuid)
-returns table (amount numeric, starts_at timestamptz, ends_at timestamptz)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_pending_allowance" (
+  tenant uuid
+)
+  RETURNS TABLE (
+    amount    numeric,
+    starts_at timestamptz,
+    ends_at   timestamptz
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select al.amount, win.starts_at, win.ends_at
   from "better_supabase"."credit_allowance_for"(credit_pending_allowance.tenant) al,
     lateral "better_supabase"."usage_window"(credit_pending_allowance.tenant, al.period) win
@@ -200,40 +299,48 @@ as $$
     where x."tenant_id" = credit_pending_allowance.tenant and x."kind" = 'allowance' and x."period_starts_at" = win.starts_at
   )
 $$;
-revoke execute on function "better_supabase"."credit_pending_allowance"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credit_pending_allowance"(uuid)
+  from public, anon, authenticated;
 
 -- What tenant can spend now, the pending allowance included. Internal.
-create or replace function "better_supabase"."credit_available"(tenant uuid)
-returns numeric
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_available" (
+  tenant uuid
+)
+  returns numeric
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = credit_available.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now()))
     + coalesce((select p.amount from "better_supabase"."credit_pending_allowance"(credit_available.tenant) p), 0)
 $$;
-revoke execute on function "better_supabase"."credit_available"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credit_available"(uuid)
+  from public, anon, authenticated;
 
 -- Writes a grant with its transaction, ledger posting and event, and clears a
 -- low-balance notice once the balance is back over the threshold. Internal.
-create or replace function "better_supabase"."credit_grant_add"(
-  tenant uuid,
-  kind text,
-  amount numeric,
-  expires_at timestamptz,
-  period_start timestamptz,
-  reason text,
+create or replace function "better_supabase"."credit_grant_add" (
+  tenant         uuid,
+  kind           text,
+  amount         numeric,
+  expires_at     timestamptz,
+  period_start   timestamptz,
+  reason         text,
   reference_type text,
-  reference_id text,
-  request_key text,
-  fields jsonb default null
+  reference_id   text,
+  request_key    text,
+  fields         jsonb       default null
 )
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_grant "better_supabase"."credit_grants"%rowtype;
@@ -257,8 +364,15 @@ begin
   values (credit_grant_add.tenant, 'grant', credit_grant_add.amount, v_grant."id", (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = credit_grant_add.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now())), credit_grant_add.reason, auth.uid())
   returning "id" into v_tx;
   perform "better_supabase"."credit_post"(credit_grant_add.tenant, v_tx, credit_grant_add.amount);
-  perform "better_supabase".emit_event('credit_grant.created', jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"), 'credit-grants/' || v_grant."id"::text, (v_grant."tenant_id")::text, null, 'better-supabase/credits');
+  perform "better_supabase".emit_event(
+    'credit_grant.created',
+    jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
+        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"),
+    'credit-grants/' || v_grant."id"::text,
+    (v_grant."tenant_id")::text,
+    null,
+    'better-supabase/credits'
+  );
   perform better_supabase.audit_event(
     event_type => 'credit_grant.created',
     category => 'billing',
@@ -283,16 +397,25 @@ begin
   return v_grant."id";
 end;
 $$;
-revoke execute on function "better_supabase"."credit_grant_add"(uuid, text, numeric, timestamptz, timestamptz, text, text, text, text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."credit_grant_add"(uuid, text, numeric, timestamptz, timestamptz, text, text,
+    text, text, jsonb)
+  from public, anon, authenticated;
 
 -- Ends an active grant as expired or revoked: what is left of it leaves the
 -- balance with an expire or revoke transaction. Internal.
-create or replace function "better_supabase"."credit_grant_close"(grant_id uuid, status text, reason text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_grant_close" (
+  grant_id uuid,
+  status   text,
+  reason   text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_grant "better_supabase"."credit_grants"%rowtype;
@@ -315,8 +438,15 @@ begin
     perform "better_supabase"."credit_post"(v_grant."tenant_id", v_tx, -v_left);
   end if;
   if credit_grant_close.status = 'expired' then
-    perform "better_supabase".emit_event('credit_grant.expired', jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"), 'credit-grants/' || v_grant."id"::text, (v_grant."tenant_id")::text, null, 'better-supabase/credits');
+    perform "better_supabase".emit_event(
+    'credit_grant.expired',
+    jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
+        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"),
+    'credit-grants/' || v_grant."id"::text,
+    (v_grant."tenant_id")::text,
+    null,
+    'better-supabase/credits'
+  );
   perform better_supabase.audit_event(
     event_type => 'credit_grant.expired',
     category => 'billing',
@@ -328,8 +458,15 @@ begin
         'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason")
   );
   else
-    perform "better_supabase".emit_event('credit_grant.revoked', jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"), 'credit-grants/' || v_grant."id"::text, (v_grant."tenant_id")::text, null, 'better-supabase/credits');
+    perform "better_supabase".emit_event(
+    'credit_grant.revoked',
+    jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
+        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"),
+    'credit-grants/' || v_grant."id"::text,
+    (v_grant."tenant_id")::text,
+    null,
+    'better-supabase/credits'
+  );
   perform better_supabase.audit_event(
     event_type => 'credit_grant.revoked',
     category => 'billing',
@@ -343,16 +480,21 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."credit_grant_close"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credit_grant_close"(uuid, text, text)
+  from public, anon, authenticated;
 
 -- Brings tenant's grants up to date under its lock: expires grants past
 -- their date and writes the allowance grant of the current period. Internal.
-create or replace function "better_supabase"."credit_sync"(tenant uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_sync" (
+  tenant uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_grant uuid;
   v_pending record;
@@ -371,16 +513,19 @@ begin
   end if;
 end;
 $$;
+
 revoke execute on function "better_supabase"."credit_sync"(uuid) from public, anon, authenticated;
 
 -- Notifies the tenant's credit managers once when the balance falls under
 -- the threshold; a grant that lifts it back over clears the notice. Internal.
-create or replace function "better_supabase"."credit_low_check"(tenant uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_low_check" (
+  tenant uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_account "better_supabase"."credit_accounts"%rowtype;
   v_balance numeric;
@@ -396,7 +541,14 @@ begin
   end if;
   update "better_supabase"."credit_accounts" x set "low_notified_at" = v_now where x."tenant_id" = credit_low_check.tenant
     returning * into v_account;
-  perform "better_supabase".emit_event('credit_account.low_balance_reached', jsonb_build_object('organizationId', credit_low_check.tenant, 'balance', (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = credit_low_check.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now()))::text, 'threshold', v_account."low_threshold"::text), 'credit-accounts/' || credit_low_check.tenant::text, (credit_low_check.tenant)::text, null, 'better-supabase/credits');
+  perform "better_supabase".emit_event(
+    'credit_account.low_balance_reached',
+    jsonb_build_object('organizationId', credit_low_check.tenant, 'balance', (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = credit_low_check.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now()))::text, 'threshold', v_account."low_threshold"::text),
+    'credit-accounts/' || credit_low_check.tenant::text,
+    (credit_low_check.tenant)::text,
+    null,
+    'better-supabase/credits'
+  );
   if better_supabase.import_run() is null then
       v_claims := current_setting('request.jwt.claims', true);
       perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
@@ -413,27 +565,30 @@ begin
     end if;
 end;
 $$;
-revoke execute on function "better_supabase"."credit_low_check"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credit_low_check"(uuid)
+  from public, anon, authenticated;
 
 -- Takes amount from tenant's grants, the one that expires first first, as
 -- one transaction. The caller holds the lock and has synced. With enforce, a
 -- balance short of amount raises quota_exceeded (SQLSTATE BSQ29) and takes
 -- nothing; without, the rest is kept as uncovered. Internal.
-create or replace function "better_supabase"."credit_debit"(
-  tenant uuid,
-  amount numeric,
-  meter text,
-  quantity numeric,
-  kind text,
-  reason text,
+create or replace function "better_supabase"."credit_debit" (
+  tenant      uuid,
+  amount      numeric,
+  meter       text,
+  quantity    numeric,
+  kind        text,
+  reason      text,
   request_key text,
-  enforce boolean
+  enforce     boolean
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_need numeric := credit_debit.amount;
@@ -487,8 +642,15 @@ begin
     (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = credit_debit.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now())), credit_debit.reason, credit_debit.request_key, auth.uid())
   returning * into v_tx;
   perform "better_supabase"."credit_post"(credit_debit.tenant, v_tx."id", v_tx."amount");
-  perform "better_supabase".emit_event('credit_transaction.consumed', jsonb_build_object('organizationId', v_tx."tenant_id", 'id', v_tx."id", 'kind', v_tx."kind", 'amount', (-v_tx."amount")::text,
-      'uncovered', v_tx."uncovered"::text, 'meter', v_tx."meter", 'quantity', v_tx."quantity"::text, 'balance', v_tx."balance_after"::text), 'credit-transactions/' || v_tx."id"::text, (v_tx."tenant_id")::text, null, 'better-supabase/credits');
+  perform "better_supabase".emit_event(
+    'credit_transaction.consumed',
+    jsonb_build_object('organizationId', v_tx."tenant_id", 'id', v_tx."id", 'kind', v_tx."kind", 'amount', (-v_tx."amount")::text,
+      'uncovered', v_tx."uncovered"::text, 'meter', v_tx."meter", 'quantity', v_tx."quantity"::text, 'balance', v_tx."balance_after"::text),
+    'credit-transactions/' || v_tx."id"::text,
+    (v_tx."tenant_id")::text,
+    null,
+    'better-supabase/credits'
+  );
   perform "better_supabase"."credit_low_check"(credit_debit.tenant);
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_credit_account_consume"(uuid)');
@@ -504,18 +666,24 @@ begin
       'createdAt', v_tx."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."credit_debit"(uuid, numeric, text, numeric, text, text, text, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."credit_debit"(uuid, numeric, text, numeric, text, text, text, boolean)
+  from public, anon, authenticated;
 
 -- Prices actions ([{ meter, quantity }]) at the rate card: one line per
 -- action, rounded up to the module's precision, and the total. A meter
 -- without a rate costs nothing and has priced false. Internal.
-create or replace function "better_supabase"."credit_price"(actions jsonb)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_price" (
+  actions jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with line as (
     select e.n, e.value ->> 'meter' as action_meter, coalesce((e.value ->> 'quantity')::numeric, 1) as action_quantity,
       x."meter" as rate_meter, x."credits" as rate_credits, x."per" as rate_per, x."unit" as rate_unit, x."label" as rate_label
@@ -536,19 +704,22 @@ as $$
     'total', coalesce(sum(p.cost), 0)::text)
   from priced p
 $$;
+
 revoke execute on function "better_supabase"."credit_price"(jsonb) from public, anon, authenticated;
 
 -- The balance of tenant: what can be spent now, the grants that hold it
 -- (with the current period's allowance before its first use), the threshold,
 -- and what each meter used in the current period. The period is the
 -- allowance's, or the month without one. Needs credits.read.
-create or replace function "better_supabase"."credit_balance"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_balance" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_account "better_supabase"."credit_accounts"%rowtype;
   v_allowance record;
@@ -613,20 +784,25 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."credit_balance"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."credit_balance"(uuid) to authenticated, service_role;
 
 -- Prices actions ([{ meter, quantity }]) before running them: the lines and
 -- total, the balance, what it would be after, and status: ok, low (after
 -- falls under the low-balance threshold) or insufficient (more than the
 -- balance). Needs credits.read.
-create or replace function "better_supabase"."estimate_credits"(tenant uuid, actions jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."estimate_credits" (
+  tenant  uuid,
+  actions jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_price jsonb;
   v_total numeric;
@@ -660,26 +836,30 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."estimate_credits"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."estimate_credits"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."estimate_credits"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Records actions ([{ meter, quantity }]) on their usage meters and pays for
 -- them in credits, all or none. With enforce, a balance short of the total
 -- raises quota_exceeded first and records nothing. idempotency_key is per
 -- call: a repeat records and charges nothing. Needs usage.record.
-create or replace function "better_supabase"."spend_credits"(
-  tenant uuid,
-  actions jsonb,
-  idempotency_key text default null,
-  source text default null,
-  metadata jsonb default null,
-  actor uuid default null
+create or replace function "better_supabase"."spend_credits" (
+  tenant          uuid,
+  actions         jsonb,
+  idempotency_key text  default null,
+  source          text  default null,
+  metadata        jsonb default null,
+  actor           uuid  default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_price jsonb;
@@ -729,20 +909,29 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."spend_credits"(uuid, jsonb, text, text, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."spend_credits"(uuid, jsonb, text, text, jsonb, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."spend_credits"(uuid, jsonb, text, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."spend_credits"(uuid, jsonb, text, text, jsonb, uuid)
+  to authenticated, service_role;
 
 -- Grants credits to tenant: item { kind: top_up or adjustment, amount,
 -- expiresAt, reason (required for an adjustment), referenceType,
 -- referenceId, requestKey (a repeat returns the first grant) }. For the
 -- service role (a payment webhook, a job) or platform staff with
 -- credits.grant.
-create or replace function "better_supabase"."grant_credits"(tenant uuid, item jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."grant_credits" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_kind text := coalesce(nullif(item ->> 'kind', ''), 'top_up');
@@ -791,19 +980,28 @@ exception
     raise exception 'a grant needs an amount above zero and a valid expiresAt' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."grant_credits"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."grant_credits"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."grant_credits"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Corrects tenant's balance by amount with a reason: above zero grants an
 -- adjustment, below zero takes credits away, expiring first, and never below
 -- zero. request_key makes a repeat return the first result. Service role or
 -- platform staff with credits.grant.
-create or replace function "better_supabase"."adjust_credits"(tenant uuid, amount numeric, reason text, request_key text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."adjust_credits" (
+  tenant      uuid,
+  amount      numeric,
+  reason      text,
+  request_key text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tx "better_supabase"."credit_transactions"%rowtype;
@@ -837,17 +1035,26 @@ begin
   return jsonb_build_object('transaction', v_out, 'balance', "better_supabase"."credit_available"(adjust_credits.tenant)::text);
 end;
 $$;
-revoke execute on function "better_supabase"."adjust_credits"(uuid, numeric, text, text) from public, anon;
-grant execute on function "better_supabase"."adjust_credits"(uuid, numeric, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."adjust_credits"(uuid, numeric, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."adjust_credits"(uuid, numeric, text, text)
+  to authenticated, service_role;
 
 -- Revokes a grant, such as a refunded top-up: what is left of it leaves the
 -- balance. Service role or platform staff with credits.grant.
-create or replace function "better_supabase"."revoke_credit_grant"(grant_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_credit_grant" (
+  grant_id uuid,
+  reason   text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_grant "better_supabase"."credit_grants"%rowtype;
@@ -868,18 +1075,24 @@ begin
       'createdAt', v_grant."created_at"), 'balance', "better_supabase"."credit_available"(v_grant."tenant_id")::text);
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_credit_grant"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."revoke_credit_grant"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."revoke_credit_grant"(uuid, text)
+  to authenticated, service_role;
 
 -- The job that expires grants past their date, up to max_rows tenants a
 -- run, and returns how many grants it expired. Reads already leave expired
 -- grants out; the job writes their expire transactions and events.
-create or replace function "better_supabase"."expire_credits"(max_rows integer default 500)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."expire_credits" (
+  max_rows integer default 500
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_count integer := 0;
@@ -899,18 +1112,25 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."expire_credits"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."expire_credits"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."expire_credits"(integer) to service_role;
 
 -- Tenant's grants, newest first: the active ones, or all with
 -- include_closed. Needs credits.read.
-create or replace function "better_supabase"."list_credit_grants"(tenant uuid, include_closed boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_credit_grants" (
+  tenant         uuid,
+  include_closed boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_credit_grants.tenant, 'credits.read'), false)) then
     raise exception 'not allowed to read credits in this tenant' using errcode = '42501', hint = 'CREDITS_FORBIDDEN';
@@ -926,19 +1146,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_credit_grants"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_credit_grants"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_credit_grants"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Tenant's credit history, newest first: grants, consumption, adjustments,
 -- expiries and revocations, max_rows at a time (default 50, at most 500),
 -- before a time for the next page. Needs credits.read.
-create or replace function "better_supabase"."list_credit_transactions"(tenant uuid, max_rows integer default 50, before timestamptz default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_credit_transactions" (
+  tenant   uuid,
+  max_rows integer     default 50,
+  before   timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_credit_transactions.tenant, 'credits.read'), false)) then
     raise exception 'not allowed to read credits in this tenant' using errcode = '42501', hint = 'CREDITS_FORBIDDEN';
@@ -958,17 +1186,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_credit_transactions"(uuid, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_credit_transactions"(uuid, integer, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_credit_transactions"(uuid, integer, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_credit_transactions"(uuid, integer, timestamptz)
+  to authenticated, service_role;
 
 -- Sets the balance under which tenant's credit managers are notified; null
 -- goes back to the module's lowBalance option. Needs credits.manage.
-create or replace function "better_supabase"."set_credit_threshold"(tenant uuid, threshold numeric, expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_credit_threshold" (
+  tenant           uuid,
+  threshold        numeric,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."credit_accounts"%rowtype;
@@ -990,7 +1228,14 @@ begin
   insert into "better_supabase"."credit_accounts" as x ("tenant_id", "low_threshold") values (set_credit_threshold.tenant, set_credit_threshold.threshold)
   on conflict ("tenant_id") do update set "low_threshold" = excluded."low_threshold", "low_notified_at" = null, "updated_at" = now()
   returning * into v_account;
-  perform "better_supabase".emit_event('credit_account.updated', jsonb_build_object('organizationId', set_credit_threshold.tenant, 'balance', (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = set_credit_threshold.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now()))::text, 'threshold', v_account."low_threshold"::text), 'credit-accounts/' || set_credit_threshold.tenant::text, (set_credit_threshold.tenant)::text, null, 'better-supabase/credits');
+  perform "better_supabase".emit_event(
+    'credit_account.updated',
+    jsonb_build_object('organizationId', set_credit_threshold.tenant, 'balance', (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = set_credit_threshold.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now()))::text, 'threshold', v_account."low_threshold"::text),
+    'credit-accounts/' || set_credit_threshold.tenant::text,
+    (set_credit_threshold.tenant)::text,
+    null,
+    'better-supabase/credits'
+  );
   perform better_supabase.audit_event(
     event_type => 'credit_account.updated',
     category => 'configuration',
@@ -1005,21 +1250,33 @@ begin
     'balance', "better_supabase"."credit_available"(set_credit_threshold.tenant)::text, 'updatedAt', v_account."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) from public, anon;
-grant execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz)
+  to authenticated, service_role;
 
 -- Sets what one use of meter costs: credits per "per" units (default 1),
 -- with an optional unit and label for price lists. A meter outside the
 -- usage meter catalog is refused when the catalog lists any. expected_version
 -- is the rate's updatedAt as the caller read it: a rate changed since is
 -- refused with STALE_WRITE. Service role or platform staff with credits.grant.
-create or replace function "better_supabase"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null, expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_credit_rate" (
+  meter            text,
+  credits          numeric,
+  per              numeric     default 1,
+  unit             text        default null,
+  label            text        default null,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_rate "better_supabase"."credit_rates"%rowtype;
@@ -1049,7 +1306,14 @@ begin
     "unit" = excluded."unit", "label" = excluded."label", "updated_at" = now()
   returning * into v_rate;
   if v_new then
-    perform "better_supabase".emit_event('credit_rate.created', jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"), 'credit-rates/' || v_rate."meter", null, null, 'better-supabase/credits');
+    perform "better_supabase".emit_event(
+    'credit_rate.created',
+    jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"),
+    'credit-rates/' || v_rate."meter",
+    null,
+    null,
+    'better-supabase/credits'
+  );
   perform better_supabase.audit_event(
     event_type => 'credit_rate.created',
     category => 'configuration',
@@ -1059,7 +1323,14 @@ begin
     metadata => jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit")
   );
   else
-    perform "better_supabase".emit_event('credit_rate.updated', jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"), 'credit-rates/' || v_rate."meter", null, null, 'better-supabase/credits');
+    perform "better_supabase".emit_event(
+    'credit_rate.updated',
+    jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"),
+    'credit-rates/' || v_rate."meter",
+    null,
+    null,
+    'better-supabase/credits'
+  );
   perform better_supabase.audit_event(
     event_type => 'credit_rate.updated',
     category => 'configuration',
@@ -1077,17 +1348,25 @@ exception
     raise exception 'a meter is lowercase letters, digits and . _ : -, and a unit or label is short text' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz)
+  to authenticated, service_role;
 
 -- Removes meter from the rate card: its usage costs nothing from then on.
 -- Service role or platform staff with credits.grant.
-create or replace function "better_supabase"."delete_credit_rate"(meter text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_credit_rate" (
+  meter text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_rate "better_supabase"."credit_rates"%rowtype;
@@ -1102,7 +1381,14 @@ begin
   if v_rate."meter" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event('credit_rate.deleted', jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"), 'credit-rates/' || v_rate."meter", null, null, 'better-supabase/credits');
+  perform "better_supabase".emit_event(
+    'credit_rate.deleted',
+    jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"),
+    'credit-rates/' || v_rate."meter",
+    null,
+    null,
+    'better-supabase/credits'
+  );
   perform better_supabase.audit_event(
     event_type => 'credit_rate.deleted',
     category => 'configuration',
@@ -1114,23 +1400,29 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_credit_rate"(text) from public, anon;
-grant execute on function "better_supabase"."delete_credit_rate"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_credit_rate"(text)
+  to authenticated, service_role;
 
 -- The rate card, by meter, with each meter's unit and label. Every signed-in
 -- user may read it.
 create or replace function "better_supabase"."list_credit_rates"()
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('meter', x."meter", 'credits', x."credits"::text, 'per', x."per"::text,
       'unit', coalesce(x."unit", "better_supabase"."usage_meters"() -> x."meter" ->> 'unit'),
       'label', coalesce(x."label", "better_supabase"."usage_meters"() -> x."meter" ->> 'label'), 'updatedAt', x."updated_at") order by x."meter"), '[]'::jsonb) from "better_supabase"."credit_rates" x
 $$;
+
 revoke execute on function "better_supabase"."list_credit_rates"() from public, anon;
+
 grant execute on function "better_supabase"."list_credit_rates"() to authenticated, service_role;
 
 -- Sets the credits plan grants each period (day, week, month, year or
@@ -1139,12 +1431,18 @@ grant execute on function "better_supabase"."list_credit_rates"() to authenticat
 -- expected_version is the allowance's updatedAt as the caller read it: one
 -- changed since is refused with STALE_WRITE. Service role or platform staff
 -- with credits.grant.
-create or replace function "better_supabase"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing', expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_credit_allowance" (
+  tenant           uuid,
+  plan             text,
+  amount           numeric,
+  period           text        default 'billing',
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."credit_allowances"%rowtype;
@@ -1173,7 +1471,14 @@ begin
     insert into "better_supabase"."credit_allowances" ("tenant_id", "plan", "amount", "period")
     values (set_credit_allowance.tenant, set_credit_allowance.plan, set_credit_allowance.amount, coalesce(set_credit_allowance.period, 'billing'))
     returning * into v_row;
-    perform "better_supabase".emit_event('credit_allowance.created', jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"), 'credit-allowances/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/credits');
+    perform "better_supabase".emit_event(
+    'credit_allowance.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"),
+    'credit-allowances/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/credits'
+  );
   perform better_supabase.audit_event(
     event_type => 'credit_allowance.created',
     category => 'configuration',
@@ -1188,7 +1493,14 @@ begin
       "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
-    perform "better_supabase".emit_event('credit_allowance.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"), 'credit-allowances/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/credits');
+    perform "better_supabase".emit_event(
+    'credit_allowance.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"),
+    'credit-allowances/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/credits'
+  );
   perform better_supabase.audit_event(
     event_type => 'credit_allowance.updated',
     category => 'configuration',
@@ -1206,17 +1518,26 @@ exception
     raise exception 'a plan is 1 to 100 characters' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz)
+  to authenticated, service_role;
 
 -- Removes an allowance; grants already made stay until they expire. Service
 -- role or platform staff with credits.grant.
-create or replace function "better_supabase"."delete_credit_allowance"(tenant uuid, plan text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_credit_allowance" (
+  tenant uuid,
+  plan   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."credit_allowances"%rowtype;
@@ -1234,7 +1555,14 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event('credit_allowance.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"), 'credit-allowances/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/credits');
+  perform "better_supabase".emit_event(
+    'credit_allowance.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"),
+    'credit-allowances/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/credits'
+  );
   perform better_supabase.audit_event(
     event_type => 'credit_allowance.deleted',
     category => 'configuration',
@@ -1247,19 +1575,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_credit_allowance"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."delete_credit_allowance"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_credit_allowance"(uuid, text)
+  to authenticated, service_role;
 
 -- The allowances: every plan's and every tenant's, or with tenant set, the
 -- plans' and that tenant's own. Service role or platform staff with
 -- credits.grant.
-create or replace function "better_supabase"."list_credit_allowances"(tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_credit_allowances" (
+  tenant uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('credits.grant'), false))) then
     raise exception 'only the service role or platform staff read credit allowances' using errcode = '42501', hint = 'CREDITS_FORBIDDEN';
@@ -1272,17 +1606,21 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_credit_allowances"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_credit_allowances"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_credit_allowances"(uuid)
+  to authenticated, service_role;
 
 -- Pays for usage in credits: an increase of a usage counter on a meter with
 -- a rate debits what it costs, rounded up, from the tenant's grants.
 create or replace function "better_supabase"."credit_usage_consume"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_delta numeric;
   v_rate "better_supabase"."credit_rates"%rowtype;
@@ -1306,21 +1644,27 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."credit_usage_consume"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credit_usage_consume"()
+  from public, anon, authenticated;
+
 -- No column list: a trigger on a column blocks the usage block from changing that column's type.
 -- The function returns early when the value did not grow.
 
-create trigger "bsb_credit_usage_consume" after insert or update on "better_supabase"."usage_counters"
-  for each row execute function "better_supabase"."credit_usage_consume"();
+create trigger "bsb_credit_usage_consume"
+  after insert or update on "better_supabase"."usage_counters"
+  for each row
+  execute function "better_supabase"."credit_usage_consume"();
 
 -- The credit_grant status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_credit_grant_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -1328,7 +1672,13 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'active>exhausted' then 'exhaust' when 'active>expired' then 'expire' when 'active>revoked' then 'revoke' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'active>exhausted' then 'exhaust'
+        when 'active>expired' then 'expire'
+        when 'active>revoked' then 'revoke'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -1342,17 +1692,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_credit_grant_status"() from public, anon, authenticated;
-create trigger "bsb_credit_grant_status_guard" after update on "better_supabase"."credit_grants"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_credit_grant_status"();
+
+revoke execute
+  on function "better_supabase"."guard_credit_grant_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_credit_grant_status_guard"
+  after update on "better_supabase"."credit_grants"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_credit_grant_status"();
+
 -- Records each credit_grant status change. An import records none.
 create or replace function "better_supabase"."record_credit_grant_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -1360,236 +1717,456 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('credit_grant.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'credit_grant', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'active>exhausted' then 'exhaust' when 'active>expired' then 'expire' when 'active>revoked' then 'revoke' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'credit-grants/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/credits');
+  perform "better_supabase".emit_event(
+    'credit_grant.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'credit_grant',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'active>exhausted' then 'exhaust'
+        when 'active>expired' then 'expire'
+        when 'active>revoked' then 'revoke'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'credit-grants/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/credits'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'credit_grant', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_credit_grant_status"() from public, anon, authenticated;
-create trigger "bsb_credit_grant_status_record" after update on "better_supabase"."credit_grants"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_credit_grant_status"();
+
+revoke execute
+  on function "better_supabase"."record_credit_grant_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_credit_grant_status_record"
+  after update on "better_supabase"."credit_grants"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_credit_grant_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."credit_accounts" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."credit_accounts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('credits.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."credit_accounts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."credit_accounts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."credit_accounts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."credit_accounts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."credit_accounts" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."credit_grants" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('credits.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."credit_grants" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."credit_grants" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."credit_grants" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."credit_transactions" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('credits.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."credit_transactions" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."credit_transactions" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."credit_transactions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."credit_accounts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."credit_accounts"
+create policy bsb_tenant_scope_select on "better_supabase"."credit_grants"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('credits.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."credit_grants"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."credit_grants"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."credit_grants"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."credit_transactions"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('credits.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."credit_transactions"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."credit_transactions"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."credit_transactions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."credit_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."credit_rates"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."credit_rates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."credit_allowances"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."credit_allowances"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.credit_grants deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_grant","event_prefix":"credit_grant"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.credit_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_account","event_prefix":"credit_account"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.credit_transactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_transaction","event_prefix":"credit_transaction"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.credit_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_rate","event_prefix":"credit_rate"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.credit_allowances deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_allowance","event_prefix":"credit_allowance"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.credit_grants deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_grant","event_prefix":"credit_grant"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.credit_accounts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_account","event_prefix":"credit_account"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.credit_transactions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_transaction","event_prefix":"credit_transaction"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.credit_rates deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_rate","event_prefix":"credit_rate"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.credit_allowances deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_allowance","event_prefix":"credit_allowance"}');
 
 -- blocks.credits.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."credit_balance"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."credit_balance"($1) $$;
+create or replace function "api"."credit_balance" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."credit_balance"($1) $$;
+
 revoke execute on function "api"."credit_balance"(uuid) from public, anon;
+
 grant execute on function "api"."credit_balance"(uuid) to authenticated, service_role;
 
-create or replace function "api"."estimate_credits"(tenant uuid, actions jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."estimate_credits"($1, $2) $$;
+create or replace function "api"."estimate_credits" (
+  tenant  uuid,
+  actions jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."estimate_credits"($1, $2) $$;
+
 revoke execute on function "api"."estimate_credits"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."estimate_credits"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."spend_credits"(tenant uuid, actions jsonb, idempotency_key text default null, source text default null, metadata jsonb default null, actor uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."spend_credits"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."spend_credits"(uuid, jsonb, text, text, jsonb, uuid) from public, anon;
-grant execute on function "api"."spend_credits"(uuid, jsonb, text, text, jsonb, uuid) to authenticated, service_role;
+create or replace function "api"."spend_credits" (
+  tenant          uuid,
+  actions         jsonb,
+  idempotency_key text  default null,
+  source          text  default null,
+  metadata        jsonb default null,
+  actor           uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."spend_credits"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."grant_credits"(tenant uuid, item jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."grant_credits"($1, $2) $$;
+revoke execute
+  on function "api"."spend_credits"(uuid, jsonb, text, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."spend_credits"(uuid, jsonb, text, text, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."grant_credits" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."grant_credits"($1, $2) $$;
+
 revoke execute on function "api"."grant_credits"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."grant_credits"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."adjust_credits"(tenant uuid, amount numeric, reason text, request_key text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."adjust_credits"($1, $2, $3, $4) $$;
-revoke execute on function "api"."adjust_credits"(uuid, numeric, text, text) from public, anon;
-grant execute on function "api"."adjust_credits"(uuid, numeric, text, text) to authenticated, service_role;
+create or replace function "api"."adjust_credits" (
+  tenant      uuid,
+  amount      numeric,
+  reason      text,
+  request_key text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."adjust_credits"($1, $2, $3, $4) $$;
 
-create or replace function "api"."revoke_credit_grant"(grant_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_credit_grant"($1, $2) $$;
+revoke execute on function "api"."adjust_credits"(uuid, numeric, text, text) from public, anon;
+
+grant execute
+  on function "api"."adjust_credits"(uuid, numeric, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."revoke_credit_grant" (
+  grant_id uuid,
+  reason   text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_credit_grant"($1, $2) $$;
+
 revoke execute on function "api"."revoke_credit_grant"(uuid, text) from public, anon;
+
 grant execute on function "api"."revoke_credit_grant"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."expire_credits"(max_rows integer default 500)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."expire_credits"($1) $$;
+create or replace function "api"."expire_credits" (
+  max_rows integer default 500
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."expire_credits"($1) $$;
+
 revoke execute on function "api"."expire_credits"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."expire_credits"(integer) to service_role;
 
-create or replace function "api"."list_credit_grants"(tenant uuid, include_closed boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_credit_grants"($1, $2) $$;
+create or replace function "api"."list_credit_grants" (
+  tenant         uuid,
+  include_closed boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_credit_grants"($1, $2) $$;
+
 revoke execute on function "api"."list_credit_grants"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."list_credit_grants"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."list_credit_transactions"(tenant uuid, max_rows integer default 50, before timestamptz default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_credit_transactions"($1, $2, $3) $$;
-revoke execute on function "api"."list_credit_transactions"(uuid, integer, timestamptz) from public, anon;
-grant execute on function "api"."list_credit_transactions"(uuid, integer, timestamptz) to authenticated, service_role;
+create or replace function "api"."list_credit_transactions" (
+  tenant   uuid,
+  max_rows integer     default 50,
+  before   timestamptz default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_credit_transactions"($1, $2, $3) $$;
 
-create or replace function "api"."set_credit_threshold"(tenant uuid, threshold numeric, expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_credit_threshold"($1, $2, $3) $$;
-revoke execute on function "api"."set_credit_threshold"(uuid, numeric, timestamptz) from public, anon;
-grant execute on function "api"."set_credit_threshold"(uuid, numeric, timestamptz) to authenticated, service_role;
+revoke execute
+  on function "api"."list_credit_transactions"(uuid, integer, timestamptz)
+  from public, anon;
 
-create or replace function "api"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null, expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_credit_rate"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) from public, anon;
-grant execute on function "api"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) to authenticated, service_role;
+grant execute
+  on function "api"."list_credit_transactions"(uuid, integer, timestamptz)
+  to authenticated, service_role;
 
-create or replace function "api"."delete_credit_rate"(meter text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_credit_rate"($1) $$;
+create or replace function "api"."set_credit_threshold" (
+  tenant           uuid,
+  threshold        numeric,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_credit_threshold"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."set_credit_threshold"(uuid, numeric, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."set_credit_threshold"(uuid, numeric, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."set_credit_rate" (
+  meter            text,
+  credits          numeric,
+  per              numeric     default 1,
+  unit             text        default null,
+  label            text        default null,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_credit_rate"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_credit_rate" (
+  meter text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_credit_rate"($1) $$;
+
 revoke execute on function "api"."delete_credit_rate"(text) from public, anon;
+
 grant execute on function "api"."delete_credit_rate"(text) to authenticated, service_role;
 
 create or replace function "api"."list_credit_rates"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_credit_rates"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_credit_rates"() $$;
+
 revoke execute on function "api"."list_credit_rates"() from public, anon;
+
 grant execute on function "api"."list_credit_rates"() to authenticated, service_role;
 
-create or replace function "api"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing', expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_credit_allowance"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) from public, anon;
-grant execute on function "api"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) to authenticated, service_role;
+create or replace function "api"."set_credit_allowance" (
+  tenant           uuid,
+  plan             text,
+  amount           numeric,
+  period           text        default 'billing',
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_credit_allowance"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."delete_credit_allowance"(tenant uuid, plan text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_credit_allowance"($1, $2) $$;
+revoke execute
+  on function "api"."set_credit_allowance"(uuid, text, numeric, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."set_credit_allowance"(uuid, text, numeric, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_credit_allowance" (
+  tenant uuid,
+  plan   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_credit_allowance"($1, $2) $$;
+
 revoke execute on function "api"."delete_credit_allowance"(uuid, text) from public, anon;
+
 grant execute on function "api"."delete_credit_allowance"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_credit_allowances"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_credit_allowances"($1) $$;
+create or replace function "api"."list_credit_allowances" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_credit_allowances"($1) $$;
+
 revoke execute on function "api"."list_credit_allowances"(uuid) from public, anon;
+
 grant execute on function "api"."list_credit_allowances"(uuid) to authenticated, service_role;

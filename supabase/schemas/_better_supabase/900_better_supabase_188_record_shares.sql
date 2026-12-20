@@ -1,6 +1,6 @@
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:ce4fd2a5970f6a1c20d584a3d5ee33d870e4ffabf4b191de664ed198e34036eb
+-- @bsb-hash sha256:f4cfd0c89b40e842e0ac4fd0ac9495759758bd55220d8292486a37cde20594c6
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,34 +12,46 @@
 -- memberships, and the generated tenant-scope policies (restrictive) apply to
 -- the shares table and to every table that opts in.
 create table "better_supabase"."record_shares" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null constraint bsb_record_shares_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "subject_id" text not null constraint bsb_record_shares_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200),
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "level" text not null default 'read' constraint bsb_record_shares_level_check check ("level" in ('read', 'write')),
-  "granted_by" uuid,
-  "expires_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null constraint bsb_record_shares_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "subject_id"   text        not null constraint bsb_record_shares_subject_id_check
+    check (length("subject_id") >= 1 and length("subject_id") <= 200),
+  "user_id"      uuid        not null references auth.users (id) on delete cascade,
+  "level"        text        not null default 'read' constraint bsb_record_shares_level_check
+    check ("level" in ('read', 'write')),
+  "granted_by"   uuid,
+  "expires_at"   timestamptz,
+  "created_at"   timestamptz not null default now(),
   unique ("tenant_id", "subject_type", "subject_id", "user_id")
 );
-create index "record_shares_user_idx" on "better_supabase"."record_shares" ("user_id", "subject_type", "tenant_id");
-alter table "better_supabase"."record_shares" enable row level security;
+
+create index "record_shares_user_idx"
+  on "better_supabase"."record_shares" ("user_id", "subject_type", "tenant_id");
+
+alter table "better_supabase"."record_shares"
+  enable row level security;
+
 revoke all on "better_supabase"."record_shares" from public, anon, authenticated;
+
 grant select on "better_supabase"."record_shares" to authenticated;
+
 grant all on "better_supabase"."record_shares" to service_role;
+
 create policy bsb_record_shares_read on "better_supabase"."record_shares"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
 
 -- The share's tenant must be the record's tenant and the grantee a member of
 -- it, whoever writes the row (a share can't be made across organizations).
 create or replace function "better_supabase"."record_share_guard"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if (case new."subject_type"
       when 'work_item' then 'tasks.share'
@@ -127,20 +139,28 @@ begin
   return new;
 end;
 $$;
-create trigger "bsb_record_shares_guard" before insert or update of "tenant_id", "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
-  for each row execute function "better_supabase"."record_share_guard"();
+
+create trigger "bsb_record_shares_guard"
+  before insert or update of "tenant_id",
+    "subject_type", "subject_id", "user_id" on "better_supabase"."record_shares"
+  for each row
+  execute function "better_supabase"."record_share_guard"();
+
 revoke execute on function "better_supabase"."record_share_guard"() from public, anon, authenticated;
 
 -- The ids of one record type the caller holds a live share on, at level read
 -- (any share) or write (write shares). Only organizations the caller still
 -- belongs to count. Policies read it through an InitPlan.
-create or replace function "better_supabase"."shared_record_ids"(subject_type text, level text default 'read')
-returns setof text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."shared_record_ids" (
+  subject_type text,
+  level        text default 'read'
+)
+  returns setof text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."subject_id"
   from "better_supabase"."record_shares" x
   where x."user_id" = (select auth.uid())
@@ -149,18 +169,27 @@ as $$
     and (shared_record_ids.level = 'read' or x."level" = 'write')
     and x."tenant_id" = any(array(select better_supabase.member_organization_ids()))
 $$;
+
 revoke execute on function "better_supabase"."shared_record_ids"(text, text) from public, anon;
-grant execute on function "better_supabase"."shared_record_ids"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."shared_record_ids"(text, text)
+  to authenticated, service_role;
 
 -- Whether the caller holds a live share of at least level on one record of
 -- tenant, for function bodies that check a write.
-create or replace function "better_supabase"."record_shared"(tenant text, subject_type text, subject_id text, level text default 'read')
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_shared" (
+  tenant       text,
+  subject_type text,
+  subject_id   text,
+  level        text default 'read'
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."record_shares" x
     where x."user_id" = (select auth.uid())
@@ -172,18 +201,31 @@ as $$
       and x."tenant_id" = any(array(select better_supabase.member_organization_ids()))
   )
 $$;
-revoke execute on function "better_supabase"."record_shared"(text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."record_shared"(text, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_shared"(text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_shared"(text, text, text, text)
+  to authenticated, service_role;
 
 -- Gives a member of the organization read or write on one record. Needs the
 -- record type's share permission. Sharing the record again replaces the level
 -- and the expiry. A write share changes the record but never deletes it.
-create or replace function "better_supabase"."share_record"(tenant uuid, subject_type text, subject_id text, grantee uuid, level text default 'read', expires_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."share_record" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  grantee      uuid,
+  level        text        default 'read',
+  expires_at   timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_key text := (case share_record.subject_type
@@ -229,7 +271,14 @@ begin
     "granted_by" = excluded."granted_by",
     "expires_at" = excluded."expires_at"
   returning * into v_row;
-  perform "better_supabase".emit_event('record_share.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'level', v_row."level", 'expiresAt', v_row."expires_at"), 'record-shares/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/record-shares');
+  perform "better_supabase".emit_event(
+    'record_share.created',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'level', v_row."level", 'expiresAt', v_row."expires_at"),
+    'record-shares/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/record-shares'
+  );
   perform better_supabase.audit_event(
     event_type => 'record_share.created',
     category => 'access',
@@ -242,17 +291,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'level', v_row."level", 'grantedBy', v_row."granted_by", 'expiresAt', v_row."expires_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."share_record"(uuid, text, text, uuid, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."share_record"(uuid, text, text, uuid, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."share_record"(uuid, text, text, uuid, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."share_record"(uuid, text, text, uuid, text, timestamptz)
+  to authenticated, service_role;
 
 -- Takes a share back. Needs the record type's share permission, or being the
 -- member who granted it.
-create or replace function "better_supabase"."revoke_record_share"(share_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_record_share" (
+  share_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."record_shares"%rowtype;
@@ -269,7 +326,14 @@ begin
     return false;
   end if;
   delete from "better_supabase"."record_shares" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('record_share.revoked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'level', v_row."level", 'expiresAt', v_row."expires_at"), 'record-shares/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/record-shares');
+  perform "better_supabase".emit_event(
+    'record_share.revoked',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'level', v_row."level", 'expiresAt', v_row."expires_at"),
+    'record-shares/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/record-shares'
+  );
   perform better_supabase.audit_event(
     event_type => 'record_share.revoked',
     category => 'access',
@@ -282,18 +346,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_record_share"(uuid) from public, anon;
-grant execute on function "better_supabase"."revoke_record_share"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."revoke_record_share"(uuid)
+  to authenticated, service_role;
 
 -- The shares on one record, expired ones included, for its sharing panel.
 -- Needs the record type's share permission.
-create or replace function "better_supabase"."list_record_shares"(subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_record_shares" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_key text := (case list_record_shares.subject_type
@@ -385,18 +456,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_record_shares"(text, text) from public, anon;
-grant execute on function "better_supabase"."list_record_shares"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_record_shares"(text, text)
+  to authenticated, service_role;
 
 -- The records of one type the caller holds a live share on, with the level,
 -- for a "shared with me" list.
-create or replace function "better_supabase"."list_shared_with_me"(subject_type text default null)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_shared_with_me" (
+  subject_type text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id"::text, 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'userId', x."user_id", 'level', x."level", 'grantedBy', x."granted_by", 'expiresAt', x."expires_at", 'createdAt', x."created_at") order by x."created_at", x."id"), '[]'::jsonb)
   from "better_supabase"."record_shares" x
   where x."user_id" = (select auth.uid())
@@ -404,26 +481,42 @@ as $$
     and (x."expires_at" is null or x."expires_at" > now())
     and x."tenant_id" = any(array(select better_supabase.member_organization_ids()))
 $$;
+
 revoke execute on function "better_supabase"."list_shared_with_me"(text) from public, anon;
-grant execute on function "better_supabase"."list_shared_with_me"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_shared_with_me"(text)
+  to authenticated, service_role;
 
 -- The opted-in tables: a live share adds read, and a write share update.
 -- Delete stays with the table's own policies, and the tenant policy on the
 -- shares table keeps the rows inside the caller's organizations.
 
 create policy bsb_record_shares_write on "better_supabase"."work_items"
-  for update to authenticated
-  using (("id" = any(array(select better_supabase.try_column_type(r, null::uuid) from "better_supabase"."shared_record_ids"('work_item', 'write') r))) and (select better_supabase.actor_may_write()))
-  with check (("id" = any(array(select better_supabase.try_column_type(r, null::uuid) from "better_supabase"."shared_record_ids"('work_item', 'write') r))) and (select better_supabase.actor_may_write()));
+  for update
+  to authenticated
+  using
+    (("id" = any(array(select better_supabase.try_column_type(r, null::uuid) from
+    "better_supabase"."shared_record_ids"('work_item', 'write') r))) and
+    (select better_supabase.actor_may_write()))
+  with
+    check
+    (("id" = any(array(select better_supabase.try_column_type(r, null::uuid) from
+    "better_supabase"."shared_record_ids"('work_item', 'write') r))) and
+    (select better_supabase.actor_may_write()));
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."record_shares_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_shares_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -435,90 +528,154 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."record_shares_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."record_shares_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."record_shares_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."record_shares_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."record_shares" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."record_shares"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."record_shares" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."record_shares"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."record_shares" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."record_shares"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."record_shares" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."record_shares"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.record_shares deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"record_share","event_prefix":"record_share"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.record_shares deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"record_share","event_prefix":"record_share"}');
 
 -- blocks.record-shares.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."shared_record_ids"(subject_type text, level text default 'read')
-returns setof text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."shared_record_ids"($1, $2) $$;
+create or replace function "api"."shared_record_ids" (
+  subject_type text,
+  level        text default 'read'
+)
+  returns setof text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."shared_record_ids"($1, $2) $$;
+
 revoke execute on function "api"."shared_record_ids"(text, text) from public, anon;
+
 grant execute on function "api"."shared_record_ids"(text, text) to authenticated, service_role;
 
-create or replace function "api"."record_shared"(tenant text, subject_type text, subject_id text, level text default 'read')
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_shared"($1, $2, $3, $4) $$;
+create or replace function "api"."record_shared" (
+  tenant       text,
+  subject_type text,
+  subject_id   text,
+  level        text default 'read'
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_shared"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."record_shared"(text, text, text, text) from public, anon;
-grant execute on function "api"."record_shared"(text, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."share_record"(tenant uuid, subject_type text, subject_id text, grantee uuid, level text default 'read', expires_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."share_record"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."share_record"(uuid, text, text, uuid, text, timestamptz) from public, anon;
-grant execute on function "api"."share_record"(uuid, text, text, uuid, text, timestamptz) to authenticated, service_role;
+grant execute
+  on function "api"."record_shared"(text, text, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."revoke_record_share"(share_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_record_share"($1) $$;
+create or replace function "api"."share_record" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  grantee      uuid,
+  level        text        default 'read',
+  expires_at   timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."share_record"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."share_record"(uuid, text, text, uuid, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."share_record"(uuid, text, text, uuid, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."revoke_record_share" (
+  share_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_record_share"($1) $$;
+
 revoke execute on function "api"."revoke_record_share"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_record_share"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_record_shares"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_record_shares"($1, $2) $$;
+create or replace function "api"."list_record_shares" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_record_shares"($1, $2) $$;
+
 revoke execute on function "api"."list_record_shares"(text, text) from public, anon;
+
 grant execute on function "api"."list_record_shares"(text, text) to authenticated, service_role;
 
-create or replace function "api"."list_shared_with_me"(subject_type text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_shared_with_me"($1) $$;
+create or replace function "api"."list_shared_with_me" (
+  subject_type text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_shared_with_me"($1) $$;
+
 revoke execute on function "api"."list_shared_with_me"(text) from public, anon;
+
 grant execute on function "api"."list_shared_with_me"(text) to authenticated, service_role;

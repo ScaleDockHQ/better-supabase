@@ -1141,7 +1141,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:383d512f1f159a119c69e35133214fa0d61f160a1a8b606976cb5d189247a4a9
+-- @bsb-hash sha256:26d8e83f078a54694b6ae3cc0fb38104f2c083a11b1671224465a6feab3abb99
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1513,7 +1513,14 @@ begin
     select * into v_row from "better_supabase"."tax_codes" x where x."id" = v_row."id";
   end if;
   if v_created then
-    perform "better_supabase".emit_event('tax_code.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'type', v_row."type", 'legalEntityId', v_row."legal_entity_id"), 'tax-codes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/tax');
+    perform "better_supabase".emit_event(
+    'tax_code.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'type', v_row."type", 'legalEntityId', v_row."legal_entity_id"),
+    'tax-codes/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/tax'
+  );
   perform better_supabase.audit_event(
     event_type => 'tax_code.created',
     category => 'billing',
@@ -1525,7 +1532,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'type', v_row."type", 'legalEntityId', v_row."legal_entity_id")
   );
   else
-    perform "better_supabase".emit_event('tax_code.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'type', v_row."type", 'legalEntityId', v_row."legal_entity_id"), 'tax-codes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/tax');
+    perform "better_supabase".emit_event(
+    'tax_code.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'type', v_row."type", 'legalEntityId', v_row."legal_entity_id"),
+    'tax-codes/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/tax'
+  );
   perform better_supabase.audit_event(
     event_type => 'tax_code.updated',
     category => 'billing',
@@ -1983,7 +1997,14 @@ begin
     and s.vat is not null and upper(s.vat) ~ '^[A-Z]{2}[A-Z0-9 .-]{2,18}$'
   group by 3, 4, 5
   having count(*) > 0;
-  perform "better_supabase".emit_event('tax_return.prepared', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'period', v_row."period", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'legalEntityId', v_row."legal_entity_id", 'netTax', v_row."boxes" ->> 'netTax', 'currency', v_row."currency"), 'tax-returns/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/tax');
+  perform "better_supabase".emit_event(
+    'tax_return.prepared',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'period', v_row."period", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'legalEntityId', v_row."legal_entity_id", 'netTax', v_row."boxes" ->> 'netTax', 'currency', v_row."currency"),
+    'tax-returns/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/tax'
+  );
   perform better_supabase.audit_event(
     event_type => 'tax_return.prepared',
     category => 'billing',

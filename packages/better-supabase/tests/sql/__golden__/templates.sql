@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:2571338891ddbaf329a992449dddd8dd7a7260d392f0ce1ecde2e70019b42261
+-- @bsb-hash sha256:d6c7e47dfce4d65047d6cd51a17369c1f2b60b21e0db1665c4867fa1e4374b5c
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -265,10 +265,66 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'language' then (x."language")::text when 'scope' then (x."scope")::text end) as v
       from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -284,10 +340,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -329,10 +441,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -369,12 +537,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -409,10 +639,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -449,12 +735,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -489,10 +837,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -529,12 +933,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -569,10 +1035,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -609,12 +1131,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -627,10 +1211,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1379,7 +2019,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:42885e3b762331d9030656a53d3c006d3f53ee594f3412c560acb13e19800106
+-- @bsb-hash sha256:ddfa067db03a230cb63e3fe0eeca07f3a0cd6cda5206adcd57830a4088ef9923
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1700,10 +2340,66 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'language' then (x."language")::text when 'scope' then (x."scope")::text end) as v
       from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1719,10 +2415,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1764,10 +2516,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1804,12 +2612,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1844,10 +2714,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1884,12 +2810,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1924,10 +2912,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1964,12 +3008,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2004,10 +3110,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -2044,12 +3206,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2062,10 +3286,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2306,7 +3586,14 @@ begin
     raise exception 'This template has no draft to publish' using errcode = 'P0002', hint = 'TEMPLATE_NO_DRAFT';
   end if;
   update "better_supabase"."templates" x set "updated_at" = now() where x."id" = publish_template_version.template_id;
-  perform "better_supabase".emit_event('template.published', jsonb_build_object('organizationId', v_tpl."tenant_id", 'id', v_tpl."id", 'versionId', v_row."id", 'version', v_row."version", 'type', v_tpl."type"), 'templates/' || v_tpl."id"::text, (v_tpl."tenant_id")::text, null, 'better-supabase/templates');
+  perform "better_supabase".emit_event(
+    'template.published',
+    jsonb_build_object('organizationId', v_tpl."tenant_id", 'id', v_tpl."id", 'versionId', v_row."id", 'version', v_row."version", 'type', v_tpl."type"),
+    'templates/' || v_tpl."id"::text,
+    (v_tpl."tenant_id")::text,
+    null,
+    'better-supabase/templates'
+  );
   perform better_supabase.audit_event(
     event_type => 'template.published',
     category => 'configuration',
@@ -2508,7 +3795,14 @@ begin
       )
       returning * into v_version;
       v_count := v_count + 1;
-      perform "better_supabase".emit_event('template.published', jsonb_build_object('organizationId', null, 'id', v_row."id", 'versionId', v_version."id", 'version', v_version."version", 'type', v_row."type"), 'templates/' || v_row."id"::text, null, null, 'better-supabase/templates');
+      perform "better_supabase".emit_event(
+    'template.published',
+    jsonb_build_object('organizationId', null, 'id', v_row."id", 'versionId', v_version."id", 'version', v_version."version", 'type', v_row."type"),
+    'templates/' || v_row."id"::text,
+    null,
+    null,
+    'better-supabase/templates'
+  );
     end if;
   end loop;
   return v_count;
@@ -2645,7 +3939,14 @@ begin
   values (v_tpl."id", record_template_application.version_id, record_template_application.tenant,
     record_template_application.subject_type, record_template_application.subject_id, (select auth.uid()))
   returning * into v_row;
-  perform "better_supabase".emit_event('template.applied', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'templateId', v_row."template_id", 'versionId', v_row."version_id"), 'template-applications/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/templates');
+  perform "better_supabase".emit_event(
+    'template.applied',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'id', v_row."id", 'templateId', v_row."template_id", 'versionId', v_row."version_id"),
+    'template-applications/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/templates'
+  );
   perform better_supabase.audit_event(
     event_type => 'template.applied',
     category => 'data',
@@ -3339,7 +4640,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:b23893eb38c20475d9cc1c96f4cb68653f14990b1521d6dcfc0abe26e7b02dc6
+-- @bsb-hash sha256:65124e85076ed44e6bc246d4d873bef8c960b7f168c31477121777fadb07c3d6
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3608,10 +4909,66 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'language' then (x."language")::text when 'scope' then (x."scope")::text end) as v
       from "app_private"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3627,10 +4984,66 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3672,10 +5085,66 @@ begin
     from (
       select * from "app_private"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -3712,12 +5181,74 @@ begin
     from (
       select * from "app_private"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3752,10 +5283,66 @@ begin
     from (
       select * from "app_private"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -3792,12 +5379,74 @@ begin
     from (
       select * from "app_private"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3832,10 +5481,66 @@ begin
     from (
       select * from "app_private"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3872,12 +5577,74 @@ begin
     from (
       select * from "app_private"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3912,10 +5679,66 @@ begin
     from (
       select * from "app_private"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -3952,12 +5775,74 @@ begin
     from (
       select * from "app_private"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3970,10 +5855,66 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4722,7 +6663,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:b3341daea0a1cb83b32748af8ebc9d79f40edcf0695b1fdfb8d8eea55d823e30
+-- @bsb-hash sha256:b481a7077f1551c1566c65e115588b7ba42c2865e9a5adcd768f7d42a7a88e7f
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4986,10 +6927,66 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'language' then (x."language")::text when 'scope' then (x."scope")::text end) as v
       from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5005,10 +7002,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5050,10 +7103,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -5090,12 +7199,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5130,10 +7301,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -5170,12 +7397,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5210,10 +7499,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5250,12 +7595,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5290,10 +7697,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -5330,12 +7793,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5348,10 +7873,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6264,7 +8845,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:52bb6c170b8312b44838dcf99bd1cf082b70c7b0e02a36d659c27f412607d447
+-- @bsb-hash sha256:b52078069f888430b39adb6a77372e205ea1757e695956ea2f824e9a6ba9b280
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6523,10 +9104,66 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'language' then (x."language")::text when 'scope' then (x."scope"::text)::text end) as v
       from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or x."scope"::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -6542,10 +9179,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or x."scope"::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6587,10 +9280,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or x."scope"::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -6627,12 +9376,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or x."scope"::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6667,10 +9478,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or x."scope"::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -6707,12 +9574,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or x."scope"::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6747,10 +9676,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or x."scope"::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -6787,12 +9772,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or x."scope"::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6827,10 +9874,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or x."scope"::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -6867,12 +9970,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or x."scope"::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6885,10 +10050,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."tenant_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or x."scope"::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7637,7 +10858,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:0f2e2a4d9479980e5e574270af08de1d1bc085c2fadf0d6d2e0624f613c6b05d
+-- @bsb-hash sha256:a777115fefe8fc5e179562d5612ebc3510523c30890fc5df44b509370ecd014e
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7901,10 +11122,66 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'language' then (x."language")::text when 'scope' then (x."scope")::text end) as v
       from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."org_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -7920,10 +11197,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."org_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7965,10 +11298,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."org_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -8005,12 +11394,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."org_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8045,10 +11496,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."org_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -8085,12 +11592,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."org_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8125,10 +11694,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."org_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -8165,12 +11790,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."org_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8205,10 +11892,66 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."org_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -8245,12 +11988,74 @@ begin
     from (
       select * from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."org_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8263,10 +12068,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."templates" x
       where (x."scope" = 'system' or x."org_id" = page_templates.tenant)
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'language' is not null
+        and jsonb_typeof(v_filters -> 'language') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'language') = 'array'
+          and jsonb_array_length(v_filters -> 'language') = 0
+        )
+      )
+      or (x."language")::text = any((case
+        when jsonb_typeof(v_filters -> 'language') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'language'))
+        else array[v_filters ->> 'language']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;

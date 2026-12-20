@@ -1,6 +1,6 @@
 -- better-supabase module: jsonb-schemas
 -- @bsb-block jsonb-schemas@1 managed
--- @bsb-hash sha256:ed17455f775eeb7c03c2b7905f4480557193a22bd32c72605d4225a850c1ac9b
+-- @bsb-hash sha256:164bf2cb2f7ea56039ddd6fe66b7535f3751dc3bc423c1e31b65b5303a6b2a16
 -- pg_jsonschema check constraints for jsonb columns with a `schema` in the `json` config, so the database enforces the same shape as the types. A trigger reports what failed through jsonschema_validation_errors, which the client maps to a validation error.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,10 +12,10 @@ create extension if not exists pg_jsonschema with schema extensions;
 -- a JSON array in DETAIL and the hint JSON_SCHEMA_INVALID. A SQL null passes,
 -- as it does for the check.
 create or replace function better_supabase.check_json_schema()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   row_data jsonb := to_jsonb(new);
   value jsonb;

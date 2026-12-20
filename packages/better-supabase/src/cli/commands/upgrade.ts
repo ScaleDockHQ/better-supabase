@@ -8,6 +8,10 @@ import type { Paint } from "../style.ts";
 import { defineCliCommand } from "../core/command.ts";
 import { commandMeta } from "../core/manifest.ts";
 import { SQL_ARGS } from "../sql/args.ts";
+import {
+  parseSqlLayoutFlag,
+  runLayoutConversion,
+} from "../sql/layout-convert.ts";
 import { dataMigration } from "../sql/migrations.ts";
 import { renderStats } from "../sql/render-cache.ts";
 import { syncModules } from "../sql/sync.ts";
@@ -26,6 +30,7 @@ const UPGRADE_ARGS = {
   force: SQL_ARGS.force,
   preserve: SQL_ARGS.preserve,
   "no-cache": SQL_ARGS["no-cache"],
+  layout: SQL_ARGS.layout,
 } as const;
 
 /**
@@ -40,6 +45,15 @@ export async function runUpgrade(
   paint: Paint = plain,
   now: Now = () => new Date(),
 ): Promise<CommandResult> {
+  if (args.layout !== undefined) {
+    return runLayoutConversion(
+      config,
+      parseSqlLayoutFlag(args.layout),
+      args,
+      paint,
+    );
+  }
+
   const before = renderStats.modules;
   const upgraded = await upgrade(config, args, paint, now);
 

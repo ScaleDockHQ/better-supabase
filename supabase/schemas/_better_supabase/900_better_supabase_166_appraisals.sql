@@ -1,6 +1,6 @@
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:a182bd603f58ce6d226ad365be87bbb9c87f2378e77cea425179b6a52845bc52
+-- @bsb-hash sha256:87e4a143850bcccbf47b42926b1fcafd52dd7f8b5632a5e4803bf6688567bed1
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,105 +12,155 @@
 -- program when you name one.
 
 create table "better_supabase"."appraisal_cycles" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_appraisal_cycles_name_check check (length("name") >= 1 and length("name") <= 200),
-  "starts_on" date not null,
-  "ends_on" date not null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "name"       text        not null constraint bsb_appraisal_cycles_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "starts_on"  date        not null,
+  "ends_on"    date        not null,
   -- The key of the enrollment program the cycle's appraisals follow, when set.
   "program" text,
-  "status" text not null default 'draft' constraint bsb_appraisal_cycles_status_check check ("status" in ('draft', 'open', 'closed')),
+  "status"     text        not null default 'draft' constraint bsb_appraisal_cycles_status_check
+    check ("status" in ('draft', 'open', 'closed')),
   -- Who learns which peer wrote a review: everyone who sees it (none), anyone
   -- but the appraised person (subject), or only the reviewer (all).
-  "anonymity" text not null default 'subject' constraint bsb_appraisal_cycles_anonymity_check check ("anonymity" in ('none', 'subject', 'all')),
+  "anonymity" text not null default 'subject' constraint bsb_appraisal_cycles_anonymity_check
+    check ("anonymity" in ('none', 'subject', 'all')),
   -- Whether the appraised person reads the manager and peer reviews once the
   -- appraisal is signed off.
   "share_feedback" boolean not null default false,
-  "opened_at" timestamptz,
-  "closed_at" timestamptz,
+  "opened_at"  timestamptz,
+  "closed_at"  timestamptz,
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
   unique ("tenant_id", "id"),
   constraint bsb_appraisal_cycles_check check ("ends_on" >= "starts_on")
 );
-create index "appraisal_cycles_tenant_idx" on "better_supabase"."appraisal_cycles" ("tenant_id", "starts_on" desc);
-alter table "better_supabase"."appraisal_cycles" enable row level security;
+
+create index "appraisal_cycles_tenant_idx"
+  on "better_supabase"."appraisal_cycles" ("tenant_id", "starts_on" desc);
+
+alter table "better_supabase"."appraisal_cycles"
+  enable row level security;
+
 revoke all on "better_supabase"."appraisal_cycles" from public, anon, authenticated;
+
 grant select on "better_supabase"."appraisal_cycles" to authenticated;
+
 grant all on "better_supabase"."appraisal_cycles" to service_role;
+
 create policy bsb_appraisal_cycles_read on "better_supabase"."appraisal_cycles"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "better_supabase"."appraisals" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "cycle_id" uuid not null,
-  "appraisee_id" uuid not null,
-  "manager_id" uuid,
-  "status" text not null default 'pending' constraint bsb_appraisals_status_check check ("status" in ('pending', 'reviewed', 'calibrated', 'awaiting_signoff', 'signed_off')),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "cycle_id"      uuid        not null,
+  "appraisee_id"  uuid        not null,
+  "manager_id"    uuid,
+  "status"        text        not null default 'pending' constraint bsb_appraisals_status_check
+    check ("status" in ('pending', 'reviewed', 'calibrated', 'awaiting_signoff', 'signed_off')),
   -- The average of the submitted reviews.
-  "rating" numeric(3, 2) constraint bsb_appraisals_rating_check check ("rating" is null or "rating" >= 1 and "rating" <= 5),
+  "rating" numeric(3, 2) constraint bsb_appraisals_rating_check
+    check ("rating" is null or "rating" >= 1 and "rating" <= 5),
   -- The rating a calibration session set, when it moved.
-  "calibrated_rating" smallint constraint bsb_appraisals_calibrated_rating_check check ("calibrated_rating" is null or "calibrated_rating" >= 1 and "calibrated_rating" <= 5),
+  "calibrated_rating" smallint constraint bsb_appraisals_calibrated_rating_check
+    check ("calibrated_rating" is null or "calibrated_rating" >= 1 and "calibrated_rating" <= 5),
   -- Calibrated competency ratings by competency key, when a session moved them.
-  "calibrated_competencies" jsonb not null default '{}'::jsonb constraint bsb_appraisals_calibrated_competencies_check check (jsonb_typeof("calibrated_competencies") = 'object'),
+  "calibrated_competencies" jsonb not null default '{}'::jsonb
+    constraint bsb_appraisals_calibrated_competencies_check
+    check (jsonb_typeof("calibrated_competencies") = 'object'),
   -- The approvals request that signs the appraisal off.
   "approval_id" uuid,
   "signed_off_at" timestamptz,
   "signed_off_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   unique ("tenant_id", "id"),
   unique ("cycle_id", "appraisee_id"),
-  foreign key ("tenant_id", "cycle_id") references "better_supabase"."appraisal_cycles" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "cycle_id")
+    references "better_supabase"."appraisal_cycles" ("tenant_id", "id") on delete cascade,
   constraint bsb_appraisals_check check (("status" = 'signed_off') = ("signed_off_at" is not null))
 );
-create index "appraisals_list_idx" on "better_supabase"."appraisals" ("tenant_id", "created_at" desc, "id");
-create index "appraisals_cycle_idx" on "better_supabase"."appraisals" ("tenant_id", "cycle_id", "status");
-create index "appraisals_subject_idx" on "better_supabase"."appraisals" ("tenant_id", "appraisee_id");
-create index "appraisals_approval_idx" on "better_supabase"."appraisals" ("approval_id") where "approval_id" is not null;
-alter table "better_supabase"."appraisals" enable row level security;
+
+create index "appraisals_list_idx"
+  on "better_supabase"."appraisals" ("tenant_id", "created_at" desc, "id");
+
+create index "appraisals_cycle_idx"
+  on "better_supabase"."appraisals" ("tenant_id", "cycle_id", "status");
+
+create index "appraisals_subject_idx"
+  on "better_supabase"."appraisals" ("tenant_id", "appraisee_id");
+
+create index "appraisals_approval_idx" on "better_supabase"."appraisals" ("approval_id")
+  where "approval_id" is not null;
+
+alter table "better_supabase"."appraisals"
+  enable row level security;
+
 revoke all on "better_supabase"."appraisals" from public, anon, authenticated;
+
 grant select on "better_supabase"."appraisals" to authenticated;
+
 grant all on "better_supabase"."appraisals" to service_role;
+
 create policy bsb_appraisals_read on "better_supabase"."appraisals"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "better_supabase"."appraisal_reviews" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "appraisal_id" uuid not null,
-  "reviewer_id" uuid not null,
-  "kind" text not null constraint bsb_appraisal_reviews_kind_check check ("kind" in ('self', 'peer', 'manager')),
-  "rating" smallint constraint bsb_appraisal_reviews_rating_check check ("rating" is null or "rating" >= 1 and "rating" <= 5),
-  "comments" text constraint bsb_appraisal_reviews_comments_check check ("comments" is null or length("comments") <= 10000),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "appraisal_id" uuid        not null,
+  "reviewer_id"  uuid        not null,
+  "kind"         text        not null constraint bsb_appraisal_reviews_kind_check
+    check ("kind" in ('self', 'peer', 'manager')),
+  "rating"       smallint    constraint bsb_appraisal_reviews_rating_check
+    check ("rating" is null or "rating" >= 1 and "rating" <= 5),
+  "comments"     text        constraint bsb_appraisal_reviews_comments_check
+    check ("comments" is null or length("comments") <= 10000),
   -- The forms submission with the longer answers, when the review uses a form.
   "submission_id" uuid,
   "submitted_at" timestamptz,
   unique ("tenant_id", "id"),
   unique ("appraisal_id", "reviewer_id", "kind"),
-  foreign key ("tenant_id", "appraisal_id") references "better_supabase"."appraisals" ("tenant_id", "id") on delete cascade,
-  constraint bsb_appraisal_reviews_check check (("submitted_at" is not null) = ("rating" is not null))
+  foreign key ("tenant_id", "appraisal_id")
+    references "better_supabase"."appraisals" ("tenant_id", "id") on delete cascade,
+  constraint bsb_appraisal_reviews_check check (("submitted_at" is not null) = ("rating" is
+    not null))
 );
-create index "appraisal_reviews_parent_idx" on "better_supabase"."appraisal_reviews" ("tenant_id", "appraisal_id");
-create index "appraisal_reviews_reviewer_idx" on "better_supabase"."appraisal_reviews" ("tenant_id", "reviewer_id") where "submitted_at" is null;
-alter table "better_supabase"."appraisal_reviews" enable row level security;
+
+create index "appraisal_reviews_parent_idx"
+  on "better_supabase"."appraisal_reviews" ("tenant_id", "appraisal_id");
+
+create index "appraisal_reviews_reviewer_idx"
+  on "better_supabase"."appraisal_reviews" ("tenant_id", "reviewer_id")
+  where "submitted_at" is null;
+
+alter table "better_supabase"."appraisal_reviews"
+  enable row level security;
+
 revoke all on "better_supabase"."appraisal_reviews" from public, anon, authenticated;
+
 grant select on "better_supabase"."appraisal_reviews" to authenticated;
+
 grant all on "better_supabase"."appraisal_reviews" to service_role;
 
 -- Whether the caller must not learn who wrote a review: a peer review in a
 -- cycle that hides peer reviewers, unless the caller wrote it. Read policies use
 -- it, so it is granted to signed-in users.
-create or replace function "better_supabase"."appraisal_review_hidden"(review_id uuid)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."appraisal_review_hidden" (
+  review_id uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_review "better_supabase"."appraisal_reviews";
@@ -133,110 +183,173 @@ begin
   end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."appraisal_review_hidden"(uuid) from public, anon;
-grant execute on function "better_supabase"."appraisal_review_hidden"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."appraisal_review_hidden"(uuid)
+  to authenticated, service_role;
 
 create policy bsb_appraisal_reviews_read on "better_supabase"."appraisal_reviews"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"));
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and
+    not "better_supabase"."appraisal_review_hidden"("id"));
 
 create table "better_supabase"."appraisal_calibrations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "appraisal_id" uuid not null,
-  "from_rating" numeric(3, 2),
-  "to_rating" smallint not null constraint bsb_appraisal_calibrations_to_rating_check check ("to_rating" >= 1 and "to_rating" <= 5),
+  "id"            uuid          primary key default gen_random_uuid(),
+  "tenant_id"     uuid          not null,
+  "appraisal_id"  uuid          not null,
+  "from_rating"   numeric(3, 2),
+  "to_rating"     smallint      not null constraint bsb_appraisal_calibrations_to_rating_check
+    check ("to_rating" >= 1 and "to_rating" <= 5),
   -- The competency ratings the session set, by competency key.
-  "competency_ratings" jsonb not null default '{}'::jsonb constraint bsb_appraisal_calibrations_competency_ratings_check check (jsonb_typeof("competency_ratings") = 'object'),
-  "reason" text not null constraint bsb_appraisal_calibrations_reason_check check (length("reason") >= 1 and length("reason") <= 2000),
+  "competency_ratings" jsonb not null default '{}'::jsonb
+    constraint bsb_appraisal_calibrations_competency_ratings_check
+    check (jsonb_typeof("competency_ratings") = 'object'),
+  "reason"        text          not null constraint bsb_appraisal_calibrations_reason_check
+    check (length("reason") >= 1 and length("reason") <= 2000),
   "calibrated_by" uuid,
-  "calibrated_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "appraisal_id") references "better_supabase"."appraisals" ("tenant_id", "id") on delete cascade
+  "calibrated_at" timestamptz   not null default now(),
+  foreign key ("tenant_id", "appraisal_id")
+    references "better_supabase"."appraisals" ("tenant_id", "id") on delete cascade
 );
-create index "appraisal_calibrations_parent_idx" on "better_supabase"."appraisal_calibrations" ("tenant_id", "appraisal_id", "calibrated_at");
-create index "appraisal_calibrations_parent_lookup_idx" on "better_supabase"."appraisal_calibrations" ("appraisal_id", "calibrated_at");
-alter table "better_supabase"."appraisal_calibrations" enable row level security;
+
+create index "appraisal_calibrations_parent_idx"
+  on "better_supabase"."appraisal_calibrations" ("tenant_id", "appraisal_id", "calibrated_at");
+
+create index "appraisal_calibrations_parent_lookup_idx"
+  on "better_supabase"."appraisal_calibrations" ("appraisal_id", "calibrated_at");
+
+alter table "better_supabase"."appraisal_calibrations"
+  enable row level security;
+
 revoke all on "better_supabase"."appraisal_calibrations" from public, anon, authenticated;
+
 grant select on "better_supabase"."appraisal_calibrations" to authenticated;
+
 grant all on "better_supabase"."appraisal_calibrations" to service_role;
+
 create policy bsb_appraisal_calibrations_read on "better_supabase"."appraisal_calibrations"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- The competencies of a cycle's rubric. Their weights weigh the ratings when
 -- the appraisal's rating is computed, and they don't change once the cycle is
 -- open.
 create table "better_supabase"."appraisal_competencies" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "cycle_id" uuid not null,
-  "key" text not null constraint bsb_appraisal_competencies_key_check check ("key" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "name" text not null constraint bsb_appraisal_competencies_name_check check (length("name") >= 1 and length("name") <= 200),
-  "weight" numeric(6, 2) not null default 1 constraint bsb_appraisal_competencies_weight_check check ("weight" > 0 and "weight" <= 1000),
-  "position" integer not null default 0,
+  "id"        uuid          primary key default gen_random_uuid(),
+  "tenant_id" uuid          not null,
+  "cycle_id"  uuid          not null,
+  "key"       text          not null constraint bsb_appraisal_competencies_key_check
+    check ("key" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "name"      text          not null constraint bsb_appraisal_competencies_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "weight"    numeric(6, 2) not null default 1 constraint bsb_appraisal_competencies_weight_check
+    check ("weight" > 0 and "weight" <= 1000),
+  "position"  integer       not null default 0,
   unique ("tenant_id", "id"),
   unique ("cycle_id", "key"),
-  foreign key ("tenant_id", "cycle_id") references "better_supabase"."appraisal_cycles" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "cycle_id")
+    references "better_supabase"."appraisal_cycles" ("tenant_id", "id") on delete cascade
 );
-create index "appraisal_competencies_parent_idx" on "better_supabase"."appraisal_competencies" ("tenant_id", "cycle_id", "position");
-alter table "better_supabase"."appraisal_competencies" enable row level security;
+
+create index "appraisal_competencies_parent_idx"
+  on "better_supabase"."appraisal_competencies" ("tenant_id", "cycle_id", "position");
+
+alter table "better_supabase"."appraisal_competencies"
+  enable row level security;
+
 revoke all on "better_supabase"."appraisal_competencies" from public, anon, authenticated;
+
 grant select on "better_supabase"."appraisal_competencies" to authenticated;
+
 grant all on "better_supabase"."appraisal_competencies" to service_role;
+
 create policy bsb_appraisal_competencies_read on "better_supabase"."appraisal_competencies"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- One review's rating of one competency. A row is as hidden as its review.
 create table "better_supabase"."appraisal_review_ratings" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "review_id" uuid not null,
-  "competency_id" uuid not null,
-  "rating" smallint not null constraint bsb_appraisal_review_ratings_rating_check check ("rating" >= 1 and "rating" <= 5),
-  "comment" text constraint bsb_appraisal_review_ratings_comment_check check ("comment" is null or length("comment") <= 2000),
+  "id"            uuid     primary key default gen_random_uuid(),
+  "tenant_id"     uuid     not null,
+  "review_id"     uuid     not null,
+  "competency_id" uuid     not null,
+  "rating"        smallint not null constraint bsb_appraisal_review_ratings_rating_check
+    check ("rating" >= 1 and "rating" <= 5),
+  "comment"       text     constraint bsb_appraisal_review_ratings_comment_check
+    check ("comment" is null or length("comment") <= 2000),
   unique ("review_id", "competency_id"),
-  foreign key ("tenant_id", "review_id") references "better_supabase"."appraisal_reviews" ("tenant_id", "id") on delete cascade,
-  foreign key ("tenant_id", "competency_id") references "better_supabase"."appraisal_competencies" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "review_id")
+    references "better_supabase"."appraisal_reviews" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "competency_id")
+    references "better_supabase"."appraisal_competencies" ("tenant_id", "id") on delete cascade
 );
-create index "appraisal_review_ratings_parent_idx" on "better_supabase"."appraisal_review_ratings" ("tenant_id", "review_id");
-create index "appraisal_review_ratings_competency_idx" on "better_supabase"."appraisal_review_ratings" ("tenant_id", "competency_id");
-alter table "better_supabase"."appraisal_review_ratings" enable row level security;
+
+create index "appraisal_review_ratings_parent_idx"
+  on "better_supabase"."appraisal_review_ratings" ("tenant_id", "review_id");
+
+create index "appraisal_review_ratings_competency_idx"
+  on "better_supabase"."appraisal_review_ratings" ("tenant_id", "competency_id");
+
+alter table "better_supabase"."appraisal_review_ratings"
+  enable row level security;
+
 revoke all on "better_supabase"."appraisal_review_ratings" from public, anon, authenticated;
+
 grant select on "better_supabase"."appraisal_review_ratings" to authenticated;
+
 grant all on "better_supabase"."appraisal_review_ratings" to service_role;
+
 create policy bsb_appraisal_review_ratings_read on "better_supabase"."appraisal_review_ratings"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"));
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and
+    not "better_supabase"."appraisal_review_hidden"("review_id"));
 
 -- The goals an appraisal looks back on. goal_id points at the goals block's
 -- goals or at a table of your own, so there is no foreign key.
 create table "better_supabase"."appraisal_goals" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"           uuid primary key default gen_random_uuid(),
+  "tenant_id"    uuid not null,
   "appraisal_id" uuid not null,
-  "goal_id" uuid not null,
+  "goal_id"      uuid not null,
   unique ("appraisal_id", "goal_id"),
-  foreign key ("tenant_id", "appraisal_id") references "better_supabase"."appraisals" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "appraisal_id")
+    references "better_supabase"."appraisals" ("tenant_id", "id") on delete cascade
 );
-create index "appraisal_goals_parent_idx" on "better_supabase"."appraisal_goals" ("tenant_id", "appraisal_id");
-alter table "better_supabase"."appraisal_goals" enable row level security;
-revoke all on "better_supabase"."appraisal_goals" from public, anon, authenticated;
-grant select on "better_supabase"."appraisal_goals" to authenticated;
-grant all on "better_supabase"."appraisal_goals" to service_role;
-create policy bsb_appraisal_goals_read on "better_supabase"."appraisal_goals"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
+create index "appraisal_goals_parent_idx"
+  on "better_supabase"."appraisal_goals" ("tenant_id", "appraisal_id");
+
+alter table "better_supabase"."appraisal_goals"
+  enable row level security;
+
+revoke all on "better_supabase"."appraisal_goals" from public, anon, authenticated;
+
+grant select on "better_supabase"."appraisal_goals" to authenticated;
+
+grant all on "better_supabase"."appraisal_goals" to service_role;
+
+create policy bsb_appraisal_goals_read on "better_supabase"."appraisal_goals"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- Marks a step of the appraisal's enrollment done when its cycle follows a
 -- program that has the step. Not granted to anyone.
-create or replace function "better_supabase"."appraisal_step"(appraisal_id uuid, step text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."appraisal_step" (
+  appraisal_id uuid,
+  step         text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_enrollment uuid;
@@ -253,20 +366,26 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."appraisal_step"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."appraisal_step"(uuid, text)
+  from public, anon, authenticated;
 
 -- The rating of an appraisal from its submitted reviews. A cycle with a rubric
 -- weighs the average rating of each competency by the competency's weight;
 -- overrides is { key: rating } and replaces a competency's average (a
 -- calibration). A cycle without a rubric averages the review ratings. Not
 -- granted to anyone.
-create or replace function "better_supabase"."appraisal_score"(appraisal_id uuid, overrides jsonb default '{}')
-returns numeric
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."appraisal_score" (
+  appraisal_id uuid,
+  overrides    jsonb default '{}'
+)
+  returns numeric
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select case
     when exists (select 1 from "better_supabase"."appraisal_competencies" w join "better_supabase"."appraisals" p on p."cycle_id" = w."cycle_id" where p."id" = appraisal_score.appraisal_id) then (
       select round(sum(w."weight" * coalesce((appraisal_score.overrides ->> w."key")::numeric, m.average))
@@ -287,16 +406,22 @@ as $$
     )
   end
 $$;
-revoke execute on function "better_supabase"."appraisal_score"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."appraisal_score"(uuid, jsonb)
+  from public, anon, authenticated;
 
 -- Replaces the competencies of a cycle with the items of a json array
 -- [{ key, name, weight }]. Not granted to anyone.
-create or replace function "better_supabase"."appraisal_write_competencies"(cycle_id uuid, items jsonb)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."appraisal_write_competencies" (
+  cycle_id uuid,
+  items    jsonb
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_cycle "better_supabase"."appraisal_cycles";
@@ -342,17 +467,23 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."appraisal_write_competencies"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."appraisal_write_competencies"(uuid, jsonb)
+  from public, anon, authenticated;
 
 -- Replaces the rubric of a draft cycle. competencies is [{ key, name, weight }]
 -- with weights above 0 (default 1). The rubric stays fixed once the cycle is
 -- open. Needs appraisals.manage.
-create or replace function "better_supabase"."set_appraisal_competencies"(cycle_id uuid, competencies jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_appraisal_competencies" (
+  cycle_id     uuid,
+  competencies jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_cycle "better_supabase"."appraisal_cycles";
@@ -377,20 +508,29 @@ begin
   return jsonb_build_object('id', v_cycle."id", 'organizationId', v_cycle."tenant_id", 'name', v_cycle."name", 'startsOn', v_cycle."starts_on", 'endsOn', v_cycle."ends_on", 'program', v_cycle."program", 'status', v_cycle."status", 'anonymity', v_cycle."anonymity", 'shareFeedback', v_cycle."share_feedback", 'openedAt', v_cycle."opened_at", 'closedAt', v_cycle."closed_at", 'createdAt', v_cycle."created_at", 'competencies', coalesce((select jsonb_agg(jsonb_build_object('key', w."key", 'name', w."name", 'weight', w."weight") order by w."position") from "better_supabase"."appraisal_competencies" w where w."cycle_id" = v_cycle."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."set_appraisal_competencies"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_appraisal_competencies"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_appraisal_competencies"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_appraisal_competencies"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The appraisal as json. all_reviews false keeps only the caller's own
 -- reviews, plus everyone's submitted manager and peer reviews for the appraised
 -- person once a cycle that shares feedback is signed off. A peer reviewer
 -- stays unset where the cycle hides peer reviewers. Not granted to anyone.
-create or replace function "better_supabase"."appraisal_json"(appraisal_id uuid, all_reviews boolean)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."appraisal_json" (
+  appraisal_id uuid,
+  all_reviews  boolean
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'cycleId', x."cycle_id",
     'subjectUserId', x."appraisee_id", 'managerId', x."manager_id", 'status', x."status",
     'rating', x."rating"::text, 'calibratedRating', x."calibrated_rating", 'approvalId', x."approval_id",
@@ -436,7 +576,10 @@ as $$
     ), '[]'::jsonb))
   from "better_supabase"."appraisals" x where x."id" = appraisal_json.appraisal_id
 $$;
-revoke execute on function "better_supabase"."appraisal_json"(uuid, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."appraisal_json"(uuid, boolean)
+  from public, anon, authenticated;
 
 -- Creates a draft review cycle. input is { name, startsOn, endsOn, program,
 -- anonymity, shareFeedback, competencies }. anonymity is none, subject (default)
@@ -446,12 +589,15 @@ revoke execute on function "better_supabase"."appraisal_json"(uuid, boolean) fro
 -- program is the key of an enrollment program whose steps may be named
 -- self_review, peer_review, manager_review, calibration and sign_off; the
 -- appraisals of the cycle are enrolled in it. Needs appraisals.manage.
-create or replace function "better_supabase"."create_appraisal_cycle"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_appraisal_cycle" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."appraisal_cycles";
@@ -510,7 +656,14 @@ begin
   values (create_appraisal_cycle.tenant, v_name, v_starts, v_ends, v_program, v_anonymity, v_share, auth.uid())
   returning * into v_row;
   perform "better_supabase"."appraisal_write_competencies"(v_row."id", create_appraisal_cycle.input -> 'competencies');
-  perform "better_supabase".emit_event('appraisal_cycle.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"), 'appraisal-cycles/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/appraisals');
+  perform "better_supabase".emit_event(
+    'appraisal_cycle.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"),
+    'appraisal-cycles/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/appraisals'
+  );
   perform better_supabase.audit_event(
     event_type => 'appraisal_cycle.created',
     category => 'data',
@@ -532,20 +685,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'program', v_row."program", 'status', v_row."status", 'anonymity', v_row."anonymity", 'shareFeedback', v_row."share_feedback", 'openedAt', v_row."opened_at", 'closedAt', v_row."closed_at", 'createdAt', v_row."created_at", 'competencies', coalesce((select jsonb_agg(jsonb_build_object('key', w."key", 'name', w."name", 'weight', w."weight") order by w."position") from "better_supabase"."appraisal_competencies" w where w."cycle_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_appraisal_cycle"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_appraisal_cycle"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_appraisal_cycle"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Opens a cycle and creates the appraisals it names. assignments is
 -- [{ subjectUserId, managerId, peerIds: [] }]: each person gets a self review,
 -- a manager review when managerId is set and one review per peer. A person who
 -- already has an appraisal in the cycle keeps it. Calling it again on an open
 -- cycle adds people. Needs appraisals.manage.
-create or replace function "better_supabase"."open_appraisal_cycle"(cycle_id uuid, assignments jsonb default '[]')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_appraisal_cycle" (
+  cycle_id    uuid,
+  assignments jsonb default '[]'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_cycle "better_supabase"."appraisal_cycles";
@@ -622,7 +782,14 @@ begin
         perform "better_supabase"."enrollment_ensure"(v_cycle."tenant_id", v_cycle."program", v_version, v_steps,
           'appraisal', v_appraisal."id"::text, auth.uid());
       end if;
-      perform "better_supabase".emit_event('appraisal.created', jsonb_build_object('organizationId', v_appraisal."tenant_id", 'id', v_appraisal."id", 'cycleId', v_appraisal."cycle_id", 'subjectUserId', v_appraisal."appraisee_id", 'status', v_appraisal."status"), 'appraisals/' || v_appraisal."id"::text, (v_appraisal."tenant_id")::text, null, 'better-supabase/appraisals');
+      perform "better_supabase".emit_event(
+    'appraisal.created',
+    jsonb_build_object('organizationId', v_appraisal."tenant_id", 'id', v_appraisal."id", 'cycleId', v_appraisal."cycle_id", 'subjectUserId', v_appraisal."appraisee_id", 'status', v_appraisal."status"),
+    'appraisals/' || v_appraisal."id"::text,
+    (v_appraisal."tenant_id")::text,
+    null,
+    'better-supabase/appraisals'
+  );
   perform better_supabase.audit_event(
     event_type => 'appraisal.created',
     category => 'data',
@@ -639,7 +806,14 @@ begin
   where x."id" = v_cycle."id"
   returning * into v_cycle;
   if v_made > 0 or v_cycle."opened_at" = now() then
-    perform "better_supabase".emit_event('appraisal_cycle.opened', jsonb_build_object('organizationId', v_cycle."tenant_id", 'id', v_cycle."id", 'name', v_cycle."name", 'status', v_cycle."status"), 'appraisal-cycles/' || v_cycle."id"::text, (v_cycle."tenant_id")::text, null, 'better-supabase/appraisals');
+    perform "better_supabase".emit_event(
+    'appraisal_cycle.opened',
+    jsonb_build_object('organizationId', v_cycle."tenant_id", 'id', v_cycle."id", 'name', v_cycle."name", 'status', v_cycle."status"),
+    'appraisal-cycles/' || v_cycle."id"::text,
+    (v_cycle."tenant_id")::text,
+    null,
+    'better-supabase/appraisals'
+  );
   perform better_supabase.audit_event(
     event_type => 'appraisal_cycle.opened',
     category => 'data',
@@ -654,17 +828,23 @@ begin
   return jsonb_build_object('id', v_cycle."id", 'organizationId', v_cycle."tenant_id", 'name', v_cycle."name", 'startsOn', v_cycle."starts_on", 'endsOn', v_cycle."ends_on", 'program', v_cycle."program", 'status', v_cycle."status", 'anonymity', v_cycle."anonymity", 'shareFeedback', v_cycle."share_feedback", 'openedAt', v_cycle."opened_at", 'closedAt', v_cycle."closed_at", 'createdAt', v_cycle."created_at", 'competencies', coalesce((select jsonb_agg(jsonb_build_object('key', w."key", 'name', w."name", 'weight', w."weight") order by w."position") from "better_supabase"."appraisal_competencies" w where w."cycle_id" = v_cycle."id"), '[]'::jsonb)) || jsonb_build_object('appraisalsCreated', v_made);
 end;
 $$;
+
 revoke execute on function "better_supabase"."open_appraisal_cycle"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."open_appraisal_cycle"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."open_appraisal_cycle"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Closes a cycle once every appraisal in it is signed off. Needs
 -- appraisals.manage.
-create or replace function "better_supabase"."close_appraisal_cycle"(cycle_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_appraisal_cycle" (
+  cycle_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_cycle "better_supabase"."appraisal_cycles";
@@ -691,7 +871,14 @@ begin
   update "better_supabase"."appraisal_cycles" x set "status" = 'closed', "closed_at" = now()
   where x."id" = v_cycle."id"
   returning * into v_cycle;
-  perform "better_supabase".emit_event('appraisal_cycle.closed', jsonb_build_object('organizationId', v_cycle."tenant_id", 'id', v_cycle."id", 'name', v_cycle."name", 'status', v_cycle."status"), 'appraisal-cycles/' || v_cycle."id"::text, (v_cycle."tenant_id")::text, null, 'better-supabase/appraisals');
+  perform "better_supabase".emit_event(
+    'appraisal_cycle.closed',
+    jsonb_build_object('organizationId', v_cycle."tenant_id", 'id', v_cycle."id", 'name', v_cycle."name", 'status', v_cycle."status"),
+    'appraisal-cycles/' || v_cycle."id"::text,
+    (v_cycle."tenant_id")::text,
+    null,
+    'better-supabase/appraisals'
+  );
   perform better_supabase.audit_event(
     event_type => 'appraisal_cycle.closed',
     category => 'data',
@@ -705,17 +892,23 @@ begin
   return jsonb_build_object('id', v_cycle."id", 'organizationId', v_cycle."tenant_id", 'name', v_cycle."name", 'startsOn', v_cycle."starts_on", 'endsOn', v_cycle."ends_on", 'program', v_cycle."program", 'status', v_cycle."status", 'anonymity', v_cycle."anonymity", 'shareFeedback', v_cycle."share_feedback", 'openedAt', v_cycle."opened_at", 'closedAt', v_cycle."closed_at", 'createdAt', v_cycle."created_at", 'competencies', coalesce((select jsonb_agg(jsonb_build_object('key', w."key", 'name', w."name", 'weight', w."weight") order by w."position") from "better_supabase"."appraisal_competencies" w where w."cycle_id" = v_cycle."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_appraisal_cycle"(uuid) from public, anon;
-grant execute on function "better_supabase"."close_appraisal_cycle"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."close_appraisal_cycle"(uuid)
+  to authenticated, service_role;
 
 -- The cycles of an organization, newest first. Needs appraisals.read.
-create or replace function "better_supabase"."list_appraisal_cycles"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_appraisal_cycles" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_appraisal_cycles.tenant is not null and coalesce(better_supabase.can('tenant', list_appraisal_cycles.tenant, 'appraisals.read'), false))) then
@@ -727,8 +920,12 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_appraisal_cycles"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_appraisal_cycles"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_appraisal_cycles"(uuid)
+  to authenticated, service_role;
 
 -- Submits a review the caller was assigned. input is { rating: 1 to 5,
 -- comments, submissionId } where submissionId is the forms submission that
@@ -739,12 +936,15 @@ grant execute on function "better_supabase"."list_appraisal_cycles"(uuid) to aut
 -- appraisal is reviewed and its rating is the average, or the weighted average
 -- of the competencies. Needs appraisals.review.
 -- @bsb-human-only
-create or replace function "better_supabase"."submit_appraisal_review"(review_id uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."submit_appraisal_review" (
+  review_id uuid,
+  input     jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_review "better_supabase"."appraisal_reviews";
@@ -857,7 +1057,14 @@ begin
     where x."id" = v_review."id"
     returning * into v_review;
   end if;
-  perform "better_supabase".emit_event('appraisal_review.submitted', jsonb_build_object('organizationId', v_review."tenant_id", 'id', v_review."id", 'appraisalId', v_review."appraisal_id", 'reviewerId', case when v_review."kind" = 'peer' and (select y."anonymity" from "better_supabase"."appraisal_cycles" y join "better_supabase"."appraisals" p on p."cycle_id" = y."id" where p."id" = v_review."appraisal_id") <> 'none' then null else v_review."reviewer_id" end, 'kind', v_review."kind", 'rating', v_review."rating"), 'appraisals/' || v_review."appraisal_id"::text, (v_review."tenant_id")::text, null, 'better-supabase/appraisals');
+  perform "better_supabase".emit_event(
+    'appraisal_review.submitted',
+    jsonb_build_object('organizationId', v_review."tenant_id", 'id', v_review."id", 'appraisalId', v_review."appraisal_id", 'reviewerId', case when v_review."kind" = 'peer' and (select y."anonymity" from "better_supabase"."appraisal_cycles" y join "better_supabase"."appraisals" p on p."cycle_id" = y."id" where p."id" = v_review."appraisal_id") <> 'none' then null else v_review."reviewer_id" end, 'kind', v_review."kind", 'rating', v_review."rating"),
+    'appraisals/' || v_review."appraisal_id"::text,
+    (v_review."tenant_id")::text,
+    null,
+    'better-supabase/appraisals'
+  );
   perform better_supabase.audit_event(
     event_type => 'appraisal_review.submitted',
     category => 'data',
@@ -884,19 +1091,29 @@ begin
   return "better_supabase"."appraisal_json"(v_row."id", (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))));
 end;
 $$;
-revoke execute on function "better_supabase"."submit_appraisal_review"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."submit_appraisal_review"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."submit_appraisal_review"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."submit_appraisal_review"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Moves the rating of a reviewed appraisal in a calibration session and keeps
 -- the reason and the previous value. Needs appraisals.manage and an open
 -- cycle.
 -- @bsb-human-only
-create or replace function "better_supabase"."calibrate_appraisal"(appraisal_id uuid, rating integer, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."calibrate_appraisal" (
+  appraisal_id uuid,
+  rating       integer,
+  reason       text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."appraisals";
@@ -936,7 +1153,14 @@ begin
   set "calibrated_rating" = calibrate_appraisal.rating, "status" = 'calibrated', "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('appraisal.calibrated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', v_row."calibrated_rating"), 'appraisals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/appraisals');
+  perform "better_supabase".emit_event(
+    'appraisal.calibrated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', v_row."calibrated_rating"),
+    'appraisals/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/appraisals'
+  );
   perform better_supabase.audit_event(
     event_type => 'appraisal.calibrated',
     category => 'data',
@@ -950,8 +1174,14 @@ begin
   return "better_supabase"."appraisal_json"(v_row."id", true);
 end;
 $$;
-revoke execute on function "better_supabase"."calibrate_appraisal"(uuid, integer, text) from public, anon;
-grant execute on function "better_supabase"."calibrate_appraisal"(uuid, integer, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."calibrate_appraisal"(uuid, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."calibrate_appraisal"(uuid, integer, text)
+  to authenticated, service_role;
 
 -- Moves the competency ratings of a reviewed appraisal in a calibration
 -- session. competencies is { key: 1 to 5 } for the competencies that move; the
@@ -959,12 +1189,16 @@ grant execute on function "better_supabase"."calibrate_appraisal"(uuid, integer,
 -- rating of the result, and the reason and previous value stay. Needs
 -- appraisals.manage, an open cycle and a cycle with a rubric.
 -- @bsb-human-only
-create or replace function "better_supabase"."calibrate_appraisal_competencies"(appraisal_id uuid, competencies jsonb, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."calibrate_appraisal_competencies" (
+  appraisal_id uuid,
+  competencies jsonb,
+  reason       text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."appraisals";
@@ -1020,7 +1254,14 @@ begin
     "status" = 'calibrated', "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('appraisal.calibrated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', v_row."calibrated_rating"), 'appraisals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/appraisals');
+  perform "better_supabase".emit_event(
+    'appraisal.calibrated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', v_row."calibrated_rating"),
+    'appraisals/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/appraisals'
+  );
   perform better_supabase.audit_event(
     event_type => 'appraisal.calibrated',
     category => 'data',
@@ -1034,17 +1275,26 @@ begin
   return "better_supabase"."appraisal_json"(v_row."id", true);
 end;
 $$;
-revoke execute on function "better_supabase"."calibrate_appraisal_competencies"(uuid, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."calibrate_appraisal_competencies"(uuid, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."calibrate_appraisal_competencies"(uuid, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."calibrate_appraisal_competencies"(uuid, jsonb, text)
+  to authenticated, service_role;
 
 -- Replaces the goals an appraisal looks back on with goal ids from the goals
 -- block (or your own table). Needs appraisals.manage.
-create or replace function "better_supabase"."set_appraisal_goals"(appraisal_id uuid, goal_ids uuid[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_appraisal_goals" (
+  appraisal_id uuid,
+  goal_ids     uuid[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."appraisals";
@@ -1074,19 +1324,25 @@ begin
   return "better_supabase"."appraisal_json"(v_row."id", true);
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_appraisal_goals"(uuid, uuid[]) from public, anon;
-grant execute on function "better_supabase"."set_appraisal_goals"(uuid, uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_appraisal_goals"(uuid, uuid[])
+  to authenticated, service_role;
 
 -- One appraisal with its reviews, calibrations and goals. Its subject, its
 -- reviewers and readers of appraisals see it; only readers see everyone's
 -- reviews and the calibrations.
-create or replace function "better_supabase"."get_appraisal"(appraisal_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_appraisal" (
+  appraisal_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."appraisals";
@@ -1099,20 +1355,25 @@ begin
   return "better_supabase"."appraisal_json"(v_row."id", (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'appraisals.read'), false))));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_appraisal"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_appraisal"(uuid) to authenticated, service_role;
 
 -- Appraisals of an organization. filters is { cycleId, status, subjectUserId
 -- (each a value or a list of them), mine: true, sort, direction, facet, count,
 -- limit, after, paged, total, totalCap } (ADR 0749). Readers see all of
 -- them; everyone else sees the ones they are the subject or a reviewer of.
-create or replace function "better_supabase"."list_appraisals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_appraisals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_appraisals.filters, '{}'::jsonb);
@@ -1142,9 +1403,51 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'cycleId' is not null
+        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'cycleId') = 'array'
+          and jsonb_array_length(v_filters -> 'cycleId') = 0
+        )
+      )
+      or x."cycle_id" = any((case
+        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
+        else array[v_filters ->> 'cycleId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectUserId' is not null
+        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
+        )
+      )
+      or x."appraisee_id" = any((case
+        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
+        else array[v_filters ->> 'subjectUserId']
+      end)::uuid[])
+    )
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
@@ -1161,9 +1464,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'cycleId' is not null
+        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'cycleId') = 'array'
+          and jsonb_array_length(v_filters -> 'cycleId') = 0
+        )
+      )
+      or x."cycle_id" = any((case
+        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
+        else array[v_filters ->> 'cycleId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectUserId' is not null
+        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
+        )
+      )
+      or x."appraisee_id" = any((case
+        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
+        else array[v_filters ->> 'subjectUserId']
+      end)::uuid[])
+    )
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
@@ -1189,9 +1534,51 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'cycleId' is not null
+        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'cycleId') = 'array'
+          and jsonb_array_length(v_filters -> 'cycleId') = 0
+        )
+      )
+      or x."cycle_id" = any((case
+        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
+        else array[v_filters ->> 'cycleId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectUserId' is not null
+        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
+        )
+      )
+      or x."appraisee_id" = any((case
+        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
+        else array[v_filters ->> 'subjectUserId']
+      end)::uuid[])
+    )
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1212,12 +1599,60 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'cycleId' is not null
+        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'cycleId') = 'array'
+          and jsonb_array_length(v_filters -> 'cycleId') = 0
+        )
+      )
+      or x."cycle_id" = any((case
+        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
+        else array[v_filters ->> 'cycleId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectUserId' is not null
+        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
+        )
+      )
+      or x."appraisee_id" = any((case
+        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
+        else array[v_filters ->> 'subjectUserId']
+      end)::uuid[])
+    )
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1235,9 +1670,51 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'cycleId' is not null
+        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'cycleId') = 'array'
+          and jsonb_array_length(v_filters -> 'cycleId') = 0
+        )
+      )
+      or x."cycle_id" = any((case
+        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
+        else array[v_filters ->> 'cycleId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectUserId' is not null
+        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
+        )
+      )
+      or x."appraisee_id" = any((case
+        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
+        else array[v_filters ->> 'subjectUserId']
+      end)::uuid[])
+    )
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1258,12 +1735,60 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'cycleId' is not null
+        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'cycleId') = 'array'
+          and jsonb_array_length(v_filters -> 'cycleId') = 0
+        )
+      )
+      or x."cycle_id" = any((case
+        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
+        else array[v_filters ->> 'cycleId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectUserId' is not null
+        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
+        )
+      )
+      or x."appraisee_id" = any((case
+        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
+        else array[v_filters ->> 'subjectUserId']
+      end)::uuid[])
+    )
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1281,9 +1806,51 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'cycleId' is not null
+        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'cycleId') = 'array'
+          and jsonb_array_length(v_filters -> 'cycleId') = 0
+        )
+      )
+      or x."cycle_id" = any((case
+        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
+        else array[v_filters ->> 'cycleId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectUserId' is not null
+        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
+        )
+      )
+      or x."appraisee_id" = any((case
+        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
+        else array[v_filters ->> 'subjectUserId']
+      end)::uuid[])
+    )
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
@@ -1304,12 +1871,60 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'cycleId' is not null
+        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'cycleId') = 'array'
+          and jsonb_array_length(v_filters -> 'cycleId') = 0
+        )
+      )
+      or x."cycle_id" = any((case
+        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
+        else array[v_filters ->> 'cycleId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectUserId' is not null
+        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
+        )
+      )
+      or x."appraisee_id" = any((case
+        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
+        else array[v_filters ->> 'subjectUserId']
+      end)::uuid[])
+    )
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
-        and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) <= (v_after ->> 0)::numeric and ((coalesce(x."calibrated_rating"::numeric, x."rating", -1) < (v_after ->> 0)::numeric) or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."calibrated_rating"::numeric, x."rating", -1) <= (v_after ->> 0)::numeric
+          and (
+            (coalesce(x."calibrated_rating"::numeric, x."rating", -1) < (v_after ->> 0)::numeric)
+            or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1322,9 +1937,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'cycleId' is not null
+        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'cycleId') = 'array'
+          and jsonb_array_length(v_filters -> 'cycleId') = 0
+        )
+      )
+      or x."cycle_id" = any((case
+        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
+        else array[v_filters ->> 'cycleId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectUserId' is not null
+        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
+        )
+      )
+      or x."appraisee_id" = any((case
+        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
+        else array[v_filters ->> 'subjectUserId']
+      end)::uuid[])
+    )
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
@@ -1335,17 +1992,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_appraisals"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_appraisals"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_appraisals"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Signs an appraisal off once its approval is final. Approvals calls it; it
 -- isn't granted to anyone.
-create or replace function "better_supabase"."appraisal_approved"(appraisal_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."appraisal_approved" (
+  appraisal_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."appraisals";
@@ -1359,7 +2022,14 @@ begin
   set "status" = 'signed_off', "signed_off_at" = now(), "signed_off_by" = auth.uid(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('appraisal.finalized', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', coalesce(v_row."calibrated_rating"::numeric, v_row."rating")), 'appraisals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/appraisals');
+  perform "better_supabase".emit_event(
+    'appraisal.finalized',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', coalesce(v_row."calibrated_rating"::numeric, v_row."rating")),
+    'appraisals/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/appraisals'
+  );
   perform better_supabase.audit_event(
     event_type => 'appraisal.finalized',
     category => 'data',
@@ -1372,22 +2042,30 @@ begin
   perform "better_supabase"."appraisal_step"(v_row."id", 'sign_off');
 end;
 $$;
-revoke execute on function "better_supabase"."appraisal_approved"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."appraisal_approved"(uuid)
+  from public, anon, authenticated;
 
 -- Sends an appraisal back to where it was when its sign-off is rejected.
 -- Approvals calls it; it isn't granted to anyone.
-create or replace function "better_supabase"."appraisal_rejected"(appraisal_id uuid)
-returns void
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."appraisal_rejected" (
+  appraisal_id uuid
+)
+  returns void
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   update "better_supabase"."appraisals" x
   set "status" = case when x."calibrated_rating" is null then 'reviewed' else 'calibrated' end,
     "approval_id" = null, "updated_at" = now()
   where x."id" = appraisal_rejected.appraisal_id and x."status" = 'awaiting_signoff'
 $$;
-revoke execute on function "better_supabase"."appraisal_rejected"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."appraisal_rejected"(uuid)
+  from public, anon, authenticated;
 
 -- Signs an appraisal off. With the approvals block it files the sign-off as a
 -- request under the organization's policy for appraisal sign_off (default: a
@@ -1395,12 +2073,14 @@ revoke execute on function "better_supabase"."appraisal_rejected"(uuid) from pub
 -- until it is approved. Without approvals, a holder of appraisals.manage
 -- signs it off directly. Needs a reviewed or calibrated appraisal in an open
 -- cycle.
-create or replace function "better_supabase"."sign_off_appraisal"(appraisal_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sign_off_appraisal" (
+  appraisal_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."appraisals";
@@ -1444,259 +2124,479 @@ begin
   return "better_supabase"."appraisal_json"(v_row."id", true);
 end;
 $$;
+
 revoke execute on function "better_supabase"."sign_off_appraisal"(uuid) from public, anon;
-grant execute on function "better_supabase"."sign_off_appraisal"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."sign_off_appraisal"(uuid)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."appraisal_cycles" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."appraisal_cycles"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_cycles" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_cycles"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."appraisal_cycles" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."appraisal_cycles"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_cycles" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."appraisals" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."appraisals" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."appraisals" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."appraisals" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."appraisal_reviews" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_reviews" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."appraisal_calibrations" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_calibrations" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."appraisal_calibrations" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_calibrations" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."appraisal_competencies" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_competencies" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."appraisal_competencies" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_competencies" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_ratings" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."appraisal_review_ratings" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_review_ratings" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."appraisal_goals" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_goals" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."appraisal_goals" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_goals" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_cycles"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."appraisals"
+create policy bsb_tenant_scope_select on "better_supabase"."appraisals"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."appraisals"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."appraisals"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."appraisals"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."appraisal_reviews"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_reviews"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."appraisal_calibrations"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_calibrations"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."appraisal_calibrations"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_calibrations"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."appraisal_competencies"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_competencies"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."appraisal_competencies"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_competencies"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_ratings"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."appraisal_review_ratings"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_review_ratings"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."appraisal_goals"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_goals"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."appraisal_goals"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_goals"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal","event_prefix":"appraisal"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisal_cycles deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_cycle","event_prefix":"appraisal_cycle"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisal_reviews deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_review","event_prefix":"appraisal_review"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisal_calibrations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_calibration","event_prefix":"appraisal_calibration"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisal_goals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_goal","event_prefix":"appraisal_goal"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisal_competencies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_competency","event_prefix":"appraisal_competency"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisal_review_ratings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_review_rating","event_prefix":"appraisal_review_rating"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.appraisals deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal","event_prefix":"appraisal"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.appraisal_cycles deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_cycle","event_prefix":"appraisal_cycle"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.appraisal_reviews deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_review","event_prefix":"appraisal_review"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.appraisal_calibrations deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_calibration","event_prefix":"appraisal_calibration"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.appraisal_goals deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_goal","event_prefix":"appraisal_goal"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.appraisal_competencies deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_competency","event_prefix":"appraisal_competency"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.appraisal_review_ratings deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_review_rating","event_prefix":"appraisal_review_rating"}');
 
 -- blocks.appraisals.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."appraisal_review_hidden"(review_id uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."appraisal_review_hidden"($1) $$;
+create or replace function "api"."appraisal_review_hidden" (
+  review_id uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."appraisal_review_hidden"($1) $$;
+
 revoke execute on function "api"."appraisal_review_hidden"(uuid) from public, anon;
+
 grant execute on function "api"."appraisal_review_hidden"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_appraisal_competencies"(cycle_id uuid, competencies jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_appraisal_competencies"($1, $2) $$;
-revoke execute on function "api"."set_appraisal_competencies"(uuid, jsonb) from public, anon;
-grant execute on function "api"."set_appraisal_competencies"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."set_appraisal_competencies" (
+  cycle_id     uuid,
+  competencies jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_appraisal_competencies"($1, $2) $$;
 
-create or replace function "api"."create_appraisal_cycle"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_appraisal_cycle"($1, $2) $$;
+revoke execute on function "api"."set_appraisal_competencies"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."set_appraisal_competencies"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."create_appraisal_cycle" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_appraisal_cycle"($1, $2) $$;
+
 revoke execute on function "api"."create_appraisal_cycle"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_appraisal_cycle"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."open_appraisal_cycle"(cycle_id uuid, assignments jsonb default '[]')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_appraisal_cycle"($1, $2) $$;
+create or replace function "api"."open_appraisal_cycle" (
+  cycle_id    uuid,
+  assignments jsonb default '[]'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_appraisal_cycle"($1, $2) $$;
+
 revoke execute on function "api"."open_appraisal_cycle"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."open_appraisal_cycle"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."close_appraisal_cycle"(cycle_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_appraisal_cycle"($1) $$;
+create or replace function "api"."close_appraisal_cycle" (
+  cycle_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_appraisal_cycle"($1) $$;
+
 revoke execute on function "api"."close_appraisal_cycle"(uuid) from public, anon;
+
 grant execute on function "api"."close_appraisal_cycle"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_appraisal_cycles"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_appraisal_cycles"($1) $$;
+create or replace function "api"."list_appraisal_cycles" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_appraisal_cycles"($1) $$;
+
 revoke execute on function "api"."list_appraisal_cycles"(uuid) from public, anon;
+
 grant execute on function "api"."list_appraisal_cycles"(uuid) to authenticated, service_role;
 
-create or replace function "api"."submit_appraisal_review"(review_id uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."submit_appraisal_review"($1, $2) $$;
+create or replace function "api"."submit_appraisal_review" (
+  review_id uuid,
+  input     jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."submit_appraisal_review"($1, $2) $$;
+
 revoke execute on function "api"."submit_appraisal_review"(uuid, jsonb) from public, anon;
-grant execute on function "api"."submit_appraisal_review"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."calibrate_appraisal"(appraisal_id uuid, rating integer, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."calibrate_appraisal"($1, $2, $3) $$;
+grant execute
+  on function "api"."submit_appraisal_review"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."calibrate_appraisal" (
+  appraisal_id uuid,
+  rating       integer,
+  reason       text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."calibrate_appraisal"($1, $2, $3) $$;
+
 revoke execute on function "api"."calibrate_appraisal"(uuid, integer, text) from public, anon;
-grant execute on function "api"."calibrate_appraisal"(uuid, integer, text) to authenticated, service_role;
 
-create or replace function "api"."calibrate_appraisal_competencies"(appraisal_id uuid, competencies jsonb, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."calibrate_appraisal_competencies"($1, $2, $3) $$;
-revoke execute on function "api"."calibrate_appraisal_competencies"(uuid, jsonb, text) from public, anon;
-grant execute on function "api"."calibrate_appraisal_competencies"(uuid, jsonb, text) to authenticated, service_role;
+grant execute
+  on function "api"."calibrate_appraisal"(uuid, integer, text)
+  to authenticated, service_role;
 
-create or replace function "api"."set_appraisal_goals"(appraisal_id uuid, goal_ids uuid[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_appraisal_goals"($1, $2) $$;
+create or replace function "api"."calibrate_appraisal_competencies" (
+  appraisal_id uuid,
+  competencies jsonb,
+  reason       text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."calibrate_appraisal_competencies"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."calibrate_appraisal_competencies"(uuid, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "api"."calibrate_appraisal_competencies"(uuid, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."set_appraisal_goals" (
+  appraisal_id uuid,
+  goal_ids     uuid[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_appraisal_goals"($1, $2) $$;
+
 revoke execute on function "api"."set_appraisal_goals"(uuid, uuid[]) from public, anon;
+
 grant execute on function "api"."set_appraisal_goals"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."get_appraisal"(appraisal_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_appraisal"($1) $$;
+create or replace function "api"."get_appraisal" (
+  appraisal_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_appraisal"($1) $$;
+
 revoke execute on function "api"."get_appraisal"(uuid) from public, anon;
+
 grant execute on function "api"."get_appraisal"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_appraisals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_appraisals"($1, $2) $$;
+create or replace function "api"."list_appraisals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_appraisals"($1, $2) $$;
+
 revoke execute on function "api"."list_appraisals"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_appraisals"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."sign_off_appraisal"(appraisal_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sign_off_appraisal"($1) $$;
+create or replace function "api"."sign_off_appraisal" (
+  appraisal_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sign_off_appraisal"($1) $$;
+
 revoke execute on function "api"."sign_off_appraisal"(uuid) from public, anon;
+
 grant execute on function "api"."sign_off_appraisal"(uuid) to authenticated, service_role;

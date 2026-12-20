@@ -1,69 +1,118 @@
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:6eea3675649e46edcbf6f45a6dc51131d2de33548748cacbf2f980cd080751aa
+-- @bsb-hash sha256:fcf894526b38ab67fc8c5c0124bd24a423ad4d8f38d84ae0f6133d3f7079241a
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Calls, emails, meetings, notes and tasks logged on one or more records.
 create table "better_supabase"."activities" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "type" text not null,
-  "title" text not null constraint bsb_activities_title_check check (length("title") >= 1 and length("title") <= 500),
-  "body" text,
-  "outcome" text,
-  "owner_id" uuid,
-  "due_at" timestamptz,
-  "done_at" timestamptz,
-  "archived_at" timestamptz,
-  "duration_seconds" integer constraint bsb_activities_duration_seconds_check check ("duration_seconds" >= 0),
-  "external_ref" text,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "type"             text        not null,
+  "title"            text        not null constraint bsb_activities_title_check
+    check (length("title") >= 1 and length("title") <= 500),
+  "body"             text,
+  "outcome"          text,
+  "owner_id"         uuid,
+  "due_at"           timestamptz,
+  "done_at"          timestamptz,
+  "archived_at"      timestamptz,
+  "duration_seconds" integer     constraint bsb_activities_duration_seconds_check
+    check ("duration_seconds" >= 0),
+  "external_ref"     text,
+  "created_by"       uuid,
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now()
 );
-create index "activities_owner_open_idx" on "better_supabase"."activities" ("tenant_id", "owner_id", "due_at") where "done_at" is null;
-create index "activities_tenant_created_idx" on "better_supabase"."activities" ("tenant_id", "created_at" desc, "id" desc);
-create unique index "activities_external_ref_idx" on "better_supabase"."activities" ("tenant_id", "external_ref") where "external_ref" is not null;
+
+create index "activities_owner_open_idx"
+  on "better_supabase"."activities" ("tenant_id", "owner_id", "due_at")
+  where "done_at" is null;
+
+create index "activities_tenant_created_idx"
+  on "better_supabase"."activities" ("tenant_id", "created_at" desc, "id" desc);
+
+create unique index "activities_external_ref_idx"
+  on "better_supabase"."activities" ("tenant_id", "external_ref")
+  where "external_ref" is not null;
+
 -- Progress notes: who reads an activity, when it locks, its addenda and the
 -- in-error flag.
-alter table "better_supabase"."activities" add column "audience" text not null default 'team' constraint bsb_activities_audience_check check ("audience" in ('team', 'subject', 'restricted'));
-alter table "better_supabase"."activities" add column "restricted_roles" text[];
-alter table "better_supabase"."activities" add column "category" text constraint bsb_activities_category_check check (length("category") >= 1 and length("category") <= 63);
-alter table "better_supabase"."activities" add column "locked_at" timestamptz;
-alter table "better_supabase"."activities" add column "amends_id" uuid references "better_supabase"."activities" ("id") on delete cascade;
-alter table "better_supabase"."activities" add column "goal_id" uuid;
-alter table "better_supabase"."activities" add column "marked_error_at" timestamptz;
-alter table "better_supabase"."activities" add column "marked_error_by" uuid;
-alter table "better_supabase"."activities" add column "marked_error_reason" text constraint bsb_activities_marked_error_reason_check check (length("marked_error_reason") >= 1 and length("marked_error_reason") <= 2000);
+alter table "better_supabase"."activities"
+  add column "audience" text not null default 'team' constraint bsb_activities_audience_check
+    check ("audience" in ('team', 'subject', 'restricted'));
+
+alter table "better_supabase"."activities"
+  add column "restricted_roles" text[];
+
+alter table "better_supabase"."activities"
+  add column "category" text constraint bsb_activities_category_check
+    check (length("category") >= 1 and length("category") <= 63);
+
+alter table "better_supabase"."activities"
+  add column "locked_at" timestamptz;
+
+alter table "better_supabase"."activities"
+  add column "amends_id" uuid references "better_supabase"."activities" ("id") on delete cascade;
+
+alter table "better_supabase"."activities"
+  add column "goal_id" uuid;
+
+alter table "better_supabase"."activities"
+  add column "marked_error_at" timestamptz;
+
+alter table "better_supabase"."activities"
+  add column "marked_error_by" uuid;
+
+alter table "better_supabase"."activities"
+  add column "marked_error_reason" text constraint bsb_activities_marked_error_reason_check
+    check (length("marked_error_reason") >= 1 and length("marked_error_reason") <= 2000);
+
 create index "activities_amends_idx" on "better_supabase"."activities" ("amends_id");
-alter table "better_supabase"."activities" enable row level security;
+
+alter table "better_supabase"."activities"
+  enable row level security;
+
 revoke all on "better_supabase"."activities" from public, anon, authenticated;
+
 grant select on "better_supabase"."activities" to authenticated;
+
 grant all on "better_supabase"."activities" to service_role;
+
 create table "better_supabase"."activity_subjects" (
-  "tenant_id" uuid not null,
-  "activity_id" uuid not null references "better_supabase"."activities" ("id") on delete cascade,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "position" integer not null default 1,
+  "tenant_id"    uuid    not null,
+  "activity_id"  uuid    not null references "better_supabase"."activities" ("id")
+    on delete cascade,
+  "subject_type" text    not null,
+  "subject_id"   text    not null,
+  "position"     integer not null default 1,
   primary key ("activity_id", "subject_type", "subject_id")
 );
-create index activity_subjects_subject_idx on "better_supabase"."activity_subjects" ("subject_type", "subject_id");
-alter table "better_supabase"."activity_subjects" enable row level security;
+
+create index activity_subjects_subject_idx
+  on "better_supabase"."activity_subjects" ("subject_type", "subject_id");
+
+alter table "better_supabase"."activity_subjects"
+  enable row level security;
+
 revoke all on "better_supabase"."activity_subjects" from public, anon, authenticated;
+
 grant select on "better_supabase"."activity_subjects" to authenticated;
+
 grant all on "better_supabase"."activity_subjects" to service_role;
+
 -- Whether the caller reaches a subject activity as a guest of one of its
 -- records. Reads past the policies, for the read policies only.
-create or replace function "better_supabase"."activity_guest_readable"(activity uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activity_guest_readable" (
+  activity uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."activities" x
     join "better_supabase"."activity_subjects" k on k."activity_id" = x."id"
@@ -72,30 +121,57 @@ as $$
       and ((k."tenant_id")::text, (k."subject_type")::text, (k."subject_id")::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)
   )
 $$;
+
 revoke execute on function "better_supabase"."activity_guest_readable"(uuid) from public, anon;
-grant execute on function "better_supabase"."activity_guest_readable"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."activity_guest_readable"(uuid)
+  to authenticated, service_role;
+
 -- A link is visible when its record is; an activity when one of its
 -- records is, or it has none. A guest of a record reads its subject notes.
 create policy bsb_activity_subjects_read on "better_supabase"."activity_subjects"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read'))) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read')) or ((("tenant_id")::text, ("subject_type")::text, ("subject_id")::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g) and "better_supabase"."activity_guest_readable"("activity_id")));
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read'))) and
+    "better_supabase"."can_subject"("subject_type", "subject_id", 'read')) or
+    ((("tenant_id")::text, ("subject_type")::text, ("subject_id")::text) in (select g.tenant,
+    g.subject_type,
+    g.subject_id from better_supabase.portal_subjects('read') g) and
+    "better_supabase"."activity_guest_readable"("activity_id")));
+
 create policy bsb_activities_read on "better_supabase"."activities"
-  for select to authenticated
+  for select
+  to authenticated
   using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read'))) and (
   not exists (select 1 from "better_supabase"."activity_subjects" lx where lx."activity_id" = "id")
-  or exists (select 1 from "better_supabase"."activity_subjects" lx where lx."activity_id" = "id" and "better_supabase"."can_subject"(lx."subject_type", lx."subject_id", 'read'))
-) and ("audience" <> 'restricted' or "tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read_restricted'))) or "owner_id" = (select auth.uid()) or "created_by" = (select auth.uid()) or exists (select 1 from "better_supabase"."activity_subjects" nx where nx."activity_id" = "id" and "better_supabase"."has_subject_role"(nx."subject_type", nx."subject_id", "restricted_roles")))) or ("audience" = 'subject' and "better_supabase"."activity_guest_readable"("id")));
+  or exists (select 1 from "better_supabase"."activity_subjects" lx
+    where lx."activity_id" = "id" and
+    "better_supabase"."can_subject"(lx."subject_type", lx."subject_id", 'read'))
+) and
+  ("audience" <> 'restricted' or "tenant_id" = any(array(select
+  better_supabase.tenant_ids_with('activities.read_restricted'))) or "owner_id" =
+  (select auth.uid()) or "created_by" = (select auth.uid()) or exists
+  (select 1 from "better_supabase"."activity_subjects" nx
+  where nx."activity_id" = "id" and
+  "better_supabase"."has_subject_role"(nx."subject_type", nx."subject_id", "restricted_roles")))) or
+  ("audience" = 'subject' and "better_supabase"."activity_guest_readable"("id")));
 
 -- Logs an activity on the records in subjects ([{ type, id }], the first
 -- is its main record). attrs: type, title, body, outcome, ownerId, dueAt,
 -- doneAt, durationSeconds, externalRef and fields (the extra columns by
 -- name). A known externalRef updates instead.
-create or replace function "better_supabase"."log_activity"(tenant uuid, attrs jsonb, subjects jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."log_activity" (
+  tenant   uuid,
+  attrs    jsonb,
+  subjects jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_tenant uuid := log_activity.tenant;
@@ -236,7 +312,14 @@ begin
   on conflict do nothing;
   v_subjects := coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = v_id), '[]'::jsonb);
   v_first := v_subjects -> 0;
-  perform "better_supabase".emit_event('activity.logged', jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects), 'activities/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/activities');
+  perform "better_supabase".emit_event(
+    'activity.logged',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects),
+    'activities/' || v_id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/activities'
+  );
   if v_owner is not null and v_owner is distinct from auth.uid() and v_owner is distinct from v_previous_owner then
     if better_supabase.import_run() is null then
       v_claims := current_setting('request.jwt.claims', true);
@@ -267,17 +350,25 @@ begin
   return (select to_jsonb(x) || jsonb_build_object('subjects', coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = x."id"), '[]'::jsonb), 'overdue', x."done_at" is null and x."due_at" < now()) from "better_supabase"."activities" x where x."id" = v_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."log_activity"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."log_activity"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."log_activity"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Changes the keys attrs names, and the records when subjects isn't null.
 -- The author, the owner and members with activities.manage may edit.
-create or replace function "better_supabase"."update_activity"(activity uuid, attrs jsonb, subjects jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_activity" (
+  activity uuid,
+  attrs    jsonb,
+  subjects jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := update_activity.activity;
   v_tenant uuid;
@@ -426,7 +517,14 @@ begin
     v_subjects := coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = v_id), '[]'::jsonb);
     v_first := v_subjects -> 0;
   end if;
-  perform "better_supabase".emit_event('activity.updated', jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects), 'activities/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/activities');
+  perform "better_supabase".emit_event(
+    'activity.updated',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects),
+    'activities/' || v_id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/activities'
+  );
   if v_owner is not null and v_owner is distinct from auth.uid() and v_owner is distinct from v_previous_owner then
     if better_supabase.import_run() is null then
       v_claims := current_setting('request.jwt.claims', true);
@@ -449,16 +547,24 @@ begin
   return (select to_jsonb(x) || jsonb_build_object('subjects', coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = x."id"), '[]'::jsonb), 'overdue', x."done_at" is null and x."due_at" < now()) from "better_supabase"."activities" x where x."id" = v_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_activity"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_activity"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_activity"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Marks an activity done now (done true) or open again.
-create or replace function "better_supabase"."complete_activity"(activity uuid, done boolean, outcome text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_activity" (
+  activity uuid,
+  done     boolean,
+  outcome  text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := complete_activity.activity;
   v_tenant uuid;
@@ -485,22 +591,36 @@ begin
     raise exception 'no such activity you can edit' using errcode = 'P0002', hint = 'ACTIVITY_NOT_FOUND';
   end if;
   if complete_activity.done then
-    perform "better_supabase".emit_event('activity.completed', jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects), 'activities/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/activities');
+    perform "better_supabase".emit_event(
+    'activity.completed',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects),
+    'activities/' || v_id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/activities'
+  );
   end if;
   return (select to_jsonb(x) || jsonb_build_object('subjects', coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = x."id"), '[]'::jsonb), 'overdue', x."done_at" is null and x."due_at" < now()) from "better_supabase"."activities" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."complete_activity"(uuid, boolean, text) from public, anon;
-grant execute on function "better_supabase"."complete_activity"(uuid, boolean, text) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."complete_activity"(uuid, boolean, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."complete_activity"(uuid, boolean, text)
+  to authenticated, service_role;
 
 -- Archives an activity: it leaves timelines, next steps, task lists and search, and takes no changes until it is restored. A locked note refuses it.
-create or replace function "better_supabase"."archive_activity"(activity uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_activity" (
+  activity uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."activities";
@@ -533,20 +653,31 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('activity.archived', jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects), 'activities/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/activities');
+  perform "better_supabase".emit_event(
+    'activity.archived',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects),
+    'activities/' || v_id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/activities'
+  );
   return (select to_jsonb(x) || jsonb_build_object('subjects', coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = x."id"), '[]'::jsonb), 'overdue', x."done_at" is null and x."due_at" < now()) from "better_supabase"."activities" x where x."id" = v_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_activity"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_activity"(uuid) to authenticated, service_role;
 
 -- Brings an archived activity back.
-create or replace function "better_supabase"."restore_activity"(activity uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_activity" (
+  activity uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."activities";
@@ -576,21 +707,32 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('activity.restored', jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects), 'activities/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/activities');
+  perform "better_supabase".emit_event(
+    'activity.restored',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects),
+    'activities/' || v_id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/activities'
+  );
   return (select to_jsonb(x) || jsonb_build_object('subjects', coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = x."id"), '[]'::jsonb), 'overdue', x."done_at" is null and x."due_at" < now()) from "better_supabase"."activities" x where x."id" = v_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_activity"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_activity"(uuid) to authenticated, service_role;
 
 -- Removes an activity for good, with its records, recordings and notes. Needs
 -- permissions.purge, which falls back to who may edit it; a locked note refuses it.
-create or replace function "better_supabase"."purge_activity"(activity uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_activity" (
+  activity uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := purge_activity.activity;
   v_tenant uuid;
@@ -609,11 +751,20 @@ begin
   if v_tenant is null then
     return false;
   end if;
-  perform "better_supabase".emit_event('activity.purged', jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects), 'activities/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/activities');
+  perform "better_supabase".emit_event(
+    'activity.purged',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects),
+    'activities/' || v_id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/activities'
+  );
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_activity"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_activity"(uuid) to authenticated, service_role;
 
 -- A record's activities the caller can see, newest first: done ones by
@@ -621,13 +772,21 @@ grant execute on function "better_supabase"."purge_activity"(uuid) to authentica
 -- (the last row's time and id) continue after the last row of the previous
 -- page. archived: false hides archived activities, true lists only them.
 
-create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false, before_id uuid default null)
-returns jsonb
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activities_of" (
+  subject_type text,
+  subject_id   text,
+  types        text[],
+  before       timestamptz,
+  page_size    integer,
+  archived     boolean     default false,
+  before_id    uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_rows jsonb;
 begin
@@ -649,18 +808,29 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid)
+  to authenticated, service_role;
 
 -- The next open activity with a due time on a record, earliest first,
 -- for a "next step" and an overdue flag; null when none is planned.
-create or replace function "better_supabase"."next_activity"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."next_activity" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x) || jsonb_build_object('subjects', coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = x."id"), '[]'::jsonb), 'overdue', x."done_at" is null and x."due_at" < now())
   from "better_supabase"."activities" x
   join "better_supabase"."activity_subjects" k on k."activity_id" = x."id"
@@ -669,17 +839,26 @@ as $$
   order by x."due_at", x."id"
   limit 1
 $$;
+
 revoke execute on function "better_supabase"."next_activity"(text, text) from public, anon;
-grant execute on function "better_supabase"."next_activity"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."next_activity"(text, text)
+  to authenticated, service_role;
 
 -- A member's open activities in a tenant, earliest due first: a task list.
-create or replace function "better_supabase"."open_activities"(tenant uuid, owner uuid, due_before timestamptz, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_activities" (
+  tenant     uuid,
+  owner      uuid,
+  due_before timestamptz,
+  page_size  integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(p.value order by p.due nulls last, p.id), '[]'::jsonb)
   from (
     select to_jsonb(x) || jsonb_build_object('subjects', coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = x."id"), '[]'::jsonb), 'overdue', x."done_at" is null and x."due_at" < now()) as value, x."due_at" as due, x."id" as id
@@ -692,101 +871,159 @@ as $$
     limit least(greatest(coalesce(open_activities.page_size, 50), 1), 200)
   ) p
 $$;
-revoke execute on function "better_supabase"."open_activities"(uuid, uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."open_activities"(uuid, uuid, timestamptz, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."open_activities"(uuid, uuid, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."open_activities"(uuid, uuid, timestamptz, integer)
+  to authenticated, service_role;
 
 -- Recordings of calls and meetings: an ai-files file on an activity,
 -- waiting for its transcript until a transcriber saves one.
 create table "better_supabase"."activity_recordings" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "activity_id" uuid not null references "better_supabase"."activities" ("id") on delete cascade,
-  "file_id" uuid not null references "better_supabase"."ai_files" ("id") on delete cascade,
-  "filename" text not null,
-  "media_type" text not null,
-  "status" text not null default 'pending' constraint bsb_activity_recordings_status_check check ("status" in ('pending', 'transcribed', 'failed')),
-  "consent_basis" text constraint "bsb_activity_recordings_consent_basis_check" check ("consent_basis" is null or "consent_basis" in ('consent', 'contract', 'legal_obligation', 'vital_interest', 'public_task', 'legitimate_interest')),
-  "notified_at" timestamptz,
-  "language" text,
-  "duration_seconds" integer constraint bsb_activity_recordings_duration_seconds_check check ("duration_seconds" >= 0),
-  "error" text,
-  "model" text,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "transcribed_at" timestamptz,
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "activity_id"      uuid        not null references "better_supabase"."activities" ("id")
+    on delete cascade,
+  "file_id"          uuid        not null references "better_supabase"."ai_files" ("id")
+    on delete cascade,
+  "filename"         text        not null,
+  "media_type"       text        not null,
+  "status"           text        not null default 'pending'
+    constraint bsb_activity_recordings_status_check
+    check ("status" in ('pending', 'transcribed', 'failed')),
+  "consent_basis"    text        constraint "bsb_activity_recordings_consent_basis_check"
+    check
+    ("consent_basis" is null or "consent_basis" in ('consent', 'contract', 'legal_obligation',
+    'vital_interest', 'public_task', 'legitimate_interest')),
+  "notified_at"      timestamptz,
+  "language"         text,
+  "duration_seconds" integer     constraint bsb_activity_recordings_duration_seconds_check
+    check ("duration_seconds" >= 0),
+  "error"            text,
+  "model"            text,
+  "created_by"       uuid,
+  "created_at"       timestamptz not null default now(),
+  "transcribed_at"   timestamptz,
   unique ("activity_id", "file_id")
 );
+
 create index activity_recordings_file_idx on "better_supabase"."activity_recordings" ("file_id");
-create index activity_recordings_pending_idx on "better_supabase"."activity_recordings" ("created_at") where "status" = 'pending';
-alter table "better_supabase"."activity_recordings" enable row level security;
+
+create index activity_recordings_pending_idx
+  on "better_supabase"."activity_recordings" ("created_at")
+  where "status" = 'pending';
+
+alter table "better_supabase"."activity_recordings"
+  enable row level security;
+
 revoke all on "better_supabase"."activity_recordings" from public, anon, authenticated;
+
 grant select on "better_supabase"."activity_recordings" to authenticated;
+
 grant all on "better_supabase"."activity_recordings" to service_role;
+
 create policy bsb_activity_recordings_read on "better_supabase"."activity_recordings"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."activities" ex where ex."id" = "activity_id"));
 
 -- A transcript, one row per speaker turn, offsets in milliseconds from the
 -- start of the recording.
 create table "better_supabase"."activity_transcript_segments" (
-  "recording_id" uuid not null references "better_supabase"."activity_recordings" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "position" integer not null constraint bsb_activity_transcript_segments_position_check check ("position" >= 1),
-  "speaker" text,
-  "speaker_id" uuid,
-  "starts_ms" integer not null constraint bsb_activity_transcript_segments_starts_ms_check check ("starts_ms" >= 0),
-  "ends_ms" integer not null,
-  "text" text not null,
-  "confidence" real constraint bsb_activity_transcript_segments_confidence_check check ("confidence" >= 0 and "confidence" <= 1),
+  "recording_id" uuid    not null references "better_supabase"."activity_recordings" ("id")
+    on delete cascade,
+  "tenant_id"    uuid    not null,
+  "position"     integer not null constraint bsb_activity_transcript_segments_position_check
+    check ("position" >= 1),
+  "speaker"      text,
+  "speaker_id"   uuid,
+  "starts_ms"    integer not null constraint bsb_activity_transcript_segments_starts_ms_check
+    check ("starts_ms" >= 0),
+  "ends_ms"      integer not null,
+  "text"         text    not null,
+  "confidence"   real    constraint bsb_activity_transcript_segments_confidence_check
+    check ("confidence" >= 0 and "confidence" <= 1),
   primary key ("recording_id", "position"),
   constraint bsb_activity_transcript_segments_check check ("ends_ms" >= "starts_ms")
 );
-alter table "better_supabase"."activity_transcript_segments" enable row level security;
+
+alter table "better_supabase"."activity_transcript_segments"
+  enable row level security;
+
 revoke all on "better_supabase"."activity_transcript_segments" from public, anon, authenticated;
+
 grant select on "better_supabase"."activity_transcript_segments" to authenticated;
+
 grant all on "better_supabase"."activity_transcript_segments" to service_role;
-create policy bsb_activity_transcript_segments_read on "better_supabase"."activity_transcript_segments"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."activity_recordings" rx where rx."id" = "recording_id"));
+
+create policy bsb_activity_transcript_segments_read
+  on "better_supabase"."activity_transcript_segments"
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."activity_recordings" rx
+    where rx."id" = "recording_id"));
 
 -- Notes on an activity: a summary and action items, written by an AI
 -- note taker or a member. One row per activity; saving replaces it.
 create table "better_supabase"."activity_notes" (
-  "activity_id" uuid primary key references "better_supabase"."activities" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "summary" text not null constraint bsb_activity_notes_summary_check check (length("summary") >= 1 and length("summary") <= 20000),
-
-  "model" text,
-  "source" text not null default 'ai' constraint bsb_activity_notes_source_check check ("source" in ('ai', 'member')),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "activity_id" uuid        primary key references "better_supabase"."activities" ("id")
+    on delete cascade,
+  "tenant_id"   uuid        not null,
+  "summary"     text        not null constraint bsb_activity_notes_summary_check
+    check (length("summary") >= 1 and length("summary") <= 20000),
+  "model"       text,
+  "source"      text        not null default 'ai' constraint bsb_activity_notes_source_check
+    check ("source" in ('ai', 'member')),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now()
 );
-alter table "better_supabase"."activity_notes" enable row level security;
+
+alter table "better_supabase"."activity_notes"
+  enable row level security;
+
 revoke all on "better_supabase"."activity_notes" from public, anon, authenticated;
+
 grant select on "better_supabase"."activity_notes" to authenticated;
+
 grant all on "better_supabase"."activity_notes" to service_role;
+
 create policy bsb_activity_notes_read on "better_supabase"."activity_notes"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."activities" ex where ex."id" = "activity_id"));
 
 -- The action items of a note: each one is a task, so it is assigned, due and
 -- closed in the tasks block.
 create table "better_supabase"."activity_note_actions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "activity_id" uuid not null references "better_supabase"."activities" ("id") on delete cascade,
-  "task_id" uuid not null references "better_supabase"."work_items" ("id") on delete cascade,
-  "created_at" timestamptz not null default now(),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "activity_id" uuid        not null references "better_supabase"."activities" ("id")
+    on delete cascade,
+  "task_id"     uuid        not null references "better_supabase"."work_items" ("id")
+    on delete cascade,
+  "created_at"  timestamptz not null default now(),
   unique ("activity_id", "task_id")
 );
-create index "activity_note_actions_task_idx" on "better_supabase"."activity_note_actions" ("task_id");
-alter table "better_supabase"."activity_note_actions" enable row level security;
+
+create index "activity_note_actions_task_idx"
+  on "better_supabase"."activity_note_actions" ("task_id");
+
+alter table "better_supabase"."activity_note_actions"
+  enable row level security;
+
 revoke all on "better_supabase"."activity_note_actions" from public, anon, authenticated;
+
 grant select on "better_supabase"."activity_note_actions" to authenticated;
+
 grant all on "better_supabase"."activity_note_actions" to service_role;
+
 create policy bsb_activity_note_actions_read on "better_supabase"."activity_note_actions"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."activities" ex where ex."id" = "activity_id"));
 
 -- Attaches a ready ai-files file of the activity's tenant as a recording.
@@ -797,12 +1034,18 @@ create policy bsb_activity_note_actions_read on "better_supabase"."activity_note
 -- With the jobs block and both set, a transcription job goes on the
 -- activities.transcribe queue.
 
-create or replace function "better_supabase"."attach_activity_recording"(activity uuid, file uuid, language text, consent_basis text default null, notified_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attach_activity_recording" (
+  activity      uuid,
+  file          uuid,
+  language      text,
+  consent_basis text        default null,
+  notified_at   timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_type text;
@@ -844,25 +1087,42 @@ begin
   end if;
   v_subjects := coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = attach_activity_recording.activity), '[]'::jsonb);
   v_first := v_subjects -> 0;
-  perform "better_supabase".emit_event('activity.recorded', jsonb_build_object('organizationId', v_tenant, 'activityId', attach_activity_recording.activity, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects, 'recordingId', v_recording), 'activities/' || attach_activity_recording.activity::text, (v_tenant::text)::text, null, 'better-supabase/activities');
+  perform "better_supabase".emit_event(
+    'activity.recorded',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', attach_activity_recording.activity, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects, 'recordingId', v_recording),
+    'activities/' || attach_activity_recording.activity::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/activities'
+  );
   if v_ready then
     perform "better_supabase"."enqueue_job"(queue => 'activities.transcribe', payload => jsonb_build_object('recordingId', v_recording), dedupe_key => 'activities.transcribe:' || v_recording::text, dedupe_running => false);
   end if;
   return (select jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'consentBasis', rx."consent_basis", 'notifiedAt', rx."notified_at", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at") from "better_supabase"."activity_recordings" rx where rx."id" = v_recording);
 end;
 $$;
-revoke execute on function "better_supabase"."attach_activity_recording"(uuid, uuid, text, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."attach_activity_recording"(uuid, uuid, text, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."attach_activity_recording"(uuid, uuid, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."attach_activity_recording"(uuid, uuid, text, text, timestamptz)
+  to authenticated, service_role;
 
 -- Records the lawful basis for processing a recording and when the people on
 -- it were told. Once both are set, a pending recording can be transcribed,
 -- and with the jobs block its transcription job goes on the queue.
-create or replace function "better_supabase"."set_activity_recording_consent"(recording uuid, consent_basis text, notified_at timestamptz)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_activity_recording_consent" (
+  recording     uuid,
+  consent_basis text,
+  notified_at   timestamptz
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_recording uuid := set_activity_recording_consent.recording;
   v_status text;
@@ -898,47 +1158,69 @@ begin
   return (select jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'consentBasis', rx."consent_basis", 'notifiedAt', rx."notified_at", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at") from "better_supabase"."activity_recordings" rx where rx."id" = v_recording);
 end;
 $$;
-revoke execute on function "better_supabase"."set_activity_recording_consent"(uuid, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."set_activity_recording_consent"(uuid, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_activity_recording_consent"(uuid, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_activity_recording_consent"(uuid, text, timestamptz)
+  to authenticated, service_role;
 
 -- An activity's recordings, oldest first, as the caller may read them.
-create or replace function "better_supabase"."activity_recordings"(activity uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activity_recordings" (
+  activity uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'consentBasis', rx."consent_basis", 'notifiedAt', rx."notified_at", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at") order by rx."created_at", rx."id"), '[]'::jsonb)
   from "better_supabase"."activity_recordings" rx
   where rx."activity_id" = activity_recordings.activity
 $$;
+
 revoke execute on function "better_supabase"."activity_recordings"(uuid) from public, anon;
-grant execute on function "better_supabase"."activity_recordings"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."activity_recordings"(uuid)
+  to authenticated, service_role;
 
 -- One recording, for the transcription job; null when the caller can't read it.
-create or replace function "better_supabase"."get_activity_recording"(recording uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_activity_recording" (
+  recording uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'consentBasis', rx."consent_basis", 'notifiedAt', rx."notified_at", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at")
   from "better_supabase"."activity_recordings" rx
   where rx."id" = get_activity_recording.recording
 $$;
+
 revoke execute on function "better_supabase"."get_activity_recording"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_activity_recording"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_activity_recording"(uuid)
+  to authenticated, service_role;
 
 -- A transcript in order, after position after (0 for the start).
-create or replace function "better_supabase"."activity_transcript"(recording uuid, after integer, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activity_transcript" (
+  recording uuid,
+  after     integer,
+  page_size integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(p.value order by p.position), '[]'::jsonb)
   from (
     select jsonb_build_object('position', sx."position", 'speaker', sx."speaker", 'speakerUserId', sx."speaker_id", 'startMs', sx."starts_ms", 'endMs', sx."ends_ms", 'text', sx."text", 'confidence', sx."confidence") as value, sx."position" as position
@@ -949,19 +1231,29 @@ as $$
     limit least(greatest(coalesce(activity_transcript.page_size, 500), 1), 5000)
   ) p
 $$;
-revoke execute on function "better_supabase"."activity_transcript"(uuid, integer, integer) from public, anon;
-grant execute on function "better_supabase"."activity_transcript"(uuid, integer, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."activity_transcript"(uuid, integer, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."activity_transcript"(uuid, integer, integer)
+  to authenticated, service_role;
 
 -- Replaces a recording's transcript: segments is [{ speaker, speakerUserId,
 -- startMs, endMs, text, confidence }] in order, attrs { language,
 -- durationSeconds, model }. The service role (a transcription job) and
 -- whoever may edit the activity may save one.
-create or replace function "better_supabase"."upsert_activity_transcript"(recording uuid, segments jsonb, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_activity_transcript" (
+  recording uuid,
+  segments  jsonb,
+  attrs     jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_recording uuid := upsert_activity_transcript.recording;
   v_activity uuid;
@@ -1018,20 +1310,36 @@ begin
   where rx."id" = v_recording;
   v_subjects := coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = v_activity), '[]'::jsonb);
   v_first := v_subjects -> 0;
-  perform "better_supabase".emit_event('activity.transcribed', jsonb_build_object('organizationId', v_tenant, 'activityId', v_activity, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects, 'recordingId', v_recording), 'activities/' || v_activity::text, (v_tenant::text)::text, 'activity.transcribed:' || v_recording::text || ':' || md5(upsert_activity_transcript.segments::text), 'better-supabase/activities');
+  perform "better_supabase".emit_event(
+    'activity.transcribed',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', v_activity, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects, 'recordingId', v_recording),
+    'activities/' || v_activity::text,
+    (v_tenant::text)::text,
+    'activity.transcribed:' || v_recording::text || ':' || md5(upsert_activity_transcript.segments::text),
+    'better-supabase/activities'
+  );
   return (select jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'consentBasis', rx."consent_basis", 'notifiedAt', rx."notified_at", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at") from "better_supabase"."activity_recordings" rx where rx."id" = v_recording);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_activity_transcript"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_activity_transcript"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_activity_transcript"(uuid, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_activity_transcript"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Marks a recording failed with the transcriber's error. Service only.
-create or replace function "better_supabase"."fail_activity_recording"(recording uuid, error text)
-returns boolean
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."fail_activity_recording" (
+  recording uuid,
+  error     text
+)
+  returns boolean
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   with failed as (
     update "better_supabase"."activity_recordings" rx set "status" = 'failed', "error" = left(fail_activity_recording.error, 2000)
     where rx."id" = fail_activity_recording.recording and rx."status" <> 'transcribed'
@@ -1039,18 +1347,24 @@ as $$
   )
   select exists (select 1 from failed)
 $$;
-revoke execute on function "better_supabase"."fail_activity_recording"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."fail_activity_recording"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."fail_activity_recording"(uuid, text) to service_role;
 
 -- Recordings that wait for a transcript and have a lawful basis and a notice
 -- time, oldest first, for a drain without the jobs block. Service only.
-create or replace function "better_supabase"."pending_activity_recordings"(batch integer)
-returns uuid[]
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pending_activity_recordings" (
+  batch integer
+)
+  returns uuid[]
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(array_agg(p.id order by p.at), '{}')
   from (
     select rx."id" as id, rx."created_at" as at
@@ -1062,19 +1376,26 @@ as $$
     limit least(greatest(coalesce(pending_activity_recordings.batch, 20), 1), 200)
   ) p
 $$;
-revoke execute on function "better_supabase"."pending_activity_recordings"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."pending_activity_recordings"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."pending_activity_recordings"(integer) to service_role;
 
 -- Saves an activity's notes: notes { summary, actionItems: [{ text,
 -- ownerId, dueAt }], model, source }. Replaces earlier notes. Each action item
 -- becomes a task through the tasks block, unless the activity already has a
 -- task with that title; without the tasks block action items are refused.
-create or replace function "better_supabase"."upsert_activity_notes"(activity uuid, notes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_activity_notes" (
+  activity uuid,
+  notes    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_type text;
@@ -1123,23 +1444,36 @@ begin
   end loop;
   v_subjects := coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = upsert_activity_notes.activity), '[]'::jsonb);
   v_first := v_subjects -> 0;
-  perform "better_supabase".emit_event('activity.summarized', jsonb_build_object('organizationId', v_tenant, 'activityId', upsert_activity_notes.activity, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects), 'activities/' || upsert_activity_notes.activity::text, (v_tenant::text)::text, 'activity.summarized:' || upsert_activity_notes.activity::text || ':' || md5(upsert_activity_notes.notes::text), 'better-supabase/activities');
+  perform "better_supabase".emit_event(
+    'activity.summarized',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', upsert_activity_notes.activity, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects),
+    'activities/' || upsert_activity_notes.activity::text,
+    (v_tenant::text)::text,
+    'activity.summarized:' || upsert_activity_notes.activity::text || ':' || md5(upsert_activity_notes.notes::text),
+    'better-supabase/activities'
+  );
   return (select jsonb_build_object('activityId', nx."activity_id", 'organizationId', nx."tenant_id", 'summary', nx."summary", 'actionTaskIds', coalesce((select jsonb_agg(ax."task_id" order by ax."created_at", ax."id") from "better_supabase"."activity_note_actions" ax where ax."activity_id" = nx."activity_id"), '[]'::jsonb), 'model', nx."model", 'source', nx."source", 'createdBy', nx."created_by", 'createdAt', nx."created_at", 'updatedAt', nx."updated_at") from "better_supabase"."activity_notes" nx where nx."activity_id" = upsert_activity_notes.activity);
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_activity_notes"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_activity_notes"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_activity_notes"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- An activity with the transcripts of its recordings in order, for a note
 -- taker: { activity, segments: [{ recordingId, position, ... }] }. Null
 -- when the caller can't read it.
-create or replace function "better_supabase"."activity_with_transcripts"(activity uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activity_with_transcripts" (
+  activity uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'activity', to_jsonb(x) || jsonb_build_object('subjects', coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = x."id"), '[]'::jsonb), 'overdue', x."done_at" is null and x."due_at" < now()),
     'segments', coalesce((
@@ -1152,32 +1486,43 @@ as $$
   from "better_supabase"."activities" x
   where x."id" = activity_with_transcripts.activity
 $$;
+
 revoke execute on function "better_supabase"."activity_with_transcripts"(uuid) from public, anon;
-grant execute on function "better_supabase"."activity_with_transcripts"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."activity_with_transcripts"(uuid)
+  to authenticated, service_role;
 
 -- An activity's notes, or null.
-create or replace function "better_supabase"."activity_notes"(activity uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activity_notes" (
+  activity uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('activityId', nx."activity_id", 'organizationId', nx."tenant_id", 'summary', nx."summary", 'actionTaskIds', coalesce((select jsonb_agg(ax."task_id" order by ax."created_at", ax."id") from "better_supabase"."activity_note_actions" ax where ax."activity_id" = nx."activity_id"), '[]'::jsonb), 'model', nx."model", 'source', nx."source", 'createdBy', nx."created_by", 'createdAt', nx."created_at", 'updatedAt', nx."updated_at") from "better_supabase"."activity_notes" nx where nx."activity_id" = activity_notes.activity
 $$;
+
 revoke execute on function "better_supabase"."activity_notes"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."activity_notes"(uuid) to authenticated, service_role;
-alter table "better_supabase"."activity_recordings" add constraint "bsb_activity_recordings_language"
+
+alter table "better_supabase"."activity_recordings"
+  add constraint "bsb_activity_recordings_language"
   check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
+
 -- A meeting activity for each confirmed booking (options.bookings), with
 -- the external ref booking:<id>: moved when the booking moves, and closed
 -- with the outcome cancelled when it is cancelled.
 create or replace function "better_supabase"."bsb_booking_activity"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_ref text := 'booking:' || new."id"::text;
   v_tenant uuid := new."tenant_id";
@@ -1227,9 +1572,23 @@ begin
     v_subjects := coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = v_id), '[]'::jsonb);
     v_first := v_subjects -> 0;
     if v_inserted then
-      perform "better_supabase".emit_event('activity.logged', jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', 'meeting', 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects), 'activities/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/activities');
+      perform "better_supabase".emit_event(
+    'activity.logged',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', 'meeting', 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects),
+    'activities/' || v_id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/activities'
+  );
     else
-      perform "better_supabase".emit_event('activity.updated', jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', 'meeting', 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects), 'activities/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/activities');
+      perform "better_supabase".emit_event(
+    'activity.updated',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', 'meeting', 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects),
+    'activities/' || v_id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/activities'
+  );
     end if;
   elsif new."status" = 'cancelled' and tg_op = 'UPDATE' and old."status" = 'confirmed' then
     update "better_supabase"."activities" x set
@@ -1241,26 +1600,39 @@ begin
     if v_id is not null then
     v_subjects := coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = v_id), '[]'::jsonb);
     v_first := v_subjects -> 0;
-      perform "better_supabase".emit_event('activity.completed', jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', 'meeting', 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects), 'activities/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/activities');
+      perform "better_supabase".emit_event(
+    'activity.completed',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', 'meeting', 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects),
+    'activities/' || v_id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/activities'
+  );
     end if;
   end if;
   return null;
 end;
 $$;
+
 revoke all on function "better_supabase"."bsb_booking_activity"() from public, anon, authenticated;
+
 create trigger bsb_bookings_activity
-after insert or update of "status", "during" on "better_supabase"."bookings"
-for each row execute function "better_supabase"."bsb_booking_activity"();
+  after insert or update of "status", "during" on "better_supabase"."bookings"
+  for each row
+  execute function "better_supabase"."bsb_booking_activity"();
 
 -- Adds an addendum to an activity the caller can read: a new activity of
 -- the same type, title, audience and records with body, pointing at it
 -- through amends_id. A locked note changes this way only.
-create or replace function "better_supabase"."amend_activity"(activity uuid, body text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."amend_activity" (
+  activity uuid,
+  body     text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from "better_supabase"."activities";
   v_id uuid;
@@ -1296,22 +1668,36 @@ begin
   from "better_supabase"."activity_subjects" k where k."activity_id" = v_from."id";
   v_subjects := coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = v_id), '[]'::jsonb);
   v_first := v_subjects -> 0;
-  perform "better_supabase".emit_event('activity.amended', jsonb_build_object('organizationId', v_from."tenant_id", 'activityId', v_id, 'type', v_from."type"::text, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects, 'amendsId', v_from."id"), 'activities/' || v_id::text, (v_from."tenant_id"::text)::text, null, 'better-supabase/activities');
+  perform "better_supabase".emit_event(
+    'activity.amended',
+    jsonb_build_object('organizationId', v_from."tenant_id", 'activityId', v_id, 'type', v_from."type"::text, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects, 'amendsId', v_from."id"),
+    'activities/' || v_id::text,
+    (v_from."tenant_id"::text)::text,
+    null,
+    'better-supabase/activities'
+  );
   return (select to_jsonb(x) || jsonb_build_object('subjects', coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = x."id"), '[]'::jsonb), 'overdue', x."done_at" is null and x."due_at" < now()) from "better_supabase"."activities" x where x."id" = v_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."amend_activity"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."amend_activity"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."amend_activity"(uuid, text)
+  to authenticated, service_role;
 
 -- Flags an activity as entered in error with a reason. The row stays, so
 -- the record keeps what was written; the flag also locks it. The author, the
 -- owner and members with activities.manage may mark it.
-create or replace function "better_supabase"."mark_activity_error"(activity uuid, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_activity_error" (
+  activity uuid,
+  reason   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := mark_activity_error.activity;
   v_reason text := nullif(trim(mark_activity_error.reason), '');
@@ -1339,24 +1725,39 @@ begin
   if v_tenant is null then
     raise exception 'no such activity you can edit' using errcode = 'P0002', hint = 'ACTIVITY_NOT_FOUND';
   end if;
-  perform "better_supabase".emit_event('activity.error_marked', jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects, 'reason', v_reason), 'activities/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/activities');
+  perform "better_supabase".emit_event(
+    'activity.error_marked',
+    jsonb_build_object('organizationId', v_tenant, 'activityId', v_id, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects, 'reason', v_reason),
+    'activities/' || v_id::text,
+    (v_tenant::text)::text,
+    null,
+    'better-supabase/activities'
+  );
   return (select to_jsonb(x) || jsonb_build_object('subjects', coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = x."id"), '[]'::jsonb), 'overdue', x."done_at" is null and x."due_at" < now()) from "better_supabase"."activities" x where x."id" = v_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."mark_activity_error"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."mark_activity_error"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."mark_activity_error"(uuid, text)
+  to authenticated, service_role;
 
 -- item.data is { type, title?, body?, outcome?, dueAt?, doneAt?, done?,
 -- durationSeconds?, createdAt?, ownerId? or ownerEmail?, subjects? }, and the
 -- deal, person and company refs name imported records. title defaults to the
 -- type with the warning IMPORT_TITLE_FALLBACK; done true without doneAt marks it
 -- done at dueAt, else now.
-create or replace function "better_supabase"."import_activity"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_activity" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_activity.item ->> 'tenant')::uuid;
   v_data jsonb := import_activity.item -> 'data';
@@ -1421,316 +1822,533 @@ begin
   return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."activities" x where x."id" = v_id), 'warnings', v_warnings);
 end;
 $$;
-revoke execute on function "better_supabase"."import_activity"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_activity"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_activity"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."activity_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activity_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."activities" x
   where x."id" = better_supabase.try_column_type(activity_updated_at.subject_id, (null::"better_supabase"."activities")."id")
 $$;
-revoke execute on function "better_supabase"."activity_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."activity_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."activity_updated_at"(text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."activities" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."activities"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read'))))
     or (("audience" = 'subject' and "better_supabase"."activity_guest_readable"("id")))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."activities" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."activities"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."activities" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."activities"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."activities" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."activities"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."activity_subjects" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."activity_subjects"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read'))))
-    or (((("tenant_id")::text, ("subject_type")::text, ("subject_id")::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g) and "better_supabase"."activity_guest_readable"("activity_id")))
+    or
+      (((("tenant_id")::text, ("subject_type")::text, ("subject_id")::text) in (select g.tenant,
+      g.subject_type,
+      g.subject_id from better_supabase.portal_subjects('read') g) and
+      "better_supabase"."activity_guest_readable"("activity_id")))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."activity_subjects" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."activity_subjects"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."activity_subjects" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."activity_subjects"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."activities"
+create trigger bsb_updated_at
+  before update on "better_supabase"."activities"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."activity_notes"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."activity_notes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_activity_index"
   after insert or delete on "better_supabase"."activities"
-  for each row execute function "better_supabase"."search_index_row"('activity', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('activity', 'id');
+
 create trigger "bsb_search_activity_index_u"
-  after update of "id", "tenant_id", "title", "body", "outcome", "archived_at" on "better_supabase"."activities"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."body" is distinct from new."body" or old."outcome" is distinct from new."outcome" or old."archived_at" is distinct from new."archived_at")
+  after update of "id",
+    "tenant_id", "title", "body", "outcome", "archived_at" on "better_supabase"."activities"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."body" is distinct from new."body" or
+    old."outcome" is distinct from new."outcome" or old."archived_at" is distinct from
+    new."archived_at")
   execute function "better_supabase"."search_index_row"('activity', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.activities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"activity","event_prefix":"activity","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.activities deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"activity","event_prefix":"activity","archive_column":"archived_at"}');
 
 -- blocks.activities.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."activity_guest_readable"(activity uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activity_guest_readable"($1) $$;
+create or replace function "api"."activity_guest_readable" (
+  activity uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activity_guest_readable"($1) $$;
+
 revoke execute on function "api"."activity_guest_readable"(uuid) from public, anon;
+
 grant execute on function "api"."activity_guest_readable"(uuid) to authenticated, service_role;
 
-create or replace function "api"."log_activity"(tenant uuid, attrs jsonb, subjects jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."log_activity"($1, $2, $3) $$;
+create or replace function "api"."log_activity" (
+  tenant   uuid,
+  attrs    jsonb,
+  subjects jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."log_activity"($1, $2, $3) $$;
+
 revoke execute on function "api"."log_activity"(uuid, jsonb, jsonb) from public, anon;
+
 grant execute on function "api"."log_activity"(uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_activity"(activity uuid, attrs jsonb, subjects jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_activity"($1, $2, $3) $$;
+create or replace function "api"."update_activity" (
+  activity uuid,
+  attrs    jsonb,
+  subjects jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_activity"($1, $2, $3) $$;
+
 revoke execute on function "api"."update_activity"(uuid, jsonb, jsonb) from public, anon;
+
 grant execute on function "api"."update_activity"(uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."complete_activity"(activity uuid, done boolean, outcome text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_activity"($1, $2, $3) $$;
-revoke execute on function "api"."complete_activity"(uuid, boolean, text) from public, anon;
-grant execute on function "api"."complete_activity"(uuid, boolean, text) to authenticated, service_role;
+create or replace function "api"."complete_activity" (
+  activity uuid,
+  done     boolean,
+  outcome  text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_activity"($1, $2, $3) $$;
 
-create or replace function "api"."archive_activity"(activity uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_activity"($1) $$;
+revoke execute on function "api"."complete_activity"(uuid, boolean, text) from public, anon;
+
+grant execute
+  on function "api"."complete_activity"(uuid, boolean, text)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_activity" (
+  activity uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_activity"($1) $$;
+
 revoke execute on function "api"."archive_activity"(uuid) from public, anon;
+
 grant execute on function "api"."archive_activity"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_activity"(activity uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_activity"($1) $$;
+create or replace function "api"."restore_activity" (
+  activity uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_activity"($1) $$;
+
 revoke execute on function "api"."restore_activity"(uuid) from public, anon;
+
 grant execute on function "api"."restore_activity"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_activity"(activity uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_activity"($1) $$;
+create or replace function "api"."purge_activity" (
+  activity uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_activity"($1) $$;
+
 revoke execute on function "api"."purge_activity"(uuid) from public, anon;
+
 grant execute on function "api"."purge_activity"(uuid) to authenticated, service_role;
 
-create or replace function "api"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false, before_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activities_of"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) from public, anon;
-grant execute on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) to authenticated, service_role;
+create or replace function "api"."activities_of" (
+  subject_type text,
+  subject_id   text,
+  types        text[],
+  before       timestamptz,
+  page_size    integer,
+  archived     boolean     default false,
+  before_id    uuid        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activities_of"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."next_activity"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."next_activity"($1, $2) $$;
+revoke execute
+  on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."next_activity" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."next_activity"($1, $2) $$;
+
 revoke execute on function "api"."next_activity"(text, text) from public, anon;
+
 grant execute on function "api"."next_activity"(text, text) to authenticated, service_role;
 
-create or replace function "api"."open_activities"(tenant uuid, owner uuid, due_before timestamptz, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_activities"($1, $2, $3, $4) $$;
-revoke execute on function "api"."open_activities"(uuid, uuid, timestamptz, integer) from public, anon;
-grant execute on function "api"."open_activities"(uuid, uuid, timestamptz, integer) to authenticated, service_role;
+create or replace function "api"."open_activities" (
+  tenant     uuid,
+  owner      uuid,
+  due_before timestamptz,
+  page_size  integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_activities"($1, $2, $3, $4) $$;
 
-create or replace function "api"."attach_activity_recording"(activity uuid, file uuid, language text, consent_basis text default null, notified_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."attach_activity_recording"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."attach_activity_recording"(uuid, uuid, text, text, timestamptz) from public, anon;
-grant execute on function "api"."attach_activity_recording"(uuid, uuid, text, text, timestamptz) to authenticated, service_role;
+revoke execute
+  on function "api"."open_activities"(uuid, uuid, timestamptz, integer)
+  from public, anon;
 
-create or replace function "api"."set_activity_recording_consent"(recording uuid, consent_basis text, notified_at timestamptz)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_activity_recording_consent"($1, $2, $3) $$;
-revoke execute on function "api"."set_activity_recording_consent"(uuid, text, timestamptz) from public, anon;
-grant execute on function "api"."set_activity_recording_consent"(uuid, text, timestamptz) to authenticated, service_role;
+grant execute
+  on function "api"."open_activities"(uuid, uuid, timestamptz, integer)
+  to authenticated, service_role;
 
-create or replace function "api"."activity_recordings"(activity uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activity_recordings"($1) $$;
+create or replace function "api"."attach_activity_recording" (
+  activity      uuid,
+  file          uuid,
+  language      text,
+  consent_basis text        default null,
+  notified_at   timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."attach_activity_recording"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."attach_activity_recording"(uuid, uuid, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."attach_activity_recording"(uuid, uuid, text, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."set_activity_recording_consent" (
+  recording     uuid,
+  consent_basis text,
+  notified_at   timestamptz
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_activity_recording_consent"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."set_activity_recording_consent"(uuid, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."set_activity_recording_consent"(uuid, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."activity_recordings" (
+  activity uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activity_recordings"($1) $$;
+
 revoke execute on function "api"."activity_recordings"(uuid) from public, anon;
+
 grant execute on function "api"."activity_recordings"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_activity_recording"(recording uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_activity_recording"($1) $$;
+create or replace function "api"."get_activity_recording" (
+  recording uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_activity_recording"($1) $$;
+
 revoke execute on function "api"."get_activity_recording"(uuid) from public, anon;
+
 grant execute on function "api"."get_activity_recording"(uuid) to authenticated, service_role;
 
-create or replace function "api"."activity_transcript"(recording uuid, after integer, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activity_transcript"($1, $2, $3) $$;
+create or replace function "api"."activity_transcript" (
+  recording uuid,
+  after     integer,
+  page_size integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activity_transcript"($1, $2, $3) $$;
+
 revoke execute on function "api"."activity_transcript"(uuid, integer, integer) from public, anon;
-grant execute on function "api"."activity_transcript"(uuid, integer, integer) to authenticated, service_role;
 
-create or replace function "api"."upsert_activity_transcript"(recording uuid, segments jsonb, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_activity_transcript"($1, $2, $3) $$;
+grant execute
+  on function "api"."activity_transcript"(uuid, integer, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_activity_transcript" (
+  recording uuid,
+  segments  jsonb,
+  attrs     jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_activity_transcript"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_activity_transcript"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "api"."upsert_activity_transcript"(uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."fail_activity_recording"(recording uuid, error text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."fail_activity_recording"($1, $2) $$;
-revoke execute on function "api"."fail_activity_recording"(uuid, text) from public, anon, authenticated;
+grant execute
+  on function "api"."upsert_activity_transcript"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."fail_activity_recording" (
+  recording uuid,
+  error     text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."fail_activity_recording"($1, $2) $$;
+
+revoke execute
+  on function "api"."fail_activity_recording"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."fail_activity_recording"(uuid, text) to service_role;
 
-create or replace function "api"."pending_activity_recordings"(batch integer)
-returns uuid[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pending_activity_recordings"($1) $$;
-revoke execute on function "api"."pending_activity_recordings"(integer) from public, anon, authenticated;
+create or replace function "api"."pending_activity_recordings" (
+  batch integer
+)
+  returns uuid[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pending_activity_recordings"($1) $$;
+
+revoke execute
+  on function "api"."pending_activity_recordings"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."pending_activity_recordings"(integer) to service_role;
 
-create or replace function "api"."upsert_activity_notes"(activity uuid, notes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_activity_notes"($1, $2) $$;
+create or replace function "api"."upsert_activity_notes" (
+  activity uuid,
+  notes    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_activity_notes"($1, $2) $$;
+
 revoke execute on function "api"."upsert_activity_notes"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_activity_notes"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."activity_with_transcripts"(activity uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activity_with_transcripts"($1) $$;
+create or replace function "api"."activity_with_transcripts" (
+  activity uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activity_with_transcripts"($1) $$;
+
 revoke execute on function "api"."activity_with_transcripts"(uuid) from public, anon;
+
 grant execute on function "api"."activity_with_transcripts"(uuid) to authenticated, service_role;
 
-create or replace function "api"."activity_notes"(activity uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activity_notes"($1) $$;
+create or replace function "api"."activity_notes" (
+  activity uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activity_notes"($1) $$;
+
 revoke execute on function "api"."activity_notes"(uuid) from public, anon;
+
 grant execute on function "api"."activity_notes"(uuid) to authenticated, service_role;
 
-create or replace function "api"."amend_activity"(activity uuid, body text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."amend_activity"($1, $2) $$;
+create or replace function "api"."amend_activity" (
+  activity uuid,
+  body     text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."amend_activity"($1, $2) $$;
+
 revoke execute on function "api"."amend_activity"(uuid, text) from public, anon;
+
 grant execute on function "api"."amend_activity"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."mark_activity_error"(activity uuid, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_activity_error"($1, $2) $$;
+create or replace function "api"."mark_activity_error" (
+  activity uuid,
+  reason   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_activity_error"($1, $2) $$;
+
 revoke execute on function "api"."mark_activity_error"(uuid, text) from public, anon;
+
 grant execute on function "api"."mark_activity_error"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."import_activity"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_activity"($1, $2, $3) $$;
-revoke execute on function "api"."import_activity"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_activity" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_activity"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_activity"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_activity"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."activity_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activity_updated_at"($1) $$;
+create or replace function "api"."activity_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activity_updated_at"($1) $$;
+
 revoke execute on function "api"."activity_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."activity_updated_at"(text) to service_role;

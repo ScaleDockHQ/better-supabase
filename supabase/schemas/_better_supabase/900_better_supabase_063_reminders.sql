@@ -1,30 +1,36 @@
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:4b46e1a003d4cd8ea59fe1bf5274ef1a36144b62cbe4c82f97baa1a7ddfaab70
+-- @bsb-hash sha256:82ae6ec99233d4f3b4036610496fbcf8a741ea90ac43443234feb6caf22355d4
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."recurrence_rules" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "dtstart" timestamptz not null,
-  "tzid" text not null default 'UTC',
-  "rrule" text,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "dtstart"      timestamptz not null,
+  "tzid"         text        not null default 'UTC',
+  "rrule"        text,
   unique ("tenant_id", "subject_type", "subject_id")
 );
-alter table "better_supabase"."recurrence_rules" enable row level security;
+
+alter table "better_supabase"."recurrence_rules"
+  enable row level security;
+
 revoke all on "better_supabase"."recurrence_rules" from public, anon, authenticated;
+
 grant select on "better_supabase"."recurrence_rules" to authenticated;
+
 grant all on "better_supabase"."recurrence_rules" to service_role;
+
 -- A rule's time zone is an IANA name and its RRULE is normalized on write.
 create or replace function "better_supabase"."normalize_recurrence_rule"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = new."tzid") then
     raise exception 'tzid must be an IANA time zone, such as Europe/Amsterdam' using errcode = '22023', hint = 'REMINDER_TIME_ZONE_INVALID';
@@ -35,46 +41,80 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."normalize_recurrence_rule"() from public, anon, authenticated;
-create trigger "bsb_recurrence_rule_normalize" before insert or update on "better_supabase"."recurrence_rules"
-  for each row execute function "better_supabase"."normalize_recurrence_rule"();
-create index "recurrence_rules_subject_idx" on "better_supabase"."recurrence_rules" ("subject_type", "subject_id");
+
+revoke execute
+  on function "better_supabase"."normalize_recurrence_rule"()
+  from public, anon, authenticated;
+
+create trigger "bsb_recurrence_rule_normalize"
+  before insert or update on "better_supabase"."recurrence_rules"
+  for each row
+  execute function "better_supabase"."normalize_recurrence_rule"();
+
+create index "recurrence_rules_subject_idx"
+  on "better_supabase"."recurrence_rules" ("subject_type", "subject_id");
+
 create table "better_supabase"."reminders" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "user_id" uuid,
-  "method" text not null default 'notification',
+  "id"             uuid    primary key default gen_random_uuid(),
+  "tenant_id"      uuid    not null,
+  "subject_type"   text    not null,
+  "subject_id"     text    not null,
+  "user_id"        uuid,
+  "method"         text    not null default 'notification',
   "offset_minutes" integer not null default 0
 );
-alter table "better_supabase"."reminders" add column "remind_at" timestamptz;
-alter table "better_supabase"."reminders" enable row level security;
+
+alter table "better_supabase"."reminders"
+  add column "remind_at" timestamptz;
+
+alter table "better_supabase"."reminders"
+  enable row level security;
+
 revoke all on "better_supabase"."reminders" from public, anon, authenticated;
+
 grant select on "better_supabase"."reminders" to authenticated;
+
 grant all on "better_supabase"."reminders" to service_role;
+
 create index "reminders_subject_idx" on "better_supabase"."reminders" ("subject_type", "subject_id");
+
 create index "reminders_tenant_idx" on "better_supabase"."reminders" ("tenant_id");
+
 create index "reminders_user_idx" on "better_supabase"."reminders" ("tenant_id", "user_id");
+
 -- A negative offset fires after the occurrence; a year either way bounds it.
-alter table "better_supabase"."reminders" add constraint bsb_reminders_offset_check
+alter table "better_supabase"."reminders"
+  add constraint bsb_reminders_offset_check
   check ("offset_minutes" >= -525600 and "offset_minutes" <= 525600);
+
 create table "better_supabase"."reminder_deliveries" (
-  "id" uuid primary key default gen_random_uuid(),
-  "reminder_id" uuid not null references "better_supabase"."reminders" ("id") on delete cascade,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "reminder_id"   uuid        not null references "better_supabase"."reminders" ("id")
+    on delete cascade,
   "occurrence_at" timestamptz not null,
-  "sent_at" timestamptz,
+  "sent_at"       timestamptz,
   unique ("reminder_id", "occurrence_at")
 );
-alter table "better_supabase"."reminder_deliveries" enable row level security;
+
+alter table "better_supabase"."reminder_deliveries"
+  enable row level security;
+
 revoke all on "better_supabase"."reminder_deliveries" from public, anon, authenticated;
+
 grant all on "better_supabase"."reminder_deliveries" to service_role;
-create or replace function "better_supabase"."upsert_reminder"(tenant uuid, subject_type text, subject_id text, offset_minutes integer, remind_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+create or replace function "better_supabase"."upsert_reminder" (
+  tenant         uuid,
+  subject_type   text,
+  subject_id     text,
+  offset_minutes integer,
+  remind_at      timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -166,18 +206,28 @@ begin
   return jsonb_build_object('id', v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_reminder"(uuid, text, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."upsert_reminder"(uuid, text, text, integer, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_reminder"(uuid, text, text, integer, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_reminder"(uuid, text, text, integer, timestamptz)
+  to authenticated, service_role;
 
 -- The caller's reminders on one subject, or on every subject when both are
 -- null, the earliest first.
-create or replace function "better_supabase"."list_my_reminders"(tenant uuid, subject_type text default null, subject_id text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_my_reminders" (
+  tenant       uuid,
+  subject_type text default null,
+  subject_id   text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_my_reminders.tenant, 'reminders.manage'), false)) then
     raise exception 'not allowed to manage reminders' using errcode = '42501', hint = 'REMINDER_FORBIDDEN';
@@ -201,20 +251,27 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_my_reminders"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."list_my_reminders"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_my_reminders"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The caller's reminders in the tenant as a keyset page, the earliest before
 -- the occurrence first (ADR 1077). filters is { subjectType, subjectId, method
 -- (each a value or a list), sort (offsetMinutes, subjectType), direction,
 -- facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_my_reminders"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_my_reminders" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_my_reminders.filters, '{}'::jsonb);
@@ -247,9 +304,51 @@ begin
       from "better_supabase"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'method' is not null and jsonb_typeof(v_filters -> 'method') <> 'null' and not (jsonb_typeof(v_filters -> 'method') = 'array' and jsonb_array_length(v_filters -> 'method') = 0)) or (x."method")::text = any((case when jsonb_typeof(v_filters -> 'method') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'method')) else array[v_filters ->> 'method'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'method' is not null
+        and jsonb_typeof(v_filters -> 'method') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'method') = 'array'
+          and jsonb_array_length(v_filters -> 'method') = 0
+        )
+      )
+      or (x."method")::text = any((case
+        when jsonb_typeof(v_filters -> 'method') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'method'))
+        else array[v_filters ->> 'method']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -265,9 +364,51 @@ begin
       select 1 from "better_supabase"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'method' is not null and jsonb_typeof(v_filters -> 'method') <> 'null' and not (jsonb_typeof(v_filters -> 'method') = 'array' and jsonb_array_length(v_filters -> 'method') = 0)) or (x."method")::text = any((case when jsonb_typeof(v_filters -> 'method') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'method')) else array[v_filters ->> 'method'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'method' is not null
+        and jsonb_typeof(v_filters -> 'method') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'method') = 'array'
+          and jsonb_array_length(v_filters -> 'method') = 0
+        )
+      )
+      or (x."method")::text = any((case
+        when jsonb_typeof(v_filters -> 'method') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'method'))
+        else array[v_filters ->> 'method']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -292,9 +433,51 @@ begin
       select * from "better_supabase"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'method' is not null and jsonb_typeof(v_filters -> 'method') <> 'null' and not (jsonb_typeof(v_filters -> 'method') = 'array' and jsonb_array_length(v_filters -> 'method') = 0)) or (x."method")::text = any((case when jsonb_typeof(v_filters -> 'method') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'method')) else array[v_filters ->> 'method'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'method' is not null
+        and jsonb_typeof(v_filters -> 'method') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'method') = 'array'
+          and jsonb_array_length(v_filters -> 'method') = 0
+        )
+      )
+      or (x."method")::text = any((case
+        when jsonb_typeof(v_filters -> 'method') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'method'))
+        else array[v_filters ->> 'method']
+      end)::text[])
+    )
         and (v_after is null or (x."offset_minutes", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."offset_minutes" asc, x."id" asc
       limit v_limit + 1
@@ -314,10 +497,58 @@ begin
       select * from "better_supabase"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'method' is not null and jsonb_typeof(v_filters -> 'method') <> 'null' and not (jsonb_typeof(v_filters -> 'method') = 'array' and jsonb_array_length(v_filters -> 'method') = 0)) or (x."method")::text = any((case when jsonb_typeof(v_filters -> 'method') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'method')) else array[v_filters ->> 'method'] end)::text[]))
-        and (v_after is null or (x."offset_minutes" <= (v_after ->> 0)::integer and ((x."offset_minutes" < (v_after ->> 0)::integer) or (x."offset_minutes" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'method' is not null
+        and jsonb_typeof(v_filters -> 'method') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'method') = 'array'
+          and jsonb_array_length(v_filters -> 'method') = 0
+        )
+      )
+      or (x."method")::text = any((case
+        when jsonb_typeof(v_filters -> 'method') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'method'))
+        else array[v_filters ->> 'method']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."offset_minutes" <= (v_after ->> 0)::integer
+          and (
+            (x."offset_minutes" < (v_after ->> 0)::integer)
+            or (x."offset_minutes" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."offset_minutes" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -336,9 +567,51 @@ begin
       select * from "better_supabase"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'method' is not null and jsonb_typeof(v_filters -> 'method') <> 'null' and not (jsonb_typeof(v_filters -> 'method') = 'array' and jsonb_array_length(v_filters -> 'method') = 0)) or (x."method")::text = any((case when jsonb_typeof(v_filters -> 'method') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'method')) else array[v_filters ->> 'method'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'method' is not null
+        and jsonb_typeof(v_filters -> 'method') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'method') = 'array'
+          and jsonb_array_length(v_filters -> 'method') = 0
+        )
+      )
+      or (x."method")::text = any((case
+        when jsonb_typeof(v_filters -> 'method') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'method'))
+        else array[v_filters ->> 'method']
+      end)::text[])
+    )
         and (v_after is null or (x."offset_minutes", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."offset_minutes" asc, x."id" asc
       limit v_limit + 1
@@ -358,10 +631,58 @@ begin
       select * from "better_supabase"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'method' is not null and jsonb_typeof(v_filters -> 'method') <> 'null' and not (jsonb_typeof(v_filters -> 'method') = 'array' and jsonb_array_length(v_filters -> 'method') = 0)) or (x."method")::text = any((case when jsonb_typeof(v_filters -> 'method') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'method')) else array[v_filters ->> 'method'] end)::text[]))
-        and (v_after is null or (x."offset_minutes" <= (v_after ->> 0)::integer and ((x."offset_minutes" < (v_after ->> 0)::integer) or (x."offset_minutes" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'method' is not null
+        and jsonb_typeof(v_filters -> 'method') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'method') = 'array'
+          and jsonb_array_length(v_filters -> 'method') = 0
+        )
+      )
+      or (x."method")::text = any((case
+        when jsonb_typeof(v_filters -> 'method') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'method'))
+        else array[v_filters ->> 'method']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."offset_minutes" <= (v_after ->> 0)::integer
+          and (
+            (x."offset_minutes" < (v_after ->> 0)::integer)
+            or (x."offset_minutes" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."offset_minutes" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -380,9 +701,51 @@ begin
       select * from "better_supabase"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'method' is not null and jsonb_typeof(v_filters -> 'method') <> 'null' and not (jsonb_typeof(v_filters -> 'method') = 'array' and jsonb_array_length(v_filters -> 'method') = 0)) or (x."method")::text = any((case when jsonb_typeof(v_filters -> 'method') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'method')) else array[v_filters ->> 'method'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'method' is not null
+        and jsonb_typeof(v_filters -> 'method') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'method') = 'array'
+          and jsonb_array_length(v_filters -> 'method') = 0
+        )
+      )
+      or (x."method")::text = any((case
+        when jsonb_typeof(v_filters -> 'method') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'method'))
+        else array[v_filters ->> 'method']
+      end)::text[])
+    )
         and (v_after is null or (x."subject_type", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."subject_type" asc, x."id" asc
       limit v_limit + 1
@@ -402,10 +765,58 @@ begin
       select * from "better_supabase"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'method' is not null and jsonb_typeof(v_filters -> 'method') <> 'null' and not (jsonb_typeof(v_filters -> 'method') = 'array' and jsonb_array_length(v_filters -> 'method') = 0)) or (x."method")::text = any((case when jsonb_typeof(v_filters -> 'method') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'method')) else array[v_filters ->> 'method'] end)::text[]))
-        and (v_after is null or (x."subject_type" <= (v_after ->> 0)::text and ((x."subject_type" < (v_after ->> 0)::text) or (x."subject_type" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'method' is not null
+        and jsonb_typeof(v_filters -> 'method') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'method') = 'array'
+          and jsonb_array_length(v_filters -> 'method') = 0
+        )
+      )
+      or (x."method")::text = any((case
+        when jsonb_typeof(v_filters -> 'method') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'method'))
+        else array[v_filters ->> 'method']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."subject_type" <= (v_after ->> 0)::text
+          and (
+            (x."subject_type" < (v_after ->> 0)::text)
+            or (x."subject_type" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."subject_type" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -419,9 +830,51 @@ begin
       select 1 from "better_supabase"."reminders" x
       where x."tenant_id" = page_my_reminders.tenant
         and x."user_id" = auth.uid()
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'method' is not null and jsonb_typeof(v_filters -> 'method') <> 'null' and not (jsonb_typeof(v_filters -> 'method') = 'array' and jsonb_array_length(v_filters -> 'method') = 0)) or (x."method")::text = any((case when jsonb_typeof(v_filters -> 'method') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'method')) else array[v_filters ->> 'method'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'method' is not null
+        and jsonb_typeof(v_filters -> 'method') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'method') = 'array'
+          and jsonb_array_length(v_filters -> 'method') = 0
+        )
+      )
+      or (x."method")::text = any((case
+        when jsonb_typeof(v_filters -> 'method') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'method'))
+        else array[v_filters ->> 'method']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -430,35 +883,45 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_my_reminders"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_my_reminders"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_my_reminders"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One of the caller's reminders, or null.
-create or replace function "better_supabase"."get_my_reminder"(reminder uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_my_reminder" (
+  reminder uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', r."id", 'subjectType', r."subject_type", 'subjectId', r."subject_id", 'method', r."method", 'offsetMinutes', r."offset_minutes", 'remindAt', r."remind_at")
   from "better_supabase"."reminders" r
   where r."id" = get_my_reminder.reminder
     and r."user_id" = auth.uid()
     and coalesce(better_supabase.can('tenant', r."tenant_id", 'reminders.manage'), false);
 $$;
+
 revoke execute on function "better_supabase"."get_my_reminder"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_my_reminder"(uuid) to authenticated, service_role;
 
 -- Removes one of the caller's reminders, with its delivery history. Reminders
 -- have no read policy: like get_my_reminder, a caller sees their own reminder
 -- only while they may manage reminders in its organization.
-create or replace function "better_supabase"."delete_reminder"(reminder uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_reminder" (
+  reminder uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -479,15 +942,20 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_reminder"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_reminder"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."mark_reminder_sent"(reminder uuid, occurrence_at timestamptz)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_reminder_sent" (
+  reminder      uuid,
+  occurrence_at timestamptz
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -508,33 +976,44 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event('reminder.sent', jsonb_build_object('organizationId', v_tenant, 'id', mark_reminder_sent.reminder, 'subjectType', v_subject_type, 'subjectId', v_subject_id, 'userId', v_user), 'reminders/' || mark_reminder_sent.reminder::text, (v_tenant)::text, null, 'better-supabase/reminders');
+  perform "better_supabase".emit_event(
+    'reminder.sent',
+    jsonb_build_object('organizationId', v_tenant, 'id', mark_reminder_sent.reminder, 'subjectType', v_subject_type, 'subjectId', v_subject_id, 'userId', v_user),
+    'reminders/' || mark_reminder_sent.reminder::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/reminders'
+  );
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."mark_reminder_sent"(uuid, timestamptz) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."mark_reminder_sent"(uuid, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."mark_reminder_sent"(uuid, timestamptz) to service_role;
 
 -- Every reminder's schedule: its subject's rule, its own time, or the
 -- subject's `at` column. Delivery dedupes on (reminder, occurrence).
 
 create function "better_supabase"."list_reminder_schedule"()
-returns table (
-  reminder uuid,
-  dtstart timestamptz,
-  tzid text,
-  rrule text,
-  offset_minutes integer,
-  tenant uuid,
-  subject_type text,
-  subject_id text,
-  user_id uuid
-)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    reminder       uuid,
+    dtstart        timestamptz,
+    tzid           text,
+    rrule          text,
+    offset_minutes integer,
+    tenant         uuid,
+    subject_type   text,
+    subject_id     text,
+    user_id        uuid
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select r."id",
     u."dtstart",
     u."tzid",
@@ -557,119 +1036,194 @@ as $$
   from "better_supabase"."reminders" r
   where r."remind_at" is not null;
 $$;
-revoke execute on function "better_supabase"."list_reminder_schedule"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."list_reminder_schedule"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."list_reminder_schedule"() to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."recurrence_rules" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."recurrence_rules"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "better_supabase"."recurrence_rules" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."recurrence_rules"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."recurrence_rules" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."recurrence_rules"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."recurrence_rules" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."recurrence_rules"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."reminders" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."reminders"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "better_supabase"."reminders" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."reminders"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."reminders" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."reminders"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."reminders" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."reminders"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.reminders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"reminder","event_prefix":"reminder"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.reminders deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"reminder","event_prefix":"reminder"}');
 
 -- blocks.reminders.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_reminder"(tenant uuid, subject_type text, subject_id text, offset_minutes integer, remind_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_reminder"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."upsert_reminder"(uuid, text, text, integer, timestamptz) from public, anon;
-grant execute on function "api"."upsert_reminder"(uuid, text, text, integer, timestamptz) to authenticated, service_role;
+create or replace function "api"."upsert_reminder" (
+  tenant         uuid,
+  subject_type   text,
+  subject_id     text,
+  offset_minutes integer,
+  remind_at      timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_reminder"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."list_my_reminders"(tenant uuid, subject_type text default null, subject_id text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_my_reminders"($1, $2, $3) $$;
+revoke execute
+  on function "api"."upsert_reminder"(uuid, text, text, integer, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_reminder"(uuid, text, text, integer, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."list_my_reminders" (
+  tenant       uuid,
+  subject_type text default null,
+  subject_id   text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_my_reminders"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_my_reminders"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."list_my_reminders"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."page_my_reminders"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_my_reminders"($1, $2) $$;
+create or replace function "api"."page_my_reminders" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_my_reminders"($1, $2) $$;
+
 revoke execute on function "api"."page_my_reminders"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_my_reminders"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_my_reminder"(reminder uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_my_reminder"($1) $$;
+create or replace function "api"."get_my_reminder" (
+  reminder uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_my_reminder"($1) $$;
+
 revoke execute on function "api"."get_my_reminder"(uuid) from public, anon;
+
 grant execute on function "api"."get_my_reminder"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_reminder"(reminder uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_reminder"($1) $$;
+create or replace function "api"."delete_reminder" (
+  reminder uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_reminder"($1) $$;
+
 revoke execute on function "api"."delete_reminder"(uuid) from public, anon;
+
 grant execute on function "api"."delete_reminder"(uuid) to authenticated, service_role;
 
-create or replace function "api"."mark_reminder_sent"(reminder uuid, occurrence_at timestamptz)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_reminder_sent"($1, $2) $$;
-revoke execute on function "api"."mark_reminder_sent"(uuid, timestamptz) from public, anon, authenticated;
+create or replace function "api"."mark_reminder_sent" (
+  reminder      uuid,
+  occurrence_at timestamptz
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_reminder_sent"($1, $2) $$;
+
+revoke execute
+  on function "api"."mark_reminder_sent"(uuid, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "api"."mark_reminder_sent"(uuid, timestamptz) to service_role;
 
 create or replace function "api"."list_reminder_schedule"()
-returns table (
-  reminder uuid,
-  dtstart timestamptz,
-  tzid text,
-  rrule text,
-  offset_minutes integer,
-  tenant uuid,
-  subject_type text,
-  subject_id text,
-  user_id uuid
-)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."list_reminder_schedule"() $$;
+  RETURNS TABLE (
+    reminder       uuid,
+    dtstart        timestamptz,
+    tzid           text,
+    rrule          text,
+    offset_minutes integer,
+    tenant         uuid,
+    subject_type   text,
+    subject_id     text,
+    user_id        uuid
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."list_reminder_schedule"() $$;
+
 revoke execute on function "api"."list_reminder_schedule"() from public, anon, authenticated;
+
 grant execute on function "api"."list_reminder_schedule"() to service_role;

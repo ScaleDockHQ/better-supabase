@@ -201,7 +201,17 @@ export function inventoryPages(ctx: BlockSqlContext): string {
     ...lotIdKeys,
   ] as const;
 
-  const lotRow = `jsonb_build_object('id', ${lotId}, 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x.${k("location")}, 'binId', x.${k("bin")}, 'expiresOn', x.lot_expires_on, 'onHand', x.${k("onHand")}::text, 'expiry', ${lotExpiry})`;
+  const lotRow = `jsonb_build_object(
+      'id', ${lotId},
+      'lotId', x.lot_pk,
+      'code', x.lot_code,
+      'variantId', x.lot_variant,
+      'locationId', x.${k("location")},
+      'binId', x.${k("bin")},
+      'expiresOn', x.lot_expires_on,
+      'onHand', x.${k("onHand")}::text,
+      'expiry', ${lotExpiry}
+    )`;
 
   const lotPage = {
     name: "page_inventory_lots",

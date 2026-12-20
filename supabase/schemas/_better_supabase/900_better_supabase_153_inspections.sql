@@ -1,6 +1,6 @@
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:0395916ee4841163baf26456901bcf3cf081e26b9b07e9aa92aa9d9507105bfc
+-- @bsb-hash sha256:daf623bc699e4fcf56595df9c0b9e3609ed062bf768ba7dde7242c615bcf84fd
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,155 +10,259 @@
 -- open.
 
 create table "better_supabase"."inspection_programs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_inspection_programs_name_check check (length("name") >= 1 and length("name") <= 200),
-  "period_start" date not null,
-  "period_end" date not null,
-  "owner_id" uuid,
-  "status" text not null default 'draft' constraint bsb_inspection_programs_status_check check ("status" in ('draft', 'approved', 'closed')),
-  "notes" text constraint bsb_inspection_programs_notes_check check ("notes" is null or length("notes") <= 10000),
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "name"         text        not null constraint bsb_inspection_programs_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "period_start" date        not null,
+  "period_end"   date        not null,
+  "owner_id"     uuid,
+  "status"       text        not null default 'draft'
+    constraint bsb_inspection_programs_status_check
+    check ("status" in ('draft', 'approved', 'closed')),
+  "notes"        text        constraint bsb_inspection_programs_notes_check
+    check ("notes" is null or length("notes") <= 10000),
+  "archived_at"  timestamptz,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique ("tenant_id", "id"),
   constraint bsb_inspection_programs_check check ("period_end" >= "period_start")
 );
-create index "inspection_programs_tenant_idx" on "better_supabase"."inspection_programs" ("tenant_id", "period_start" desc);
-alter table "better_supabase"."inspection_programs" enable row level security;
+
+create index "inspection_programs_tenant_idx"
+  on "better_supabase"."inspection_programs" ("tenant_id", "period_start" desc);
+
+alter table "better_supabase"."inspection_programs"
+  enable row level security;
+
 revoke all on "better_supabase"."inspection_programs" from public, anon, authenticated;
+
 grant select on "better_supabase"."inspection_programs" to authenticated;
+
 grant all on "better_supabase"."inspection_programs" to service_role;
+
 create policy bsb_inspection_programs_read on "better_supabase"."inspection_programs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))));
 
 create table "better_supabase"."inspections" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "program_id" uuid,
+  "id"                      uuid        primary key default gen_random_uuid(),
+  "tenant_id"               uuid        not null,
+  "program_id"              uuid,
   -- AUD-2026-001, from the numbering block when it numbers inspections.
-  "number" text not null constraint bsb_inspections_number_check check (length("number") >= 1 and length("number") <= 100),
-  "sequence" bigint not null,
+  "number" text not null constraint bsb_inspections_number_check
+    check (length("number") >= 1 and length("number") <= 100),
+  "sequence"                bigint      not null,
   -- One of options.kinds; the functions check it.
-  "kind" text not null constraint bsb_inspections_kind_check check (length("kind") >= 1 and length("kind") <= 63),
-  "title" text not null constraint bsb_inspections_title_check check (length("title") >= 1 and length("title") <= 300),
-  "scope" text constraint bsb_inspections_scope_check check ("scope" is null or length("scope") <= 10000),
-  "criteria" text constraint bsb_inspections_criteria_check check ("criteria" is null or length("criteria") <= 10000),
+  "kind" text not null constraint bsb_inspections_kind_check
+    check (length("kind") >= 1 and length("kind") <= 63),
+  "title"                   text        not null constraint bsb_inspections_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "scope"                   text        constraint bsb_inspections_scope_check
+    check ("scope" is null or length("scope") <= 10000),
+  "criteria"                text        constraint bsb_inspections_criteria_check
+    check ("criteria" is null or length("criteria") <= 10000),
   -- The subject audited, such as a supplier or a site.
   "auditee_type" text,
-  "auditee_id" text,
-  "lead_id" uuid,
-  "planned_start" date,
-  "planned_end" date,
-  "started_at" timestamptz,
-  "completed_at" timestamptz,
-  "closed_at" timestamptz,
-  "overdue_notified_for" date,
-  "status" text not null default 'planned' constraint bsb_inspections_status_check check ("status" in ('planned', 'in_progress', 'reporting', 'closed', 'canceled')),
-  "checklist_form_id" uuid references "better_supabase"."forms" ("id") on delete restrict,
-  "checklist_submission_id" uuid references "better_supabase"."form_submissions" ("id") on delete set null,
-  "summary" text constraint bsb_inspections_summary_check check ("summary" is null or length("summary") <= 20000),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "auditee_id"              text,
+  "lead_id"                 uuid,
+  "planned_start"           date,
+  "planned_end"             date,
+  "started_at"              timestamptz,
+  "completed_at"            timestamptz,
+  "closed_at"               timestamptz,
+  "overdue_notified_for"    date,
+  "status"                  text        not null default 'planned'
+    constraint bsb_inspections_status_check
+    check ("status" in ('planned', 'in_progress', 'reporting', 'closed', 'canceled')),
+  "checklist_form_id"       uuid        references "better_supabase"."forms" ("id")
+    on delete restrict,
+  "checklist_submission_id" uuid        references "better_supabase"."form_submissions" ("id")
+    on delete set null,
+  "summary"                 text        constraint bsb_inspections_summary_check
+    check ("summary" is null or length("summary") <= 20000),
+  "created_by"              uuid,
+  "created_at"              timestamptz not null default now(),
+  "updated_at"              timestamptz not null default now(),
   unique ("tenant_id", "number"),
   unique ("tenant_id", "id"),
   constraint bsb_inspections_check check (("auditee_type" is null) = ("auditee_id" is null)),
-  constraint bsb_inspections_check1 check ("planned_end" is null or "planned_start" is null or "planned_end" >= "planned_start"),
-  foreign key ("tenant_id", "program_id") references "better_supabase"."inspection_programs" ("tenant_id", "id") on delete restrict
+  constraint bsb_inspections_check1
+    check ("planned_end" is null or "planned_start" is null or "planned_end" >= "planned_start"),
+  foreign key ("tenant_id", "program_id")
+    references "better_supabase"."inspection_programs" ("tenant_id", "id") on delete restrict
 );
-create index "inspections_tenant_idx" on "better_supabase"."inspections" ("tenant_id", "status", "planned_start" desc);
-create index "inspections_list_idx" on "better_supabase"."inspections" ("tenant_id", (coalesce("planned_start", '-infinity'::date)) desc, "sequence" desc, "id");
-create index "inspections_program_idx" on "better_supabase"."inspections" ("tenant_id", "program_id") where "program_id" is not null;
-create index "inspections_lead_idx" on "better_supabase"."inspections" ("tenant_id", "lead_id") where "lead_id" is not null;
-create index "inspections_auditee_idx" on "better_supabase"."inspections" ("tenant_id", "auditee_type", "auditee_id") where "auditee_type" is not null;
-create index "inspections_checklist_form_idx" on "better_supabase"."inspections" ("checklist_form_id") where "checklist_form_id" is not null;
-create index "inspections_checklist_submission_idx" on "better_supabase"."inspections" ("checklist_submission_id") where "checklist_submission_id" is not null;
-alter table "better_supabase"."inspections" enable row level security;
+
+create index "inspections_tenant_idx"
+  on "better_supabase"."inspections" ("tenant_id", "status", "planned_start" desc);
+
+create index "inspections_list_idx"
+  on "better_supabase"."inspections"
+  ("tenant_id", (coalesce("planned_start", '-infinity'::date)) desc, "sequence" desc, "id");
+
+create index "inspections_program_idx"
+  on "better_supabase"."inspections" ("tenant_id", "program_id")
+  where "program_id" is not null;
+
+create index "inspections_lead_idx" on "better_supabase"."inspections" ("tenant_id", "lead_id")
+  where "lead_id" is not null;
+
+create index "inspections_auditee_idx"
+  on "better_supabase"."inspections" ("tenant_id", "auditee_type", "auditee_id")
+  where "auditee_type" is not null;
+
+create index "inspections_checklist_form_idx"
+  on "better_supabase"."inspections" ("checklist_form_id")
+  where "checklist_form_id" is not null;
+
+create index "inspections_checklist_submission_idx"
+  on "better_supabase"."inspections" ("checklist_submission_id")
+  where "checklist_submission_id" is not null;
+
+alter table "better_supabase"."inspections"
+  enable row level security;
+
 revoke all on "better_supabase"."inspections" from public, anon, authenticated;
+
 grant select on "better_supabase"."inspections" to authenticated;
+
 grant all on "better_supabase"."inspections" to service_role;
 
 create table "better_supabase"."inspection_members" (
-  "inspection_id" uuid not null,
-  "tenant_id" uuid not null,
-  "user_id" uuid not null,
-  "role" text not null constraint bsb_inspection_members_role_check check ("role" in ('lead', 'auditor', 'observer', 'auditee')),
-  "created_at" timestamptz not null default now(),
+  "inspection_id" uuid        not null,
+  "tenant_id"     uuid        not null,
+  "user_id"       uuid        not null,
+  "role"          text        not null constraint bsb_inspection_members_role_check
+    check ("role" in ('lead', 'auditor', 'observer', 'auditee')),
+  "created_at"    timestamptz not null default now(),
   primary key ("inspection_id", "user_id"),
-  foreign key ("tenant_id", "inspection_id") references "better_supabase"."inspections" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "inspection_id")
+    references "better_supabase"."inspections" ("tenant_id", "id") on delete cascade
 );
-create index "inspection_members_parent_idx" on "better_supabase"."inspection_members" ("tenant_id", "inspection_id");
-create index "inspection_members_user_idx" on "better_supabase"."inspection_members" ("user_id", "inspection_id");
+
+create index "inspection_members_parent_idx"
+  on "better_supabase"."inspection_members" ("tenant_id", "inspection_id");
+
+create index "inspection_members_user_idx"
+  on "better_supabase"."inspection_members" ("user_id", "inspection_id");
+
 -- One lead per inspection; inspections.lead_id names the same user.
-create unique index "inspection_members_lead_key" on "better_supabase"."inspection_members" ("inspection_id") where "role" = 'lead';
-alter table "better_supabase"."inspection_members" enable row level security;
+create unique index "inspection_members_lead_key"
+  on "better_supabase"."inspection_members" ("inspection_id")
+  where "role" = 'lead';
+
+alter table "better_supabase"."inspection_members"
+  enable row level security;
+
 revoke all on "better_supabase"."inspection_members" from public, anon, authenticated;
+
 grant select on "better_supabase"."inspection_members" to authenticated;
+
 grant all on "better_supabase"."inspection_members" to service_role;
 
 -- The caller's role on an inspection, or null. Definer, so the read policies
 -- can ask it without reading the members table through its own policy.
-create or replace function "better_supabase"."inspection_role"(inspection_id uuid)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."inspection_role" (
+  inspection_id uuid
+)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."role" from "better_supabase"."inspection_members" x
   where x."inspection_id" = inspection_role.inspection_id and x."user_id" = auth.uid();
 $$;
+
 revoke execute on function "better_supabase"."inspection_role"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."inspection_role"(uuid) to authenticated, service_role;
+
 create policy bsb_inspections_read on "better_supabase"."inspections"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null);
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or
+    "better_supabase"."inspection_role"("id") is not null);
+
 create policy bsb_inspection_members_read on "better_supabase"."inspection_members"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or
+    "better_supabase"."inspection_role"("inspection_id") is not null);
 
 create table "better_supabase"."inspection_findings" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "inspection_id" uuid not null,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "inspection_id" uuid        not null,
   -- 1, 2, 3 within the inspection.
   "number" integer not null constraint bsb_inspection_findings_number_check check ("number" > 0),
   -- One of options.findingTypes; the functions check it.
-  "type" text not null constraint bsb_inspection_findings_type_check check (length("type") >= 1 and length("type") <= 63),
-  "title" text not null constraint bsb_inspection_findings_title_check check (length("title") >= 1 and length("title") <= 300),
-  "description" text constraint bsb_inspection_findings_description_check check ("description" is null or length("description") <= 10000),
-  "clause" text constraint bsb_inspection_findings_clause_check check ("clause" is null or length("clause") <= 200),
-  "control_id" uuid references "better_supabase"."controls" ("id") on delete set null,
-  "evidence" text constraint bsb_inspection_findings_evidence_check check ("evidence" is null or length("evidence") <= 10000),
-  "case_id" uuid references "better_supabase"."cases" ("id") on delete set null,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "type" text not null constraint bsb_inspection_findings_type_check
+    check (length("type") >= 1 and length("type") <= 63),
+  "title"         text        not null constraint bsb_inspection_findings_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "description"   text        constraint bsb_inspection_findings_description_check
+    check ("description" is null or length("description") <= 10000),
+  "clause"        text        constraint bsb_inspection_findings_clause_check
+    check ("clause" is null or length("clause") <= 200),
+  "control_id"    uuid        references "better_supabase"."controls" ("id") on delete set null,
+  "evidence"      text        constraint bsb_inspection_findings_evidence_check
+    check ("evidence" is null or length("evidence") <= 10000),
+  "case_id"       uuid        references "better_supabase"."cases" ("id") on delete set null,
+  "created_by"    uuid,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   unique ("inspection_id", "number"),
-  foreign key ("tenant_id", "inspection_id") references "better_supabase"."inspections" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "inspection_id")
+    references "better_supabase"."inspections" ("tenant_id", "id") on delete cascade
 );
-create index "inspection_findings_parent_idx" on "better_supabase"."inspection_findings" ("tenant_id", "inspection_id", "number");
-create index "inspection_findings_control_idx" on "better_supabase"."inspection_findings" ("control_id") where "control_id" is not null;
-create index "inspection_findings_case_idx" on "better_supabase"."inspection_findings" ("case_id") where "case_id" is not null;
-alter table "better_supabase"."inspection_findings" enable row level security;
-revoke all on "better_supabase"."inspection_findings" from public, anon, authenticated;
-grant select on "better_supabase"."inspection_findings" to authenticated;
-grant all on "better_supabase"."inspection_findings" to service_role;
-create policy bsb_inspection_findings_read on "better_supabase"."inspection_findings"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
 
+create index "inspection_findings_parent_idx"
+  on "better_supabase"."inspection_findings" ("tenant_id", "inspection_id", "number");
+
+create index "inspection_findings_control_idx"
+  on "better_supabase"."inspection_findings" ("control_id")
+  where "control_id" is not null;
+
+create index "inspection_findings_case_idx" on "better_supabase"."inspection_findings" ("case_id")
+  where "case_id" is not null;
+
+alter table "better_supabase"."inspection_findings"
+  enable row level security;
+
+revoke all on "better_supabase"."inspection_findings" from public, anon, authenticated;
+
+grant select on "better_supabase"."inspection_findings" to authenticated;
+
+grant all on "better_supabase"."inspection_findings" to service_role;
+
+create policy bsb_inspection_findings_read on "better_supabase"."inspection_findings"
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or
+    "better_supabase"."inspection_role"("inspection_id") is not null);
 
 -- Creates an audit programme for a period or, with program_id, changes one.
 -- A new programme starts as a draft; a closed one takes no changes.
-create or replace function "better_supabase"."upsert_inspection_program"(tenant uuid, name text, period_start date, period_end date, owner_id uuid default null, notes text default null, program_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_inspection_program" (
+  tenant       uuid,
+  name         text,
+  period_start date,
+  period_end   date,
+  owner_id     uuid default null,
+  notes        text default null,
+  program_id   uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspection_programs";
@@ -183,7 +287,14 @@ begin
     insert into "better_supabase"."inspection_programs" ("tenant_id", "name", "period_start", "period_end", "owner_id", "notes")
     values (upsert_inspection_program.tenant, trim(upsert_inspection_program.name), upsert_inspection_program.period_start, upsert_inspection_program.period_end, upsert_inspection_program.owner_id, nullif(trim(upsert_inspection_program.notes), ''))
     returning * into v_row;
-    perform "better_supabase".emit_event('inspection_program.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"), 'inspection-programs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+    perform "better_supabase".emit_event(
+    'inspection_program.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"),
+    'inspection-programs/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection_program.created',
     category => 'data',
@@ -213,7 +324,14 @@ begin
       "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('inspection_program.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"), 'inspection-programs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+    perform "better_supabase".emit_event(
+    'inspection_program.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"),
+    'inspection-programs/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection_program.updated',
     category => 'data',
@@ -228,16 +346,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'ownerId', v_row."owner_id", 'status', v_row."status", 'notes', v_row."notes", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_inspection_program"(uuid, text, date, date, uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_inspection_program"(uuid, text, date, date, uuid, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_inspection_program"(uuid, text, date, date, uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_inspection_program"(uuid, text, date, date, uuid, text, uuid)
+  to authenticated, service_role;
 
 -- Approves a draft programme.
-create or replace function "better_supabase"."approve_inspection_program"(program_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approve_inspection_program" (
+  program_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspection_programs";
@@ -264,7 +392,14 @@ begin
   update "better_supabase"."inspection_programs" x set "status" = 'approved', "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('inspection_program.approved', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"), 'inspection-programs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection_program.approved',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"),
+    'inspection-programs/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection_program.approved',
     category => 'data',
@@ -278,16 +413,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'ownerId', v_row."owner_id", 'status', v_row."status", 'notes', v_row."notes", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."approve_inspection_program"(uuid) from public, anon;
-grant execute on function "better_supabase"."approve_inspection_program"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."approve_inspection_program"(uuid)
+  to authenticated, service_role;
 
 -- Closes a programme. Its inspections stay; no new ones join it.
-create or replace function "better_supabase"."close_inspection_program"(program_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_inspection_program" (
+  program_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspection_programs";
@@ -311,7 +452,14 @@ begin
   update "better_supabase"."inspection_programs" x set "status" = 'closed', "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('inspection_program.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"), 'inspection-programs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection_program.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"),
+    'inspection-programs/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection_program.closed',
     category => 'data',
@@ -325,16 +473,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'ownerId', v_row."owner_id", 'status', v_row."status", 'notes', v_row."notes", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_inspection_program"(uuid) from public, anon;
-grant execute on function "better_supabase"."close_inspection_program"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."close_inspection_program"(uuid)
+  to authenticated, service_role;
 
 -- The organization's programmes, the latest period first.
-create or replace function "better_supabase"."list_inspection_programs"(tenant uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_inspection_programs" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_inspection_programs.tenant is not null and coalesce(better_supabase.can('tenant', list_inspection_programs.tenant, 'inspections.read'), false))) then
     raise exception 'not allowed to read inspections' using errcode = '42501', hint = 'INSPECTION_FORBIDDEN';
@@ -346,18 +500,26 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_inspection_programs"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_inspection_programs"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_inspection_programs"(uuid)
+  to authenticated, service_role;
 
 -- Replaces the members of an inspection with team, [{ userId, role }]. Every
 -- member belongs to the organization and one at most leads. Returns the lead.
 -- The other functions call it; it is not an entry point.
-create or replace function "better_supabase"."inspection_set_team"(inspection_id uuid, tenant uuid, team jsonb)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."inspection_set_team" (
+  inspection_id uuid,
+  tenant        uuid,
+  team          jsonb
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_team jsonb := coalesce(inspection_set_team.team, '[]'::jsonb);
@@ -395,16 +557,23 @@ begin
   return (select (e ->> 'userId')::uuid from jsonb_array_elements(v_team) e where e ->> 'role' = 'lead');
 end;
 $$;
-revoke execute on function "better_supabase"."inspection_set_team"(uuid, uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."inspection_set_team"(uuid, uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."inspection_set_team"(uuid, uuid, jsonb) to service_role;
 
 -- team with lead_id as its lead: another lead becomes an auditor.
-create or replace function "better_supabase"."inspection_team_with_lead"(team jsonb, lead_id uuid)
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."inspection_team_with_lead" (
+  team    jsonb,
+  lead_id uuid
+)
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case when inspection_team_with_lead.lead_id is null then coalesce(inspection_team_with_lead.team, '[]'::jsonb)
   else coalesce((
     select jsonb_agg(case when e ->> 'role' = 'lead' then e || '{"role": "auditor"}'::jsonb else e end)
@@ -412,18 +581,25 @@ as $$
     where jsonb_typeof(e) <> 'object' or e ->> 'userId' is distinct from inspection_team_with_lead.lead_id::text
   ), '[]'::jsonb) || jsonb_build_array(jsonb_build_object('userId', inspection_team_with_lead.lead_id, 'role', 'lead')) end;
 $$;
-revoke execute on function "better_supabase"."inspection_team_with_lead"(jsonb, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."inspection_team_with_lead"(jsonb, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."inspection_team_with_lead"(jsonb, uuid) to service_role;
 
 -- Schedules an inspection: input is { programId, kind, title, scope,
 -- criteria, auditee: { type, id }, leadId, plannedStart, plannedEnd,
 -- checklistFormId, members: [{ userId, role }], fields }. It starts planned.
-create or replace function "better_supabase"."schedule_inspection"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."schedule_inspection" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspections";
@@ -511,7 +687,14 @@ begin
     "better_supabase"."inspection_team_with_lead"(schedule_inspection.input -> 'members', nullif(schedule_inspection.input ->> 'leadId', '')::uuid));
   update "better_supabase"."inspections" x set "lead_id" = v_lead where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('inspection.scheduled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'inspections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection.scheduled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'inspections/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection.scheduled',
     category => 'data',
@@ -533,18 +716,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'programId', v_row."program_id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'scope', v_row."scope", 'criteria', v_row."criteria", 'auditee', case when v_row."auditee_type" is null then null else jsonb_build_object('type', v_row."auditee_type", 'id', v_row."auditee_id") end, 'leadId', v_row."lead_id", 'plannedStart', v_row."planned_start", 'plannedEnd', v_row."planned_end", 'startedAt', v_row."started_at", 'completedAt', v_row."completed_at", 'closedAt', v_row."closed_at", 'status', v_row."status", 'checklistFormId', v_row."checklist_form_id", 'checklistSubmissionId', v_row."checklist_submission_id", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."schedule_inspection"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."schedule_inspection"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."schedule_inspection"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes an open inspection: the keys of schedule_inspection except members.
 -- The checklist form changes only while it is planned. Needs
 -- inspections.manage, or inspections.write as its lead.
-create or replace function "better_supabase"."update_inspection"(inspection_id uuid, changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_inspection" (
+  inspection_id uuid,
+  changes       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspections";
@@ -639,7 +829,14 @@ begin
     update "better_supabase"."inspections" x set "lead_id" = v_lead where x."id" = v_row."id"
     returning * into v_row;
   end if;
-  perform "better_supabase".emit_event('inspection.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'inspections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'inspections/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection.updated',
     category => 'data',
@@ -653,17 +850,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'programId', v_row."program_id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'scope', v_row."scope", 'criteria', v_row."criteria", 'auditee', case when v_row."auditee_type" is null then null else jsonb_build_object('type', v_row."auditee_type", 'id', v_row."auditee_id") end, 'leadId', v_row."lead_id", 'plannedStart', v_row."planned_start", 'plannedEnd', v_row."planned_end", 'startedAt', v_row."started_at", 'completedAt', v_row."completed_at", 'closedAt', v_row."closed_at", 'status', v_row."status", 'checklistFormId', v_row."checklist_form_id", 'checklistSubmissionId', v_row."checklist_submission_id", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_inspection"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_inspection"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_inspection"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Replaces the team of an open inspection with members, [{ userId, role }].
 -- Needs inspections.manage, or inspections.write as its lead.
-create or replace function "better_supabase"."set_inspection_members"(inspection_id uuid, members jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_inspection_members" (
+  inspection_id uuid,
+  members       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspections";
@@ -686,7 +890,14 @@ begin
   update "better_supabase"."inspections" x set "lead_id" = v_lead, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('inspection.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'inspections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'inspections/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection.updated',
     category => 'data',
@@ -700,17 +911,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'programId', v_row."program_id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'scope', v_row."scope", 'criteria', v_row."criteria", 'auditee', case when v_row."auditee_type" is null then null else jsonb_build_object('type', v_row."auditee_type", 'id', v_row."auditee_id") end, 'leadId', v_row."lead_id", 'plannedStart', v_row."planned_start", 'plannedEnd', v_row."planned_end", 'startedAt', v_row."started_at", 'completedAt', v_row."completed_at", 'closedAt', v_row."closed_at", 'status', v_row."status", 'checklistFormId', v_row."checklist_form_id", 'checklistSubmissionId', v_row."checklist_submission_id", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_inspection_members"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_inspection_members"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_inspection_members"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Starts a planned inspection as its lead or an auditor. With a checklist
 -- form it opens a draft submission of that form on the inspection.
-create or replace function "better_supabase"."start_inspection"(inspection_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_inspection" (
+  inspection_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspections";
@@ -739,7 +956,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('inspection.started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'inspections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection.started',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'inspections/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection.started',
     category => 'data',
@@ -753,17 +977,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'programId', v_row."program_id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'scope', v_row."scope", 'criteria', v_row."criteria", 'auditee', case when v_row."auditee_type" is null then null else jsonb_build_object('type', v_row."auditee_type", 'id', v_row."auditee_id") end, 'leadId', v_row."lead_id", 'plannedStart', v_row."planned_start", 'plannedEnd', v_row."planned_end", 'startedAt', v_row."started_at", 'completedAt', v_row."completed_at", 'closedAt', v_row."closed_at", 'status', v_row."status", 'checklistFormId', v_row."checklist_form_id", 'checklistSubmissionId', v_row."checklist_submission_id", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."start_inspection"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."start_inspection"(uuid) to authenticated, service_role;
 
 -- Saves the answers of the checklist of an inspection in progress, as its
 -- lead or an auditor, as a draft or (draft false) submitted and validated.
-create or replace function "better_supabase"."upsert_inspection_checklist"(inspection_id uuid, answers jsonb, draft boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_inspection_checklist" (
+  inspection_id uuid,
+  answers       jsonb,
+  draft         boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspections";
@@ -788,17 +1018,26 @@ begin
     v_respondent, 'member', coalesce(upsert_inspection_checklist.draft, true), v_row."checklist_submission_id");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_inspection_checklist"(uuid, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."upsert_inspection_checklist"(uuid, jsonb, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_inspection_checklist"(uuid, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_inspection_checklist"(uuid, jsonb, boolean)
+  to authenticated, service_role;
 
 -- Ends the fieldwork of an inspection in progress as its lead: the checklist,
 -- when there is one, is submitted. The inspection moves to reporting.
-create or replace function "better_supabase"."complete_inspection"(inspection_id uuid, summary text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_inspection" (
+  inspection_id uuid,
+  summary       text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspections";
@@ -832,7 +1071,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('inspection.completed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'inspections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection.completed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'inspections/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection.completed',
     category => 'data',
@@ -846,17 +1092,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'programId', v_row."program_id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'scope', v_row."scope", 'criteria', v_row."criteria", 'auditee', case when v_row."auditee_type" is null then null else jsonb_build_object('type', v_row."auditee_type", 'id', v_row."auditee_id") end, 'leadId', v_row."lead_id", 'plannedStart', v_row."planned_start", 'plannedEnd', v_row."planned_end", 'startedAt', v_row."started_at", 'completedAt', v_row."completed_at", 'closedAt', v_row."closed_at", 'status', v_row."status", 'checklistFormId', v_row."checklist_form_id", 'checklistSubmissionId', v_row."checklist_submission_id", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."complete_inspection"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."complete_inspection"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."complete_inspection"(uuid, text)
+  to authenticated, service_role;
 
 -- Closes an inspection in reporting as its lead. Every finding of a type in
 -- options.caseFindingTypes needs a case first; the detail lists those without.
-create or replace function "better_supabase"."close_inspection"(inspection_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_inspection" (
+  inspection_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspections";
@@ -895,7 +1147,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('inspection.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'inspections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'inspections/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection.closed',
     category => 'data',
@@ -917,16 +1176,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'programId', v_row."program_id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'scope', v_row."scope", 'criteria', v_row."criteria", 'auditee', case when v_row."auditee_type" is null then null else jsonb_build_object('type', v_row."auditee_type", 'id', v_row."auditee_id") end, 'leadId', v_row."lead_id", 'plannedStart', v_row."planned_start", 'plannedEnd', v_row."planned_end", 'startedAt', v_row."started_at", 'completedAt', v_row."completed_at", 'closedAt', v_row."closed_at", 'status', v_row."status", 'checklistFormId', v_row."checklist_form_id", 'checklistSubmissionId', v_row."checklist_submission_id", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_inspection"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."close_inspection"(uuid) to authenticated, service_role;
 
 -- Cancels an inspection that hasn't closed. Needs inspections.manage.
-create or replace function "better_supabase"."cancel_inspection"(inspection_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_inspection" (
+  inspection_id uuid,
+  reason        text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspections";
@@ -950,7 +1214,14 @@ begin
   update "better_supabase"."inspections" x set "status" = 'canceled', "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('inspection.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(cancel_inspection.reason), '')), 'inspections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(cancel_inspection.reason), '')),
+    'inspections/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection.cancelled',
     category => 'data',
@@ -964,19 +1235,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'programId', v_row."program_id", 'number', v_row."number", 'kind', v_row."kind", 'title', v_row."title", 'scope', v_row."scope", 'criteria', v_row."criteria", 'auditee', case when v_row."auditee_type" is null then null else jsonb_build_object('type', v_row."auditee_type", 'id', v_row."auditee_id") end, 'leadId', v_row."lead_id", 'plannedStart', v_row."planned_start", 'plannedEnd', v_row."planned_end", 'startedAt', v_row."started_at", 'completedAt', v_row."completed_at", 'closedAt', v_row."closed_at", 'status', v_row."status", 'checklistFormId', v_row."checklist_form_id", 'checklistSubmissionId', v_row."checklist_submission_id", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."cancel_inspection"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."cancel_inspection"(uuid, text) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."cancel_inspection"(uuid, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."cancel_inspection"(uuid, text)
+  to authenticated, service_role;
 
 -- Adds a finding to an inspection in progress or reporting, as its lead or an
 -- auditor. type is one of options.findingTypes; control_id names the
 -- compliance control it concerns, which the inspection then assesses.
-create or replace function "better_supabase"."create_inspection_finding"(inspection_id uuid, type text, title text, description text default null, clause text default null, control_id uuid default null, evidence text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_inspection_finding" (
+  inspection_id uuid,
+  type          text,
+  title         text,
+  description   text default null,
+  clause        text default null,
+  control_id    uuid default null,
+  evidence      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_inspection "better_supabase"."inspections";
@@ -1040,7 +1322,14 @@ begin
         and y."source_id" = v_row."inspection_id"::text and y."target_type" = 'control' and y."target_id" = v_row."control_id"::text
     );
   end if;
-  perform "better_supabase".emit_event('inspection_finding.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title"), 'inspection-findings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection_finding.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title"),
+    'inspection-findings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection_finding.created',
     category => 'data',
@@ -1062,16 +1351,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title", 'description', v_row."description", 'clause', v_row."clause", 'controlId', v_row."control_id", 'evidence', v_row."evidence", 'caseId', v_row."case_id", 'needsCase', v_row."type" = any (array['major_nonconformity', 'minor_nonconformity']::text[]), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_inspection_finding"(uuid, text, text, text, text, uuid, text) from public, anon;
-grant execute on function "better_supabase"."create_inspection_finding"(uuid, text, text, text, text, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_inspection_finding"(uuid, text, text, text, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_inspection_finding"(uuid, text, text, text, text, uuid, text)
+  to authenticated, service_role;
 
 -- Changes a finding's type, title, description, clause, controlId or evidence.
-create or replace function "better_supabase"."update_inspection_finding"(finding_id uuid, changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_inspection_finding" (
+  finding_id uuid,
+  changes    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspection_findings";
@@ -1143,7 +1443,14 @@ begin
         and y."source_id" = v_row."inspection_id"::text and y."target_type" = 'control' and y."target_id" = v_row."control_id"::text
     );
   end if;
-  perform "better_supabase".emit_event('inspection_finding.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title"), 'inspection-findings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection_finding.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title"),
+    'inspection-findings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection_finding.updated',
     category => 'data',
@@ -1157,16 +1464,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title", 'description', v_row."description", 'clause', v_row."clause", 'controlId', v_row."control_id", 'evidence', v_row."evidence", 'caseId', v_row."case_id", 'needsCase', v_row."type" = any (array['major_nonconformity', 'minor_nonconformity']::text[]), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_inspection_finding"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_inspection_finding"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_inspection_finding"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_inspection_finding"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Deletes a finding that has no case.
-create or replace function "better_supabase"."delete_inspection_finding"(finding_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_inspection_finding" (
+  finding_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspection_findings";
@@ -1193,7 +1508,14 @@ begin
     raise exception 'a finding with a case can''t be deleted' using errcode = '55000', hint = 'INSPECTION_FINDING_HAS_CASE';
   end if;
   delete from "better_supabase"."inspection_findings" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('inspection_finding.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title"), 'inspection-findings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection_finding.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title"),
+    'inspection-findings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection_finding.deleted',
     category => 'data',
@@ -1207,17 +1529,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title", 'description', v_row."description", 'clause', v_row."clause", 'controlId', v_row."control_id", 'evidence', v_row."evidence", 'caseId', v_row."case_id", 'needsCase', v_row."type" = any (array['major_nonconformity', 'minor_nonconformity']::text[]), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_inspection_finding"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_inspection_finding"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_inspection_finding"(uuid)
+  to authenticated, service_role;
 
 -- Opens a case of kind (default finding) for a finding, linked back to it, as
 -- the inspection's lead or an auditor. The case's own rules then apply.
-create or replace function "better_supabase"."raise_inspection_finding_case"(finding_id uuid, kind text default 'finding', owner_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."raise_inspection_finding_case" (
+  finding_id uuid,
+  kind       text default 'finding',
+  owner_id   uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspection_findings";
@@ -1267,7 +1597,14 @@ begin
   update "better_supabase"."inspection_findings" x set "case_id" = v_case."id", "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('inspection_finding.case_raised', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title", 'caseId', v_row."case_id"), 'inspection-findings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/inspections');
+  perform "better_supabase".emit_event(
+    'inspection_finding.case_raised',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title", 'caseId', v_row."case_id"),
+    'inspection-findings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/inspections'
+  );
   perform better_supabase.audit_event(
     event_type => 'inspection_finding.case_raised',
     category => 'data',
@@ -1281,18 +1618,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'inspectionId', v_row."inspection_id", 'number', v_row."number", 'type', v_row."type", 'title', v_row."title", 'description', v_row."description", 'clause', v_row."clause", 'controlId', v_row."control_id", 'evidence', v_row."evidence", 'caseId', v_row."case_id", 'needsCase', v_row."type" = any (array['major_nonconformity', 'minor_nonconformity']::text[]), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."raise_inspection_finding_case"(uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."raise_inspection_finding_case"(uuid, text, uuid) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."raise_inspection_finding_case"(uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."raise_inspection_finding_case"(uuid, text, uuid)
+  to authenticated, service_role;
 
 -- An inspection with its team, its findings, its checklist and the controls
 -- it assesses. Readers of inspections and the inspection's members see it.
-create or replace function "better_supabase"."get_inspection"(inspection_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_inspection" (
+  inspection_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."inspections";
@@ -1331,7 +1675,9 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_inspection"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_inspection"(uuid) to authenticated, service_role;
 
 -- The organization's inspections, the latest planned first. filters is
@@ -1339,12 +1685,15 @@ grant execute on function "better_supabase"."get_inspection"(uuid) to authentica
 -- list of them), from, to (on the planned start), search, sort, direction,
 -- facet, count, limit, after, paged, total, totalCap } (ADR 0749). Without inspections.read
 -- the caller sees only the inspections they are a member of.
-create or replace function "better_supabase"."list_inspections"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_inspections" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_inspections.filters, '{}'::jsonb);
@@ -1385,14 +1734,98 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."inspection_members" y where y."inspection_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'programId' is not null and jsonb_typeof(v_filters -> 'programId') <> 'null' and not (jsonb_typeof(v_filters -> 'programId') = 'array' and jsonb_array_length(v_filters -> 'programId') = 0)) or x."program_id" = any((case when jsonb_typeof(v_filters -> 'programId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'programId')) else array[v_filters ->> 'programId'] end)::uuid[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'leadId' is not null and jsonb_typeof(v_filters -> 'leadId') <> 'null' and not (jsonb_typeof(v_filters -> 'leadId') = 'array' and jsonb_array_length(v_filters -> 'leadId') = 0)) or x."lead_id" = any((case when jsonb_typeof(v_filters -> 'leadId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'leadId')) else array[v_filters ->> 'leadId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'programId' is not null
+        and jsonb_typeof(v_filters -> 'programId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'programId') = 'array'
+          and jsonb_array_length(v_filters -> 'programId') = 0
+        )
+      )
+      or x."program_id" = any((case
+        when jsonb_typeof(v_filters -> 'programId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'programId'))
+        else array[v_filters ->> 'programId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'leadId' is not null
+        and jsonb_typeof(v_filters -> 'leadId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'leadId') = 'array'
+          and jsonb_array_length(v_filters -> 'leadId') = 0
+        )
+      )
+      or x."lead_id" = any((case
+        when jsonb_typeof(v_filters -> 'leadId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'leadId'))
+        else array[v_filters ->> 'leadId']
+      end)::uuid[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."planned_start" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."planned_start" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date)
-        and (not (v_filters -> 'auditeeType' is not null and jsonb_typeof(v_filters -> 'auditeeType') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeType') = 'array' and jsonb_array_length(v_filters -> 'auditeeType') = 0)) or (x."auditee_type")::text = any((case when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeType')) else array[v_filters ->> 'auditeeType'] end)::text[]))
-        and (not (v_filters -> 'auditeeId' is not null and jsonb_typeof(v_filters -> 'auditeeId') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeId') = 'array' and jsonb_array_length(v_filters -> 'auditeeId') = 0)) or (x."auditee_id")::text = any((case when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeId')) else array[v_filters ->> 'auditeeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'auditeeType' is not null
+        and jsonb_typeof(v_filters -> 'auditeeType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeType') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeType') = 0
+        )
+      )
+      or (x."auditee_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeType'))
+        else array[v_filters ->> 'auditeeType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'auditeeId' is not null
+        and jsonb_typeof(v_filters -> 'auditeeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeId') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeId') = 0
+        )
+      )
+      or (x."auditee_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeId'))
+        else array[v_filters ->> 'auditeeId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1411,14 +1844,98 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."inspection_members" y where y."inspection_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'programId' is not null and jsonb_typeof(v_filters -> 'programId') <> 'null' and not (jsonb_typeof(v_filters -> 'programId') = 'array' and jsonb_array_length(v_filters -> 'programId') = 0)) or x."program_id" = any((case when jsonb_typeof(v_filters -> 'programId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'programId')) else array[v_filters ->> 'programId'] end)::uuid[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'leadId' is not null and jsonb_typeof(v_filters -> 'leadId') <> 'null' and not (jsonb_typeof(v_filters -> 'leadId') = 'array' and jsonb_array_length(v_filters -> 'leadId') = 0)) or x."lead_id" = any((case when jsonb_typeof(v_filters -> 'leadId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'leadId')) else array[v_filters ->> 'leadId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'programId' is not null
+        and jsonb_typeof(v_filters -> 'programId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'programId') = 'array'
+          and jsonb_array_length(v_filters -> 'programId') = 0
+        )
+      )
+      or x."program_id" = any((case
+        when jsonb_typeof(v_filters -> 'programId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'programId'))
+        else array[v_filters ->> 'programId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'leadId' is not null
+        and jsonb_typeof(v_filters -> 'leadId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'leadId') = 'array'
+          and jsonb_array_length(v_filters -> 'leadId') = 0
+        )
+      )
+      or x."lead_id" = any((case
+        when jsonb_typeof(v_filters -> 'leadId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'leadId'))
+        else array[v_filters ->> 'leadId']
+      end)::uuid[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."planned_start" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."planned_start" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date)
-        and (not (v_filters -> 'auditeeType' is not null and jsonb_typeof(v_filters -> 'auditeeType') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeType') = 'array' and jsonb_array_length(v_filters -> 'auditeeType') = 0)) or (x."auditee_type")::text = any((case when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeType')) else array[v_filters ->> 'auditeeType'] end)::text[]))
-        and (not (v_filters -> 'auditeeId' is not null and jsonb_typeof(v_filters -> 'auditeeId') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeId') = 'array' and jsonb_array_length(v_filters -> 'auditeeId') = 0)) or (x."auditee_id")::text = any((case when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeId')) else array[v_filters ->> 'auditeeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'auditeeType' is not null
+        and jsonb_typeof(v_filters -> 'auditeeType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeType') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeType') = 0
+        )
+      )
+      or (x."auditee_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeType'))
+        else array[v_filters ->> 'auditeeType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'auditeeId' is not null
+        and jsonb_typeof(v_filters -> 'auditeeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeId') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeId') = 0
+        )
+      )
+      or (x."auditee_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeId'))
+        else array[v_filters ->> 'auditeeId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1446,16 +1963,107 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."inspection_members" y where y."inspection_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'programId' is not null and jsonb_typeof(v_filters -> 'programId') <> 'null' and not (jsonb_typeof(v_filters -> 'programId') = 'array' and jsonb_array_length(v_filters -> 'programId') = 0)) or x."program_id" = any((case when jsonb_typeof(v_filters -> 'programId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'programId')) else array[v_filters ->> 'programId'] end)::uuid[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'leadId' is not null and jsonb_typeof(v_filters -> 'leadId') <> 'null' and not (jsonb_typeof(v_filters -> 'leadId') = 'array' and jsonb_array_length(v_filters -> 'leadId') = 0)) or x."lead_id" = any((case when jsonb_typeof(v_filters -> 'leadId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'leadId')) else array[v_filters ->> 'leadId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'programId' is not null
+        and jsonb_typeof(v_filters -> 'programId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'programId') = 'array'
+          and jsonb_array_length(v_filters -> 'programId') = 0
+        )
+      )
+      or x."program_id" = any((case
+        when jsonb_typeof(v_filters -> 'programId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'programId'))
+        else array[v_filters ->> 'programId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'leadId' is not null
+        and jsonb_typeof(v_filters -> 'leadId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'leadId') = 'array'
+          and jsonb_array_length(v_filters -> 'leadId') = 0
+        )
+      )
+      or x."lead_id" = any((case
+        when jsonb_typeof(v_filters -> 'leadId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'leadId'))
+        else array[v_filters ->> 'leadId']
+      end)::uuid[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."planned_start" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."planned_start" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date)
-        and (not (v_filters -> 'auditeeType' is not null and jsonb_typeof(v_filters -> 'auditeeType') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeType') = 'array' and jsonb_array_length(v_filters -> 'auditeeType') = 0)) or (x."auditee_type")::text = any((case when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeType')) else array[v_filters ->> 'auditeeType'] end)::text[]))
-        and (not (v_filters -> 'auditeeId' is not null and jsonb_typeof(v_filters -> 'auditeeId') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeId') = 'array' and jsonb_array_length(v_filters -> 'auditeeId') = 0)) or (x."auditee_id")::text = any((case when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeId')) else array[v_filters ->> 'auditeeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'auditeeType' is not null
+        and jsonb_typeof(v_filters -> 'auditeeType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeType') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeType') = 0
+        )
+      )
+      or (x."auditee_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeType'))
+        else array[v_filters ->> 'auditeeType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'auditeeId' is not null
+        and jsonb_typeof(v_filters -> 'auditeeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeId') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeId') = 0
+        )
+      )
+      or (x."auditee_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeId'))
+        else array[v_filters ->> 'auditeeId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (coalesce(x."planned_start", '-infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."planned_start", '-infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."planned_start", '-infinity'::date) >= (v_after ->> 0)::date
+          and (
+            (coalesce(x."planned_start", '-infinity'::date) > (v_after ->> 0)::date)
+            or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint)
+            or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."planned_start", '-infinity'::date) asc, x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1476,16 +2084,107 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."inspection_members" y where y."inspection_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'programId' is not null and jsonb_typeof(v_filters -> 'programId') <> 'null' and not (jsonb_typeof(v_filters -> 'programId') = 'array' and jsonb_array_length(v_filters -> 'programId') = 0)) or x."program_id" = any((case when jsonb_typeof(v_filters -> 'programId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'programId')) else array[v_filters ->> 'programId'] end)::uuid[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'leadId' is not null and jsonb_typeof(v_filters -> 'leadId') <> 'null' and not (jsonb_typeof(v_filters -> 'leadId') = 'array' and jsonb_array_length(v_filters -> 'leadId') = 0)) or x."lead_id" = any((case when jsonb_typeof(v_filters -> 'leadId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'leadId')) else array[v_filters ->> 'leadId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'programId' is not null
+        and jsonb_typeof(v_filters -> 'programId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'programId') = 'array'
+          and jsonb_array_length(v_filters -> 'programId') = 0
+        )
+      )
+      or x."program_id" = any((case
+        when jsonb_typeof(v_filters -> 'programId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'programId'))
+        else array[v_filters ->> 'programId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'leadId' is not null
+        and jsonb_typeof(v_filters -> 'leadId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'leadId') = 'array'
+          and jsonb_array_length(v_filters -> 'leadId') = 0
+        )
+      )
+      or x."lead_id" = any((case
+        when jsonb_typeof(v_filters -> 'leadId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'leadId'))
+        else array[v_filters ->> 'leadId']
+      end)::uuid[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."planned_start" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."planned_start" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date)
-        and (not (v_filters -> 'auditeeType' is not null and jsonb_typeof(v_filters -> 'auditeeType') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeType') = 'array' and jsonb_array_length(v_filters -> 'auditeeType') = 0)) or (x."auditee_type")::text = any((case when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeType')) else array[v_filters ->> 'auditeeType'] end)::text[]))
-        and (not (v_filters -> 'auditeeId' is not null and jsonb_typeof(v_filters -> 'auditeeId') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeId') = 'array' and jsonb_array_length(v_filters -> 'auditeeId') = 0)) or (x."auditee_id")::text = any((case when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeId')) else array[v_filters ->> 'auditeeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'auditeeType' is not null
+        and jsonb_typeof(v_filters -> 'auditeeType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeType') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeType') = 0
+        )
+      )
+      or (x."auditee_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeType'))
+        else array[v_filters ->> 'auditeeType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'auditeeId' is not null
+        and jsonb_typeof(v_filters -> 'auditeeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeId') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeId') = 0
+        )
+      )
+      or (x."auditee_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeId'))
+        else array[v_filters ->> 'auditeeId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (coalesce(x."planned_start", '-infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."planned_start", '-infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."planned_start", '-infinity'::date) <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."planned_start", '-infinity'::date) < (v_after ->> 0)::date)
+            or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint)
+            or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."planned_start", '-infinity'::date) desc, x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1506,16 +2205,107 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."inspection_members" y where y."inspection_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'programId' is not null and jsonb_typeof(v_filters -> 'programId') <> 'null' and not (jsonb_typeof(v_filters -> 'programId') = 'array' and jsonb_array_length(v_filters -> 'programId') = 0)) or x."program_id" = any((case when jsonb_typeof(v_filters -> 'programId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'programId')) else array[v_filters ->> 'programId'] end)::uuid[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'leadId' is not null and jsonb_typeof(v_filters -> 'leadId') <> 'null' and not (jsonb_typeof(v_filters -> 'leadId') = 'array' and jsonb_array_length(v_filters -> 'leadId') = 0)) or x."lead_id" = any((case when jsonb_typeof(v_filters -> 'leadId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'leadId')) else array[v_filters ->> 'leadId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'programId' is not null
+        and jsonb_typeof(v_filters -> 'programId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'programId') = 'array'
+          and jsonb_array_length(v_filters -> 'programId') = 0
+        )
+      )
+      or x."program_id" = any((case
+        when jsonb_typeof(v_filters -> 'programId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'programId'))
+        else array[v_filters ->> 'programId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'leadId' is not null
+        and jsonb_typeof(v_filters -> 'leadId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'leadId') = 'array'
+          and jsonb_array_length(v_filters -> 'leadId') = 0
+        )
+      )
+      or x."lead_id" = any((case
+        when jsonb_typeof(v_filters -> 'leadId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'leadId'))
+        else array[v_filters ->> 'leadId']
+      end)::uuid[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."planned_start" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."planned_start" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date)
-        and (not (v_filters -> 'auditeeType' is not null and jsonb_typeof(v_filters -> 'auditeeType') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeType') = 'array' and jsonb_array_length(v_filters -> 'auditeeType') = 0)) or (x."auditee_type")::text = any((case when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeType')) else array[v_filters ->> 'auditeeType'] end)::text[]))
-        and (not (v_filters -> 'auditeeId' is not null and jsonb_typeof(v_filters -> 'auditeeId') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeId') = 'array' and jsonb_array_length(v_filters -> 'auditeeId') = 0)) or (x."auditee_id")::text = any((case when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeId')) else array[v_filters ->> 'auditeeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'auditeeType' is not null
+        and jsonb_typeof(v_filters -> 'auditeeType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeType') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeType') = 0
+        )
+      )
+      or (x."auditee_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeType'))
+        else array[v_filters ->> 'auditeeType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'auditeeId' is not null
+        and jsonb_typeof(v_filters -> 'auditeeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeId') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeId') = 0
+        )
+      )
+      or (x."auditee_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeId'))
+        else array[v_filters ->> 'auditeeId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (coalesce(x."planned_start", '-infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."planned_start", '-infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."planned_start", '-infinity'::date) >= (v_after ->> 0)::date
+          and (
+            (coalesce(x."planned_start", '-infinity'::date) > (v_after ->> 0)::date)
+            or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint)
+            or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."planned_start", '-infinity'::date) asc, x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1536,16 +2326,107 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."inspection_members" y where y."inspection_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'programId' is not null and jsonb_typeof(v_filters -> 'programId') <> 'null' and not (jsonb_typeof(v_filters -> 'programId') = 'array' and jsonb_array_length(v_filters -> 'programId') = 0)) or x."program_id" = any((case when jsonb_typeof(v_filters -> 'programId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'programId')) else array[v_filters ->> 'programId'] end)::uuid[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'leadId' is not null and jsonb_typeof(v_filters -> 'leadId') <> 'null' and not (jsonb_typeof(v_filters -> 'leadId') = 'array' and jsonb_array_length(v_filters -> 'leadId') = 0)) or x."lead_id" = any((case when jsonb_typeof(v_filters -> 'leadId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'leadId')) else array[v_filters ->> 'leadId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'programId' is not null
+        and jsonb_typeof(v_filters -> 'programId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'programId') = 'array'
+          and jsonb_array_length(v_filters -> 'programId') = 0
+        )
+      )
+      or x."program_id" = any((case
+        when jsonb_typeof(v_filters -> 'programId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'programId'))
+        else array[v_filters ->> 'programId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'leadId' is not null
+        and jsonb_typeof(v_filters -> 'leadId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'leadId') = 'array'
+          and jsonb_array_length(v_filters -> 'leadId') = 0
+        )
+      )
+      or x."lead_id" = any((case
+        when jsonb_typeof(v_filters -> 'leadId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'leadId'))
+        else array[v_filters ->> 'leadId']
+      end)::uuid[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."planned_start" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."planned_start" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date)
-        and (not (v_filters -> 'auditeeType' is not null and jsonb_typeof(v_filters -> 'auditeeType') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeType') = 'array' and jsonb_array_length(v_filters -> 'auditeeType') = 0)) or (x."auditee_type")::text = any((case when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeType')) else array[v_filters ->> 'auditeeType'] end)::text[]))
-        and (not (v_filters -> 'auditeeId' is not null and jsonb_typeof(v_filters -> 'auditeeId') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeId') = 'array' and jsonb_array_length(v_filters -> 'auditeeId') = 0)) or (x."auditee_id")::text = any((case when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeId')) else array[v_filters ->> 'auditeeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'auditeeType' is not null
+        and jsonb_typeof(v_filters -> 'auditeeType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeType') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeType') = 0
+        )
+      )
+      or (x."auditee_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeType'))
+        else array[v_filters ->> 'auditeeType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'auditeeId' is not null
+        and jsonb_typeof(v_filters -> 'auditeeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeId') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeId') = 0
+        )
+      )
+      or (x."auditee_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeId'))
+        else array[v_filters ->> 'auditeeId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (coalesce(x."planned_start", '-infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."planned_start", '-infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."planned_start", '-infinity'::date) <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."planned_start", '-infinity'::date) < (v_after ->> 0)::date)
+            or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint)
+            or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."planned_start", '-infinity'::date) desc, x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1566,14 +2447,98 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."inspection_members" y where y."inspection_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'programId' is not null and jsonb_typeof(v_filters -> 'programId') <> 'null' and not (jsonb_typeof(v_filters -> 'programId') = 'array' and jsonb_array_length(v_filters -> 'programId') = 0)) or x."program_id" = any((case when jsonb_typeof(v_filters -> 'programId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'programId')) else array[v_filters ->> 'programId'] end)::uuid[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'leadId' is not null and jsonb_typeof(v_filters -> 'leadId') <> 'null' and not (jsonb_typeof(v_filters -> 'leadId') = 'array' and jsonb_array_length(v_filters -> 'leadId') = 0)) or x."lead_id" = any((case when jsonb_typeof(v_filters -> 'leadId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'leadId')) else array[v_filters ->> 'leadId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'programId' is not null
+        and jsonb_typeof(v_filters -> 'programId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'programId') = 'array'
+          and jsonb_array_length(v_filters -> 'programId') = 0
+        )
+      )
+      or x."program_id" = any((case
+        when jsonb_typeof(v_filters -> 'programId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'programId'))
+        else array[v_filters ->> 'programId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'leadId' is not null
+        and jsonb_typeof(v_filters -> 'leadId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'leadId') = 'array'
+          and jsonb_array_length(v_filters -> 'leadId') = 0
+        )
+      )
+      or x."lead_id" = any((case
+        when jsonb_typeof(v_filters -> 'leadId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'leadId'))
+        else array[v_filters ->> 'leadId']
+      end)::uuid[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."planned_start" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."planned_start" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date)
-        and (not (v_filters -> 'auditeeType' is not null and jsonb_typeof(v_filters -> 'auditeeType') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeType') = 'array' and jsonb_array_length(v_filters -> 'auditeeType') = 0)) or (x."auditee_type")::text = any((case when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeType')) else array[v_filters ->> 'auditeeType'] end)::text[]))
-        and (not (v_filters -> 'auditeeId' is not null and jsonb_typeof(v_filters -> 'auditeeId') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeId') = 'array' and jsonb_array_length(v_filters -> 'auditeeId') = 0)) or (x."auditee_id")::text = any((case when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeId')) else array[v_filters ->> 'auditeeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'auditeeType' is not null
+        and jsonb_typeof(v_filters -> 'auditeeType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeType') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeType') = 0
+        )
+      )
+      or (x."auditee_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeType'))
+        else array[v_filters ->> 'auditeeType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'auditeeId' is not null
+        and jsonb_typeof(v_filters -> 'auditeeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeId') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeId') = 0
+        )
+      )
+      or (x."auditee_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeId'))
+        else array[v_filters ->> 'auditeeId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."sequence", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."sequence" asc, x."id" asc
@@ -1596,16 +2561,106 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."inspection_members" y where y."inspection_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'programId' is not null and jsonb_typeof(v_filters -> 'programId') <> 'null' and not (jsonb_typeof(v_filters -> 'programId') = 'array' and jsonb_array_length(v_filters -> 'programId') = 0)) or x."program_id" = any((case when jsonb_typeof(v_filters -> 'programId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'programId')) else array[v_filters ->> 'programId'] end)::uuid[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'leadId' is not null and jsonb_typeof(v_filters -> 'leadId') <> 'null' and not (jsonb_typeof(v_filters -> 'leadId') = 'array' and jsonb_array_length(v_filters -> 'leadId') = 0)) or x."lead_id" = any((case when jsonb_typeof(v_filters -> 'leadId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'leadId')) else array[v_filters ->> 'leadId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'programId' is not null
+        and jsonb_typeof(v_filters -> 'programId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'programId') = 'array'
+          and jsonb_array_length(v_filters -> 'programId') = 0
+        )
+      )
+      or x."program_id" = any((case
+        when jsonb_typeof(v_filters -> 'programId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'programId'))
+        else array[v_filters ->> 'programId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'leadId' is not null
+        and jsonb_typeof(v_filters -> 'leadId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'leadId') = 'array'
+          and jsonb_array_length(v_filters -> 'leadId') = 0
+        )
+      )
+      or x."lead_id" = any((case
+        when jsonb_typeof(v_filters -> 'leadId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'leadId'))
+        else array[v_filters ->> 'leadId']
+      end)::uuid[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."planned_start" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."planned_start" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date)
-        and (not (v_filters -> 'auditeeType' is not null and jsonb_typeof(v_filters -> 'auditeeType') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeType') = 'array' and jsonb_array_length(v_filters -> 'auditeeType') = 0)) or (x."auditee_type")::text = any((case when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeType')) else array[v_filters ->> 'auditeeType'] end)::text[]))
-        and (not (v_filters -> 'auditeeId' is not null and jsonb_typeof(v_filters -> 'auditeeId') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeId') = 'array' and jsonb_array_length(v_filters -> 'auditeeId') = 0)) or (x."auditee_id")::text = any((case when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeId')) else array[v_filters ->> 'auditeeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'auditeeType' is not null
+        and jsonb_typeof(v_filters -> 'auditeeType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeType') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeType') = 0
+        )
+      )
+      or (x."auditee_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeType'))
+        else array[v_filters ->> 'auditeeType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'auditeeId' is not null
+        and jsonb_typeof(v_filters -> 'auditeeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeId') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeId') = 0
+        )
+      )
+      or (x."auditee_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeId'))
+        else array[v_filters ->> 'auditeeId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."sequence" <= (v_after ->> 0)::bigint and ((x."sequence" < (v_after ->> 0)::bigint) or (x."sequence" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."sequence" <= (v_after ->> 0)::bigint
+          and (
+            (x."sequence" < (v_after ->> 0)::bigint)
+            or (x."sequence" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1621,14 +2676,98 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."inspection_members" y where y."inspection_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'programId' is not null and jsonb_typeof(v_filters -> 'programId') <> 'null' and not (jsonb_typeof(v_filters -> 'programId') = 'array' and jsonb_array_length(v_filters -> 'programId') = 0)) or x."program_id" = any((case when jsonb_typeof(v_filters -> 'programId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'programId')) else array[v_filters ->> 'programId'] end)::uuid[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'leadId' is not null and jsonb_typeof(v_filters -> 'leadId') <> 'null' and not (jsonb_typeof(v_filters -> 'leadId') = 'array' and jsonb_array_length(v_filters -> 'leadId') = 0)) or x."lead_id" = any((case when jsonb_typeof(v_filters -> 'leadId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'leadId')) else array[v_filters ->> 'leadId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'programId' is not null
+        and jsonb_typeof(v_filters -> 'programId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'programId') = 'array'
+          and jsonb_array_length(v_filters -> 'programId') = 0
+        )
+      )
+      or x."program_id" = any((case
+        when jsonb_typeof(v_filters -> 'programId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'programId'))
+        else array[v_filters ->> 'programId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'leadId' is not null
+        and jsonb_typeof(v_filters -> 'leadId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'leadId') = 'array'
+          and jsonb_array_length(v_filters -> 'leadId') = 0
+        )
+      )
+      or x."lead_id" = any((case
+        when jsonb_typeof(v_filters -> 'leadId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'leadId'))
+        else array[v_filters ->> 'leadId']
+      end)::uuid[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."planned_start" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."planned_start" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::date)
-        and (not (v_filters -> 'auditeeType' is not null and jsonb_typeof(v_filters -> 'auditeeType') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeType') = 'array' and jsonb_array_length(v_filters -> 'auditeeType') = 0)) or (x."auditee_type")::text = any((case when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeType')) else array[v_filters ->> 'auditeeType'] end)::text[]))
-        and (not (v_filters -> 'auditeeId' is not null and jsonb_typeof(v_filters -> 'auditeeId') <> 'null' and not (jsonb_typeof(v_filters -> 'auditeeId') = 'array' and jsonb_array_length(v_filters -> 'auditeeId') = 0)) or (x."auditee_id")::text = any((case when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'auditeeId')) else array[v_filters ->> 'auditeeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'auditeeType' is not null
+        and jsonb_typeof(v_filters -> 'auditeeType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeType') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeType') = 0
+        )
+      )
+      or (x."auditee_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeType'))
+        else array[v_filters ->> 'auditeeType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'auditeeId' is not null
+        and jsonb_typeof(v_filters -> 'auditeeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'auditeeId') = 'array'
+          and jsonb_array_length(v_filters -> 'auditeeId') = 0
+        )
+      )
+      or (x."auditee_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'auditeeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'auditeeId'))
+        else array[v_filters ->> 'auditeeId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1638,20 +2777,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."list_inspections"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_inspections"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."list_inspections"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_inspections"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Mirrors an inspection with a planned start to an all-day event in the
 -- calendar Audits: one event per inspection, uid inspection-<id>. It skips
 -- the organization's missing calendar and removes the event once the
 -- inspection closes, is canceled or loses its planned start.
 create or replace function "better_supabase"."inspection_calendar_mirror"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_calendar uuid;
 begin
@@ -1676,18 +2818,25 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."inspection_calendar_mirror"() from public, anon, authenticated;
-create trigger bsb_inspection_calendar after insert or update of "planned_start", "planned_end", "title", "status" on "better_supabase"."inspections"
-  for each row execute function "better_supabase"."inspection_calendar_mirror"();
+
+revoke execute
+  on function "better_supabase"."inspection_calendar_mirror"()
+  from public, anon, authenticated;
+
+create trigger bsb_inspection_calendar
+  after insert or update of "planned_start",
+    "planned_end", "title", "status" on "better_supabase"."inspections"
+  for each row
+  execute function "better_supabase"."inspection_calendar_mirror"();
 
 -- Notifies a user added to an inspection's team, unless they added themselves.
 -- The key keeps a team edit that keeps the user from notifying again.
 create or replace function "better_supabase"."inspection_assignment_notice"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."inspections"%rowtype;
   v_claims text;
@@ -1718,19 +2867,25 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."inspection_assignment_notice"() from public, anon, authenticated;
-create trigger bsb_inspection_assignment after insert on "better_supabase"."inspection_members"
-  for each row execute function "better_supabase"."inspection_assignment_notice"();
+
+revoke execute
+  on function "better_supabase"."inspection_assignment_notice"()
+  from public, anon, authenticated;
+
+create trigger bsb_inspection_assignment
+  after insert on "better_supabase"."inspection_members"
+  for each row
+  execute function "better_supabase"."inspection_assignment_notice"();
 
 -- Reports each planned or running inspection whose planned end has passed, to
 -- its lead or, without one, its auditors, once per planned end (the key keeps
 -- a repeat run quiet). Run it daily from a job (the inspections.overdue timer).
 create or replace function "better_supabase"."notify_overdue_inspections"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."inspections"%rowtype;
   v_claims text;
@@ -1774,314 +2929,564 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."notify_overdue_inspections"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notify_overdue_inspections"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."notify_overdue_inspections"() to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."inspection_programs" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."inspection_programs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."inspection_programs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."inspection_programs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."inspection_programs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."inspection_programs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."inspection_programs" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."inspections" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null)
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."inspections" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."inspections" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."inspections" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."inspection_members" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."inspection_members" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."inspection_members" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."inspection_members" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."inspection_findings" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."inspection_findings" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."inspection_findings" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."inspection_findings" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."inspection_programs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."inspection_programs"
+create policy bsb_tenant_scope_select on "better_supabase"."inspections"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or
+      "better_supabase"."inspection_role"("id") is not null)
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."inspections"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."inspections"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."inspections"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."inspection_members"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or
+      "better_supabase"."inspection_role"("inspection_id") is not null)
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."inspection_members"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."inspection_members"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."inspection_members"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."inspection_findings"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or
+      "better_supabase"."inspection_role"("inspection_id") is not null)
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."inspection_findings"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."inspection_findings"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."inspection_findings"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."inspection_programs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."inspections"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."inspections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."inspection_findings"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."inspection_findings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_inspection_index"
   after insert or delete on "better_supabase"."inspections"
-  for each row execute function "better_supabase"."search_index_row"('inspection', 'id');
-create trigger "bsb_search_inspection_index_u"
-  after update of "id", "tenant_id", "title", "number", "scope", "summary" on "better_supabase"."inspections"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."number" is distinct from new."number" or old."scope" is distinct from new."scope" or old."summary" is distinct from new."summary")
+  for each row
   execute function "better_supabase"."search_index_row"('inspection', 'id');
+
+create trigger "bsb_search_inspection_index_u"
+  after update of "id",
+    "tenant_id", "title", "number", "scope", "summary" on "better_supabase"."inspections"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."number" is distinct from new."number" or
+    old."scope" is distinct from new."scope" or old."summary" is distinct from new."summary")
+  execute function "better_supabase"."search_index_row"('inspection', 'id');
+
 create trigger "bsb_search_inspection_program_index"
   after insert or delete on "better_supabase"."inspection_programs"
-  for each row execute function "better_supabase"."search_index_row"('inspection_program', 'id');
-create trigger "bsb_search_inspection_program_index_u"
-  after update of "id", "tenant_id", "name", "archived_at" on "better_supabase"."inspection_programs"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."archived_at" is distinct from new."archived_at")
+  for each row
   execute function "better_supabase"."search_index_row"('inspection_program', 'id');
+
+create trigger "bsb_search_inspection_program_index_u"
+  after update of "id",
+    "tenant_id", "name", "archived_at" on "better_supabase"."inspection_programs"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."archived_at" is distinct from new."archived_at")
+  execute function "better_supabase"."search_index_row"('inspection_program', 'id');
+
 create trigger "bsb_search_inspection_finding_index"
   after insert or delete on "better_supabase"."inspection_findings"
-  for each row execute function "better_supabase"."search_index_row"('inspection_finding', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('inspection_finding', 'id');
+
 create trigger "bsb_search_inspection_finding_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."inspection_findings"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('inspection_finding', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.inspections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection","event_prefix":"inspection"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.inspection_programs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection_program","event_prefix":"inspection_program","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.inspection_findings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection_finding","event_prefix":"inspection_finding"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.inspection_members deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection_member","event_prefix":"inspection_member"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.inspections deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection","event_prefix":"inspection"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.inspection_programs deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection_program","event_prefix":"inspection_program","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.inspection_findings deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection_finding","event_prefix":"inspection_finding"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.inspection_members deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection_member","event_prefix":"inspection_member"}');
 
 -- blocks.inspections.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."inspection_role"(inspection_id uuid)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."inspection_role"($1) $$;
+create or replace function "api"."inspection_role" (
+  inspection_id uuid
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."inspection_role"($1) $$;
+
 revoke execute on function "api"."inspection_role"(uuid) from public, anon;
+
 grant execute on function "api"."inspection_role"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_inspection_program"(tenant uuid, name text, period_start date, period_end date, owner_id uuid default null, notes text default null, program_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_inspection_program"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."upsert_inspection_program"(uuid, text, date, date, uuid, text, uuid) from public, anon;
-grant execute on function "api"."upsert_inspection_program"(uuid, text, date, date, uuid, text, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_inspection_program" (
+  tenant       uuid,
+  name         text,
+  period_start date,
+  period_end   date,
+  owner_id     uuid default null,
+  notes        text default null,
+  program_id   uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_inspection_program"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."approve_inspection_program"(program_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."approve_inspection_program"($1) $$;
+revoke execute
+  on function "api"."upsert_inspection_program"(uuid, text, date, date, uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_inspection_program"(uuid, text, date, date, uuid, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."approve_inspection_program" (
+  program_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."approve_inspection_program"($1) $$;
+
 revoke execute on function "api"."approve_inspection_program"(uuid) from public, anon;
+
 grant execute on function "api"."approve_inspection_program"(uuid) to authenticated, service_role;
 
-create or replace function "api"."close_inspection_program"(program_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_inspection_program"($1) $$;
+create or replace function "api"."close_inspection_program" (
+  program_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_inspection_program"($1) $$;
+
 revoke execute on function "api"."close_inspection_program"(uuid) from public, anon;
+
 grant execute on function "api"."close_inspection_program"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_inspection_programs"(tenant uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_inspection_programs"($1) $$;
+create or replace function "api"."list_inspection_programs" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_inspection_programs"($1) $$;
+
 revoke execute on function "api"."list_inspection_programs"(uuid) from public, anon;
+
 grant execute on function "api"."list_inspection_programs"(uuid) to authenticated, service_role;
 
-create or replace function "api"."inspection_set_team"(inspection_id uuid, tenant uuid, team jsonb)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."inspection_set_team"($1, $2, $3) $$;
-revoke execute on function "api"."inspection_set_team"(uuid, uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."inspection_set_team" (
+  inspection_id uuid,
+  tenant        uuid,
+  team          jsonb
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."inspection_set_team"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."inspection_set_team"(uuid, uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."inspection_set_team"(uuid, uuid, jsonb) to service_role;
 
-create or replace function "api"."inspection_team_with_lead"(team jsonb, lead_id uuid)
-returns jsonb
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."inspection_team_with_lead"($1, $2) $$;
-revoke execute on function "api"."inspection_team_with_lead"(jsonb, uuid) from public, anon, authenticated;
+create or replace function "api"."inspection_team_with_lead" (
+  team    jsonb,
+  lead_id uuid
+)
+  returns jsonb
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."inspection_team_with_lead"($1, $2) $$;
+
+revoke execute
+  on function "api"."inspection_team_with_lead"(jsonb, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."inspection_team_with_lead"(jsonb, uuid) to service_role;
 
-create or replace function "api"."schedule_inspection"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."schedule_inspection"($1, $2) $$;
+create or replace function "api"."schedule_inspection" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."schedule_inspection"($1, $2) $$;
+
 revoke execute on function "api"."schedule_inspection"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."schedule_inspection"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_inspection"(inspection_id uuid, changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_inspection"($1, $2) $$;
+create or replace function "api"."update_inspection" (
+  inspection_id uuid,
+  changes       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_inspection"($1, $2) $$;
+
 revoke execute on function "api"."update_inspection"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_inspection"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_inspection_members"(inspection_id uuid, members jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_inspection_members"($1, $2) $$;
+create or replace function "api"."set_inspection_members" (
+  inspection_id uuid,
+  members       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_inspection_members"($1, $2) $$;
+
 revoke execute on function "api"."set_inspection_members"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_inspection_members"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."start_inspection"(inspection_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_inspection"($1) $$;
+create or replace function "api"."start_inspection" (
+  inspection_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_inspection"($1) $$;
+
 revoke execute on function "api"."start_inspection"(uuid) from public, anon;
+
 grant execute on function "api"."start_inspection"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_inspection_checklist"(inspection_id uuid, answers jsonb, draft boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_inspection_checklist"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_inspection_checklist"(uuid, jsonb, boolean) from public, anon;
-grant execute on function "api"."upsert_inspection_checklist"(uuid, jsonb, boolean) to authenticated, service_role;
+create or replace function "api"."upsert_inspection_checklist" (
+  inspection_id uuid,
+  answers       jsonb,
+  draft         boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_inspection_checklist"($1, $2, $3) $$;
 
-create or replace function "api"."complete_inspection"(inspection_id uuid, summary text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_inspection"($1, $2) $$;
+revoke execute
+  on function "api"."upsert_inspection_checklist"(uuid, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_inspection_checklist"(uuid, jsonb, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."complete_inspection" (
+  inspection_id uuid,
+  summary       text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_inspection"($1, $2) $$;
+
 revoke execute on function "api"."complete_inspection"(uuid, text) from public, anon;
+
 grant execute on function "api"."complete_inspection"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."close_inspection"(inspection_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_inspection"($1) $$;
+create or replace function "api"."close_inspection" (
+  inspection_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_inspection"($1) $$;
+
 revoke execute on function "api"."close_inspection"(uuid) from public, anon;
+
 grant execute on function "api"."close_inspection"(uuid) to authenticated, service_role;
 
-create or replace function "api"."cancel_inspection"(inspection_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_inspection"($1, $2) $$;
+create or replace function "api"."cancel_inspection" (
+  inspection_id uuid,
+  reason        text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_inspection"($1, $2) $$;
+
 revoke execute on function "api"."cancel_inspection"(uuid, text) from public, anon;
+
 grant execute on function "api"."cancel_inspection"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."create_inspection_finding"(inspection_id uuid, type text, title text, description text default null, clause text default null, control_id uuid default null, evidence text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_inspection_finding"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."create_inspection_finding"(uuid, text, text, text, text, uuid, text) from public, anon;
-grant execute on function "api"."create_inspection_finding"(uuid, text, text, text, text, uuid, text) to authenticated, service_role;
+create or replace function "api"."create_inspection_finding" (
+  inspection_id uuid,
+  type          text,
+  title         text,
+  description   text default null,
+  clause        text default null,
+  control_id    uuid default null,
+  evidence      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_inspection_finding"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."update_inspection_finding"(finding_id uuid, changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_inspection_finding"($1, $2) $$;
+revoke execute
+  on function "api"."create_inspection_finding"(uuid, text, text, text, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "api"."create_inspection_finding"(uuid, text, text, text, text, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."update_inspection_finding" (
+  finding_id uuid,
+  changes    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_inspection_finding"($1, $2) $$;
+
 revoke execute on function "api"."update_inspection_finding"(uuid, jsonb) from public, anon;
-grant execute on function "api"."update_inspection_finding"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_inspection_finding"(finding_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_inspection_finding"($1) $$;
+grant execute
+  on function "api"."update_inspection_finding"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_inspection_finding" (
+  finding_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_inspection_finding"($1) $$;
+
 revoke execute on function "api"."delete_inspection_finding"(uuid) from public, anon;
+
 grant execute on function "api"."delete_inspection_finding"(uuid) to authenticated, service_role;
 
-create or replace function "api"."raise_inspection_finding_case"(finding_id uuid, kind text default 'finding', owner_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."raise_inspection_finding_case"($1, $2, $3) $$;
-revoke execute on function "api"."raise_inspection_finding_case"(uuid, text, uuid) from public, anon;
-grant execute on function "api"."raise_inspection_finding_case"(uuid, text, uuid) to authenticated, service_role;
+create or replace function "api"."raise_inspection_finding_case" (
+  finding_id uuid,
+  kind       text default 'finding',
+  owner_id   uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."raise_inspection_finding_case"($1, $2, $3) $$;
 
-create or replace function "api"."get_inspection"(inspection_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_inspection"($1) $$;
+revoke execute on function "api"."raise_inspection_finding_case"(uuid, text, uuid) from public, anon;
+
+grant execute
+  on function "api"."raise_inspection_finding_case"(uuid, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."get_inspection" (
+  inspection_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_inspection"($1) $$;
+
 revoke execute on function "api"."get_inspection"(uuid) from public, anon;
+
 grant execute on function "api"."get_inspection"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_inspections"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_inspections"($1, $2) $$;
+create or replace function "api"."list_inspections" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_inspections"($1, $2) $$;
+
 revoke execute on function "api"."list_inspections"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_inspections"(uuid, jsonb) to authenticated, service_role;
 
 create or replace function "api"."notify_overdue_inspections"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notify_overdue_inspections"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notify_overdue_inspections"() $$;
+
 revoke execute on function "api"."notify_overdue_inspections"() from public, anon, authenticated;
+
 grant execute on function "api"."notify_overdue_inspections"() to service_role;

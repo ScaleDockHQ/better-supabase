@@ -410,7 +410,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:22d6700a6475a6168ba73aa79efb119be0ded9b0b76e23977a2ac9b60ff347da
+-- @bsb-hash sha256:71f70daedfc543f70d7eed29403e0aa475de2b6605701c4097d870bc6f53249f
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -586,7 +586,23 @@ begin
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'warranty_claim', new."id"::text, old."status"::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   
-  perform "better_supabase".emit_event('warranty_claim.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'warranty_claim', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', old."status"::text, 'to', new."status"::text, 'transition', null, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/warranty_claim/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
+  perform "better_supabase".emit_event(
+    'warranty_claim.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'warranty_claim',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', old."status"::text,
+      'to', new."status"::text,
+      'transition', null,
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'statuses/warranty_claim/' || new."id"::text,
+    (new."tenant_id"::text)::text,
+    null,
+    'better-supabase/state-machine'
+  );
   return new;
 end;
 $$;
@@ -644,7 +660,30 @@ begin
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'subscription', new."id"::text, old."status"::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   
-  perform "better_supabase".emit_event('subscription.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'subscription', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', old."status"::text, 'to', new."status"::text, 'transition', case old."status"::text || '>' || new."status"::text when 'draft>active' then 'activate' when 'active>paused' then 'pause' when 'paused>active' then 'resume' when 'draft>closed' then 'close' when 'active>closed' then 'close' when 'paused>closed' then 'close' end, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/subscription/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
+  perform "better_supabase".emit_event(
+    'subscription.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'subscription',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', old."status"::text,
+      'to', new."status"::text,
+      'transition', case old."status"::text || '>' || new."status"::text
+        when 'draft>active' then 'activate'
+        when 'active>paused' then 'pause'
+        when 'paused>active' then 'resume'
+        when 'draft>closed' then 'close'
+        when 'active>closed' then 'close'
+        when 'paused>closed' then 'close'
+      end,
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'statuses/subscription/' || new."id"::text,
+    (new."tenant_id"::text)::text,
+    null,
+    'better-supabase/state-machine'
+  );
   return new;
 end;
 $$;

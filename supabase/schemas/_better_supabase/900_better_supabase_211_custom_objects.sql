@@ -1,6 +1,6 @@
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
--- @bsb-hash sha256:3bcdfd6b57f6058474ee649564cb50e563f65a2c45d48d30dd31d01094a1889f
+-- @bsb-hash sha256:55ec7222b579d1119a75e7ba0e54175e3a88da329b79356c6fdcfe5a81a5c8ee
 -- Entity types an organization defines at runtime: object and field definitions as rows, records in one shared table with every value checked in the database against the fields, unique and indexed fields through value tables, keyset lists with filters and sorts on field values, and records that register as one record type for comments, attachments, timeline and search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,60 +12,92 @@
 -- The object types an organization defines at runtime: a horse, a wedding, a
 -- legal matter. Definitions are rows; no table is created per object.
 create table "better_supabase"."custom_objects" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_custom_objects_key_check check ("key" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "singular_label" text not null constraint bsb_custom_objects_singular_label_check check (length("singular_label") >= 1 and length("singular_label") <= 100),
-  "plural_label" text not null constraint bsb_custom_objects_plural_label_check check (length("plural_label") >= 1 and length("plural_label") <= 100),
-  "icon" text constraint bsb_custom_objects_icon_check check ("icon" is null or length("icon") <= 100),
-  "title_field" text constraint bsb_custom_objects_title_field_check check ("title_field" is null or "title_field" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "version" integer not null default 1 constraint bsb_custom_objects_version_check check ("version" >= 1),
-  "archived_at" timestamptz,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "key"            text        not null constraint bsb_custom_objects_key_check
+    check ("key" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "singular_label" text        not null constraint bsb_custom_objects_singular_label_check
+    check (length("singular_label") >= 1 and length("singular_label") <= 100),
+  "plural_label"   text        not null constraint bsb_custom_objects_plural_label_check
+    check (length("plural_label") >= 1 and length("plural_label") <= 100),
+  "icon"           text        constraint bsb_custom_objects_icon_check
+    check ("icon" is null or length("icon") <= 100),
+  "title_field"    text        constraint bsb_custom_objects_title_field_check
+    check ("title_field" is null or "title_field" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "version"        integer     not null default 1 constraint bsb_custom_objects_version_check
+    check ("version" >= 1),
+  "archived_at"    timestamptz,
+  "created_by"     uuid        references auth.users (id) on delete set null,
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
   unique ("tenant_id", "key"),
   unique ("tenant_id", "id")
 );
-create index "custom_objects_created_by_idx" on "better_supabase"."custom_objects" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."custom_objects" enable row level security;
+
+create index "custom_objects_created_by_idx" on "better_supabase"."custom_objects" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."custom_objects"
+  enable row level security;
+
 revoke all on "better_supabase"."custom_objects" from public, anon, authenticated;
+
 grant select on "better_supabase"."custom_objects" to authenticated;
+
 grant all on "better_supabase"."custom_objects" to service_role;
+
 create policy bsb_custom_objects_read on "better_supabase"."custom_objects"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))));
 
 -- The fields of an object, from a closed set of types. settings holds the
 -- options of a select, the scale of a number or the currency of money; target
 -- names what a relation points at: a record type, or object:<key>.
 create table "better_supabase"."custom_object_fields" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "object_id" uuid not null,
-  "key" text not null constraint bsb_custom_object_fields_key_check check ("key" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "label" text not null constraint bsb_custom_object_fields_label_check check (length("label") >= 1 and length("label") <= 200),
-  "type" text not null constraint bsb_custom_object_fields_type_check check ("type" in ('text', 'long_text', 'number', 'money', 'date', 'datetime', 'boolean', 'select', 'multi_select', 'relation', 'user', 'email', 'url')),
-  "settings" jsonb not null default '{}'::jsonb constraint bsb_custom_object_fields_settings_check check (jsonb_typeof("settings") = 'object'),
-  "target" text constraint bsb_custom_object_fields_target_check check ("target" is null or length("target") <= 100),
-  "required" boolean not null default false,
-  "is_unique" boolean not null default false,
-  "indexed" boolean not null default false,
-  "position" integer not null default 0,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "object_id"   uuid        not null,
+  "key"         text        not null constraint bsb_custom_object_fields_key_check
+    check ("key" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "label"       text        not null constraint bsb_custom_object_fields_label_check
+    check (length("label") >= 1 and length("label") <= 200),
+  "type"        text        not null constraint bsb_custom_object_fields_type_check
+    check
+    ("type" in ('text', 'long_text', 'number', 'money', 'date', 'datetime', 'boolean', 'select',
+    'multi_select', 'relation', 'user', 'email', 'url')),
+  "settings"    jsonb       not null default '{}'::jsonb
+    constraint bsb_custom_object_fields_settings_check check (jsonb_typeof("settings") = 'object'),
+  "target"      text        constraint bsb_custom_object_fields_target_check
+    check ("target" is null or length("target") <= 100),
+  "required"    boolean     not null default false,
+  "is_unique"   boolean     not null default false,
+  "indexed"     boolean     not null default false,
+  "position"    integer     not null default 0,
   "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   constraint bsb_custom_object_fields_check check (("type" = 'relation') = ("target" is not null)),
-  foreign key ("tenant_id", "object_id") references "better_supabase"."custom_objects" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "object_id")
+    references "better_supabase"."custom_objects" ("tenant_id", "id") on delete cascade,
   unique ("object_id", "key")
 );
-create index "custom_object_fields_object_idx" on "better_supabase"."custom_object_fields" ("tenant_id", "object_id", "position");
-alter table "better_supabase"."custom_object_fields" enable row level security;
+
+create index "custom_object_fields_object_idx"
+  on "better_supabase"."custom_object_fields" ("tenant_id", "object_id", "position");
+
+alter table "better_supabase"."custom_object_fields"
+  enable row level security;
+
 revoke all on "better_supabase"."custom_object_fields" from public, anon, authenticated;
+
 grant select on "better_supabase"."custom_object_fields" to authenticated;
+
 grant all on "better_supabase"."custom_object_fields" to service_role;
+
 create policy bsb_custom_object_fields_read on "better_supabase"."custom_object_fields"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))));
 
 -- The records of every object in one table. data holds the values by field
@@ -73,76 +105,129 @@ create policy bsb_custom_object_fields_read on "better_supabase"."custom_object_
 -- title field. object_key repeats the object's key, which never changes, so a
 -- provider can narrow a grant to one object type by a column.
 create table "better_supabase"."custom_object_records" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "object_id" uuid not null,
-  "object_key" text not null,
-  "data" jsonb not null default '{}'::jsonb constraint bsb_custom_object_records_data_check check (jsonb_typeof("data") = 'object' and pg_column_size("data") <= 262144),
-  "title" text not null default '',
-  "created_by" uuid references auth.users (id) on delete set null,
-  "updated_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "object_id"   uuid        not null,
+  "object_key"  text        not null,
+  "data"        jsonb       not null default '{}'::jsonb
+    constraint bsb_custom_object_records_data_check
+    check (jsonb_typeof("data") = 'object' and pg_column_size("data") <= 262144),
+  "title"       text        not null default '',
+  "created_by"  uuid        references auth.users (id) on delete set null,
+  "updated_by"  uuid        references auth.users (id) on delete set null,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   "archived_at" timestamptz,
-  foreign key ("tenant_id", "object_id") references "better_supabase"."custom_objects" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "object_id")
+    references "better_supabase"."custom_objects" ("tenant_id", "id") on delete cascade,
   unique ("tenant_id", "id")
 );
-create index "custom_object_records_object_idx" on "better_supabase"."custom_object_records" ("tenant_id", "object_id", "created_at", "id");
-create index "custom_object_records_title_idx" on "better_supabase"."custom_object_records" ("tenant_id", "object_id", "title", "id") where "archived_at" is null;
-create index "custom_object_records_object_key_idx" on "better_supabase"."custom_object_records" ("tenant_id", "object_key");
-create index "custom_object_records_data_idx" on "better_supabase"."custom_object_records" using gin ("data" jsonb_path_ops);
-create index "custom_object_records_created_by_idx" on "better_supabase"."custom_object_records" ("created_by") where "created_by" is not null;
-create index "custom_object_records_updated_by_idx" on "better_supabase"."custom_object_records" ("updated_by") where "updated_by" is not null;
-alter table "better_supabase"."custom_object_records" enable row level security;
+
+create index "custom_object_records_object_idx"
+  on "better_supabase"."custom_object_records" ("tenant_id", "object_id", "created_at", "id");
+
+create index "custom_object_records_title_idx"
+  on "better_supabase"."custom_object_records" ("tenant_id", "object_id", "title", "id")
+  where "archived_at" is null;
+
+create index "custom_object_records_object_key_idx"
+  on "better_supabase"."custom_object_records" ("tenant_id", "object_key");
+
+create index "custom_object_records_data_idx" on "better_supabase"."custom_object_records"
+  using gin ("data" jsonb_path_ops);
+
+create index "custom_object_records_created_by_idx"
+  on "better_supabase"."custom_object_records" ("created_by")
+  where "created_by" is not null;
+
+create index "custom_object_records_updated_by_idx"
+  on "better_supabase"."custom_object_records" ("updated_by")
+  where "updated_by" is not null;
+
+alter table "better_supabase"."custom_object_records"
+  enable row level security;
+
 revoke all on "better_supabase"."custom_object_records" from public, anon, authenticated;
+
 grant select on "better_supabase"."custom_object_records" to authenticated;
+
 grant all on "better_supabase"."custom_object_records" to service_role;
+
 create policy bsb_custom_object_records_read on "better_supabase"."custom_object_records"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))));
 
 -- One row per live record and unique field: the normalized value. Its primary
 -- key refuses a second record with the same value, with no index per object.
 create table "better_supabase"."custom_object_unique_values" (
   "tenant_id" uuid not null,
-  "field_id" uuid not null references "better_supabase"."custom_object_fields" ("id") on delete cascade,
-  "value" text not null,
-  "record_id" uuid not null references "better_supabase"."custom_object_records" ("id") on delete cascade,
+  "field_id"  uuid not null references "better_supabase"."custom_object_fields" ("id")
+    on delete cascade,
+  "value"     text not null,
+  "record_id" uuid not null references "better_supabase"."custom_object_records" ("id")
+    on delete cascade,
   primary key ("tenant_id", "field_id", "value")
 );
-create index "custom_object_unique_values_field_idx" on "better_supabase"."custom_object_unique_values" ("field_id");
-create index "custom_object_unique_values_record_idx" on "better_supabase"."custom_object_unique_values" ("record_id");
-alter table "better_supabase"."custom_object_unique_values" enable row level security;
+
+create index "custom_object_unique_values_field_idx"
+  on "better_supabase"."custom_object_unique_values" ("field_id");
+
+create index "custom_object_unique_values_record_idx"
+  on "better_supabase"."custom_object_unique_values" ("record_id");
+
+alter table "better_supabase"."custom_object_unique_values"
+  enable row level security;
+
 revoke all on "better_supabase"."custom_object_unique_values" from public, anon, authenticated;
+
 grant all on "better_supabase"."custom_object_unique_values" to service_role;
 
 -- One row per live record and indexed field, empty values included, so a list
 -- sorts and range-filters by a field through a btree on (field, value).
 create table "better_supabase"."custom_object_index_values" (
-  "tenant_id" uuid not null,
-  "field_id" uuid not null references "better_supabase"."custom_object_fields" ("id") on delete cascade,
-  "record_id" uuid not null references "better_supabase"."custom_object_records" ("id") on delete cascade,
-  "value_text" text,
+  "tenant_id"    uuid        not null,
+  "field_id"     uuid        not null references "better_supabase"."custom_object_fields" ("id")
+    on delete cascade,
+  "record_id"    uuid        not null references "better_supabase"."custom_object_records" ("id")
+    on delete cascade,
+  "value_text"   text,
   "value_number" numeric,
-  "value_at" timestamptz,
+  "value_at"     timestamptz,
   primary key ("record_id", "field_id")
 );
-create index "custom_object_index_values_text_idx" on "better_supabase"."custom_object_index_values" ("field_id", "value_text", "record_id");
-create index "custom_object_index_values_number_idx" on "better_supabase"."custom_object_index_values" ("field_id", "value_number", "record_id");
-create index "custom_object_index_values_time_idx" on "better_supabase"."custom_object_index_values" ("field_id", "value_at", "record_id");
-alter table "better_supabase"."custom_object_index_values" enable row level security;
+
+create index "custom_object_index_values_text_idx"
+  on "better_supabase"."custom_object_index_values" ("field_id", "value_text", "record_id");
+
+create index "custom_object_index_values_number_idx"
+  on "better_supabase"."custom_object_index_values" ("field_id", "value_number", "record_id");
+
+create index "custom_object_index_values_time_idx"
+  on "better_supabase"."custom_object_index_values" ("field_id", "value_at", "record_id");
+
+alter table "better_supabase"."custom_object_index_values"
+  enable row level security;
+
 revoke all on "better_supabase"."custom_object_index_values" from public, anon, authenticated;
+
 grant all on "better_supabase"."custom_object_index_values" to service_role;
 
 -- Why one value does not fit a field of type, settings and target, or null
 -- when it fits. Relations and users are looked up in the tenant.
-create or replace function "better_supabase"."custom_object_value_error"(tenant uuid, type text, settings jsonb, target text, value jsonb)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."custom_object_value_error" (
+  tenant   uuid,
+  type     text,
+  settings jsonb,
+  target   text,
+  value    jsonb
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_text text;
   v_item jsonb;
@@ -249,18 +334,28 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."custom_object_value_error"(uuid, text, jsonb, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."custom_object_value_error"(uuid, text, jsonb, text, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."custom_object_value_error"(uuid, text, jsonb, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."custom_object_value_error"(uuid, text, jsonb, text, jsonb)
+  to service_role;
 
 -- Whether value is the id of a live record of target in tenant: a record type
 -- of config.recordTypes, or object:<key> for a custom object's record.
-create or replace function "better_supabase"."custom_object_relation_exists"(tenant uuid, target text, value text)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."custom_object_relation_exists" (
+  tenant uuid,
+  target text,
+  value  text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if custom_object_relation_exists.target like 'object:%' then
     return pg_input_is_valid(custom_object_relation_exists.value, 'uuid') and exists (
@@ -415,18 +510,27 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."custom_object_relation_exists"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."custom_object_relation_exists"(uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."custom_object_relation_exists"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."custom_object_relation_exists"(uuid, text, text)
+  to service_role;
 
 -- The text a unique field compares: case and surrounding space folded for
 -- text, the number without trailing zeros, the instant in UTC. Long text is
 -- hashed so the key fits a btree entry.
-create or replace function "better_supabase"."custom_object_unique_key"(type text, value jsonb)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."custom_object_unique_key" (
+  type  text,
+  value jsonb
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case when length(k) > 200 then 'md5:' || md5(k) else k end
   from (select case custom_object_unique_key.type
     when 'number' then trim_scale((custom_object_unique_key.value #>> '{}')::numeric)::text
@@ -435,20 +539,29 @@ as $$
     else lower(btrim(custom_object_unique_key.value #>> '{}'))
   end as k) x
 $$;
-revoke execute on function "better_supabase"."custom_object_unique_key"(text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."custom_object_unique_key"(text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."custom_object_unique_key"(text, jsonb) to service_role;
 
 -- Checks data for a record of object: an object, only active fields (a value
 -- an archived field kept from previous may stay), every required field set,
 -- every value fitting its field. Unchanged values are not checked again.
 -- Returns data without its null values.
-create or replace function "better_supabase"."custom_object_check_data"(object uuid, tenant uuid, data jsonb, previous jsonb default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."custom_object_check_data" (
+  object   uuid,
+  tenant   uuid,
+  data     jsonb,
+  previous jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb;
   v_key text;
@@ -493,17 +606,23 @@ begin
   return v_data;
 end;
 $$;
-revoke execute on function "better_supabase"."custom_object_check_data"(uuid, uuid, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."custom_object_check_data"(uuid, uuid, jsonb, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."custom_object_check_data"(uuid, uuid, jsonb, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."custom_object_check_data"(uuid, uuid, jsonb, jsonb)
+  to service_role;
 
 -- Before a record is written: its object is live and in the record's tenant,
 -- its data fits the fields, and object_key and title follow the object.
 create or replace function "better_supabase"."custom_object_record_check"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
 begin
@@ -529,18 +648,26 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."custom_object_record_check"() from public, anon, authenticated;
-create trigger "bsb_custom_object_record_check" before insert or update on "better_supabase"."custom_object_records"
-  for each row execute function "better_supabase"."custom_object_record_check"();
+
+revoke execute
+  on function "better_supabase"."custom_object_record_check"()
+  from public, anon, authenticated;
+
+create trigger "bsb_custom_object_record_check"
+  before insert or update on "better_supabase"."custom_object_records"
+  for each row
+  execute function "better_supabase"."custom_object_record_check"();
 
 -- Rewrites the unique and index rows of one field for every live record of
 -- its object. A repeated value of a unique field refuses the change.
-create or replace function "better_supabase"."custom_object_refill_field"(field uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."custom_object_refill_field" (
+  field uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_field "better_supabase"."custom_object_fields";
 begin
@@ -571,16 +698,26 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."custom_object_refill_field"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."custom_object_refill_field"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."custom_object_refill_field"(uuid) to service_role;
 
 -- The columns of an index row for one value of type: a number or a money
 -- amount, an instant, or text (dates sort as YYYY-MM-DD).
-create or replace function "better_supabase"."custom_object_index_value"(type text, value jsonb, out value_text text, out value_number numeric, out value_at timestamptz)
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."custom_object_index_value" (
+  type  text,
+  value jsonb,
+  out   value_text text,
+  out   value_number numeric,
+  out   value_at timestamptz
+)
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select
     case when custom_object_index_value.value is null or custom_object_index_value.type in ('number', 'money', 'datetime') then null
       else left(custom_object_index_value.value #>> '{}', 500) end,
@@ -590,17 +727,21 @@ as $$
     end,
     case when custom_object_index_value.type = 'datetime' then (custom_object_index_value.value #>> '{}')::timestamptz end
 $$;
-revoke execute on function "better_supabase"."custom_object_index_value"(text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."custom_object_index_value"(text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."custom_object_index_value"(text, jsonb) to service_role;
 
 -- After a record is written: its unique and index rows follow its data, and a
 -- deleted record holds none, so its unique values are free again.
 create or replace function "better_supabase"."custom_object_record_sync"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_field record;
   v_value jsonb;
@@ -638,20 +779,28 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."custom_object_record_sync"() from public, anon, authenticated;
-create trigger "bsb_custom_object_record_sync" after insert or update on "better_supabase"."custom_object_records"
-  for each row execute function "better_supabase"."custom_object_record_sync"();
+
+revoke execute
+  on function "better_supabase"."custom_object_record_sync"()
+  from public, anon, authenticated;
+
+create trigger "bsb_custom_object_record_sync"
+  after insert or update on "better_supabase"."custom_object_records"
+  for each row
+  execute function "better_supabase"."custom_object_record_sync"();
 
 -- Checks a field definition before it is stored: its key, label and type, the
 -- settings its type takes, the target of a relation, and that unique and
 -- indexed suit the type.
-create or replace function "better_supabase"."custom_object_check_field"(field "better_supabase"."custom_object_fields")
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."custom_object_check_field" (
+  field "better_supabase"."custom_object_fields"
+)
+  returns void
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_allowed text[];
   v_options jsonb;
@@ -727,18 +876,29 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."custom_object_check_field"("better_supabase"."custom_object_fields") from public, anon, authenticated;
-grant execute on function "better_supabase"."custom_object_check_field"("better_supabase"."custom_object_fields") to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."custom_object_check_field"("better_supabase"."custom_object_fields")
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."custom_object_check_field"("better_supabase"."custom_object_fields")
+  to service_role;
 
 -- Adds one field from its JSON spec { key, label, type, settings, target,
 -- required, unique, indexed, position } to a live object, within the cap. A
 -- required field needs an object without live records.
-create or replace function "better_supabase"."custom_object_add_field"(object uuid, spec jsonb)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."custom_object_add_field" (
+  object uuid,
+  spec   jsonb
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
   v_field "better_supabase"."custom_object_fields";
@@ -784,17 +944,29 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."custom_object_add_field"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."custom_object_add_field"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."custom_object_add_field"(uuid, jsonb) to service_role;
 
 -- Defines an object in tenant with its first fields. key never changes; it
 -- names the object in URLs, relations and code. Needs custom_objects.manage.
-create or replace function "better_supabase"."create_custom_object"(tenant uuid, key text, singular_label text, plural_label text, icon text default null, title_field text default null, fields jsonb default '[]')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_custom_object" (
+  tenant         uuid,
+  key            text,
+  singular_label text,
+  plural_label   text,
+  icon           text  default null,
+  title_field    text  default null,
+  fields         jsonb default '[]'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
   v_spec jsonb;
@@ -840,7 +1012,14 @@ begin
     where x."id" = v_object."id"
     returning * into v_object;
   end if;
-  perform "better_supabase".emit_event('custom_object.created', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
+  perform "better_supabase".emit_event(
+    'custom_object.created',
+    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
+    'custom-objects/' || v_object."id"::text,
+    (v_object."tenant_id"::text)::text,
+    null,
+    'better-supabase/custom-objects'
+  );
   perform better_supabase.audit_event(
     event_type => 'custom_object.created',
     category => 'configuration',
@@ -853,17 +1032,27 @@ begin
   return jsonb_build_object('id', v_object."id", 'organizationId', v_object."tenant_id", 'key', v_object."key", 'singularLabel', v_object."singular_label", 'pluralLabel', v_object."plural_label", 'icon', v_object."icon", 'titleField', v_object."title_field", 'version', v_object."version", 'archivedAt', v_object."archived_at", 'createdBy', v_object."created_by", 'createdAt', v_object."created_at", 'updatedAt', v_object."updated_at", 'fields', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'key', y."key", 'label', y."label", 'type', y."type", 'settings', y."settings", 'target', y."target", 'required', y."required", 'unique', y."is_unique", 'indexed', y."indexed", 'position', y."position", 'archivedAt', y."archived_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."position", y."key") from "better_supabase"."custom_object_fields" y where y."object_id" = v_object."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."create_custom_object"(uuid, text, text, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_custom_object"(uuid, text, text, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_custom_object"(uuid, text, text, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_custom_object"(uuid, text, text, text, text, text, jsonb)
+  to authenticated, service_role;
 
 -- Changes an object's singularLabel, pluralLabel, icon or titleField (null
 -- clears it). The key never changes. Titles of the records follow.
-create or replace function "better_supabase"."update_custom_object"(object uuid, changes jsonb, expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_custom_object" (
+  object           uuid,
+  changes          jsonb,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
   v_title text;
@@ -912,7 +1101,14 @@ begin
   -- The before trigger recomputes each title; the data stays as it is.
   update "better_supabase"."custom_object_records" x set "updated_at" = x."updated_at"
   where x."tenant_id" = v_object."tenant_id" and x."object_id" = v_object."id";
-  perform "better_supabase".emit_event('custom_object.updated', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
+  perform "better_supabase".emit_event(
+    'custom_object.updated',
+    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
+    'custom-objects/' || v_object."id"::text,
+    (v_object."tenant_id"::text)::text,
+    null,
+    'better-supabase/custom-objects'
+  );
   perform better_supabase.audit_event(
     event_type => 'custom_object.updated',
     category => 'configuration',
@@ -925,17 +1121,26 @@ begin
   return jsonb_build_object('id', v_object."id", 'organizationId', v_object."tenant_id", 'key', v_object."key", 'singularLabel', v_object."singular_label", 'pluralLabel', v_object."plural_label", 'icon', v_object."icon", 'titleField', v_object."title_field", 'version', v_object."version", 'archivedAt', v_object."archived_at", 'createdBy', v_object."created_by", 'createdAt', v_object."created_at", 'updatedAt', v_object."updated_at", 'fields', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'key', y."key", 'label', y."label", 'type', y."type", 'settings', y."settings", 'target', y."target", 'required', y."required", 'unique', y."is_unique", 'indexed', y."indexed", 'position', y."position", 'archivedAt', y."archived_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."position", y."key") from "better_supabase"."custom_object_fields" y where y."object_id" = v_object."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."update_custom_object"(uuid, jsonb, timestamptz) from public, anon;
-grant execute on function "better_supabase"."update_custom_object"(uuid, jsonb, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_custom_object"(uuid, jsonb, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_custom_object"(uuid, jsonb, timestamptz)
+  to authenticated, service_role;
 
 -- Archives an object: its definition and records stay, new records and
 -- changes are refused, and it leaves the cap. restore_custom_object undoes it.
-create or replace function "better_supabase"."archive_custom_object"(object uuid, expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_custom_object" (
+  object           uuid,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
 begin
@@ -956,7 +1161,14 @@ begin
     update "better_supabase"."custom_objects" x set "archived_at" = now(), "updated_at" = now()
     where x."id" = v_object."id"
     returning * into v_object;
-    perform "better_supabase".emit_event('custom_object.archived', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
+    perform "better_supabase".emit_event(
+    'custom_object.archived',
+    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
+    'custom-objects/' || v_object."id"::text,
+    (v_object."tenant_id"::text)::text,
+    null,
+    'better-supabase/custom-objects'
+  );
   perform better_supabase.audit_event(
     event_type => 'custom_object.archived',
     category => 'configuration',
@@ -970,15 +1182,23 @@ begin
   return jsonb_build_object('id', v_object."id", 'organizationId', v_object."tenant_id", 'key', v_object."key", 'singularLabel', v_object."singular_label", 'pluralLabel', v_object."plural_label", 'icon', v_object."icon", 'titleField', v_object."title_field", 'version', v_object."version", 'archivedAt', v_object."archived_at", 'createdBy', v_object."created_by", 'createdAt', v_object."created_at", 'updatedAt', v_object."updated_at", 'fields', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'key', y."key", 'label', y."label", 'type', y."type", 'settings', y."settings", 'target', y."target", 'required', y."required", 'unique', y."is_unique", 'indexed', y."indexed", 'position', y."position", 'archivedAt', y."archived_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."position", y."key") from "better_supabase"."custom_object_fields" y where y."object_id" = v_object."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."archive_custom_object"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."archive_custom_object"(uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "better_supabase"."restore_custom_object"(object uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."archive_custom_object"(uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."archive_custom_object"(uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."restore_custom_object" (
+  object uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
 begin
@@ -1002,7 +1222,14 @@ begin
     update "better_supabase"."custom_objects" x set "archived_at" = null, "updated_at" = now()
     where x."id" = v_object."id"
     returning * into v_object;
-    perform "better_supabase".emit_event('custom_object.restored', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
+    perform "better_supabase".emit_event(
+    'custom_object.restored',
+    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
+    'custom-objects/' || v_object."id"::text,
+    (v_object."tenant_id"::text)::text,
+    null,
+    'better-supabase/custom-objects'
+  );
   perform better_supabase.audit_event(
     event_type => 'custom_object.restored',
     category => 'configuration',
@@ -1016,51 +1243,73 @@ begin
   return jsonb_build_object('id', v_object."id", 'organizationId', v_object."tenant_id", 'key', v_object."key", 'singularLabel', v_object."singular_label", 'pluralLabel', v_object."plural_label", 'icon', v_object."icon", 'titleField', v_object."title_field", 'version', v_object."version", 'archivedAt', v_object."archived_at", 'createdBy', v_object."created_by", 'createdAt', v_object."created_at", 'updatedAt', v_object."updated_at", 'fields', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'key', y."key", 'label', y."label", 'type', y."type", 'settings', y."settings", 'target', y."target", 'required', y."required", 'unique', y."is_unique", 'indexed', y."indexed", 'position', y."position", 'archivedAt', y."archived_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."position", y."key") from "better_supabase"."custom_object_fields" y where y."object_id" = v_object."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_custom_object"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_custom_object"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_custom_object"(uuid)
+  to authenticated, service_role;
 
 -- One object by key, with every field (archived ones carry archivedAt), or
 -- null when the caller cannot read it.
-create or replace function "better_supabase"."get_custom_object"(tenant uuid, key text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_custom_object" (
+  tenant uuid,
+  key    text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'singularLabel', x."singular_label", 'pluralLabel', x."plural_label", 'icon', x."icon", 'titleField', x."title_field", 'version', x."version", 'archivedAt', x."archived_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'fields', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'key', y."key", 'label', y."label", 'type', y."type", 'settings', y."settings", 'target', y."target", 'required', y."required", 'unique', y."is_unique", 'indexed', y."indexed", 'position', y."position", 'archivedAt', y."archived_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."position", y."key") from "better_supabase"."custom_object_fields" y where y."object_id" = x."id"), '[]'::jsonb))
   from "better_supabase"."custom_objects" x
   where x."tenant_id" = get_custom_object.tenant and x."key" = get_custom_object.key
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'custom_objects.read'), false))
 $$;
+
 revoke execute on function "better_supabase"."get_custom_object"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."get_custom_object"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_custom_object"(uuid, text)
+  to authenticated, service_role;
 
 -- The objects of tenant the caller can read, by plural label. The cap keeps
 -- the list short, so it has no pages.
-create or replace function "better_supabase"."list_custom_objects"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_custom_objects" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'singularLabel', x."singular_label", 'pluralLabel', x."plural_label", 'icon', x."icon", 'titleField', x."title_field", 'version', x."version", 'archivedAt', x."archived_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'fields', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'key', y."key", 'label', y."label", 'type', y."type", 'settings', y."settings", 'target', y."target", 'required', y."required", 'unique', y."is_unique", 'indexed', y."indexed", 'position', y."position", 'archivedAt', y."archived_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."position", y."key") from "better_supabase"."custom_object_fields" y where y."object_id" = x."id"), '[]'::jsonb)) order by lower(x."plural_label"), x."key"), '[]'::jsonb)
   from "better_supabase"."custom_objects" x
   where x."tenant_id" = list_custom_objects.tenant
     and (list_custom_objects.include_archived or x."archived_at" is null)
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'custom_objects.read'), false))
 $$;
+
 revoke execute on function "better_supabase"."list_custom_objects"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_custom_objects"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_custom_objects"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Adds a field to an object. expected_version is the object's updatedAt.
-create or replace function "better_supabase"."create_custom_object_field"(object uuid, field jsonb, expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_custom_object_field" (
+  object           uuid,
+  field            jsonb,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
 begin
@@ -1084,7 +1333,14 @@ begin
   update "better_supabase"."custom_objects" x set "version" = x."version" + 1, "updated_at" = now()
   where x."id" = v_object."id"
   returning * into v_object;
-  perform "better_supabase".emit_event('custom_object.updated', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
+  perform "better_supabase".emit_event(
+    'custom_object.updated',
+    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
+    'custom-objects/' || v_object."id"::text,
+    (v_object."tenant_id"::text)::text,
+    null,
+    'better-supabase/custom-objects'
+  );
   perform better_supabase.audit_event(
     event_type => 'custom_object.updated',
     category => 'configuration',
@@ -1097,20 +1353,31 @@ begin
   return jsonb_build_object('id', v_object."id", 'organizationId', v_object."tenant_id", 'key', v_object."key", 'singularLabel', v_object."singular_label", 'pluralLabel', v_object."plural_label", 'icon', v_object."icon", 'titleField', v_object."title_field", 'version', v_object."version", 'archivedAt', v_object."archived_at", 'createdBy', v_object."created_by", 'createdAt', v_object."created_at", 'updatedAt', v_object."updated_at", 'fields', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'key', y."key", 'label', y."label", 'type', y."type", 'settings', y."settings", 'target', y."target", 'required', y."required", 'unique', y."is_unique", 'indexed', y."indexed", 'position', y."position", 'archivedAt', y."archived_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."position", y."key") from "better_supabase"."custom_object_fields" y where y."object_id" = v_object."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."create_custom_object_field"(uuid, jsonb, timestamptz) from public, anon;
-grant execute on function "better_supabase"."create_custom_object_field"(uuid, jsonb, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_custom_object_field"(uuid, jsonb, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_custom_object_field"(uuid, jsonb, timestamptz)
+  to authenticated, service_role;
 
 -- Changes a field's label, type, settings, target, required, unique, indexed
 -- or position. A change of type, settings or target re-checks every stored
 -- value unless it only widens (text>long_text, email>text, email>long_text, url>text, url>long_text), and is refused when
 -- one fails. required needs every live record to hold a value, and unique
 -- needs the values to differ.
-create or replace function "better_supabase"."update_custom_object_field"(object uuid, key text, changes jsonb, expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_custom_object_field" (
+  object           uuid,
+  key              text,
+  changes          jsonb,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
   v_field "better_supabase"."custom_object_fields";
@@ -1199,7 +1466,14 @@ begin
   update "better_supabase"."custom_objects" x set "version" = x."version" + 1, "updated_at" = now()
   where x."id" = v_object."id"
   returning * into v_object;
-  perform "better_supabase".emit_event('custom_object.updated', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
+  perform "better_supabase".emit_event(
+    'custom_object.updated',
+    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
+    'custom-objects/' || v_object."id"::text,
+    (v_object."tenant_id"::text)::text,
+    null,
+    'better-supabase/custom-objects'
+  );
   perform better_supabase.audit_event(
     event_type => 'custom_object.updated',
     category => 'configuration',
@@ -1212,17 +1486,27 @@ begin
   return jsonb_build_object('id', v_object."id", 'organizationId', v_object."tenant_id", 'key', v_object."key", 'singularLabel', v_object."singular_label", 'pluralLabel', v_object."plural_label", 'icon', v_object."icon", 'titleField', v_object."title_field", 'version', v_object."version", 'archivedAt', v_object."archived_at", 'createdBy', v_object."created_by", 'createdAt', v_object."created_at", 'updatedAt', v_object."updated_at", 'fields', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'key', y."key", 'label', y."label", 'type', y."type", 'settings', y."settings", 'target', y."target", 'required', y."required", 'unique', y."is_unique", 'indexed', y."indexed", 'position', y."position", 'archivedAt', y."archived_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."position", y."key") from "better_supabase"."custom_object_fields" y where y."object_id" = v_object."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."update_custom_object_field"(uuid, text, jsonb, timestamptz) from public, anon;
-grant execute on function "better_supabase"."update_custom_object_field"(uuid, text, jsonb, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_custom_object_field"(uuid, text, jsonb, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_custom_object_field"(uuid, text, jsonb, timestamptz)
+  to authenticated, service_role;
 
 -- Archives a field: new writes may not set it, its stored values stay, and it
 -- no longer checks, sorts or keeps values unique. The title field cannot go.
-create or replace function "better_supabase"."archive_custom_object_field"(object uuid, key text, expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_custom_object_field" (
+  object           uuid,
+  key              text,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
   v_field "better_supabase"."custom_object_fields";
@@ -1258,7 +1542,14 @@ begin
     update "better_supabase"."custom_objects" x set "version" = x."version" + 1, "updated_at" = now()
   where x."id" = v_object."id"
   returning * into v_object;
-  perform "better_supabase".emit_event('custom_object.updated', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
+  perform "better_supabase".emit_event(
+    'custom_object.updated',
+    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
+    'custom-objects/' || v_object."id"::text,
+    (v_object."tenant_id"::text)::text,
+    null,
+    'better-supabase/custom-objects'
+  );
   perform better_supabase.audit_event(
     event_type => 'custom_object.updated',
     category => 'configuration',
@@ -1272,17 +1563,27 @@ begin
   return jsonb_build_object('id', v_object."id", 'organizationId', v_object."tenant_id", 'key', v_object."key", 'singularLabel', v_object."singular_label", 'pluralLabel', v_object."plural_label", 'icon', v_object."icon", 'titleField', v_object."title_field", 'version', v_object."version", 'archivedAt', v_object."archived_at", 'createdBy', v_object."created_by", 'createdAt', v_object."created_at", 'updatedAt', v_object."updated_at", 'fields', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'key', y."key", 'label', y."label", 'type', y."type", 'settings', y."settings", 'target', y."target", 'required', y."required", 'unique', y."is_unique", 'indexed', y."indexed", 'position', y."position", 'archivedAt', y."archived_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."position", y."key") from "better_supabase"."custom_object_fields" y where y."object_id" = v_object."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."archive_custom_object_field"(uuid, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."archive_custom_object_field"(uuid, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."archive_custom_object_field"(uuid, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."archive_custom_object_field"(uuid, text, timestamptz)
+  to authenticated, service_role;
 
 -- Restores an archived field with the values records kept. A required field
 -- needs a value in every live record, and a unique one distinct values.
-create or replace function "better_supabase"."restore_custom_object_field"(object uuid, key text, expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_custom_object_field" (
+  object           uuid,
+  key              text,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
   v_field "better_supabase"."custom_object_fields";
@@ -1320,7 +1621,14 @@ begin
     update "better_supabase"."custom_objects" x set "version" = x."version" + 1, "updated_at" = now()
   where x."id" = v_object."id"
   returning * into v_object;
-  perform "better_supabase".emit_event('custom_object.updated', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
+  perform "better_supabase".emit_event(
+    'custom_object.updated',
+    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
+    'custom-objects/' || v_object."id"::text,
+    (v_object."tenant_id"::text)::text,
+    null,
+    'better-supabase/custom-objects'
+  );
   perform better_supabase.audit_event(
     event_type => 'custom_object.updated',
     category => 'configuration',
@@ -1334,17 +1642,27 @@ begin
   return jsonb_build_object('id', v_object."id", 'organizationId', v_object."tenant_id", 'key', v_object."key", 'singularLabel', v_object."singular_label", 'pluralLabel', v_object."plural_label", 'icon', v_object."icon", 'titleField', v_object."title_field", 'version', v_object."version", 'archivedAt', v_object."archived_at", 'createdBy', v_object."created_by", 'createdAt', v_object."created_at", 'updatedAt', v_object."updated_at", 'fields', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'key', y."key", 'label', y."label", 'type', y."type", 'settings', y."settings", 'target', y."target", 'required', y."required", 'unique', y."is_unique", 'indexed', y."indexed", 'position', y."position", 'archivedAt', y."archived_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."position", y."key") from "better_supabase"."custom_object_fields" y where y."object_id" = v_object."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."restore_custom_object_field"(uuid, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."restore_custom_object_field"(uuid, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."restore_custom_object_field"(uuid, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."restore_custom_object_field"(uuid, text, timestamptz)
+  to authenticated, service_role;
 
 -- Adds a record to the object with key object in tenant. The database checks
 -- data against the object's fields. Needs custom_objects.write.
-create or replace function "better_supabase"."create_custom_object_record"(tenant uuid, object text, data jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_custom_object_record" (
+  tenant uuid,
+  object text,
+  data   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
   v_row "better_supabase"."custom_object_records";
@@ -1363,7 +1681,14 @@ begin
   insert into "better_supabase"."custom_object_records" ("tenant_id", "object_id", "object_key", "data", "created_by", "updated_by")
   values (v_object."tenant_id", v_object."id", v_object."key", coalesce(create_custom_object_record.data, '{}'::jsonb), auth.uid(), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('custom_object_record.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"), 'custom-object-records/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
+  perform "better_supabase".emit_event(
+    'custom_object_record.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"),
+    'custom-object-records/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/custom-objects'
+  );
   perform better_supabase.audit_event(
     event_type => 'custom_object_record.created',
     category => 'data',
@@ -1376,18 +1701,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key", 'title', v_row."title", 'data', v_row."data", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_custom_object_record"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_custom_object_record"(uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_custom_object_record"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_custom_object_record"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- Changes the fields data names; a null value clears a field, and fields it
 -- leaves out keep their values. expected_version is the updatedAt the caller
 -- read.
-create or replace function "better_supabase"."update_custom_object_record"(record uuid, data jsonb, expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_custom_object_record" (
+  record           uuid,
+  data             jsonb,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."custom_object_records";
 begin
@@ -1414,7 +1749,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('custom_object_record.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"), 'custom-object-records/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
+  perform "better_supabase".emit_event(
+    'custom_object_record.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"),
+    'custom-object-records/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/custom-objects'
+  );
   perform better_supabase.audit_event(
     event_type => 'custom_object_record.updated',
     category => 'data',
@@ -1427,17 +1769,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key", 'title', v_row."title", 'data', v_row."data", 'createdBy', v_row."created_by", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_custom_object_record"(uuid, jsonb, timestamptz) from public, anon;
-grant execute on function "better_supabase"."update_custom_object_record"(uuid, jsonb, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_custom_object_record"(uuid, jsonb, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_custom_object_record"(uuid, jsonb, timestamptz)
+  to authenticated, service_role;
 
 -- Deletes a record softly: it leaves lists and frees its unique values. false
 -- when there is no such live record.
-create or replace function "better_supabase"."delete_custom_object_record"(record uuid, expected_version timestamptz default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_custom_object_record" (
+  record           uuid,
+  expected_version timestamptz default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."custom_object_records";
 begin
@@ -1458,7 +1809,14 @@ begin
   update "better_supabase"."custom_object_records" x set "archived_at" = now(), "updated_by" = auth.uid()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('custom_object_record.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"), 'custom-object-records/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
+  perform "better_supabase".emit_event(
+    'custom_object_record.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"),
+    'custom-object-records/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/custom-objects'
+  );
   perform better_supabase.audit_event(
     event_type => 'custom_object_record.deleted',
     category => 'data',
@@ -1471,24 +1829,36 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_custom_object_record"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."delete_custom_object_record"(uuid, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delete_custom_object_record"(uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_custom_object_record"(uuid, timestamptz)
+  to authenticated, service_role;
 
 -- One live record the caller can read, or null.
-create or replace function "better_supabase"."get_custom_object_record"(record uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_custom_object_record" (
+  record uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'objectId', x."object_id", 'objectKey', x."object_key", 'title', x."title", 'data', x."data", 'createdBy', x."created_by", 'updatedBy', x."updated_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at")
   from "better_supabase"."custom_object_records" x
   where x."id" = get_custom_object_record.record and x."archived_at" is null
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'custom_objects.read'), false))
 $$;
+
 revoke execute on function "better_supabase"."get_custom_object_record"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_custom_object_record"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_custom_object_record"(uuid)
+  to authenticated, service_role;
 
 -- A keyset page of the live records of the object with key object in tenant:
 -- { items, hasMore, nextCursor }. filters is a list of { field, op, value }
@@ -1498,13 +1868,22 @@ grant execute on function "better_supabase"."get_custom_object_record"(uuid) to 
 -- an indexed field, direction asc or desc; records without a value for a sort
 -- field come last ascending and first descending. q matches the title. after
 -- is the nextCursor of the page before. Needs custom_objects.read.
-create or replace function "better_supabase"."list_custom_object_records"(tenant uuid, object text, filters jsonb default '[]', sort text default null, direction text default null, after text[] default null, page_size integer default 50, q text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_custom_object_records" (
+  tenant    uuid,
+  object    text,
+  filters   jsonb   default '[]',
+  sort      text    default null,
+  direction text    default null,
+  after     text[]  default null,
+  page_size integer default 50,
+  q         text    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_object "better_supabase"."custom_objects";
   v_field "better_supabase"."custom_object_fields";
@@ -1656,225 +2035,439 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_custom_object_records"(uuid, text, jsonb, text, text, text[], integer, text) from public, anon;
-grant execute on function "better_supabase"."list_custom_object_records"(uuid, text, jsonb, text, text, text[], integer, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_custom_object_records"(uuid, text, jsonb, text, text, text[], integer,
+    text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_custom_object_records"(uuid, text, jsonb, text, text, text[], integer,
+    text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."custom_objects" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."custom_objects"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."custom_objects" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."custom_objects"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."custom_objects" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."custom_objects"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."custom_objects" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."custom_object_fields" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."custom_object_fields" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."custom_object_fields" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."custom_object_fields" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."custom_object_records" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."custom_object_records" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."custom_object_records" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."custom_object_records" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."custom_objects"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."custom_objects"
+create policy bsb_tenant_scope_select on "better_supabase"."custom_object_fields"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."custom_object_fields"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."custom_object_fields"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."custom_object_fields"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."custom_object_records"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."custom_object_records"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."custom_object_records"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."custom_object_records"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."custom_objects"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."custom_object_fields"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."custom_object_fields"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."custom_object_records"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."custom_object_records"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_custom_object_record_index"
   after insert or delete on "better_supabase"."custom_object_records"
-  for each row execute function "better_supabase"."search_index_row"('custom_object_record', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('custom_object_record', 'id');
+
 create trigger "bsb_search_custom_object_record_index_u"
-  after update of "id", "tenant_id", "title", "archived_at" on "better_supabase"."custom_object_records"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."archived_at" is distinct from new."archived_at")
+  after update of "id",
+    "tenant_id", "title", "archived_at" on "better_supabase"."custom_object_records"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."archived_at" is distinct from
+    new."archived_at")
   execute function "better_supabase"."search_index_row"('custom_object_record', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.custom_objects deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"custom_object","event_prefix":"custom_object","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.custom_object_fields deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"custom_object_field","event_prefix":"custom_object_field","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.custom_object_records deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"custom_object_record","event_prefix":"custom_object_record","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.custom_objects deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"custom_object","event_prefix":"custom_object","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.custom_object_fields deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"custom_object_field","event_prefix":"custom_object_field","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.custom_object_records deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"custom_object_record","event_prefix":"custom_object_record","archive_column":"archived_at"}');
 
 -- blocks.custom-objects.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."create_custom_object"(tenant uuid, key text, singular_label text, plural_label text, icon text default null, title_field text default null, fields jsonb default '[]')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_custom_object"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."create_custom_object"(uuid, text, text, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."create_custom_object"(uuid, text, text, text, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."create_custom_object" (
+  tenant         uuid,
+  key            text,
+  singular_label text,
+  plural_label   text,
+  icon           text  default null,
+  title_field    text  default null,
+  fields         jsonb default '[]'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_custom_object"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."update_custom_object"(object uuid, changes jsonb, expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_custom_object"($1, $2, $3) $$;
+revoke execute
+  on function "api"."create_custom_object"(uuid, text, text, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."create_custom_object"(uuid, text, text, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."update_custom_object" (
+  object           uuid,
+  changes          jsonb,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_custom_object"($1, $2, $3) $$;
+
 revoke execute on function "api"."update_custom_object"(uuid, jsonb, timestamptz) from public, anon;
-grant execute on function "api"."update_custom_object"(uuid, jsonb, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."archive_custom_object"(object uuid, expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_custom_object"($1, $2) $$;
+grant execute
+  on function "api"."update_custom_object"(uuid, jsonb, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_custom_object" (
+  object           uuid,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_custom_object"($1, $2) $$;
+
 revoke execute on function "api"."archive_custom_object"(uuid, timestamptz) from public, anon;
-grant execute on function "api"."archive_custom_object"(uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."restore_custom_object"(object uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_custom_object"($1) $$;
+grant execute
+  on function "api"."archive_custom_object"(uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."restore_custom_object" (
+  object uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_custom_object"($1) $$;
+
 revoke execute on function "api"."restore_custom_object"(uuid) from public, anon;
+
 grant execute on function "api"."restore_custom_object"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_custom_object"(tenant uuid, key text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_custom_object"($1, $2) $$;
+create or replace function "api"."get_custom_object" (
+  tenant uuid,
+  key    text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_custom_object"($1, $2) $$;
+
 revoke execute on function "api"."get_custom_object"(uuid, text) from public, anon;
+
 grant execute on function "api"."get_custom_object"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_custom_objects"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_custom_objects"($1, $2) $$;
+create or replace function "api"."list_custom_objects" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_custom_objects"($1, $2) $$;
+
 revoke execute on function "api"."list_custom_objects"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."list_custom_objects"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."create_custom_object_field"(object uuid, field jsonb, expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_custom_object_field"($1, $2, $3) $$;
-revoke execute on function "api"."create_custom_object_field"(uuid, jsonb, timestamptz) from public, anon;
-grant execute on function "api"."create_custom_object_field"(uuid, jsonb, timestamptz) to authenticated, service_role;
+create or replace function "api"."create_custom_object_field" (
+  object           uuid,
+  field            jsonb,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_custom_object_field"($1, $2, $3) $$;
 
-create or replace function "api"."update_custom_object_field"(object uuid, key text, changes jsonb, expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_custom_object_field"($1, $2, $3, $4) $$;
-revoke execute on function "api"."update_custom_object_field"(uuid, text, jsonb, timestamptz) from public, anon;
-grant execute on function "api"."update_custom_object_field"(uuid, text, jsonb, timestamptz) to authenticated, service_role;
+revoke execute
+  on function "api"."create_custom_object_field"(uuid, jsonb, timestamptz)
+  from public, anon;
 
-create or replace function "api"."archive_custom_object_field"(object uuid, key text, expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_custom_object_field"($1, $2, $3) $$;
-revoke execute on function "api"."archive_custom_object_field"(uuid, text, timestamptz) from public, anon;
-grant execute on function "api"."archive_custom_object_field"(uuid, text, timestamptz) to authenticated, service_role;
+grant execute
+  on function "api"."create_custom_object_field"(uuid, jsonb, timestamptz)
+  to authenticated, service_role;
 
-create or replace function "api"."restore_custom_object_field"(object uuid, key text, expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_custom_object_field"($1, $2, $3) $$;
-revoke execute on function "api"."restore_custom_object_field"(uuid, text, timestamptz) from public, anon;
-grant execute on function "api"."restore_custom_object_field"(uuid, text, timestamptz) to authenticated, service_role;
+create or replace function "api"."update_custom_object_field" (
+  object           uuid,
+  key              text,
+  changes          jsonb,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_custom_object_field"($1, $2, $3, $4) $$;
 
-create or replace function "api"."create_custom_object_record"(tenant uuid, object text, data jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_custom_object_record"($1, $2, $3) $$;
+revoke execute
+  on function "api"."update_custom_object_field"(uuid, text, jsonb, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."update_custom_object_field"(uuid, text, jsonb, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_custom_object_field" (
+  object           uuid,
+  key              text,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_custom_object_field"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."archive_custom_object_field"(uuid, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."archive_custom_object_field"(uuid, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."restore_custom_object_field" (
+  object           uuid,
+  key              text,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_custom_object_field"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."restore_custom_object_field"(uuid, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."restore_custom_object_field"(uuid, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."create_custom_object_record" (
+  tenant uuid,
+  object text,
+  data   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_custom_object_record"($1, $2, $3) $$;
+
 revoke execute on function "api"."create_custom_object_record"(uuid, text, jsonb) from public, anon;
-grant execute on function "api"."create_custom_object_record"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_custom_object_record"(record uuid, data jsonb, expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_custom_object_record"($1, $2, $3) $$;
-revoke execute on function "api"."update_custom_object_record"(uuid, jsonb, timestamptz) from public, anon;
-grant execute on function "api"."update_custom_object_record"(uuid, jsonb, timestamptz) to authenticated, service_role;
+grant execute
+  on function "api"."create_custom_object_record"(uuid, text, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."delete_custom_object_record"(record uuid, expected_version timestamptz default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_custom_object_record"($1, $2) $$;
+create or replace function "api"."update_custom_object_record" (
+  record           uuid,
+  data             jsonb,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_custom_object_record"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."update_custom_object_record"(uuid, jsonb, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."update_custom_object_record"(uuid, jsonb, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_custom_object_record" (
+  record           uuid,
+  expected_version timestamptz default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_custom_object_record"($1, $2) $$;
+
 revoke execute on function "api"."delete_custom_object_record"(uuid, timestamptz) from public, anon;
-grant execute on function "api"."delete_custom_object_record"(uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."get_custom_object_record"(record uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_custom_object_record"($1) $$;
+grant execute
+  on function "api"."delete_custom_object_record"(uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."get_custom_object_record" (
+  record uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_custom_object_record"($1) $$;
+
 revoke execute on function "api"."get_custom_object_record"(uuid) from public, anon;
+
 grant execute on function "api"."get_custom_object_record"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_custom_object_records"(tenant uuid, object text, filters jsonb default '[]', sort text default null, direction text default null, after text[] default null, page_size integer default 50, q text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_custom_object_records"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."list_custom_object_records"(uuid, text, jsonb, text, text, text[], integer, text) from public, anon;
-grant execute on function "api"."list_custom_object_records"(uuid, text, jsonb, text, text, text[], integer, text) to authenticated, service_role;
+create or replace function "api"."list_custom_object_records" (
+  tenant    uuid,
+  object    text,
+  filters   jsonb   default '[]',
+  sort      text    default null,
+  direction text    default null,
+  after     text[]  default null,
+  page_size integer default 50,
+  q         text    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_custom_object_records"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+
+revoke execute
+  on function
+    "api"."list_custom_object_records"(uuid, text, jsonb, text, text, text[], integer, text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."list_custom_object_records"(uuid, text, jsonb, text, text, text[], integer, text)
+  to authenticated, service_role;

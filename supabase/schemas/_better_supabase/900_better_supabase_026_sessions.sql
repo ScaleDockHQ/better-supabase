@@ -1,6 +1,6 @@
 -- better-supabase module: sessions
 -- @bsb-block sessions@1 managed
--- @bsb-hash sha256:41ca095ef754e94d9f6fa9facbcab06b2206cd042c8a93eb2e57bb6bb94fdf54
+-- @bsb-hash sha256:ae55d06b6ae3c2c6b35181b747270f5cfe06ce95552aedb7f908532c909cd298
 -- session_active() for restrictive policies: false once the caller's session was signed out or expired, or the user was banned or deleted, so revoked access tokens stop working before they expire. options.policies writes the policy on every table.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,12 +15,12 @@
 -- (each nested statement of a SQL function, too) looks the session up once,
 -- and a token for another session or user in the same transaction reads again.
 create or replace function better_supabase.session_active()
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   claims jsonb := auth.jwt();
   session text := claims ->> 'session_id';
@@ -62,6 +62,7 @@ end;
 $$;
 
 revoke execute on function better_supabase.session_active() from public, anon;
+
 grant execute on function better_supabase.session_active() to authenticated;
 
 -- session_active(), and the session signed in less than max_age ago, for
@@ -69,13 +70,15 @@ grant execute on function better_supabase.session_active() to authenticated;
 -- at AAL2). A refresh keeps the session's sign-in time, so only signing in
 -- again resets it. Tokens without a session pass, as in session_active().
 --   using ((select better_supabase.session_active(interval '12 hours')))
-create or replace function better_supabase.session_active(max_age interval)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.session_active (
+  max_age interval
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   session text := auth.jwt() ->> 'session_id';
 begin
@@ -93,17 +96,18 @@ end;
 $$;
 
 revoke execute on function better_supabase.session_active(interval) from public, anon;
+
 grant execute on function better_supabase.session_active(interval) to authenticated;
 
 -- Why session_active() is false: user_banned while the caller's user is banned,
 -- else session_not_found. The bootstrap wrappers return it as end_reason.
 create or replace function better_supabase.session_end_reason()
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if exists (
     select 1 from auth.users u
@@ -116,36 +120,45 @@ end;
 $$;
 
 revoke execute on function better_supabase.session_end_reason() from public, anon;
+
 grant execute on function better_supabase.session_end_reason() to authenticated;
 
 -- The last sign-in of many users in one query, for admin lists. auth.users
 -- isn't readable through the Data API, so only the service role calls this.
-create or replace function better_supabase.last_sign_ins(p_users uuid[])
-returns table (user_id uuid, last_sign_in_at timestamptz)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.last_sign_ins (
+  p_users uuid[]
+)
+  RETURNS TABLE (
+    user_id         uuid,
+    last_sign_in_at timestamptz
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select u.id, u.last_sign_in_at
   from auth.users u
   where u.id = any(p_users)
 $$;
 
 revoke execute on function better_supabase.last_sign_ins(uuid[]) from public, anon, authenticated;
+
 grant execute on function better_supabase.last_sign_ins(uuid[]) to service_role;
 
 -- Deletes every session and refresh token of a user and returns how many
 -- sessions went. It moves the user's
 -- authorization version, so an open tab hears it on authz:<uid> and signs out. Only the service role calls this, over
 -- SQL or the Data API.
-create or replace function better_supabase.end_sessions(p_user uuid)
-returns int
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.end_sessions (
+  p_user uuid
+)
+  returns int
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 declare
   ended int;
 begin
@@ -160,6 +173,7 @@ end;
 $$;
 
 revoke execute on function better_supabase.end_sessions(uuid) from public, anon, authenticated;
+
 grant execute on function better_supabase.end_sessions(uuid) to service_role;
 
 -- Ends one session, such as the one an OpenID Connect back-channel logout or
@@ -167,13 +181,15 @@ grant execute on function better_supabase.end_sessions(uuid) to service_role;
 -- session_active() turns false for its access tokens. It moves the user's
 -- authorization version, so an open tab hears it on authz:<uid> and signs out.
 -- Returns whether it existed. Only the service role calls this.
-create or replace function better_supabase.end_session(p_session uuid)
-returns boolean
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.end_session (
+  p_session uuid
+)
+  returns boolean
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid;
 begin
@@ -187,17 +203,18 @@ end;
 $$;
 
 revoke execute on function better_supabase.end_session(uuid) from public, anon, authenticated;
+
 grant execute on function better_supabase.end_session(uuid) to service_role;
 
 -- The caller's own unexpired sessions, most recently active first, with the
 -- one behind the current token marked.
 create or replace function better_supabase.list_my_sessions()
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', s.id,
     'createdAt', s.created_at,
@@ -213,17 +230,20 @@ as $$
 $$;
 
 revoke execute on function better_supabase.list_my_sessions() from public, anon;
+
 grant execute on function better_supabase.list_my_sessions() to authenticated;
 
 -- Ends one of the caller's sessions: its refresh tokens go with it, and
 -- session_active() turns false for its access tokens.
-create or replace function better_supabase.end_my_session(session uuid)
-returns boolean
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.end_my_session (
+  session uuid
+)
+  returns boolean
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -236,18 +256,18 @@ end;
 $$;
 
 revoke execute on function better_supabase.end_my_session(uuid) from public, anon;
-grant execute on function better_supabase.end_my_session(uuid) to authenticated;
 
+grant execute on function better_supabase.end_my_session(uuid) to authenticated;
 
 -- The caller's security page in one call: the sessions from
 -- list_my_sessions(), the count and the current session's id.
 create or replace function better_supabase.sessions_overview()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'count', jsonb_array_length(s.payload),
     'currentId', (select x ->> 'id' from jsonb_array_elements(s.payload) x where (x ->> 'current')::boolean limit 1),
@@ -256,6 +276,7 @@ as $$
 $$;
 
 revoke execute on function better_supabase.sessions_overview() from public, anon;
+
 grant execute on function better_supabase.sessions_overview() to authenticated;
 
 -- Restrictive, so it applies on top of the table's other policies. Wrapped in
@@ -267,68 +288,115 @@ grant execute on function better_supabase.sessions_overview() to authenticated;
 
 -- blocks['sessions'].options.policies: every table in the schema files,
 -- except blocks['sessions'].options.exclude. `upgrade` rewrites these.
-create policy bsb_session_active on "public"."change_requests" as restrictive
-  for all to authenticated
+create policy bsb_session_active on "public"."change_requests"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."client_notes" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."client_notes"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."contacts" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."contacts"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."customer_tags" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."customer_tags"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."customers" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."customers"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."locations" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."locations"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."memberships" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."memberships"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."notes" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."notes"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."organizations" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."organizations"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."plan_features" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."plan_features"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."plans" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."plans"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."projects" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."projects"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."saved_views" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."saved_views"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."subscriptions" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."subscriptions"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."tags" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."tags"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
-create policy bsb_session_active on "public"."tasks" as restrictive
-  for all to authenticated
+
+create policy bsb_session_active on "public"."tasks"
+  as restrictive
+  for all
+  to authenticated
   using ((select better_supabase.session_active()))
   with check ((select better_supabase.session_active()));
 
@@ -336,30 +404,36 @@ create policy bsb_session_active on "public"."tasks" as restrictive
 -- user. Attach better_supabase.bump_authz_version() to the tables a user's
 -- access comes from; the access token hook reads better_supabase.authz_version().
 create table better_supabase.user_authz_versions (
-  user_id uuid primary key references auth.users on delete cascade,
-  version bigint not null default 1,
+  user_id    uuid        primary key references auth.users on delete cascade,
+  version    bigint      not null default 1,
   updated_at timestamptz not null default now()
 );
 
-alter table better_supabase.user_authz_versions enable row level security;
+alter table better_supabase.user_authz_versions
+  enable row level security;
 
 revoke all on better_supabase.user_authz_versions from public, anon, authenticated;
+
 grant select on better_supabase.user_authz_versions to supabase_auth_admin;
+
 grant all on better_supabase.user_authz_versions to service_role;
 
 create policy bsb_authz_versions_auth_admin on better_supabase.user_authz_versions
-  for select to supabase_auth_admin
+  for select
+  to supabase_auth_admin
   using (true);
 
 -- The version the access token hook copies into authz_ver; 0 before the
 -- first bump.
-create or replace function better_supabase.authz_version(p_user uuid)
-returns bigint
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.authz_version (
+  p_user uuid
+)
+  returns bigint
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(
     (select v.version from better_supabase.user_authz_versions v where v.user_id = p_user),
     0
@@ -367,16 +441,19 @@ as $$
 $$;
 
 revoke execute on function better_supabase.authz_version(uuid) from public, anon, authenticated;
+
 grant execute on function better_supabase.authz_version(uuid) to supabase_auth_admin, service_role;
 
 -- Bumps the versions of many users at once, for changes no trigger sees.
-create or replace function better_supabase.bump_authz_versions(p_users uuid[])
-returns void
-language sql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.bump_authz_versions (
+  p_users uuid[]
+)
+  returns void
+  language sql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
   insert into better_supabase.user_authz_versions as v (user_id)
   select distinct u from unnest(p_users) u
   where u is not null and exists (select 1 from auth.users x where x.id = u)
@@ -384,17 +461,20 @@ as $$
     set version = v.version + 1, updated_at = now()
 $$;
 
-revoke execute on function better_supabase.bump_authz_versions(uuid[]) from public, anon, authenticated;
+revoke execute
+  on function better_supabase.bump_authz_versions(uuid[])
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.bump_authz_versions(uuid[]) to service_role;
 
 -- A row trigger: bumps the user in the row's user_id column, or in the column
 -- named by the trigger's first argument, before and after an update.
 create or replace function better_supabase.bump_authz_version()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   col text := coalesce(tg_argv[0], 'user_id');
 begin
@@ -411,11 +491,11 @@ revoke execute on function better_supabase.bump_authz_version() from public, ano
 -- Sends { user_id, version } as the changed event on the server topic, which
 -- no user may join, and on the user's own authz:<uid> topic.
 create or replace function better_supabase.broadcast_authz_version()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if to_regprocedure('realtime.send(jsonb, text, text, boolean)') is not null then
     perform realtime.send(jsonb_build_object('user_id', new.user_id, 'version', new.version), 'changed', 'better_supabase:authz', true);
@@ -427,28 +507,36 @@ begin
 end;
 $$;
 
-revoke execute on function better_supabase.broadcast_authz_version() from public, anon, authenticated;
+revoke execute
+  on function better_supabase.broadcast_authz_version()
+  from public, anon, authenticated;
+
 create trigger bsb_authz_versions_broadcast
   after insert or update on better_supabase.user_authz_versions
-  for each row execute function better_supabase.broadcast_authz_version();
+  for each row
+  execute function better_supabase.broadcast_authz_version();
 
 create policy bsb_authz_versions_receive on realtime.messages
-  for select to authenticated
-  using (realtime.messages.extension = 'broadcast' and (select realtime.topic()) = 'authz:' || (select auth.uid())::text);
+  for select
+  to authenticated
+  using
+    (realtime.messages.extension = 'broadcast' and (select realtime.topic()) = 'authz:' || (select
+    auth.uid())::text);
 
 -- A new membership, a removal or a role change changes the member's claims,
 -- so their version moves.
 
 create trigger bsb_membership_authz_version
   after insert or delete or update of "role" on "public"."memberships"
-  for each row execute function better_supabase.bump_authz_version('user_id');
+  for each row
+  execute function better_supabase.bump_authz_version('user_id');
 
 create or replace function better_supabase.bump_inserted_role_members()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform better_supabase.bump_authz_versions(array(
     select m."user_id"
@@ -459,18 +547,22 @@ begin
 end;
 $$;
 
-revoke execute on function better_supabase.bump_inserted_role_members() from public, anon, authenticated;
+revoke execute
+  on function better_supabase.bump_inserted_role_members()
+  from public, anon, authenticated;
+
 create trigger bsb_bump_inserted_role_members
   after insert on "better_supabase"."role_permissions"
   referencing new table as changed
-  for each statement execute function better_supabase.bump_inserted_role_members();
+  for each statement
+  execute function better_supabase.bump_inserted_role_members();
 
 create or replace function better_supabase.bump_deleted_role_members()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform better_supabase.bump_authz_versions(array(
     select m."user_id"
@@ -481,18 +573,22 @@ begin
 end;
 $$;
 
-revoke execute on function better_supabase.bump_deleted_role_members() from public, anon, authenticated;
+revoke execute
+  on function better_supabase.bump_deleted_role_members()
+  from public, anon, authenticated;
+
 create trigger bsb_bump_deleted_role_members
   after delete on "better_supabase"."role_permissions"
   referencing old table as changed
-  for each statement execute function better_supabase.bump_deleted_role_members();
+  for each statement
+  execute function better_supabase.bump_deleted_role_members();
 
 create or replace function better_supabase.bump_updated_role_members()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform better_supabase.bump_authz_versions(array(
     select m."user_id"
@@ -507,53 +603,66 @@ begin
 end;
 $$;
 
-revoke execute on function better_supabase.bump_updated_role_members() from public, anon, authenticated;
+revoke execute
+  on function better_supabase.bump_updated_role_members()
+  from public, anon, authenticated;
+
 create trigger bsb_bump_updated_role_members
   after update on "better_supabase"."role_permissions"
   referencing new table as changed old table as previous
-  for each statement execute function better_supabase.bump_updated_role_members();
+  for each statement
+  execute function better_supabase.bump_updated_role_members();
 
 create or replace function better_supabase.bump_inserted_platform_roles()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform better_supabase.bump_authz_versions(array(select "user_id" from changed));
   return null;
 end;
 $$;
 
-revoke execute on function better_supabase.bump_inserted_platform_roles() from public, anon, authenticated;
+revoke execute
+  on function better_supabase.bump_inserted_platform_roles()
+  from public, anon, authenticated;
+
 create trigger bsb_bump_inserted_platform_roles
   after insert on "better_supabase"."platform_roles"
   referencing new table as changed
-  for each statement execute function better_supabase.bump_inserted_platform_roles();
+  for each statement
+  execute function better_supabase.bump_inserted_platform_roles();
 
 create or replace function better_supabase.bump_deleted_platform_roles()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform better_supabase.bump_authz_versions(array(select "user_id" from changed));
   return null;
 end;
 $$;
 
-revoke execute on function better_supabase.bump_deleted_platform_roles() from public, anon, authenticated;
+revoke execute
+  on function better_supabase.bump_deleted_platform_roles()
+  from public, anon, authenticated;
+
 create trigger bsb_bump_deleted_platform_roles
   after delete on "better_supabase"."platform_roles"
   referencing old table as changed
-  for each statement execute function better_supabase.bump_deleted_platform_roles();
+  for each statement
+  execute function better_supabase.bump_deleted_platform_roles();
+
 create or replace function better_supabase.bump_override_members()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform better_supabase.bump_authz_versions(array(
     select m."user_id"
@@ -567,18 +676,24 @@ end;
 $$;
 
 revoke execute on function better_supabase.bump_override_members() from public, anon, authenticated;
+
 create trigger bsb_bump_override_members_insert
   after insert on "better_supabase"."permission_overrides"
   referencing new table as changed
-  for each statement execute function better_supabase.bump_override_members();
+  for each statement
+  execute function better_supabase.bump_override_members();
+
 create trigger bsb_bump_override_members_update
   after update on "better_supabase"."permission_overrides"
   referencing new table as changed
-  for each statement execute function better_supabase.bump_override_members();
+  for each statement
+  execute function better_supabase.bump_override_members();
+
 create trigger bsb_bump_override_members_delete
   after delete on "better_supabase"."permission_overrides"
   referencing old table as changed
-  for each statement execute function better_supabase.bump_override_members();
+  for each statement
+  execute function better_supabase.bump_override_members();
 
 -- blocks['sessions'].options.hook: how much the access token hook reads for
 -- this event, as 'slim' (an OAuth client token: leave out memberships,
@@ -586,13 +701,15 @@ create trigger bsb_bump_override_members_delete
 -- still current: return the event unchanged, no membership reads) or 'full'.
 -- Call it first in the hook:
 --   plan := better_supabase.hook_plan(event);
-create or replace function better_supabase.hook_plan(event jsonb)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.hook_plan (
+  event jsonb
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_claims jsonb := coalesce(event -> 'claims', '{}'::jsonb);
   v_user uuid := nullif(event ->> 'user_id', '')::uuid;
@@ -627,18 +744,19 @@ end;
 $$;
 
 revoke execute on function better_supabase.hook_plan(jsonb) from public, anon, authenticated;
+
 grant execute on function better_supabase.hook_plan(jsonb) to supabase_auth_admin, service_role;
 
 -- The caller's own authorization version, null without a signed-in user.
 -- Clients compare it with the token's authz_ver to catch up on a broadcast
 -- they missed.
 create or replace function better_supabase.caller_authz_version()
-returns bigint
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns bigint
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if auth.uid() is null then
     return null;
@@ -648,18 +766,21 @@ end;
 $$;
 
 revoke execute on function better_supabase.caller_authz_version() from public, anon;
+
 grant execute on function better_supabase.caller_authz_version() to authenticated;
 
 -- blocks['sessions'].options.bootstrap: bsb.currentUser({ rpc }) calls these.
 -- Each checks the session and returns the caller's authorization version
 -- (the live one when the database keeps it, and the token's) with the app
 -- function's data, so a cache miss is one query.
-create or replace function better_supabase.bootstrap_islands(args jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function better_supabase.bootstrap_islands (
+  args jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (select better_supabase.session_active()) then
     return jsonb_build_object(
@@ -682,14 +803,17 @@ end;
 $$;
 
 revoke execute on function better_supabase.bootstrap_islands(jsonb) from public, anon;
+
 grant execute on function better_supabase.bootstrap_islands(jsonb) to authenticated;
 
-create or replace function better_supabase.bootstrap_shell(args jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function better_supabase.bootstrap_shell (
+  args jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (select better_supabase.session_active()) then
     return jsonb_build_object(
@@ -712,125 +836,172 @@ end;
 $$;
 
 revoke execute on function better_supabase.bootstrap_shell(jsonb) from public, anon;
+
 grant execute on function better_supabase.bootstrap_shell(jsonb) to authenticated;
 
 -- blocks.sessions.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."last_sign_ins"(p_users uuid[])
-returns table (user_id uuid, last_sign_in_at timestamptz)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."last_sign_ins"($1) $$;
+create or replace function "api"."last_sign_ins" (
+  p_users uuid[]
+)
+  RETURNS TABLE (
+    user_id         uuid,
+    last_sign_in_at timestamptz
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."last_sign_ins"($1) $$;
+
 revoke execute on function "api"."last_sign_ins"(uuid[]) from public, anon, authenticated;
+
 grant execute on function "api"."last_sign_ins"(uuid[]) to service_role;
 
-create or replace function "api"."end_sessions"(p_user uuid)
-returns int
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."end_sessions"($1) $$;
+create or replace function "api"."end_sessions" (
+  p_user uuid
+)
+  returns int
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."end_sessions"($1) $$;
+
 revoke execute on function "api"."end_sessions"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."end_sessions"(uuid) to service_role;
 
-create or replace function "api"."end_session"(p_session uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."end_session"($1) $$;
+create or replace function "api"."end_session" (
+  p_session uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."end_session"($1) $$;
+
 revoke execute on function "api"."end_session"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."end_session"(uuid) to service_role;
 
 create or replace function "api"."list_my_sessions"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_my_sessions"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_my_sessions"() $$;
+
 revoke execute on function "api"."list_my_sessions"() from public, anon, service_role;
+
 grant execute on function "api"."list_my_sessions"() to authenticated;
 
-create or replace function "api"."end_my_session"(session uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."end_my_session"($1) $$;
+create or replace function "api"."end_my_session" (
+  session uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."end_my_session"($1) $$;
+
 revoke execute on function "api"."end_my_session"(uuid) from public, anon, service_role;
+
 grant execute on function "api"."end_my_session"(uuid) to authenticated;
 
 create or replace function "api"."sessions_overview"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sessions_overview"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sessions_overview"() $$;
+
 revoke execute on function "api"."sessions_overview"() from public, anon, service_role;
+
 grant execute on function "api"."sessions_overview"() to authenticated;
 
-create or replace function "api"."authz_version"(p_user uuid)
-returns bigint
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."authz_version"($1) $$;
+create or replace function "api"."authz_version" (
+  p_user uuid
+)
+  returns bigint
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."authz_version"($1) $$;
+
 revoke execute on function "api"."authz_version"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."authz_version"(uuid) to service_role;
 
-create or replace function "api"."bump_authz_versions"(p_users uuid[])
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bump_authz_versions"($1) $$;
+create or replace function "api"."bump_authz_versions" (
+  p_users uuid[]
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bump_authz_versions"($1) $$;
+
 revoke execute on function "api"."bump_authz_versions"(uuid[]) from public, anon, authenticated;
+
 grant execute on function "api"."bump_authz_versions"(uuid[]) to service_role;
 
-create or replace function "api"."hook_plan"(event jsonb)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."hook_plan"($1) $$;
+create or replace function "api"."hook_plan" (
+  event jsonb
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."hook_plan"($1) $$;
+
 revoke execute on function "api"."hook_plan"(jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."hook_plan"(jsonb) to service_role;
 
 create or replace function "api"."caller_authz_version"()
-returns bigint
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."caller_authz_version"() $$;
+  returns bigint
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."caller_authz_version"() $$;
+
 revoke execute on function "api"."caller_authz_version"() from public, anon, service_role;
+
 grant execute on function "api"."caller_authz_version"() to authenticated;
 
-create or replace function "api"."bootstrap_islands"(args jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bootstrap_islands"($1) $$;
+create or replace function "api"."bootstrap_islands" (
+  args jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bootstrap_islands"($1) $$;
+
 revoke execute on function "api"."bootstrap_islands"(jsonb) from public, anon, service_role;
+
 grant execute on function "api"."bootstrap_islands"(jsonb) to authenticated;
 
-create or replace function "api"."bootstrap_shell"(args jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bootstrap_shell"($1) $$;
+create or replace function "api"."bootstrap_shell" (
+  args jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bootstrap_shell"($1) $$;
+
 revoke execute on function "api"."bootstrap_shell"(jsonb) from public, anon, service_role;
+
 grant execute on function "api"."bootstrap_shell"(jsonb) to authenticated;

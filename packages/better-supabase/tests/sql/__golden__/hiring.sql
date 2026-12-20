@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:ab70392c1c8ecd0b9698986e37b961af4da71c360b20ab24895d8ab93e182ab4
+-- @bsb-hash sha256:f6e480ec25c7bba0a87a09c51a897497364f3b9de36397eab8280b33f710147f
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -797,7 +797,22 @@ begin
   end if;
   v_from := old."state"::text;
   v_to := new."state"::text;
-  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'active>hired' then 'hire'
+        when 'rejected>hired' then 'hire'
+        when 'withdrawn>hired' then 'hire'
+        when 'active>rejected' then 'reject'
+        when 'hired>rejected' then 'reject'
+        when 'withdrawn>rejected' then 'reject'
+        when 'active>withdrawn' then 'withdraw'
+        when 'hired>withdrawn' then 'withdraw'
+        when 'rejected>withdrawn' then 'withdraw'
+        when 'hired>active' then 'reopen'
+        when 'rejected>active' then 'reopen'
+        when 'withdrawn>active' then 'reopen'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -840,7 +855,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>open' then 'open'
+        when 'closed>open' then 'open'
+        when 'draft>closed' then 'close'
+        when 'open>closed' then 'close'
+        when 'open>draft' then 'unpublish'
+        when 'closed>draft' then 'unpublish'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -1006,7 +1030,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:e2db52abbf1b1465e750a469c8f0b26766e71b3f18e3a7a477fe5cc2f400a6f7
+-- @bsb-hash sha256:0771989ad225fef0d20148e3ebd05ccb1a40cca43d035e12e80d8d9b94a23830
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1129,9 +1153,30 @@ begin
     new."rejection_reason" := null;
   end if;
   case new."state"
-    when 'hired' then perform "better_supabase".emit_event('application.hired', jsonb_build_object('organizationId', new."tenant_id", 'applicationId', new."id", 'subjectType', 'application', 'subjectId', new."id"::text, 'jobId', new."job_id", 'candidateType', new."candidate_type", 'candidateId', new."candidate_id"), 'applications/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/hiring');
-    when 'rejected' then perform "better_supabase".emit_event('application.rejected', jsonb_build_object('organizationId', new."tenant_id", 'applicationId', new."id", 'subjectType', 'application', 'subjectId', new."id"::text, 'jobId', new."job_id", 'candidateType', new."candidate_type", 'candidateId', new."candidate_id", 'reason', new."rejection_reason"), 'applications/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/hiring');
-    when 'withdrawn' then perform "better_supabase".emit_event('application.retracted', jsonb_build_object('organizationId', new."tenant_id", 'applicationId', new."id", 'subjectType', 'application', 'subjectId', new."id"::text, 'jobId', new."job_id", 'candidateType', new."candidate_type", 'candidateId', new."candidate_id"), 'applications/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/hiring');
+    when 'hired' then perform "better_supabase".emit_event(
+    'application.hired',
+    jsonb_build_object('organizationId', new."tenant_id", 'applicationId', new."id", 'subjectType', 'application', 'subjectId', new."id"::text, 'jobId', new."job_id", 'candidateType', new."candidate_type", 'candidateId', new."candidate_id"),
+    'applications/' || new."id"::text,
+    (new."tenant_id"::text)::text,
+    null,
+    'better-supabase/hiring'
+  );
+    when 'rejected' then perform "better_supabase".emit_event(
+    'application.rejected',
+    jsonb_build_object('organizationId', new."tenant_id", 'applicationId', new."id", 'subjectType', 'application', 'subjectId', new."id"::text, 'jobId', new."job_id", 'candidateType', new."candidate_type", 'candidateId', new."candidate_id", 'reason', new."rejection_reason"),
+    'applications/' || new."id"::text,
+    (new."tenant_id"::text)::text,
+    null,
+    'better-supabase/hiring'
+  );
+    when 'withdrawn' then perform "better_supabase".emit_event(
+    'application.retracted',
+    jsonb_build_object('organizationId', new."tenant_id", 'applicationId', new."id", 'subjectType', 'application', 'subjectId', new."id"::text, 'jobId', new."job_id", 'candidateType', new."candidate_type", 'candidateId', new."candidate_id"),
+    'applications/' || new."id"::text,
+    (new."tenant_id"::text)::text,
+    null,
+    'better-supabase/hiring'
+  );
     else null;
   end case;
   new."updated_at" := now();
@@ -1194,10 +1239,24 @@ begin
   if v_job."status" is distinct from v_was then
     if v_job."status" = 'open' then
       update "better_supabase"."job_openings" x set "opened_at" = coalesce(x."opened_at", now()), "closed_at" = null where x."id" = v_job."id" returning * into v_job;
-      perform "better_supabase".emit_event('job_opening.opened', jsonb_build_object('organizationId', v_job."tenant_id", 'jobId', v_job."id", 'title', v_job."title"), 'jobs/' || v_job."id"::text, (v_job."tenant_id"::text)::text, null, 'better-supabase/hiring');
+      perform "better_supabase".emit_event(
+    'job_opening.opened',
+    jsonb_build_object('organizationId', v_job."tenant_id", 'jobId', v_job."id", 'title', v_job."title"),
+    'jobs/' || v_job."id"::text,
+    (v_job."tenant_id"::text)::text,
+    null,
+    'better-supabase/hiring'
+  );
     elsif v_job."status" = 'closed' then
       update "better_supabase"."job_openings" x set "closed_at" = now() where x."id" = v_job."id" returning * into v_job;
-      perform "better_supabase".emit_event('job_opening.closed', jsonb_build_object('organizationId', v_job."tenant_id", 'jobId', v_job."id", 'title', v_job."title"), 'jobs/' || v_job."id"::text, (v_job."tenant_id"::text)::text, null, 'better-supabase/hiring');
+      perform "better_supabase".emit_event(
+    'job_opening.closed',
+    jsonb_build_object('organizationId', v_job."tenant_id", 'jobId', v_job."id", 'title', v_job."title"),
+    'jobs/' || v_job."id"::text,
+    (v_job."tenant_id"::text)::text,
+    null,
+    'better-supabase/hiring'
+  );
     end if;
   end if;
   return to_jsonb(v_job);
@@ -1242,7 +1301,14 @@ begin
   insert into "better_supabase"."applications" ("tenant_id", "job_id", "candidate_type", "candidate_id", "source", "owner_id")
   values (v_job."tenant_id", v_job."id", v_type, v_id, nullif(trim(apply_to_job.source), ''), coalesce(apply_to_job.owner, auth.uid()))
   returning * into v_row;
-  perform "better_supabase".emit_event('application.created', jsonb_build_object('organizationId', v_row."tenant_id", 'applicationId', v_row."id", 'subjectType', 'application', 'subjectId', v_row."id"::text, 'jobId', v_row."job_id", 'candidateType', v_row."candidate_type", 'candidateId', v_row."candidate_id"), 'applications/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/hiring');
+  perform "better_supabase".emit_event(
+    'application.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'applicationId', v_row."id", 'subjectType', 'application', 'subjectId', v_row."id"::text, 'jobId', v_row."job_id", 'candidateType', v_row."candidate_type", 'candidateId', v_row."candidate_id"),
+    'applications/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/hiring'
+  );
   return to_jsonb(v_row);
 end;
 $$;
@@ -1365,7 +1431,14 @@ begin
   exception when check_violation or not_null_violation then
     raise exception 'a scorecard needs a rating and a recommendation' using errcode = '22023', hint = 'HIRING_SCORECARD_INVALID';
   end;
-  perform "better_supabase".emit_event('scorecard.submitted', jsonb_build_object('organizationId', v_row."tenant_id", 'applicationId', v_row."id", 'subjectType', 'application', 'subjectId', v_row."id"::text, 'jobId', v_row."job_id", 'candidateType', v_row."candidate_type", 'candidateId', v_row."candidate_id", 'reviewerId', v_card."reviewer_id", 'recommendation', v_card."recommendation"), 'applications/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/hiring');
+  perform "better_supabase".emit_event(
+    'scorecard.submitted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'applicationId', v_row."id", 'subjectType', 'application', 'subjectId', v_row."id"::text, 'jobId', v_row."job_id", 'candidateType', v_row."candidate_type", 'candidateId', v_row."candidate_id", 'reviewerId', v_card."reviewer_id", 'recommendation', v_card."recommendation"),
+    'applications/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/hiring'
+  );
   return to_jsonb(v_card);
 end;
 $$;
@@ -1399,7 +1472,14 @@ begin
   exception when check_violation or not_null_violation then
     raise exception 'an interview needs a start before its end' using errcode = '22023', hint = 'HIRING_INTERVIEW_INVALID';
   end;
-  perform "better_supabase".emit_event('interview.scheduled', jsonb_build_object('organizationId', v_row."tenant_id", 'applicationId', v_row."id", 'subjectType', 'application', 'subjectId', v_row."id"::text, 'jobId', v_row."job_id", 'candidateType', v_row."candidate_type", 'candidateId', v_row."candidate_id", 'interviewId', v_interview."id", 'startsAt', v_interview."starts_at"), 'applications/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/hiring');
+  perform "better_supabase".emit_event(
+    'interview.scheduled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'applicationId', v_row."id", 'subjectType', 'application', 'subjectId', v_row."id"::text, 'jobId', v_row."job_id", 'candidateType', v_row."candidate_type", 'candidateId', v_row."candidate_id", 'interviewId', v_interview."id", 'startsAt', v_interview."starts_at"),
+    'applications/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/hiring'
+  );
   return to_jsonb(v_interview);
 end;
 $$;
@@ -1802,7 +1882,22 @@ begin
   end if;
   v_from := old."state"::text;
   v_to := new."state"::text;
-  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'active>hired' then 'hire'
+        when 'rejected>hired' then 'hire'
+        when 'withdrawn>hired' then 'hire'
+        when 'active>rejected' then 'reject'
+        when 'hired>rejected' then 'reject'
+        when 'withdrawn>rejected' then 'reject'
+        when 'active>withdrawn' then 'withdraw'
+        when 'hired>withdrawn' then 'withdraw'
+        when 'rejected>withdrawn' then 'withdraw'
+        when 'hired>active' then 'reopen'
+        when 'rejected>active' then 'reopen'
+        when 'withdrawn>active' then 'reopen'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -1843,7 +1938,38 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('application.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'application', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'applications/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/hiring');
+  perform "better_supabase".emit_event(
+    'application.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'application',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'active>hired' then 'hire'
+        when 'rejected>hired' then 'hire'
+        when 'withdrawn>hired' then 'hire'
+        when 'active>rejected' then 'reject'
+        when 'hired>rejected' then 'reject'
+        when 'withdrawn>rejected' then 'reject'
+        when 'active>withdrawn' then 'withdraw'
+        when 'hired>withdrawn' then 'withdraw'
+        when 'rejected>withdrawn' then 'withdraw'
+        when 'hired>active' then 'reopen'
+        when 'rejected>active' then 'reopen'
+        when 'withdrawn>active' then 'reopen'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'applications/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/hiring'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'application', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
@@ -1869,7 +1995,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>open' then 'open'
+        when 'closed>open' then 'open'
+        when 'draft>closed' then 'close'
+        when 'open>closed' then 'close'
+        when 'open>draft' then 'unpublish'
+        when 'closed>draft' then 'unpublish'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -1901,7 +2036,32 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('job_opening.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'job_opening', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'jobs/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/hiring');
+  perform "better_supabase".emit_event(
+    'job_opening.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'job_opening',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'draft>open' then 'open'
+        when 'closed>open' then 'open'
+        when 'draft>closed' then 'close'
+        when 'open>closed' then 'close'
+        when 'open>draft' then 'unpublish'
+        when 'closed>draft' then 'unpublish'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'jobs/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/hiring'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'job_opening', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
@@ -2068,7 +2228,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:71426cf592362e4a5806355cd5e921760ce539e3a73135cf95b86295baa208ec
+-- @bsb-hash sha256:3d05ac76049698414bac18fa405212466ef8246bb53d33b45535bf12fe73ef6b
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2869,7 +3029,22 @@ begin
   end if;
   v_from := old."state"::text;
   v_to := new."state"::text;
-  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'active>hired' then 'hire'
+        when 'rejected>hired' then 'hire'
+        when 'withdrawn>hired' then 'hire'
+        when 'active>rejected' then 'reject'
+        when 'hired>rejected' then 'reject'
+        when 'withdrawn>rejected' then 'reject'
+        when 'active>withdrawn' then 'withdraw'
+        when 'hired>withdrawn' then 'withdraw'
+        when 'rejected>withdrawn' then 'withdraw'
+        when 'hired>active' then 'reopen'
+        when 'rejected>active' then 'reopen'
+        when 'withdrawn>active' then 'reopen'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -2912,7 +3087,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>open' then 'open'
+        when 'closed>open' then 'open'
+        when 'draft>closed' then 'close'
+        when 'open>closed' then 'close'
+        when 'open>draft' then 'unpublish'
+        when 'closed>draft' then 'unpublish'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -3078,7 +3262,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:c978a7b44895352b1b38283ba21c80ebe38f1274f32e1eeae86089aac348f8a6
+-- @bsb-hash sha256:f3f5a33c8bbc7ea12d404e7ebcb3ce35a5b099643855e86f6bd404c030b399dc
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3874,7 +4058,22 @@ begin
   end if;
   v_from := old."state"::text;
   v_to := new."state"::text;
-  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'active>hired' then 'hire'
+        when 'rejected>hired' then 'hire'
+        when 'withdrawn>hired' then 'hire'
+        when 'active>rejected' then 'reject'
+        when 'hired>rejected' then 'reject'
+        when 'withdrawn>rejected' then 'reject'
+        when 'active>withdrawn' then 'withdraw'
+        when 'hired>withdrawn' then 'withdraw'
+        when 'rejected>withdrawn' then 'withdraw'
+        when 'hired>active' then 'reopen'
+        when 'rejected>active' then 'reopen'
+        when 'withdrawn>active' then 'reopen'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -3917,7 +4116,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>open' then 'open'
+        when 'closed>open' then 'open'
+        when 'draft>closed' then 'close'
+        when 'open>closed' then 'close'
+        when 'open>draft' then 'unpublish'
+        when 'closed>draft' then 'unpublish'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -4237,7 +4445,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:b5de276071c5e96185b9f9d176ee8d1f7782b359afde9b59332a1f88522f85d5
+-- @bsb-hash sha256:2eba38f0ef72b0ac15509f46143f4a84b5e5c496f29b05edeaea49132c038d7c
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5027,7 +5235,22 @@ begin
   end if;
   v_from := old."state"::text;
   v_to := new."state"::text;
-  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'active>hired' then 'hire'
+        when 'rejected>hired' then 'hire'
+        when 'withdrawn>hired' then 'hire'
+        when 'active>rejected' then 'reject'
+        when 'hired>rejected' then 'reject'
+        when 'withdrawn>rejected' then 'reject'
+        when 'active>withdrawn' then 'withdraw'
+        when 'hired>withdrawn' then 'withdraw'
+        when 'rejected>withdrawn' then 'withdraw'
+        when 'hired>active' then 'reopen'
+        when 'rejected>active' then 'reopen'
+        when 'withdrawn>active' then 'reopen'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -5192,7 +5415,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:f981387b40bf8c21721fc521377944a791bb8b8fbe6946c03e4d463a455cd623
+-- @bsb-hash sha256:cea761e6d623aaf5b984c618bb1a3dcbeee5f1adbafbdf8caea728069e08be1c
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5988,7 +6211,22 @@ begin
   end if;
   v_from := old."state"::text;
   v_to := new."state"::text;
-  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'active>hired' then 'hire'
+        when 'rejected>hired' then 'hire'
+        when 'withdrawn>hired' then 'hire'
+        when 'active>rejected' then 'reject'
+        when 'hired>rejected' then 'reject'
+        when 'withdrawn>rejected' then 'reject'
+        when 'active>withdrawn' then 'withdraw'
+        when 'hired>withdrawn' then 'withdraw'
+        when 'rejected>withdrawn' then 'withdraw'
+        when 'hired>active' then 'reopen'
+        when 'rejected>active' then 'reopen'
+        when 'withdrawn>active' then 'reopen'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -6031,7 +6269,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>open' then 'open'
+        when 'closed>open' then 'open'
+        when 'draft>closed' then 'close'
+        when 'open>closed' then 'close'
+        when 'open>draft' then 'unpublish'
+        when 'closed>draft' then 'unpublish'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;

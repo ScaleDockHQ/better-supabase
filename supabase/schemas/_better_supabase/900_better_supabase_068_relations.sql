@@ -1,47 +1,71 @@
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:1f5d5675a51abbfa27217dd0fbea062726831b875291222057425824bf6b2a86
+-- @bsb-hash sha256:f1169e2b1c8c4b563fcdd956327ffbcd0196ebaf4b1061440fa863f7b1c3f75f
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."relations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null,
-  "source_type" text not null,
-  "source_id" text not null,
-  "target_type" text not null,
-  "target_id" text not null,
-  "data" jsonb not null default '{}'::jsonb constraint bsb_relations_data_check check (jsonb_typeof("data") = 'object' and pg_column_size("data") <= 8192),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "kind"        text        not null,
+  "source_type" text        not null,
+  "source_id"   text        not null,
+  "target_type" text        not null,
+  "target_id"   text        not null,
+  "data"        jsonb       not null default '{}'::jsonb constraint bsb_relations_data_check
+    check (jsonb_typeof("data") = 'object' and pg_column_size("data") <= 8192),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
   unique ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id"),
-  constraint bsb_relations_check check (not ("source_type" = "target_type" and "source_id" = "target_id"))
+  constraint bsb_relations_check
+    check (not ("source_type" = "target_type" and "source_id" = "target_id"))
 );
-create index relations_target_idx on "better_supabase"."relations" ("tenant_id", "target_type", "target_id", "kind");
-create index relations_source_idx on "better_supabase"."relations" ("tenant_id", "source_type", "source_id", "kind");
-create index relations_source_lookup_idx on "better_supabase"."relations" ("source_type", "source_id", "kind");
-create index relations_target_lookup_idx on "better_supabase"."relations" ("target_type", "target_id", "kind");
-alter table "better_supabase"."relations" enable row level security;
+
+create index relations_target_idx
+  on "better_supabase"."relations" ("tenant_id", "target_type", "target_id", "kind");
+
+create index relations_source_idx
+  on "better_supabase"."relations" ("tenant_id", "source_type", "source_id", "kind");
+
+create index relations_source_lookup_idx
+  on "better_supabase"."relations" ("source_type", "source_id", "kind");
+
+create index relations_target_lookup_idx
+  on "better_supabase"."relations" ("target_type", "target_id", "kind");
+
+alter table "better_supabase"."relations"
+  enable row level security;
+
 revoke all on "better_supabase"."relations" from public, anon, authenticated;
+
 grant select on "better_supabase"."relations" to authenticated;
+
 grant all on "better_supabase"."relations" to service_role;
 
 create policy bsb_relations_read on "better_supabase"."relations"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))));
 
 -- Links two subjects. An inverse name (blocked_by) stores the link from the
 -- other end. Acyclic kinds take an advisory lock per tenant and kind, then
 -- refuse a link whose target already reaches its source.
 
-create or replace function "better_supabase"."link"(tenant uuid, kind text, source_type text, source_id text, target_type text, target_id text, data jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."link" (
+  tenant      uuid,
+  kind        text,
+  source_type text,
+  source_id   text,
+  target_type text,
+  target_id   text,
+  data        jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_kind text;
@@ -305,14 +329,28 @@ begin
         returning * into v_old;
       if v_old."id" is not null then
         v_replaced := jsonb_build_object('targetType', v_old."target_type", 'targetId', v_old."target_id", 'data', v_old."data");
-        perform "better_supabase".emit_event('subject.unlinked', jsonb_build_object('organizationId', link.tenant, 'id', v_old."id", 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_old."target_type", 'targetId', v_old."target_id"), 'subjects/' || v_source_type || '/' || v_source_id, (link.tenant)::text, null, 'better-supabase/relations');
+        perform "better_supabase".emit_event(
+    'subject.unlinked',
+    jsonb_build_object('organizationId', link.tenant, 'id', v_old."id", 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_old."target_type", 'targetId', v_old."target_id"),
+    'subjects/' || v_source_type || '/' || v_source_id,
+    (link.tenant)::text,
+    null,
+    'better-supabase/relations'
+  );
       end if;
     end if;
     insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "data", "created_by")
     values (link.tenant, v_kind, v_source_type, v_source_id, v_target_type, v_target_id, coalesce(link.data, '{}'::jsonb), auth.uid())
     returning "id" into v_id;
     v_created := true;
-    perform "better_supabase".emit_event('subject.linked', jsonb_build_object('organizationId', link.tenant, 'id', v_id, 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_target_type, 'targetId', v_target_id), 'subjects/' || v_source_type || '/' || v_source_id, (link.tenant)::text, null, 'better-supabase/relations');
+    perform "better_supabase".emit_event(
+    'subject.linked',
+    jsonb_build_object('organizationId', link.tenant, 'id', v_id, 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_target_type, 'targetId', v_target_id),
+    'subjects/' || v_source_type || '/' || v_source_id,
+    (link.tenant)::text,
+    null,
+    'better-supabase/relations'
+  );
   elsif link.data is not null then
     if v_kind = 'represents' and not coalesce((jsonb_typeof(link.data) = 'object'
       and (link.data ->> 'role') in ('legal_representative', 'guardian', 'mentor', 'curator', 'parent', 'contact_person', 'emergency_contact', 'other')
@@ -341,15 +379,28 @@ begin
     'replaced', v_replaced);
 end;
 $$;
-revoke execute on function "better_supabase"."link"(uuid, text, text, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."link"(uuid, text, text, text, text, text, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."unlink"(tenant uuid, kind text, source_type text, source_id text, target_type text, target_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."link"(uuid, text, text, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."link"(uuid, text, text, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."unlink" (
+  tenant      uuid,
+  kind        text,
+  source_type text,
+  source_id   text,
+  target_type text,
+  target_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_kind text;
@@ -542,21 +593,39 @@ begin
   if v_old."id" is null then
     return jsonb_build_object('removed', false, 'data', null);
   end if;
-  perform "better_supabase".emit_event('subject.unlinked', jsonb_build_object('organizationId', unlink.tenant, 'id', v_old."id", 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_target_type, 'targetId', v_target_id), 'subjects/' || v_source_type || '/' || v_source_id, (unlink.tenant)::text, null, 'better-supabase/relations');
+  perform "better_supabase".emit_event(
+    'subject.unlinked',
+    jsonb_build_object('organizationId', unlink.tenant, 'id', v_old."id", 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_target_type, 'targetId', v_target_id),
+    'subjects/' || v_source_type || '/' || v_source_id,
+    (unlink.tenant)::text,
+    null,
+    'better-supabase/relations'
+  );
   return jsonb_build_object('removed', true, 'data', v_old."data");
 end;
 $$;
-revoke execute on function "better_supabase"."unlink"(uuid, text, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."unlink"(uuid, text, text, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."unlink"(uuid, text, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."unlink"(uuid, text, text, text, text, text)
+  to authenticated, service_role;
 
 -- A subject's links in both directions, each named from the subject's side.
-create or replace function "better_supabase"."relations_of"(tenant uuid, subject_type text, subject_id text, kind text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."relations_of" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  kind         text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', e.id, 'kind', n.seen, 'direction', e.direction,
     'type', e.other_type, 'subjectId', e.other_id,
@@ -579,17 +648,26 @@ as $$
   ) n
   where relations_of.kind is null or n.seen = relations_of.kind
 $$;
-revoke execute on function "better_supabase"."relations_of"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."relations_of"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."relations_of"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."relations_of"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Every link of one kind in a tenant, for a Gantt chart or a tree.
-create or replace function "better_supabase"."relations_by_kind"(tenant uuid, kind text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."relations_by_kind" (
+  tenant uuid,
+  kind   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', r."id", 'kind', r."kind",
     'sourceType', r."source_type", 'sourceId', r."source_id",
@@ -604,18 +682,33 @@ as $$
     limit 10000
   ) r
 $$;
+
 revoke execute on function "better_supabase"."relations_by_kind"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."relations_by_kind"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."relations_by_kind"(uuid, text)
+  to authenticated, service_role;
 
 -- Every record a subject reaches through links of one kind, with its depth.
 -- up follows source to target (a parent's parents); down follows target to source.
-create or replace function "better_supabase"."relation_walk"(tenant uuid, kind text, subject_type text, subject_id text, up boolean, max_depth integer)
-returns table (type text, id text, depth integer)
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."relation_walk" (
+  tenant       uuid,
+  kind         text,
+  subject_type text,
+  subject_id   text,
+  up           boolean,
+  max_depth    integer
+)
+  RETURNS TABLE (
+    type  text,
+    id    text,
+    depth integer
+  )
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_kind text;
   v_inverted boolean;
@@ -644,45 +737,74 @@ begin
   order by min(w.d), w.t, w.i;
 end;
 $$;
-revoke execute on function "better_supabase"."relation_walk"(uuid, text, text, text, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."relation_walk"(uuid, text, text, text, boolean, integer) to authenticated, service_role;
 
-create or replace function "better_supabase"."ancestors"(tenant uuid, kind text, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."relation_walk"(uuid, text, text, text, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."relation_walk"(uuid, text, text, text, boolean, integer)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."ancestors" (
+  tenant       uuid,
+  kind         text,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('type', w.type, 'id', w.id, 'depth', w.depth) order by w.depth, w.type, w.id), '[]'::jsonb)
   from "better_supabase"."relation_walk"(ancestors.tenant, ancestors.kind, ancestors.subject_type, ancestors.subject_id, true, null) w
 $$;
-revoke execute on function "better_supabase"."ancestors"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."ancestors"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."descendants"(tenant uuid, kind text, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."ancestors"(uuid, text, text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."ancestors"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."descendants" (
+  tenant       uuid,
+  kind         text,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('type', w.type, 'id', w.id, 'depth', w.depth) order by w.depth, w.type, w.id), '[]'::jsonb)
   from "better_supabase"."relation_walk"(descendants.tenant, descendants.kind, descendants.subject_type, descendants.subject_id, false, null) w
 $$;
+
 revoke execute on function "better_supabase"."descendants"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."descendants"(uuid, text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."descendants"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- The record of into_type an origin was already converted into: the source
 -- of a created_from link whose target is the origin. Conversions call it
 -- first, so converting the same deal twice returns the first quote.
-create or replace function "better_supabase"."converted_into"(tenant uuid, origin_type text, origin_id text, into_type text)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."converted_into" (
+  tenant      uuid,
+  origin_type text,
+  origin_id   text,
+  into_type   text
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select r."source_id"
   from "better_supabase"."relations" r
   where r."tenant_id" = converted_into.tenant
@@ -692,19 +814,33 @@ as $$
   order by r."created_at", r."id"
   limit 1
 $$;
-revoke execute on function "better_supabase"."converted_into"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."converted_into"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."converted_into"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."converted_into"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Aggregates a column over a subject's descendants of one type, such as the
 -- sum of estimates under an epic. Runs as the caller, so the subject table's
 -- policies decide which rows count. agg is count, sum, avg, min or max.
-create or replace function "better_supabase"."relation_rollup"(tenant uuid, kind text, subject_type text, subject_id text, of_type text, column_name text, agg text)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."relation_rollup" (
+  tenant       uuid,
+  kind         text,
+  subject_type text,
+  subject_id   text,
+  of_type      text,
+  column_name  text,
+  agg          text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_table text;
   v_id_col text;
@@ -807,16 +943,22 @@ begin
   return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."relation_rollup"(uuid, text, text, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."relation_rollup"(uuid, text, text, text, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."relation_rollup"(uuid, text, text, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."relation_rollup"(uuid, text, text, text, text, text, text)
+  to authenticated, service_role;
 
 -- on with cascade: deleting a subject row deletes its relations rows.
 create or replace function "better_supabase"."relations_subject_deleted_product"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product';
   v_id text := old."id"::text;
@@ -834,17 +976,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."relations_subject_deleted_product"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."relations_subject_deleted_product"()
+  from public, anon, authenticated;
+
 create trigger "bsb_relations_product_cascade"
   after delete on "better_supabase"."products"
-  for each row execute function "better_supabase"."relations_subject_deleted_product"();
+  for each row
+  execute function "better_supabase"."relations_subject_deleted_product"();
 
 create or replace function "better_supabase"."relations_subject_deleted_product_variant"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product_variant';
   v_id text := old."id"::text;
@@ -862,19 +1009,28 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."relations_subject_deleted_product_variant"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."relations_subject_deleted_product_variant"()
+  from public, anon, authenticated;
+
 create trigger "bsb_relations_product_variant_cascade"
   after delete on "better_supabase"."product_variants"
-  for each row execute function "better_supabase"."relations_subject_deleted_product_variant"();
+  for each row
+  execute function "better_supabase"."relations_subject_deleted_product_variant"();
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."relations_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."relations_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -912,120 +1068,235 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."relations_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."relations_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."relations_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."relations_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."relations" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."relations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."relations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."relations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."relations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."relations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."relations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."relations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.relations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"relation","event_prefix":"relation"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.relations deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"relation","event_prefix":"relation"}');
 
 -- blocks.relations.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."link"(tenant uuid, kind text, source_type text, source_id text, target_type text, target_id text, data jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."link"($1, $2, $3, $4, $5, $6, $7) $$;
+create or replace function "api"."link" (
+  tenant      uuid,
+  kind        text,
+  source_type text,
+  source_id   text,
+  target_type text,
+  target_id   text,
+  data        jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."link"($1, $2, $3, $4, $5, $6, $7) $$;
+
 revoke execute on function "api"."link"(uuid, text, text, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."link"(uuid, text, text, text, text, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."unlink"(tenant uuid, kind text, source_type text, source_id text, target_type text, target_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unlink"($1, $2, $3, $4, $5, $6) $$;
+grant execute
+  on function "api"."link"(uuid, text, text, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."unlink" (
+  tenant      uuid,
+  kind        text,
+  source_type text,
+  source_id   text,
+  target_type text,
+  target_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unlink"($1, $2, $3, $4, $5, $6) $$;
+
 revoke execute on function "api"."unlink"(uuid, text, text, text, text, text) from public, anon;
-grant execute on function "api"."unlink"(uuid, text, text, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."relations_of"(tenant uuid, subject_type text, subject_id text, kind text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."relations_of"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."unlink"(uuid, text, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."relations_of" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  kind         text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."relations_of"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."relations_of"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."relations_of"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."relations_by_kind"(tenant uuid, kind text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."relations_by_kind"($1, $2) $$;
+grant execute
+  on function "api"."relations_of"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."relations_by_kind" (
+  tenant uuid,
+  kind   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."relations_by_kind"($1, $2) $$;
+
 revoke execute on function "api"."relations_by_kind"(uuid, text) from public, anon;
+
 grant execute on function "api"."relations_by_kind"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."relation_walk"(tenant uuid, kind text, subject_type text, subject_id text, up boolean, max_depth integer)
-returns table (type text, id text, depth integer)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."relation_walk"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."relation_walk"(uuid, text, text, text, boolean, integer) from public, anon;
-grant execute on function "api"."relation_walk"(uuid, text, text, text, boolean, integer) to authenticated, service_role;
+create or replace function "api"."relation_walk" (
+  tenant       uuid,
+  kind         text,
+  subject_type text,
+  subject_id   text,
+  up           boolean,
+  max_depth    integer
+)
+  RETURNS TABLE (
+    type  text,
+    id    text,
+    depth integer
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."relation_walk"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."ancestors"(tenant uuid, kind text, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ancestors"($1, $2, $3, $4) $$;
+revoke execute
+  on function "api"."relation_walk"(uuid, text, text, text, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."relation_walk"(uuid, text, text, text, boolean, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."ancestors" (
+  tenant       uuid,
+  kind         text,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ancestors"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."ancestors"(uuid, text, text, text) from public, anon;
+
 grant execute on function "api"."ancestors"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."descendants"(tenant uuid, kind text, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."descendants"($1, $2, $3, $4) $$;
+create or replace function "api"."descendants" (
+  tenant       uuid,
+  kind         text,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."descendants"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."descendants"(uuid, text, text, text) from public, anon;
+
 grant execute on function "api"."descendants"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."converted_into"(tenant uuid, origin_type text, origin_id text, into_type text)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."converted_into"($1, $2, $3, $4) $$;
-revoke execute on function "api"."converted_into"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."converted_into"(uuid, text, text, text) to authenticated, service_role;
+create or replace function "api"."converted_into" (
+  tenant      uuid,
+  origin_type text,
+  origin_id   text,
+  into_type   text
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."converted_into"($1, $2, $3, $4) $$;
 
-create or replace function "api"."relation_rollup"(tenant uuid, kind text, subject_type text, subject_id text, of_type text, column_name text, agg text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."relation_rollup"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."relation_rollup"(uuid, text, text, text, text, text, text) from public, anon;
-grant execute on function "api"."relation_rollup"(uuid, text, text, text, text, text, text) to authenticated, service_role;
+revoke execute on function "api"."converted_into"(uuid, text, text, text) from public, anon;
+
+grant execute
+  on function "api"."converted_into"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."relation_rollup" (
+  tenant       uuid,
+  kind         text,
+  subject_type text,
+  subject_id   text,
+  of_type      text,
+  column_name  text,
+  agg          text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."relation_rollup"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."relation_rollup"(uuid, text, text, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."relation_rollup"(uuid, text, text, text, text, text, text)
+  to authenticated, service_role;

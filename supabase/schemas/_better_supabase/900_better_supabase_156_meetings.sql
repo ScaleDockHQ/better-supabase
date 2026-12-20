@@ -1,6 +1,6 @@
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
--- @bsb-hash sha256:2ea4f0c7eac533bdbee640573ccfb7c38a76019aaf7dbfa4db419940cfe9c387
+-- @bsb-hash sha256:8be04756aa2b7ac1029f0791441d72363e3e522811c101604b7efc46f6a41d62
 -- Meetings with an agenda, attendees and roles, minutes per agenda item, decisions the attendees vote on, and action items that become tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,157 +9,262 @@
 -- members vote on, and action items that become tasks.
 
 create table "better_supabase"."meetings" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
   -- One of options.kinds; the functions check it.
-  "kind" text not null constraint bsb_meetings_kind_check check (length("kind") >= 1 and length("kind") <= 63),
-  "title" text not null constraint bsb_meetings_title_check check (length("title") >= 1 and length("title") <= 300),
-  "location" text constraint bsb_meetings_location_check check ("location" is null or length("location") <= 500),
-  "starts_at" timestamptz not null,
-  "ends_at" timestamptz,
-  "status" text not null default 'planned' constraint bsb_meetings_status_check check ("status" in ('planned', 'in_progress', 'held', 'cancelled')),
-  "started_at" timestamptz,
-  "held_at" timestamptz,
+  "kind" text not null constraint bsb_meetings_kind_check
+    check (length("kind") >= 1 and length("kind") <= 63),
+  "title"       text        not null constraint bsb_meetings_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "location"    text        constraint bsb_meetings_location_check
+    check ("location" is null or length("location") <= 500),
+  "starts_at"   timestamptz not null,
+  "ends_at"     timestamptz,
+  "status"      text        not null default 'planned' constraint bsb_meetings_status_check
+    check ("status" in ('planned', 'in_progress', 'held', 'cancelled')),
+  "started_at"  timestamptz,
+  "held_at"     timestamptz,
   "archived_at" timestamptz,
-  "summary" text constraint bsb_meetings_summary_check check ("summary" is null or length("summary") <= 20000),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "summary"     text        constraint bsb_meetings_summary_check
+    check ("summary" is null or length("summary") <= 20000),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "id"),
   constraint bsb_meetings_check check ("ends_at" is null or "ends_at" >= "starts_at")
 );
-create index "meetings_tenant_idx" on "better_supabase"."meetings" ("tenant_id", "status", "starts_at" desc);
-create index "meetings_list_idx" on "better_supabase"."meetings" ("tenant_id", "starts_at" desc, "id");
-alter table "better_supabase"."meetings" enable row level security;
+
+create index "meetings_tenant_idx"
+  on "better_supabase"."meetings" ("tenant_id", "status", "starts_at" desc);
+
+create index "meetings_list_idx"
+  on "better_supabase"."meetings" ("tenant_id", "starts_at" desc, "id");
+
+alter table "better_supabase"."meetings"
+  enable row level security;
+
 revoke all on "better_supabase"."meetings" from public, anon, authenticated;
+
 grant select on "better_supabase"."meetings" to authenticated;
+
 grant all on "better_supabase"."meetings" to service_role;
 
 create table "better_supabase"."meeting_attendees" (
-  "meeting_id" uuid not null,
-  "tenant_id" uuid not null,
-  "user_id" uuid not null,
-  "role" text not null default 'attendee' constraint bsb_meeting_attendees_role_check check ("role" in ('chair', 'secretary', 'attendee', 'guest')),
-  "attendance" text not null default 'invited' constraint bsb_meeting_attendees_attendance_check check ("attendance" in ('invited', 'present', 'absent', 'excused')),
+  "meeting_id" uuid        not null,
+  "tenant_id"  uuid        not null,
+  "user_id"    uuid        not null,
+  "role"       text        not null default 'attendee' constraint bsb_meeting_attendees_role_check
+    check ("role" in ('chair', 'secretary', 'attendee', 'guest')),
+  "attendance" text        not null default 'invited'
+    constraint bsb_meeting_attendees_attendance_check
+    check ("attendance" in ('invited', 'present', 'absent', 'excused')),
   "created_at" timestamptz not null default now(),
   primary key ("meeting_id", "user_id"),
-  foreign key ("tenant_id", "meeting_id") references "better_supabase"."meetings" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "meeting_id")
+    references "better_supabase"."meetings" ("tenant_id", "id") on delete cascade
 );
-create index "meeting_attendees_parent_idx" on "better_supabase"."meeting_attendees" ("tenant_id", "meeting_id");
-create index "meeting_attendees_user_idx" on "better_supabase"."meeting_attendees" ("user_id", "meeting_id");
+
+create index "meeting_attendees_parent_idx"
+  on "better_supabase"."meeting_attendees" ("tenant_id", "meeting_id");
+
+create index "meeting_attendees_user_idx"
+  on "better_supabase"."meeting_attendees" ("user_id", "meeting_id");
+
 -- One chair per meeting.
-create unique index "meeting_attendees_chair_key" on "better_supabase"."meeting_attendees" ("meeting_id") where "role" = 'chair';
-alter table "better_supabase"."meeting_attendees" enable row level security;
+create unique index "meeting_attendees_chair_key"
+  on "better_supabase"."meeting_attendees" ("meeting_id")
+  where "role" = 'chair';
+
+alter table "better_supabase"."meeting_attendees"
+  enable row level security;
+
 revoke all on "better_supabase"."meeting_attendees" from public, anon, authenticated;
+
 grant select on "better_supabase"."meeting_attendees" to authenticated;
+
 grant all on "better_supabase"."meeting_attendees" to service_role;
 
 -- The caller's role at a meeting, or null. Definer, so the read policies can
 -- ask it without reading the attendees table through its own policy.
-create or replace function "better_supabase"."meeting_role"(meeting_id uuid)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."meeting_role" (
+  meeting_id uuid
+)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."role" from "better_supabase"."meeting_attendees" x
   where x."meeting_id" = meeting_role.meeting_id and x."user_id" = auth.uid();
 $$;
+
 revoke execute on function "better_supabase"."meeting_role"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."meeting_role"(uuid) to authenticated, service_role;
+
 create policy bsb_meetings_read on "better_supabase"."meetings"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("id") is not null);
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or
+    "better_supabase"."meeting_role"("id") is not null);
+
 create policy bsb_meeting_attendees_read on "better_supabase"."meeting_attendees"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null);
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or
+    "better_supabase"."meeting_role"("meeting_id") is not null);
 
 create table "better_supabase"."meeting_agenda_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "meeting_id" uuid not null,
-  "ordinal" integer not null constraint bsb_meeting_agenda_items_ordinal_check check ("ordinal" > 0),
-  "title" text not null constraint bsb_meeting_agenda_items_title_check check (length("title") >= 1 and length("title") <= 300),
-  "notes" text constraint bsb_meeting_agenda_items_notes_check check ("notes" is null or length("notes") <= 10000),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "meeting_id"   uuid        not null,
+  "ordinal"      integer     not null constraint bsb_meeting_agenda_items_ordinal_check
+    check ("ordinal" > 0),
+  "title"        text        not null constraint bsb_meeting_agenda_items_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "notes"        text        constraint bsb_meeting_agenda_items_notes_check
+    check ("notes" is null or length("notes") <= 10000),
   "presenter_id" uuid,
   -- Minutes of this item, in Markdown.
-  "minutes" text constraint bsb_meeting_agenda_items_minutes_check check ("minutes" is null or length("minutes") <= 50000),
-  "status" text not null default 'open' constraint bsb_meeting_agenda_items_status_check check ("status" in ('open', 'covered', 'skipped')),
-  "outcome" text constraint bsb_meeting_agenda_items_outcome_check check ("outcome" is null or length("outcome") <= 2000),
-  "created_at" timestamptz not null default now(),
+  "minutes" text constraint bsb_meeting_agenda_items_minutes_check
+    check ("minutes" is null or length("minutes") <= 50000),
+  "status"       text        not null default 'open'
+    constraint bsb_meeting_agenda_items_status_check
+    check ("status" in ('open', 'covered', 'skipped')),
+  "outcome"      text        constraint bsb_meeting_agenda_items_outcome_check
+    check ("outcome" is null or length("outcome") <= 2000),
+  "created_at"   timestamptz not null default now(),
   unique ("tenant_id", "id"),
   unique ("meeting_id", "ordinal") deferrable initially deferred,
-  foreign key ("tenant_id", "meeting_id") references "better_supabase"."meetings" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "meeting_id")
+    references "better_supabase"."meetings" ("tenant_id", "id") on delete cascade
 );
-create index "meeting_agenda_items_parent_idx" on "better_supabase"."meeting_agenda_items" ("tenant_id", "meeting_id", "ordinal");
-alter table "better_supabase"."meeting_agenda_items" enable row level security;
+
+create index "meeting_agenda_items_parent_idx"
+  on "better_supabase"."meeting_agenda_items" ("tenant_id", "meeting_id", "ordinal");
+
+alter table "better_supabase"."meeting_agenda_items"
+  enable row level security;
+
 revoke all on "better_supabase"."meeting_agenda_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."meeting_agenda_items" to authenticated;
+
 grant all on "better_supabase"."meeting_agenda_items" to service_role;
+
 create policy bsb_meeting_agenda_items_read on "better_supabase"."meeting_agenda_items"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null);
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or
+    "better_supabase"."meeting_role"("meeting_id") is not null);
 
 create table "better_supabase"."meeting_decisions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "meeting_id" uuid not null,
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "meeting_id"     uuid        not null,
   "agenda_item_id" uuid,
-  "title" text not null constraint bsb_meeting_decisions_title_check check (length("title") >= 1 and length("title") <= 300),
-  "body" text constraint bsb_meeting_decisions_body_check check ("body" is null or length("body") <= 10000),
-  "status" text not null default 'proposed' constraint bsb_meeting_decisions_status_check check ("status" in ('proposed', 'passed', 'rejected', 'deferred')),
-  "decided_by" uuid,
-  "decided_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "title"          text        not null constraint bsb_meeting_decisions_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "body"           text        constraint bsb_meeting_decisions_body_check
+    check ("body" is null or length("body") <= 10000),
+  "status"         text        not null default 'proposed'
+    constraint bsb_meeting_decisions_status_check
+    check ("status" in ('proposed', 'passed', 'rejected', 'deferred')),
+  "decided_by"     uuid,
+  "decided_at"     timestamptz,
+  "created_at"     timestamptz not null default now(),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "meeting_id") references "better_supabase"."meetings" ("tenant_id", "id") on delete cascade,
-  foreign key ("tenant_id", "agenda_item_id") references "better_supabase"."meeting_agenda_items" ("tenant_id", "id") on delete set null ("agenda_item_id")
+  foreign key ("tenant_id", "meeting_id")
+    references "better_supabase"."meetings" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "agenda_item_id")
+    references "better_supabase"."meeting_agenda_items" ("tenant_id", "id") on delete
+    set null ("agenda_item_id")
 );
-create index "meeting_decisions_parent_idx" on "better_supabase"."meeting_decisions" ("tenant_id", "meeting_id");
-create index "meeting_decisions_agenda_idx" on "better_supabase"."meeting_decisions" ("tenant_id", "agenda_item_id");
-alter table "better_supabase"."meeting_decisions" enable row level security;
+
+create index "meeting_decisions_parent_idx"
+  on "better_supabase"."meeting_decisions" ("tenant_id", "meeting_id");
+
+create index "meeting_decisions_agenda_idx"
+  on "better_supabase"."meeting_decisions" ("tenant_id", "agenda_item_id");
+
+alter table "better_supabase"."meeting_decisions"
+  enable row level security;
+
 revoke all on "better_supabase"."meeting_decisions" from public, anon, authenticated;
+
 grant select on "better_supabase"."meeting_decisions" to authenticated;
+
 grant all on "better_supabase"."meeting_decisions" to service_role;
+
 create policy bsb_meeting_decisions_read on "better_supabase"."meeting_decisions"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null);
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or
+    "better_supabase"."meeting_role"("meeting_id") is not null);
 
 -- The tasks opened from a meeting. The work item stays in the tasks block;
 -- this row only says where it came from.
 create table "better_supabase"."meeting_action_items" (
-  "task_id" uuid primary key references "better_supabase"."work_items" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "meeting_id" uuid not null,
+  "task_id"        uuid        primary key references "better_supabase"."work_items" ("id")
+    on delete cascade,
+  "tenant_id"      uuid        not null,
+  "meeting_id"     uuid        not null,
   "agenda_item_id" uuid,
-  "decision_id" uuid,
-  "created_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "meeting_id") references "better_supabase"."meetings" ("tenant_id", "id") on delete cascade,
-  foreign key ("tenant_id", "agenda_item_id") references "better_supabase"."meeting_agenda_items" ("tenant_id", "id") on delete set null ("agenda_item_id"),
-  foreign key ("tenant_id", "decision_id") references "better_supabase"."meeting_decisions" ("tenant_id", "id") on delete set null ("decision_id")
+  "decision_id"    uuid,
+  "created_at"     timestamptz not null default now(),
+  foreign key ("tenant_id", "meeting_id")
+    references "better_supabase"."meetings" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "agenda_item_id")
+    references "better_supabase"."meeting_agenda_items" ("tenant_id", "id") on delete
+    set null ("agenda_item_id"),
+  foreign key ("tenant_id", "decision_id")
+    references "better_supabase"."meeting_decisions" ("tenant_id", "id") on delete
+    set null ("decision_id")
 );
-create index "meeting_action_items_parent_idx" on "better_supabase"."meeting_action_items" ("tenant_id", "meeting_id");
-create index "meeting_action_items_agenda_idx" on "better_supabase"."meeting_action_items" ("tenant_id", "agenda_item_id");
-create index "meeting_action_items_decision_idx" on "better_supabase"."meeting_action_items" ("tenant_id", "decision_id");
-alter table "better_supabase"."meeting_action_items" enable row level security;
-revoke all on "better_supabase"."meeting_action_items" from public, anon, authenticated;
-grant select on "better_supabase"."meeting_action_items" to authenticated;
-grant all on "better_supabase"."meeting_action_items" to service_role;
-create policy bsb_meeting_action_items_read on "better_supabase"."meeting_action_items"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null);
 
+create index "meeting_action_items_parent_idx"
+  on "better_supabase"."meeting_action_items" ("tenant_id", "meeting_id");
+
+create index "meeting_action_items_agenda_idx"
+  on "better_supabase"."meeting_action_items" ("tenant_id", "agenda_item_id");
+
+create index "meeting_action_items_decision_idx"
+  on "better_supabase"."meeting_action_items" ("tenant_id", "decision_id");
+
+alter table "better_supabase"."meeting_action_items"
+  enable row level security;
+
+revoke all on "better_supabase"."meeting_action_items" from public, anon, authenticated;
+
+grant select on "better_supabase"."meeting_action_items" to authenticated;
+
+grant all on "better_supabase"."meeting_action_items" to service_role;
+
+create policy bsb_meeting_action_items_read on "better_supabase"."meeting_action_items"
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or
+    "better_supabase"."meeting_role"("meeting_id") is not null);
 
 -- Replaces the attendees of a meeting with team, [{ userId, role, attendance }].
 -- Every attendee belongs to the organization and one at most chairs. The other
 -- functions call it; it is not an entry point.
-create or replace function "better_supabase"."meeting_set_attendees"(meeting_id uuid, tenant uuid, team jsonb)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."meeting_set_attendees" (
+  meeting_id uuid,
+  tenant     uuid,
+  team       jsonb
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_team jsonb := coalesce(meeting_set_attendees.team, '[]'::jsonb);
@@ -198,18 +303,27 @@ begin
   from jsonb_array_elements(v_team) e;
 end;
 $$;
-revoke execute on function "better_supabase"."meeting_set_attendees"(uuid, uuid, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."meeting_set_attendees"(uuid, uuid, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."meeting_set_attendees"(uuid, uuid, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."meeting_set_attendees"(uuid, uuid, jsonb)
+  to service_role;
 
 -- Plans a meeting. input is { kind, title, location, startsAt, endsAt,
 -- attendees: [{ userId, role, attendance }], agenda: [{ title, notes,
 -- presenterId }], fields: { <extra column>: value } }. It starts planned. Needs meetings.write.
-create or replace function "better_supabase"."create_meeting"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_meeting" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -274,7 +388,14 @@ begin
   insert into "better_supabase"."meeting_agenda_items" ("tenant_id", "meeting_id", "ordinal", "title", "notes", "presenter_id")
   select v_row."tenant_id", v_row."id", e.n, trim(e.value ->> 'title'), nullif(trim(e.value ->> 'notes'), ''), nullif(e.value ->> 'presenterId', '')::uuid
   from jsonb_array_elements(coalesce(create_meeting.input -> 'agenda', '[]'::jsonb)) with ordinality as e(value, n);
-  perform "better_supabase".emit_event('meeting.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
+  perform "better_supabase".emit_event(
+    'meeting.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'meetings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/meetings'
+  );
   perform better_supabase.audit_event(
     event_type => 'meeting.created',
     category => 'data',
@@ -298,18 +419,25 @@ exception when check_violation or invalid_text_representation or not_null_violat
   raise exception 'an attendee or an agenda item has an invalid value' using errcode = '22023', hint = 'MEETING_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_meeting"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_meeting"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_meeting"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes a meeting: the keys of create_meeting except attendees and agenda,
 -- and summary. A cancelled meeting takes no changes. Needs meetings.manage, or
 -- meetings.write as its creator, chair or secretary.
-create or replace function "better_supabase"."update_meeting"(meeting_id uuid, changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_meeting" (
+  meeting_id uuid,
+  changes    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -376,7 +504,14 @@ begin
     "updated_at" = now(), "room_code" = case when update_meeting.changes -> 'fields' ? 'room_code' then (jsonb_populate_record(null::"better_supabase"."meetings", jsonb_build_object('room_code', update_meeting.changes -> 'fields' -> 'room_code')))."room_code" else x."room_code" end
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('meeting.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
+  perform "better_supabase".emit_event(
+    'meeting.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'meetings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/meetings'
+  );
   perform better_supabase.audit_event(
     event_type => 'meeting.updated',
     category => 'data',
@@ -390,16 +525,22 @@ begin
   return (jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'title', v_row."title", 'location', v_row."location", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'startedAt', v_row."started_at", 'heldAt', v_row."held_at", 'archivedAt', v_row."archived_at", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('fields', jsonb_build_object('room_code', v_row."room_code")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_meeting"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_meeting"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_meeting"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Opens a planned meeting.
-create or replace function "better_supabase"."start_meeting"(meeting_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_meeting" (
+  meeting_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -420,7 +561,14 @@ begin
   update "better_supabase"."meetings" x set "status" = 'in_progress', "started_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('meeting.started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
+  perform "better_supabase".emit_event(
+    'meeting.started',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'meetings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/meetings'
+  );
   perform better_supabase.audit_event(
     event_type => 'meeting.started',
     category => 'data',
@@ -434,17 +582,22 @@ begin
   return (jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'title', v_row."title", 'location', v_row."location", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'startedAt', v_row."started_at", 'heldAt', v_row."held_at", 'archivedAt', v_row."archived_at", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('fields', jsonb_build_object('room_code', v_row."room_code")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."start_meeting"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."start_meeting"(uuid) to authenticated, service_role;
 
 -- Closes a meeting as held, with an optional summary. Every proposed
 -- decision stays proposed until someone decides it.
-create or replace function "better_supabase"."hold_meeting"(meeting_id uuid, summary text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."hold_meeting" (
+  meeting_id uuid,
+  summary    text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -481,7 +634,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('meeting.concluded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
+  perform "better_supabase".emit_event(
+    'meeting.concluded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'meetings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/meetings'
+  );
   perform better_supabase.audit_event(
     event_type => 'meeting.concluded',
     category => 'data',
@@ -503,16 +663,23 @@ begin
   return (jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'title', v_row."title", 'location', v_row."location", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'startedAt', v_row."started_at", 'heldAt', v_row."held_at", 'archivedAt', v_row."archived_at", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('fields', jsonb_build_object('room_code', v_row."room_code")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."hold_meeting"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."hold_meeting"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."hold_meeting"(uuid, text)
+  to authenticated, service_role;
 
 -- Cancels a meeting that was not held.
-create or replace function "better_supabase"."cancel_meeting"(meeting_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_meeting" (
+  meeting_id uuid,
+  reason     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -536,7 +703,14 @@ begin
   update "better_supabase"."meetings" x set "status" = 'cancelled', "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('meeting.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(cancel_meeting.reason), '')), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
+  perform "better_supabase".emit_event(
+    'meeting.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(cancel_meeting.reason), '')),
+    'meetings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/meetings'
+  );
   perform better_supabase.audit_event(
     event_type => 'meeting.cancelled',
     category => 'data',
@@ -550,17 +724,22 @@ begin
   return (jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'title', v_row."title", 'location', v_row."location", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'startedAt', v_row."started_at", 'heldAt', v_row."held_at", 'archivedAt', v_row."archived_at", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('fields', jsonb_build_object('room_code', v_row."room_code")));
 end;
 $$;
-revoke execute on function "better_supabase"."cancel_meeting"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."cancel_meeting"(uuid, text) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."cancel_meeting"(uuid, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."cancel_meeting"(uuid, text)
+  to authenticated, service_role;
 
 -- Archives a held or cancelled meeting: it leaves list_meetings and keeps its agenda, decisions and tasks.
-create or replace function "better_supabase"."archive_meeting"(meeting_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_meeting" (
+  meeting_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -586,7 +765,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('meeting.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
+  perform "better_supabase".emit_event(
+    'meeting.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'meetings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/meetings'
+  );
   perform better_supabase.audit_event(
     event_type => 'meeting.archived',
     category => 'data',
@@ -600,16 +786,20 @@ begin
   return (jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'title', v_row."title", 'location', v_row."location", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'startedAt', v_row."started_at", 'heldAt', v_row."held_at", 'archivedAt', v_row."archived_at", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('fields', jsonb_build_object('room_code', v_row."room_code")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_meeting"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_meeting"(uuid) to authenticated, service_role;
 
 -- Brings an archived meeting back to list_meetings.
-create or replace function "better_supabase"."restore_meeting"(meeting_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_meeting" (
+  meeting_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -632,7 +822,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('meeting.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
+  perform "better_supabase".emit_event(
+    'meeting.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'meetings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/meetings'
+  );
   perform better_supabase.audit_event(
     event_type => 'meeting.restored',
     category => 'data',
@@ -646,19 +843,23 @@ begin
   return (jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'title', v_row."title", 'location', v_row."location", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'startedAt', v_row."started_at", 'heldAt', v_row."held_at", 'archivedAt', v_row."archived_at", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('fields', jsonb_build_object('room_code', v_row."room_code")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_meeting"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_meeting"(uuid) to authenticated, service_role;
 
 -- Removes a planned or cancelled meeting for good, with its agenda and
 -- decisions. Tasks opened from it stay in the tasks block. Needs
 -- permissions.purge, which falls back to the meeting's creator, chair or
 -- secretary and meetings.manage.
-create or replace function "better_supabase"."purge_meeting"(meeting_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_meeting" (
+  meeting_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -677,7 +878,14 @@ begin
     raise exception 'only a planned or cancelled meeting can be purged' using errcode = '22023', hint = 'MEETING_INVALID';
   end if;
   delete from "better_supabase"."meetings" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('meeting.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
+  perform "better_supabase".emit_event(
+    'meeting.purged',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
+    'meetings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/meetings'
+  );
   perform better_supabase.audit_event(
     event_type => 'meeting.purged',
     category => 'data',
@@ -691,17 +899,24 @@ begin
   return (jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'title', v_row."title", 'location', v_row."location", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'startedAt', v_row."started_at", 'heldAt', v_row."held_at", 'archivedAt', v_row."archived_at", 'summary', v_row."summary", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('fields', jsonb_build_object('room_code', v_row."room_code")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_meeting"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_meeting"(uuid) to authenticated, service_role;
 
 -- Invites a user to a meeting, or changes their role or attendance. A new
 -- chair replaces the old one, who becomes an attendee.
-create or replace function "better_supabase"."set_meeting_attendee"(meeting_id uuid, user_id uuid, role text default 'attendee', attendance text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_meeting_attendee" (
+  meeting_id uuid,
+  user_id    uuid,
+  role       text default 'attendee',
+  attendance text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -747,16 +962,25 @@ begin
   return jsonb_build_object('meetingId', v_attendee."meeting_id", 'userId', v_attendee."user_id", 'role', v_attendee."role", 'attendance', v_attendee."attendance");
 end;
 $$;
-revoke execute on function "better_supabase"."set_meeting_attendee"(uuid, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."set_meeting_attendee"(uuid, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_meeting_attendee"(uuid, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_meeting_attendee"(uuid, uuid, text, text)
+  to authenticated, service_role;
 
 -- Removes a user from a meeting.
-create or replace function "better_supabase"."delete_meeting_attendee"(meeting_id uuid, user_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_meeting_attendee" (
+  meeting_id uuid,
+  user_id    uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -781,18 +1005,25 @@ begin
   return jsonb_build_object('meetingId', v_attendee."meeting_id", 'userId', v_attendee."user_id", 'role', v_attendee."role", 'attendance', v_attendee."attendance");
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_meeting_attendee"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."delete_meeting_attendee"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_meeting_attendee"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Adds an agenda item, or with item.id changes one. item is { id, title,
 -- notes, presenterId, minutes, status, outcome, ordinal }. Without an ordinal
 -- a new item goes last; with one, the items from there move down.
-create or replace function "better_supabase"."upsert_meeting_agenda_item"(meeting_id uuid, item jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_meeting_agenda_item" (
+  meeting_id uuid,
+  item       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -871,17 +1102,25 @@ begin
   return jsonb_build_object('id', v_item."id", 'meetingId', v_item."meeting_id", 'ordinal', v_item."ordinal", 'title', v_item."title", 'notes', v_item."notes", 'presenterId', v_item."presenter_id", 'minutes', v_item."minutes", 'status', v_item."status", 'outcome', v_item."outcome");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_meeting_agenda_item"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_meeting_agenda_item"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_meeting_agenda_item"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_meeting_agenda_item"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Removes an agenda item and closes the gap in the numbering. Decisions and
 -- tasks that named it keep existing without it.
-create or replace function "better_supabase"."delete_meeting_agenda_item"(item_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_meeting_agenda_item" (
+  item_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -911,18 +1150,25 @@ begin
   return jsonb_build_object('id', v_item."id", 'meetingId', v_item."meeting_id", 'ordinal', v_item."ordinal", 'title', v_item."title", 'notes', v_item."notes", 'presenterId', v_item."presenter_id", 'minutes', v_item."minutes", 'status', v_item."status", 'outcome', v_item."outcome");
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_meeting_agenda_item"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_meeting_agenda_item"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_meeting_agenda_item"(uuid)
+  to authenticated, service_role;
 
 -- Records a decision of a meeting. input is { title, body, agendaItemId,
 -- status }. It starts proposed, and the attendees vote on it through the
 -- reactions block (subject type meeting_decision) until someone decides it.
-create or replace function "better_supabase"."record_meeting_decision"(meeting_id uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_meeting_decision" (
+  meeting_id uuid,
+  input      jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -970,7 +1216,14 @@ begin
   values (v_row."tenant_id", v_row."id", v_agenda, trim(record_meeting_decision.input ->> 'title'), nullif(trim(record_meeting_decision.input ->> 'body'), ''), v_status,
     case when v_status = 'proposed' then null else auth.uid() end, case when v_status = 'proposed' then null else now() end)
   returning * into v_decision;
-  perform "better_supabase".emit_event('meeting_decision.recorded', jsonb_build_object('organizationId', v_decision."tenant_id", 'id', v_decision."id", 'meetingId', v_decision."meeting_id", 'title', v_decision."title", 'status', v_decision."status"), 'meeting-decisions/' || v_decision."id"::text, (v_decision."tenant_id")::text, null, 'better-supabase/meetings');
+  perform "better_supabase".emit_event(
+    'meeting_decision.recorded',
+    jsonb_build_object('organizationId', v_decision."tenant_id", 'id', v_decision."id", 'meetingId', v_decision."meeting_id", 'title', v_decision."title", 'status', v_decision."status"),
+    'meeting-decisions/' || v_decision."id"::text,
+    (v_decision."tenant_id")::text,
+    null,
+    'better-supabase/meetings'
+  );
   perform better_supabase.audit_event(
     event_type => 'meeting_decision.recorded',
     category => 'data',
@@ -983,18 +1236,27 @@ begin
   return jsonb_build_object('id', v_decision."id", 'organizationId', v_decision."tenant_id", 'meetingId', v_decision."meeting_id", 'agendaItemId', v_decision."agenda_item_id", 'title', v_decision."title", 'body', v_decision."body", 'status', v_decision."status", 'decidedBy', v_decision."decided_by", 'decidedAt', v_decision."decided_at", 'createdAt', v_decision."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_meeting_decision"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_meeting_decision"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_meeting_decision"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_meeting_decision"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Decides a decision as passed, rejected or deferred. Without status it
 -- follows the votes: more up than down passes, more down than up rejects, a
 -- tie defers. That needs the reactions block.
-create or replace function "better_supabase"."decide_meeting_decision"(decision_id uuid, status text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_meeting_decision" (
+  decision_id uuid,
+  status      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -1035,7 +1297,14 @@ begin
   update "better_supabase"."meeting_decisions" y set "status" = v_status, "decided_by" = auth.uid(), "decided_at" = now()
   where y."id" = v_decision."id"
   returning * into v_decision;
-  perform "better_supabase".emit_event('meeting_decision.decided', jsonb_build_object('organizationId', v_decision."tenant_id", 'id', v_decision."id", 'meetingId', v_decision."meeting_id", 'title', v_decision."title", 'status', v_decision."status"), 'meeting-decisions/' || v_decision."id"::text, (v_decision."tenant_id")::text, null, 'better-supabase/meetings');
+  perform "better_supabase".emit_event(
+    'meeting_decision.decided',
+    jsonb_build_object('organizationId', v_decision."tenant_id", 'id', v_decision."id", 'meetingId', v_decision."meeting_id", 'title', v_decision."title", 'status', v_decision."status"),
+    'meeting-decisions/' || v_decision."id"::text,
+    (v_decision."tenant_id")::text,
+    null,
+    'better-supabase/meetings'
+  );
   perform better_supabase.audit_event(
     event_type => 'meeting_decision.decided',
     category => 'data',
@@ -1056,18 +1325,28 @@ begin
   return jsonb_build_object('id', v_decision."id", 'organizationId', v_decision."tenant_id", 'meetingId', v_decision."meeting_id", 'agendaItemId', v_decision."agenda_item_id", 'title', v_decision."title", 'body', v_decision."body", 'status', v_decision."status", 'decidedBy', v_decision."decided_by", 'decidedAt', v_decision."decided_at", 'createdAt', v_decision."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."decide_meeting_decision"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."decide_meeting_decision"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."decide_meeting_decision"(uuid, text)
+  to authenticated, service_role;
 
 -- Opens a task from a meeting. task and assignees are what create_task takes;
 -- the task keeps living in the tasks block, and this only records where it
 -- came from, with the agenda item and the decision it follows from.
-create or replace function "better_supabase"."create_meeting_action_item"(meeting_id uuid, task jsonb, assignees uuid[] default '{}', agenda_item_id uuid default null, decision_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_meeting_action_item" (
+  meeting_id     uuid,
+  task           jsonb,
+  assignees      uuid[] default '{}',
+  agenda_item_id uuid   default null,
+  decision_id    uuid   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -1096,23 +1375,37 @@ begin
   v_task := "better_supabase"."create_work_item"(v_row."tenant_id", create_meeting_action_item.task, coalesce(create_meeting_action_item.assignees, '{}'));
   insert into "better_supabase"."meeting_action_items" ("task_id", "tenant_id", "meeting_id", "agenda_item_id", "decision_id")
   values ((v_task ->> 'id')::uuid, v_row."tenant_id", v_row."id", create_meeting_action_item.agenda_item_id, create_meeting_action_item.decision_id);
-  perform "better_supabase".emit_event('meeting_action_item.created', jsonb_build_object('organizationId', v_row."tenant_id", 'meetingId', v_row."id", 'taskId', (v_task ->> 'id')::uuid, 'title', v_task ->> 'title'), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
+  perform "better_supabase".emit_event(
+    'meeting_action_item.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'meetingId', v_row."id", 'taskId', (v_task ->> 'id')::uuid, 'title', v_task ->> 'title'),
+    'meetings/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/meetings'
+  );
   return v_task || jsonb_build_object('meetingId', v_row."id", 'agendaItemId', create_meeting_action_item.agenda_item_id, 'decisionId', create_meeting_action_item.decision_id);
 end;
 $$;
-revoke execute on function "better_supabase"."create_meeting_action_item"(uuid, jsonb, uuid[], uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."create_meeting_action_item"(uuid, jsonb, uuid[], uuid, uuid) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."create_meeting_action_item"(uuid, jsonb, uuid[], uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_meeting_action_item"(uuid, jsonb, uuid[], uuid, uuid)
+  to authenticated, service_role;
 
 -- A meeting with its attendees, agenda, decisions (with their vote tally when
 -- the reactions block is there) and the tasks opened from it. Readers of
 -- meetings and the meeting's attendees see it.
-create or replace function "better_supabase"."get_meeting"(meeting_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_meeting" (
+  meeting_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."meetings";
@@ -1144,7 +1437,9 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_meeting"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_meeting"(uuid) to authenticated, service_role;
 
 -- The organization's meetings, the latest first. filters is { kind, status (each
@@ -1153,12 +1448,15 @@ grant execute on function "better_supabase"."get_meeting"(uuid) to authenticated
 -- sort, direction, facet, count, limit, after, paged, total, totalCap }
 -- (ADR 0749). Without
 -- meetings.read the caller sees only the meetings they attend.
-create or replace function "better_supabase"."list_meetings"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_meetings" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_meetings.filters, '{}'::jsonb);
@@ -1199,15 +1497,64 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1225,15 +1572,64 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1260,15 +1656,64 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
       limit v_limit + 1
@@ -1290,16 +1735,71 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
-        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
+        and (v_after is null or (
+          x."starts_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."starts_at" < (v_after ->> 0)::timestamptz)
+            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1320,15 +1820,64 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
       limit v_limit + 1
@@ -1350,16 +1899,71 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
-        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
+        and (v_after is null or (
+          x."starts_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."starts_at" < (v_after ->> 0)::timestamptz)
+            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1380,15 +1984,64 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
       limit v_limit + 1
@@ -1410,16 +2063,71 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
-        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
+        and (v_after is null or (
+          lower(x."title") <= (v_after ->> 0)::text
+          and (
+            (lower(x."title") < (v_after ->> 0)::text)
+            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1435,15 +2143,64 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1452,19 +2209,22 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."list_meetings"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_meetings"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."list_meetings"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_meetings"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Mirrors a planned or running meeting to an event in the calendar Meetings:
 -- one event per meeting, uid meeting-<id>. It skips the organization's missing
 -- calendar and removes the event once the meeting is held or cancelled.
 create or replace function "better_supabase"."meeting_calendar_mirror"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_calendar uuid;
 begin
@@ -1488,18 +2248,25 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."meeting_calendar_mirror"() from public, anon, authenticated;
-create trigger bsb_meeting_calendar after insert or update of "starts_at", "ends_at", "title", "status" on "better_supabase"."meetings"
-  for each row execute function "better_supabase"."meeting_calendar_mirror"();
+
+revoke execute
+  on function "better_supabase"."meeting_calendar_mirror"()
+  from public, anon, authenticated;
+
+create trigger bsb_meeting_calendar
+  after insert or update of "starts_at",
+    "ends_at", "title", "status" on "better_supabase"."meetings"
+  for each row
+  execute function "better_supabase"."meeting_calendar_mirror"();
 
 -- Invites an attendee to the meeting's calendar event by their account email.
 -- An attendee without an email is skipped. A chair becomes the event's chair.
 create or replace function "better_supabase"."meeting_calendar_attendee"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_event uuid;
   v_email text;
@@ -1524,18 +2291,24 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."meeting_calendar_attendee"() from public, anon, authenticated;
-create trigger bsb_meeting_calendar_attendee after insert or update of "role" or delete on "better_supabase"."meeting_attendees"
-  for each row execute function "better_supabase"."meeting_calendar_attendee"();
+
+revoke execute
+  on function "better_supabase"."meeting_calendar_attendee"()
+  from public, anon, authenticated;
+
+create trigger bsb_meeting_calendar_attendee
+  after insert or update of "role" or delete on "better_supabase"."meeting_attendees"
+  for each row
+  execute function "better_supabase"."meeting_calendar_attendee"();
 
 -- Notifies a user invited to a planned or running meeting, unless they invited
 -- themselves. The key keeps a later edit from notifying again.
 create or replace function "better_supabase"."meeting_invitation_notice"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."meetings"%rowtype;
   v_claims text;
@@ -1566,291 +2339,530 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."meeting_invitation_notice"() from public, anon, authenticated;
-create trigger bsb_meeting_invitation after insert on "better_supabase"."meeting_attendees"
-  for each row execute function "better_supabase"."meeting_invitation_notice"();
+
+revoke execute
+  on function "better_supabase"."meeting_invitation_notice"()
+  from public, anon, authenticated;
+
+create trigger bsb_meeting_invitation
+  after insert on "better_supabase"."meeting_attendees"
+  for each row
+  execute function "better_supabase"."meeting_invitation_notice"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."meetings" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."meetings"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("id") is not null)
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or
+      "better_supabase"."meeting_role"("id") is not null)
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."meetings" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."meetings"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."meetings" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."meetings"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."meetings" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."meeting_attendees" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null)
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."meeting_attendees" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."meeting_attendees" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."meeting_attendees" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."meeting_agenda_items" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null)
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."meeting_agenda_items" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."meeting_agenda_items" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."meeting_agenda_items" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."meeting_decisions" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null)
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."meeting_decisions" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."meeting_decisions" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."meeting_decisions" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."meeting_action_items" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null)
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."meeting_action_items" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."meeting_action_items" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."meeting_action_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."meetings"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."meetings"
+create policy bsb_tenant_scope_select on "better_supabase"."meeting_attendees"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or
+      "better_supabase"."meeting_role"("meeting_id") is not null)
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."meeting_attendees"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."meeting_attendees"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."meeting_attendees"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."meeting_agenda_items"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or
+      "better_supabase"."meeting_role"("meeting_id") is not null)
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."meeting_agenda_items"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."meeting_agenda_items"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."meeting_agenda_items"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."meeting_decisions"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or
+      "better_supabase"."meeting_role"("meeting_id") is not null)
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."meeting_decisions"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."meeting_decisions"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."meeting_decisions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."meeting_action_items"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or
+      "better_supabase"."meeting_role"("meeting_id") is not null)
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."meeting_action_items"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."meeting_action_items"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."meeting_action_items"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_meeting_index"
   after insert or delete on "better_supabase"."meetings"
-  for each row execute function "better_supabase"."search_index_row"('meeting', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('meeting', 'id');
+
 create trigger "bsb_search_meeting_index_u"
   after update of "id", "tenant_id", "title", "location", "summary" on "better_supabase"."meetings"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."location" is distinct from new."location" or old."summary" is distinct from new."summary")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."location" is distinct from new."location" or
+    old."summary" is distinct from new."summary")
   execute function "better_supabase"."search_index_row"('meeting', 'id');
+
 create trigger "bsb_search_meeting_decision_index"
   after insert or delete on "better_supabase"."meeting_decisions"
-  for each row execute function "better_supabase"."search_index_row"('meeting_decision', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('meeting_decision', 'id');
+
 create trigger "bsb_search_meeting_decision_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."meeting_decisions"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('meeting_decision', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.meetings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting","event_prefix":"meeting","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.meeting_attendees deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_attendee","event_prefix":"meeting_attendee"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.meeting_agenda_items deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_agenda_item","event_prefix":"meeting_agenda_item"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.meeting_decisions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_decision","event_prefix":"meeting_decision"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.meeting_action_items deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_action_item","event_prefix":"meeting_action_item"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.meetings deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting","event_prefix":"meeting","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.meeting_attendees deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_attendee","event_prefix":"meeting_attendee"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.meeting_agenda_items deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_agenda_item","event_prefix":"meeting_agenda_item"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.meeting_decisions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_decision","event_prefix":"meeting_decision"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.meeting_action_items deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_action_item","event_prefix":"meeting_action_item"}');
 
 -- blocks.meetings.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."meeting_role"(meeting_id uuid)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."meeting_role"($1) $$;
+create or replace function "api"."meeting_role" (
+  meeting_id uuid
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."meeting_role"($1) $$;
+
 revoke execute on function "api"."meeting_role"(uuid) from public, anon;
+
 grant execute on function "api"."meeting_role"(uuid) to authenticated, service_role;
 
-create or replace function "api"."meeting_set_attendees"(meeting_id uuid, tenant uuid, team jsonb)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."meeting_set_attendees"($1, $2, $3) $$;
-revoke execute on function "api"."meeting_set_attendees"(uuid, uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."meeting_set_attendees" (
+  meeting_id uuid,
+  tenant     uuid,
+  team       jsonb
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."meeting_set_attendees"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."meeting_set_attendees"(uuid, uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."meeting_set_attendees"(uuid, uuid, jsonb) to service_role;
 
-create or replace function "api"."create_meeting"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_meeting"($1, $2) $$;
+create or replace function "api"."create_meeting" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_meeting"($1, $2) $$;
+
 revoke execute on function "api"."create_meeting"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_meeting"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_meeting"(meeting_id uuid, changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_meeting"($1, $2) $$;
+create or replace function "api"."update_meeting" (
+  meeting_id uuid,
+  changes    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_meeting"($1, $2) $$;
+
 revoke execute on function "api"."update_meeting"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_meeting"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."start_meeting"(meeting_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_meeting"($1) $$;
+create or replace function "api"."start_meeting" (
+  meeting_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_meeting"($1) $$;
+
 revoke execute on function "api"."start_meeting"(uuid) from public, anon;
+
 grant execute on function "api"."start_meeting"(uuid) to authenticated, service_role;
 
-create or replace function "api"."hold_meeting"(meeting_id uuid, summary text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."hold_meeting"($1, $2) $$;
+create or replace function "api"."hold_meeting" (
+  meeting_id uuid,
+  summary    text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."hold_meeting"($1, $2) $$;
+
 revoke execute on function "api"."hold_meeting"(uuid, text) from public, anon;
+
 grant execute on function "api"."hold_meeting"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."cancel_meeting"(meeting_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_meeting"($1, $2) $$;
+create or replace function "api"."cancel_meeting" (
+  meeting_id uuid,
+  reason     text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_meeting"($1, $2) $$;
+
 revoke execute on function "api"."cancel_meeting"(uuid, text) from public, anon;
+
 grant execute on function "api"."cancel_meeting"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."archive_meeting"(meeting_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_meeting"($1) $$;
+create or replace function "api"."archive_meeting" (
+  meeting_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_meeting"($1) $$;
+
 revoke execute on function "api"."archive_meeting"(uuid) from public, anon;
+
 grant execute on function "api"."archive_meeting"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_meeting"(meeting_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_meeting"($1) $$;
+create or replace function "api"."restore_meeting" (
+  meeting_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_meeting"($1) $$;
+
 revoke execute on function "api"."restore_meeting"(uuid) from public, anon;
+
 grant execute on function "api"."restore_meeting"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_meeting"(meeting_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_meeting"($1) $$;
+create or replace function "api"."purge_meeting" (
+  meeting_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_meeting"($1) $$;
+
 revoke execute on function "api"."purge_meeting"(uuid) from public, anon;
+
 grant execute on function "api"."purge_meeting"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_meeting_attendee"(meeting_id uuid, user_id uuid, role text default 'attendee', attendance text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_meeting_attendee"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_meeting_attendee"(uuid, uuid, text, text) from public, anon;
-grant execute on function "api"."set_meeting_attendee"(uuid, uuid, text, text) to authenticated, service_role;
+create or replace function "api"."set_meeting_attendee" (
+  meeting_id uuid,
+  user_id    uuid,
+  role       text default 'attendee',
+  attendance text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_meeting_attendee"($1, $2, $3, $4) $$;
 
-create or replace function "api"."delete_meeting_attendee"(meeting_id uuid, user_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_meeting_attendee"($1, $2) $$;
+revoke execute on function "api"."set_meeting_attendee"(uuid, uuid, text, text) from public, anon;
+
+grant execute
+  on function "api"."set_meeting_attendee"(uuid, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_meeting_attendee" (
+  meeting_id uuid,
+  user_id    uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_meeting_attendee"($1, $2) $$;
+
 revoke execute on function "api"."delete_meeting_attendee"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."delete_meeting_attendee"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_meeting_agenda_item"(meeting_id uuid, item jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_meeting_agenda_item"($1, $2) $$;
-revoke execute on function "api"."upsert_meeting_agenda_item"(uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_meeting_agenda_item"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_meeting_agenda_item" (
+  meeting_id uuid,
+  item       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_meeting_agenda_item"($1, $2) $$;
 
-create or replace function "api"."delete_meeting_agenda_item"(item_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_meeting_agenda_item"($1) $$;
+revoke execute on function "api"."upsert_meeting_agenda_item"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_meeting_agenda_item"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_meeting_agenda_item" (
+  item_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_meeting_agenda_item"($1) $$;
+
 revoke execute on function "api"."delete_meeting_agenda_item"(uuid) from public, anon;
+
 grant execute on function "api"."delete_meeting_agenda_item"(uuid) to authenticated, service_role;
 
-create or replace function "api"."record_meeting_decision"(meeting_id uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_meeting_decision"($1, $2) $$;
-revoke execute on function "api"."record_meeting_decision"(uuid, jsonb) from public, anon;
-grant execute on function "api"."record_meeting_decision"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."record_meeting_decision" (
+  meeting_id uuid,
+  input      jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_meeting_decision"($1, $2) $$;
 
-create or replace function "api"."decide_meeting_decision"(decision_id uuid, status text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decide_meeting_decision"($1, $2) $$;
+revoke execute on function "api"."record_meeting_decision"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."record_meeting_decision"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."decide_meeting_decision" (
+  decision_id uuid,
+  status      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_meeting_decision"($1, $2) $$;
+
 revoke execute on function "api"."decide_meeting_decision"(uuid, text) from public, anon;
+
 grant execute on function "api"."decide_meeting_decision"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."create_meeting_action_item"(meeting_id uuid, task jsonb, assignees uuid[] default '{}', agenda_item_id uuid default null, decision_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_meeting_action_item"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_meeting_action_item"(uuid, jsonb, uuid[], uuid, uuid) from public, anon;
-grant execute on function "api"."create_meeting_action_item"(uuid, jsonb, uuid[], uuid, uuid) to authenticated, service_role;
+create or replace function "api"."create_meeting_action_item" (
+  meeting_id     uuid,
+  task           jsonb,
+  assignees      uuid[] default '{}',
+  agenda_item_id uuid   default null,
+  decision_id    uuid   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_meeting_action_item"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."get_meeting"(meeting_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_meeting"($1) $$;
+revoke execute
+  on function "api"."create_meeting_action_item"(uuid, jsonb, uuid[], uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."create_meeting_action_item"(uuid, jsonb, uuid[], uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."get_meeting" (
+  meeting_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_meeting"($1) $$;
+
 revoke execute on function "api"."get_meeting"(uuid) from public, anon;
+
 grant execute on function "api"."get_meeting"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_meetings"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_meetings"($1, $2) $$;
+create or replace function "api"."list_meetings" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_meetings"($1, $2) $$;
+
 revoke execute on function "api"."list_meetings"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_meetings"(uuid, jsonb) to authenticated, service_role;

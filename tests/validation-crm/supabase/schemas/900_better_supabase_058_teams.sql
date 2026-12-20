@@ -1,40 +1,53 @@
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:ea5064d0cf5682a2cff58f0a859d4b0cad262b7294ce0fe6338ff40ab86a7f7b
+-- @bsb-hash sha256:e6123be771fd7f4753d361ff05ab20c0167ce22465b61eeab85c7c8ba0f213e4
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Teams belong to a tenant. Inbox assignment uses these rows when inbox is installed.
 -- public.teams is the app's table, and it has every column this block needs.
-alter table "public"."teams" enable row level security;
+alter table "public"."teams"
+  enable row level security;
+
 grant select on "public"."teams" to authenticated;
+
 grant all on "public"."teams" to service_role;
+
 create policy bsb_teams_select on "public"."teams"
-  for select to authenticated
+  for select
+  to authenticated
   using ("organization_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))));
 
 -- public.team_members is the app's table, and it has every column this block needs.
 -- public.team_members already has an index on (user_id), so this block adds none.
 -- public.team_members already has an index on (organization_id, user_id), so this block adds none.
-alter table "public"."team_members" enable row level security;
-grant select on "public"."team_members" to authenticated;
-grant all on "public"."team_members" to service_role;
-create policy bsb_team_members_select on "public"."team_members"
-  for select to authenticated
-  using ("organization_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))));
-create index if not exists team_members_tenant_team_idx on "public"."team_members" ("organization_id", "team_id");
+alter table "public"."team_members"
+  enable row level security;
 
+grant select on "public"."team_members" to authenticated;
+
+grant all on "public"."team_members" to service_role;
+
+create policy bsb_team_members_select on "public"."team_members"
+  for select
+  to authenticated
+  using ("organization_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))));
+
+create index if not exists team_members_tenant_team_idx
+  on "public"."team_members" ("organization_id", "team_id");
 
 -- A signed-in caller may only read their own teams; the service role and
 -- direct database sessions (no request role) may read anyone's.
-create or replace function "better_supabase"."team_ids_of"(member uuid)
-returns setof uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."team_ids_of" (
+  member uuid
+)
+  returns setof uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if team_ids_of.member is distinct from (select auth.uid())
     and coalesce((select auth.jwt() ->> 'role'), 'service_role') <> 'service_role' then
@@ -43,17 +56,23 @@ begin
   return query select "team_id" from "public"."team_members" where "user_id" = team_ids_of.member;
 end;
 $$;
+
 revoke execute on function "better_supabase"."team_ids_of"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."team_ids_of"(uuid) to authenticated, service_role;
 
 -- fields: the extra columns (columns your schema files add) to set.
 
-create or replace function "better_supabase"."create_team"(tenant uuid, name text, description text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_team" (
+  tenant      uuid,
+  name        text,
+  description text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_slug text := trim(both '-' from regexp_replace(lower(create_team.name), '[^a-z0-9]+', '-', 'g'));
@@ -90,14 +109,23 @@ begin
   return jsonb_build_object('id', v_id, 'slug', v_slug);
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_team"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."create_team"(uuid, text, text) to authenticated, service_role;
-create or replace function "better_supabase"."update_team"(team uuid, name text, description text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+grant execute
+  on function "better_supabase"."create_team"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."update_team" (
+  team        uuid,
+  name        text,
+  description text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -123,15 +151,21 @@ begin
   return (select jsonb_build_object('id', x."id", 'name', x."name", 'slug', x."slug", 'description', x."description", 'status', x."status") from "public"."teams" x where x."id" = update_team.team);
 end;
 $$;
-revoke execute on function "better_supabase"."update_team"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."update_team"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."archive_team"(team uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."update_team"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."update_team"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."archive_team" (
+  team uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -153,14 +187,19 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_team"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_team"(uuid) to authenticated, service_role;
-create or replace function "better_supabase"."purge_team"(team uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+create or replace function "better_supabase"."purge_team" (
+  team uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -182,17 +221,21 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_team"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_team"(uuid) to authenticated, service_role;
 
 -- purge_team for each of team_ids in one call, all or nothing; returns how many
 -- it purged.
-create or replace function "better_supabase"."purge_teams"(team_ids uuid[])
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_teams" (
+  team_ids uuid[]
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_team uuid;
   v_count integer := 0;
@@ -207,15 +250,20 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_teams"(uuid[]) from public, anon;
+
 grant execute on function "better_supabase"."purge_teams"(uuid[]) to authenticated, service_role;
 
-create or replace function "better_supabase"."create_team_member"(team uuid, member uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_team_member" (
+  team   uuid,
+  member uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -246,15 +294,22 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."create_team_member"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."create_team_member"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_team_member"(team uuid, member uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."create_team_member"(uuid, uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."create_team_member"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_team_member" (
+  team   uuid,
+  member uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -281,19 +336,27 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_team_member"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."delete_team_member"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_team_member"(uuid, uuid)
+  to authenticated, service_role;
+
 -- Teams as a keyset page, by name unless sort says otherwise (ADR 1077).
 -- filters may hold status (a value or a list), search, sort (name,
 -- createdAt), direction, facet, count, limit and after. Without paged it
 -- returns the plain array, at most 200.
-create or replace function "better_supabase"."list_teams"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_teams" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_teams.filters, '{}'::jsonb);
@@ -327,7 +390,21 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "public"."teams" x
       where x."organization_id" = list_teams.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -343,7 +420,21 @@ begin
     select count(*) into v_total from (
       select 1 from "public"."teams" x
       where x."organization_id" = list_teams.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -379,7 +470,21 @@ begin
     from (
       select * from "public"."teams" x
       where x."organization_id" = list_teams.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -410,9 +515,29 @@ begin
     from (
       select * from "public"."teams" x
       where x."organization_id" = list_teams.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -441,7 +566,21 @@ begin
     from (
       select * from "public"."teams" x
       where x."organization_id" = list_teams.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -472,9 +611,29 @@ begin
     from (
       select * from "public"."teams" x
       where x."organization_id" = list_teams.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -503,7 +662,21 @@ begin
     from (
       select * from "public"."teams" x
       where x."organization_id" = list_teams.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -534,9 +707,29 @@ begin
     from (
       select * from "public"."teams" x
       where x."organization_id" = list_teams.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -549,7 +742,21 @@ begin
     select count(*) into v_total from (
       select 1 from "public"."teams" x
       where x."organization_id" = list_teams.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -559,17 +766,21 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_teams"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."list_teams"(uuid, jsonb) to authenticated, service_role;
 
 -- One team the caller may read, or null.
-create or replace function "better_supabase"."get_team"(team uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_team" (
+  team uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -599,42 +810,68 @@ begin
   return v_row;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_team"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_team"(uuid) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "public"."teams" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "public"."teams"
+  as restrictive
+  for select
+  to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))))
   );
-create policy bsb_tenant_scope_insert on "public"."teams" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "public"."teams"
+  as restrictive
+  for insert
+  to public
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "public"."teams" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "public"."teams"
+  as restrictive
+  for update
+  to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "public"."teams" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "public"."teams"
+  as restrictive
+  for delete
+  to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "public"."team_members" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "public"."team_members"
+  as restrictive
+  for select
+  to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))))
   );
-create policy bsb_tenant_scope_insert on "public"."team_members" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "public"."team_members"
+  as restrictive
+  for insert
+  to public
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "public"."team_members" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "public"."team_members"
+  as restrictive
+  for update
+  to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "public"."team_members" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "public"."team_members"
+  as restrictive
+  for delete
+  to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
+
 -- public.teams keeps updated_at current with its own trigger teams_set_updated_at.

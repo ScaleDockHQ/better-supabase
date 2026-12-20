@@ -353,7 +353,19 @@ export function vercelScheduler(
     }
 
     try {
-      const body = await client.getPayload({ name: encodedName, namespace });
+      const raw = await client.getPayload({ name: encodedName, namespace });
+      let body: unknown = raw;
+
+      // `@vercel/schedules` returns a `SchedulePayload` wrapper (`{ json(), text(), bytes() }`)
+      // rather than the parsed JSON directly.
+      if (isRecord(raw) && typeof raw["json"] === "function") {
+        try {
+          // SAFETY: `typeof raw["json"] === "function"` is checked above.
+          body = (raw["json"] as () => unknown)();
+        } catch {
+          return undefined;
+        }
+      }
 
       if (!isRecord(body)) {
         return undefined;
@@ -365,7 +377,9 @@ export function vercelScheduler(
         ...(typeof body["probe"] === "string" ? { probe: body["probe"] } : {}),
       };
     } catch (cause) {
-      if (codeOf(cause) === "not_found") {
+      const code = codeOf(cause);
+
+      if (code === "not_found" || code === "payload_not_found") {
         return undefined;
       }
 

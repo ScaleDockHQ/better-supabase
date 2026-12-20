@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:85efdf73a38c263032e6c1069c59a218a98307fe715b77a2cf446cead4a0e041
+-- @bsb-hash sha256:cb407073737730aeb6ec4ee23d4212d27f31df2942207c4c2acce0f61222b66b
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -462,8 +462,36 @@ begin
       select (case v_facet when 'entity' then (d."entity")::text when 'type' then (d."type"::text)::text end) as v
       from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -481,8 +509,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -524,8 +580,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -562,12 +646,48 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -600,8 +720,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -638,12 +786,47 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by d."entity" desc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -676,8 +859,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -714,12 +925,46 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (lower(d."label") <= (v_after ->> 0)::text and ((lower(d."label") < (v_after ->> 0)::text) or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(d."label") <= (v_after ->> 0)::text
+          and (
+            (lower(d."label") < (v_after ->> 0)::text)
+            or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(d."label") desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -752,8 +997,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -790,12 +1063,46 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."type"::text <= (v_after ->> 0)::text and ((d."type"::text < (v_after ->> 0)::text) or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          d."type"::text <= (v_after ->> 0)::text
+          and (
+            (d."type"::text < (v_after ->> 0)::text)
+            or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by d."type"::text desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -828,8 +1135,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -866,12 +1201,48 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -884,8 +1255,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -1305,7 +1704,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:4819f83b0bfbc8bc7f659e9d7b53cfe6d01ce20bb737427f5227b9a26904b385
+-- @bsb-hash sha256:d1505e286bdd41f2b0544916d8adab9c9e7dc3d48bf6d342f895b91709187722
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1430,9 +1829,23 @@ begin
   do update set "label" = excluded."label", "sensitive" = excluded."sensitive"
   returning "id", xmax = 0 into v_id, v_inserted;
   if v_inserted then
-    perform "better_supabase".emit_event('field_definition.created', jsonb_build_object('organizationId', upsert_field_definition.tenant, 'id', v_id, 'entity', upsert_field_definition.entity), 'custom-fields/' || coalesce(v_id::text, upsert_field_definition.key), (upsert_field_definition.tenant)::text, null, 'better-supabase/custom-fields');
+    perform "better_supabase".emit_event(
+    'field_definition.created',
+    jsonb_build_object('organizationId', upsert_field_definition.tenant, 'id', v_id, 'entity', upsert_field_definition.entity),
+    'custom-fields/' || coalesce(v_id::text, upsert_field_definition.key),
+    (upsert_field_definition.tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
   else
-    perform "better_supabase".emit_event('field_definition.updated', jsonb_build_object('organizationId', upsert_field_definition.tenant, 'id', v_id, 'entity', upsert_field_definition.entity), 'custom-fields/' || coalesce(v_id::text, upsert_field_definition.key), (upsert_field_definition.tenant)::text, null, 'better-supabase/custom-fields');
+    perform "better_supabase".emit_event(
+    'field_definition.updated',
+    jsonb_build_object('organizationId', upsert_field_definition.tenant, 'id', v_id, 'entity', upsert_field_definition.entity),
+    'custom-fields/' || coalesce(v_id::text, upsert_field_definition.key),
+    (upsert_field_definition.tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
   end if;
   return jsonb_build_object('id', v_id);
 end;
@@ -1502,7 +1915,14 @@ begin
   on conflict ("tenant_id", "subject_type", "subject_id", "definition_id", (coalesce(legal_entity_id, '00000000-0000-0000-0000-000000000000'::uuid)))
   do update set "value_text" = excluded."value_text"
   returning "id" into v_id;
-  perform "better_supabase".emit_event('field_value.set', jsonb_build_object('organizationId', set_field_value.tenant, 'id', v_id, 'subjectType', set_field_value.subject_type, 'subjectId', set_field_value.subject_id), 'field-values/' || v_id::text, (set_field_value.tenant)::text, null, 'better-supabase/custom-fields');
+  perform "better_supabase".emit_event(
+    'field_value.set',
+    jsonb_build_object('organizationId', set_field_value.tenant, 'id', v_id, 'subjectType', set_field_value.subject_type, 'subjectId', set_field_value.subject_id),
+    'field-values/' || v_id::text,
+    (set_field_value.tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
   return jsonb_build_object('id', v_id);
 end;
 $$;
@@ -1545,7 +1965,14 @@ begin
   end if;
   update "better_supabase"."field_values" set "value_text" = case when exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and d."encrypted") then "better_supabase"."field_encrypt"('tenant:' || v_tenant::text, update_field_value.value) else update_field_value.value end
   where "id" = update_field_value.value_id;
-  perform "better_supabase".emit_event('field_value.set', jsonb_build_object('organizationId', v_tenant, 'id', update_field_value.value_id, 'subjectType', v_type, 'subjectId', v_subject), 'field-values/' || update_field_value.value_id::text, (v_tenant)::text, null, 'better-supabase/custom-fields');
+  perform "better_supabase".emit_event(
+    'field_value.set',
+    jsonb_build_object('organizationId', v_tenant, 'id', update_field_value.value_id, 'subjectType', v_type, 'subjectId', v_subject),
+    'field-values/' || update_field_value.value_id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
   return jsonb_build_object('id', update_field_value.value_id);
 end;
 $$;
@@ -1580,7 +2007,14 @@ begin
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   delete from "better_supabase"."field_values" where "id" = delete_field_value.value_id;
-  perform "better_supabase".emit_event('field_value.deleted', jsonb_build_object('organizationId', v_tenant, 'id', delete_field_value.value_id, 'subjectType', v_type, 'subjectId', v_subject), 'field-values/' || delete_field_value.value_id::text, (v_tenant)::text, null, 'better-supabase/custom-fields');
+  perform "better_supabase".emit_event(
+    'field_value.deleted',
+    jsonb_build_object('organizationId', v_tenant, 'id', delete_field_value.value_id, 'subjectType', v_type, 'subjectId', v_subject),
+    'field-values/' || delete_field_value.value_id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
   return true;
 end;
 $$;
@@ -1616,7 +2050,14 @@ begin
   end if;
   update "better_supabase"."field_definitions" set "archived_at" = now() where "id" = archive_field_definition.definition
   returning "archived_at" into v_archived;
-  perform "better_supabase".emit_event('field_definition.archived', jsonb_build_object('organizationId', v_tenant, 'id', archive_field_definition.definition), 'custom-fields/' || archive_field_definition.definition::text, (v_tenant)::text, null, 'better-supabase/custom-fields');
+  perform "better_supabase".emit_event(
+    'field_definition.archived',
+    jsonb_build_object('organizationId', v_tenant, 'id', archive_field_definition.definition),
+    'custom-fields/' || archive_field_definition.definition::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
   return jsonb_build_object('id', archive_field_definition.definition, 'archivedAt', v_archived);
 end;
 $$;
@@ -1652,7 +2093,14 @@ begin
   end if;
   update "better_supabase"."field_definitions" set "archived_at" = null where "id" = restore_field_definition.definition
   returning "archived_at" into v_archived;
-  perform "better_supabase".emit_event('field_definition.restored', jsonb_build_object('organizationId', v_tenant, 'id', restore_field_definition.definition), 'custom-fields/' || restore_field_definition.definition::text, (v_tenant)::text, null, 'better-supabase/custom-fields');
+  perform "better_supabase".emit_event(
+    'field_definition.restored',
+    jsonb_build_object('organizationId', v_tenant, 'id', restore_field_definition.definition),
+    'custom-fields/' || restore_field_definition.definition::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
   return jsonb_build_object('id', restore_field_definition.definition, 'archivedAt', v_archived);
 end;
 $$;
@@ -1685,7 +2133,14 @@ begin
     raise exception 'not allowed to purge custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   delete from "better_supabase"."field_definitions" where "id" = purge_field_definition.definition;
-  perform "better_supabase".emit_event('field_definition.purged', jsonb_build_object('organizationId', v_tenant, 'id', purge_field_definition.definition), 'custom-fields/' || purge_field_definition.definition::text, (v_tenant)::text, null, 'better-supabase/custom-fields');
+  perform "better_supabase".emit_event(
+    'field_definition.purged',
+    jsonb_build_object('organizationId', v_tenant, 'id', purge_field_definition.definition),
+    'custom-fields/' || purge_field_definition.definition::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
   return true;
 end;
 $$;
@@ -1773,8 +2228,36 @@ begin
       select (case v_facet when 'entity' then (d."entity")::text when 'type' then (d."type"::text)::text end) as v
       from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -1792,8 +2275,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -1835,8 +2346,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -1873,12 +2412,48 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -1911,8 +2486,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -1949,12 +2552,47 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by d."entity" desc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -1987,8 +2625,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -2025,12 +2691,46 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (lower(d."label") <= (v_after ->> 0)::text and ((lower(d."label") < (v_after ->> 0)::text) or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(d."label") <= (v_after ->> 0)::text
+          and (
+            (lower(d."label") < (v_after ->> 0)::text)
+            or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(d."label") desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -2063,8 +2763,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -2101,12 +2829,46 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."type"::text <= (v_after ->> 0)::text and ((d."type"::text < (v_after ->> 0)::text) or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          d."type"::text <= (v_after ->> 0)::text
+          and (
+            (d."type"::text < (v_after ->> 0)::text)
+            or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by d."type"::text desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -2139,8 +2901,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -2177,12 +2967,48 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -2195,8 +3021,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -2292,7 +3146,14 @@ begin
   end if;
   update "better_supabase"."field_definitions" set "scope_type" = scope_field_definition.scope_type, "scope_id" = scope_field_definition.scope_id
   where "id" = scope_field_definition.definition;
-  perform "better_supabase".emit_event('field_definition.updated', jsonb_build_object('organizationId', v_tenant, 'id', scope_field_definition.definition, 'entity', v_entity), 'custom-fields/' || scope_field_definition.definition::text, (v_tenant)::text, null, 'better-supabase/custom-fields');
+  perform "better_supabase".emit_event(
+    'field_definition.updated',
+    jsonb_build_object('organizationId', v_tenant, 'id', scope_field_definition.definition, 'entity', v_entity),
+    'custom-fields/' || scope_field_definition.definition::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
   return jsonb_build_object('id', scope_field_definition.definition);
 end;
 $$;
@@ -2588,7 +3449,14 @@ begin
         values (install_field_pack.tenant, v_entity, v_field_key, v_label, v_type, v_required, v_sensitive, v_permission, v_key, v_version, v_rank)
         returning "id" into v_id;
         v_created := v_created + 1;
-        perform "better_supabase".emit_event('field_definition.created', jsonb_build_object('organizationId', install_field_pack.tenant, 'id', v_id, 'entity', v_entity), 'custom-fields/' || v_id::text, (install_field_pack.tenant)::text, null, 'better-supabase/custom-fields');
+        perform "better_supabase".emit_event(
+    'field_definition.created',
+    jsonb_build_object('organizationId', install_field_pack.tenant, 'id', v_id, 'entity', v_entity),
+    'custom-fields/' || v_id::text,
+    (install_field_pack.tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
       elsif v_row.pack is distinct from v_key then
         raise exception 'the field already exists and doesn''t belong to this pack' using errcode = '23505', hint = 'CUSTOM_FIELD_PACK_CONFLICT';
       elsif v_row.label = v_label and v_row.type = v_type and v_row.required = v_required and v_row.sensitive = v_sensitive
@@ -2599,7 +3467,14 @@ begin
           "permission" = v_permission, "pack_version" = v_version
         where "id" = v_row.id;
         v_updated := v_updated + 1;
-        perform "better_supabase".emit_event('field_definition.updated', jsonb_build_object('organizationId', install_field_pack.tenant, 'id', v_row.id, 'entity', v_entity), 'custom-fields/' || v_row.id::text, (install_field_pack.tenant)::text, null, 'better-supabase/custom-fields');
+        perform "better_supabase".emit_event(
+    'field_definition.updated',
+    jsonb_build_object('organizationId', install_field_pack.tenant, 'id', v_row.id, 'entity', v_entity),
+    'custom-fields/' || v_row.id::text,
+    (install_field_pack.tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
       end if;
     end loop;
   end loop;
@@ -2687,7 +3562,14 @@ begin
     values (v_tenant, v_definition, v_type, v_subject, case when exists (select 1 from "better_supabase"."field_definitions" d where d."id" = v_definition and d."encrypted") then "better_supabase"."field_encrypt"('tenant:' || v_tenant::text, v_value) else v_value end, v_entity)
     returning "id" into v_row;
   end if;
-  perform "better_supabase".emit_event('field_value.set', jsonb_build_object('organizationId', v_tenant, 'id', v_row, 'subjectType', v_type, 'subjectId', v_subject), 'field-values/' || v_row::text, (v_tenant)::text, null, 'better-supabase/custom-fields');
+  perform "better_supabase".emit_event(
+    'field_value.set',
+    jsonb_build_object('organizationId', v_tenant, 'id', v_row, 'subjectType', v_type, 'subjectId', v_subject),
+    'field-values/' || v_row::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/custom-fields'
+  );
   return jsonb_build_object('subjectId', v_row::text, 'subjectType', 'field_value');
 end;
 $$;
@@ -2748,7 +3630,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:b4a427663187ab8a6bb1e6e8cdd98f58523b9ca779e93d56bfc3ee603a5c2c27
+-- @bsb-hash sha256:80a76ef7fb2ede0b905d58ccb232875c1e5b39d8d7a99a0b8996a227373a3891
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3214,8 +4096,36 @@ begin
       select (case v_facet when 'entity' then (d."entity")::text when 'type' then (d."type"::text)::text end) as v
       from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -3233,8 +4143,36 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -3276,8 +4214,36 @@ begin
     from (
       select * from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -3314,12 +4280,48 @@ begin
     from (
       select * from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -3352,8 +4354,36 @@ begin
     from (
       select * from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -3390,12 +4420,47 @@ begin
     from (
       select * from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by d."entity" desc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -3428,8 +4493,36 @@ begin
     from (
       select * from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -3466,12 +4559,46 @@ begin
     from (
       select * from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (lower(d."label") <= (v_after ->> 0)::text and ((lower(d."label") < (v_after ->> 0)::text) or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(d."label") <= (v_after ->> 0)::text
+          and (
+            (lower(d."label") < (v_after ->> 0)::text)
+            or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(d."label") desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -3504,8 +4631,36 @@ begin
     from (
       select * from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -3542,12 +4697,46 @@ begin
     from (
       select * from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."type"::text <= (v_after ->> 0)::text and ((d."type"::text < (v_after ->> 0)::text) or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          d."type"::text <= (v_after ->> 0)::text
+          and (
+            (d."type"::text < (v_after ->> 0)::text)
+            or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by d."type"::text desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -3580,8 +4769,36 @@ begin
     from (
       select * from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -3618,12 +4835,48 @@ begin
     from (
       select * from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -3636,8 +4889,36 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -4057,7 +5338,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:ee048266e7cb1f611f14e5105e9920c7d58da6d98e3a7b3b34ff624004a550bb
+-- @bsb-hash sha256:529403fda934c13d44aacebf4b20beee3c9dc328d6aa15eb7ff87571df83fb58
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4518,8 +5799,36 @@ begin
       select (case v_facet when 'entity' then (d."entity")::text when 'type' then (d."type"::text)::text end) as v
       from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -4537,8 +5846,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -4580,8 +5917,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -4618,12 +5983,48 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -4656,8 +6057,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -4694,12 +6123,47 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by d."entity" desc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -4732,8 +6196,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -4770,12 +6262,46 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (lower(d."label") <= (v_after ->> 0)::text and ((lower(d."label") < (v_after ->> 0)::text) or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(d."label") <= (v_after ->> 0)::text
+          and (
+            (lower(d."label") < (v_after ->> 0)::text)
+            or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(d."label") desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -4808,8 +6334,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -4846,12 +6400,46 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."type"::text <= (v_after ->> 0)::text and ((d."type"::text < (v_after ->> 0)::text) or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          d."type"::text <= (v_after ->> 0)::text
+          and (
+            (d."type"::text < (v_after ->> 0)::text)
+            or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by d."type"::text desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -4884,8 +6472,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -4922,12 +6538,48 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -4940,8 +6592,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -5555,7 +7235,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:68461c436f47273aedd1f519a572df1b4aa0b1982b9cfe58614ca524ead0fb2b
+-- @bsb-hash sha256:6ffe4430aeeafba04a092859c771a24b3caa10d8dfdbf4cf46a35ba35c77f5a6
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6010,8 +7690,36 @@ begin
       select (case v_facet when 'entity' then (d."entity")::text when 'type' then (d."type"::text)::text end) as v
       from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -6029,8 +7737,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -6072,8 +7808,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -6110,12 +7874,48 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -6148,8 +7948,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -6186,12 +8014,47 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by d."entity" desc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -6224,8 +8087,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -6262,12 +8153,46 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (lower(d."label") <= (v_after ->> 0)::text and ((lower(d."label") < (v_after ->> 0)::text) or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(d."label") <= (v_after ->> 0)::text
+          and (
+            (lower(d."label") < (v_after ->> 0)::text)
+            or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(d."label") desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -6300,8 +8225,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -6338,12 +8291,46 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."type"::text <= (v_after ->> 0)::text and ((d."type"::text < (v_after ->> 0)::text) or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          d."type"::text <= (v_after ->> 0)::text
+          and (
+            (d."type"::text < (v_after ->> 0)::text)
+            or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by d."type"::text desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -6376,8 +8363,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -6414,12 +8429,48 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -6432,8 +8483,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."field_definitions" d
       where d."tenant_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -6853,7 +8932,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:34ce4601a15d41f129d4cc607e25edf729d437f76dd0588c2e4d526cbdf43433
+-- @bsb-hash sha256:8c43618b2dd65c300c83cbb765f300478974fc966836d198c8f74507331683cd
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7314,8 +9393,36 @@ begin
       select (case v_facet when 'entity' then (d."entity")::text when 'type' then (d."type"::text)::text end) as v
       from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -7333,8 +9440,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -7376,8 +9511,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -7414,12 +9577,48 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -7452,8 +9651,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -7490,12 +9717,47 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by d."entity" desc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -7528,8 +9790,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -7566,12 +9856,46 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (lower(d."label") <= (v_after ->> 0)::text and ((lower(d."label") < (v_after ->> 0)::text) or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(d."label") <= (v_after ->> 0)::text
+          and (
+            (lower(d."label") < (v_after ->> 0)::text)
+            or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(d."label") desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -7604,8 +9928,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -7642,12 +9994,46 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."type"::text <= (v_after ->> 0)::text and ((d."type"::text < (v_after ->> 0)::text) or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          d."type"::text <= (v_after ->> 0)::text
+          and (
+            (d."type"::text < (v_after ->> 0)::text)
+            or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by d."type"::text desc, d."id" asc
       limit v_limit + 1
     ) d
@@ -7680,8 +10066,36 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
@@ -7718,12 +10132,48 @@ begin
     from (
       select * from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
-        and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text) or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid))))
+        and (v_after is null or (
+          d."entity" <= (v_after ->> 0)::text
+          and (
+            (d."entity" < (v_after ->> 0)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" > (v_after ->> 1)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" > (v_after ->> 2)::text)
+            or (d."entity" = (v_after ->> 0)::text and d."rank" collate "C" = (v_after ->> 1)::text and d."key" = (v_after ->> 2)::text and d."id" > (v_after ->> 3)::uuid)
+          )
+        ))
       order by d."entity" desc, d."rank" collate "C" asc, d."key" asc, d."id" asc
       limit v_limit + 1
     ) d
@@ -7736,8 +10186,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."field_definitions" d
       where d."org_id" = page_field_definitions.tenant
-        and (not (v_filters -> 'entity' is not null and jsonb_typeof(v_filters -> 'entity') <> 'null' and not (jsonb_typeof(v_filters -> 'entity') = 'array' and jsonb_array_length(v_filters -> 'entity') = 0)) or (d."entity")::text = any((case when jsonb_typeof(v_filters -> 'entity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'entity')) else array[v_filters ->> 'entity'] end)::text[]))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or d."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'entity' is not null
+        and jsonb_typeof(v_filters -> 'entity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'entity') = 'array'
+          and jsonb_array_length(v_filters -> 'entity') = 0
+        )
+      )
+      or (d."entity")::text = any((case
+        when jsonb_typeof(v_filters -> 'entity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'entity'))
+        else array[v_filters ->> 'entity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or d."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'sensitive') = 'array' then v_filters #>> '{sensitive,0}' else v_filters ->> 'sensitive' end, '') = 'true', false) or d."sensitive")
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or d."archived_at" is null)
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)

@@ -1,158 +1,242 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:a17a6750c0c3cb633694562393dfe053215c8df1aeac653c4601453a73786f9c
+-- @bsb-hash sha256:d2b7536883cd11280344a1a7ceb691c825d457348ae607bc3ed315530afc465a
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."import_runs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "source" text not null,
-  "status" text not null default 'pending',
-  "mapping" jsonb not null default '{}'::jsonb,
-  "counts" jsonb not null default '{}'::jsonb,
-  "errors" jsonb not null default '[]'::jsonb,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "source"     text        not null,
+  "status"     text        not null default 'pending',
+  "mapping"    jsonb       not null default '{}'::jsonb,
+  "counts"     jsonb       not null default '{}'::jsonb,
+  "errors"     jsonb       not null default '[]'::jsonb,
   "created_by" uuid,
   "created_at" timestamptz not null default now()
 );
-alter table "better_supabase"."import_runs" add column "dry_run" boolean not null default false;
-alter table "better_supabase"."import_runs" add column "diff" jsonb not null default '[]'::jsonb;
-alter table "better_supabase"."import_runs" add column "full" boolean not null default false;
-alter table "better_supabase"."import_runs" add column "input_checksum" text;
-alter table "better_supabase"."import_runs" add column "correlation_id" text;
-alter table "better_supabase"."import_runs" add column "mapper_version" text;
-alter table "better_supabase"."import_runs" add column "scope_aliases" jsonb not null default '[]'::jsonb;
-alter table "better_supabase"."import_runs" add column "started_at" timestamptz;
-alter table "better_supabase"."import_runs" add column "finished_at" timestamptz;
-alter table "better_supabase"."import_runs" add column "plan" jsonb;
-alter table "better_supabase"."import_runs" add column "outcome" text;
-alter table "better_supabase"."import_runs" add column "lease_expires_at" timestamptz;
-alter table "better_supabase"."import_runs" add column "heartbeat_at" timestamptz;
-alter table "better_supabase"."import_runs" add column "staging_closed_at" timestamptz;
-alter table "better_supabase"."import_runs" add constraint "bsb_import_runs_status"
+
+alter table "better_supabase"."import_runs"
+  add column "dry_run" boolean not null default false;
+
+alter table "better_supabase"."import_runs"
+  add column "diff" jsonb not null default '[]'::jsonb;
+
+alter table "better_supabase"."import_runs"
+  add column "full" boolean not null default false;
+
+alter table "better_supabase"."import_runs"
+  add column "input_checksum" text;
+
+alter table "better_supabase"."import_runs"
+  add column "correlation_id" text;
+
+alter table "better_supabase"."import_runs"
+  add column "mapper_version" text;
+
+alter table "better_supabase"."import_runs"
+  add column "scope_aliases" jsonb not null default '[]'::jsonb;
+
+alter table "better_supabase"."import_runs"
+  add column "started_at" timestamptz;
+
+alter table "better_supabase"."import_runs"
+  add column "finished_at" timestamptz;
+
+alter table "better_supabase"."import_runs"
+  add column "plan" jsonb;
+
+alter table "better_supabase"."import_runs"
+  add column "outcome" text;
+
+alter table "better_supabase"."import_runs"
+  add column "lease_expires_at" timestamptz;
+
+alter table "better_supabase"."import_runs"
+  add column "heartbeat_at" timestamptz;
+
+alter table "better_supabase"."import_runs"
+  add column "staging_closed_at" timestamptz;
+
+alter table "better_supabase"."import_runs"
+  add constraint "bsb_import_runs_status"
   check ("status" in ('pending', 'running', 'completed', 'failed', 'canceled'));
-alter table "better_supabase"."import_runs" enable row level security;
+
+alter table "better_supabase"."import_runs"
+  enable row level security;
+
 revoke all on "better_supabase"."import_runs" from public, anon, authenticated;
+
 grant select on "better_supabase"."import_runs" to authenticated;
+
 grant all on "better_supabase"."import_runs" to service_role;
+
 create index "import_runs_tenant_idx" on "better_supabase"."import_runs" ("tenant_id");
+
 -- One pending or running run per organization and source.
-create unique index "import_runs_active_idx" on "better_supabase"."import_runs" ("tenant_id", "source") where "status" in ('pending', 'running');
+create unique index "import_runs_active_idx"
+  on "better_supabase"."import_runs" ("tenant_id", "source")
+  where "status" in ('pending', 'running');
 
 create table "better_supabase"."import_records" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "source" text not null,
-  "scope" text not null default '',
-  "entity" text not null,
-  "external_key" text not null,
-  "role" text not null default 'primary',
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "content_hash" text not null,
-  "first_run_id" uuid not null,
-  "last_run_id" uuid not null,
+  "id"                          uuid        primary key default gen_random_uuid(),
+  "tenant_id"                   uuid        not null,
+  "source"                      text        not null,
+  "scope"                       text        not null default '',
+  "entity"                      text        not null,
+  "external_key"                text        not null,
+  "role"                        text        not null default 'primary',
+  "subject_type"                text        not null,
+  "subject_id"                  text        not null,
+  "content_hash"                text        not null,
+  "first_run_id"                uuid        not null,
+  "last_run_id"                 uuid        not null,
   "subject_imported_updated_at" timestamptz,
-  "source_updated_at" timestamptz,
-  "owned_hash" text,
-  "went_missing_at" timestamptz,
-  constraint "import_records_key" unique ("tenant_id", "source", "scope", "entity", "external_key", "role")
+  "source_updated_at"           timestamptz,
+  "owned_hash"                  text,
+  "went_missing_at"             timestamptz,
+  constraint "import_records_key" unique
+    ("tenant_id", "source", "scope", "entity", "external_key", "role")
 );
-create index "import_records_subject_idx" on "better_supabase"."import_records" ("tenant_id", "subject_type", "subject_id");
-create index "import_records_export_hashes_idx" on "better_supabase"."import_records" ("tenant_id", "source", "role", "entity", "scope", "external_key");
-alter table "better_supabase"."import_records" enable row level security;
+
+create index "import_records_subject_idx"
+  on "better_supabase"."import_records" ("tenant_id", "subject_type", "subject_id");
+
+create index "import_records_export_hashes_idx"
+  on "better_supabase"."import_records"
+  ("tenant_id", "source", "role", "entity", "scope", "external_key");
+
+alter table "better_supabase"."import_records"
+  enable row level security;
+
 revoke all on "better_supabase"."import_records" from public, anon, authenticated;
+
 grant select on "better_supabase"."import_records" to authenticated;
+
 grant all on "better_supabase"."import_records" to service_role;
+
 create table "better_supabase".import_refs (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null,
-  "key" text not null,
-  "payload" jsonb not null default '{}'::jsonb,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "kind"       text        not null,
+  "key"        text        not null,
+  "payload"    jsonb       not null default '{}'::jsonb,
   "created_at" timestamptz not null default now(),
   constraint import_refs_key unique ("tenant_id", "kind", "key")
 );
-alter table "better_supabase".import_refs enable row level security;
+
+alter table "better_supabase".import_refs
+  enable row level security;
+
 revoke all on "better_supabase".import_refs from public, anon, authenticated;
+
 grant all on "better_supabase".import_refs to service_role;
 
 create table "better_supabase"."import_chunks" (
-  "run_id" uuid not null references "better_supabase"."import_runs" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "entity" text not null,
-  "chunk" integer not null,
-  "items" jsonb,
-  "status" text not null default 'pending',
-  "result" jsonb,
+  "run_id"     uuid        not null references "better_supabase"."import_runs" ("id")
+    on delete cascade,
+  "tenant_id"  uuid        not null,
+  "entity"     text        not null,
+  "chunk"      integer     not null,
+  "items"      jsonb,
+  "status"     text        not null default 'pending',
+  "result"     jsonb,
   "claimed_at" timestamptz,
-  "done_at" timestamptz,
+  "done_at"    timestamptz,
   "created_at" timestamptz not null default now(),
   primary key ("run_id", "entity", "chunk")
 );
--- A done chunk keeps its result and drops its items (ADR 1223).
-alter table "better_supabase"."import_chunks" alter column "items" drop not null;
-alter table "better_supabase"."import_chunks" add constraint "bsb_import_chunks_status"
-  check ("status" in ('pending', 'claimed', 'done', 'failed'));
-alter table "better_supabase"."import_chunks" enable row level security;
-revoke all on "better_supabase"."import_chunks" from public, anon, authenticated;
-grant all on "better_supabase"."import_chunks" to service_role;
-create index "import_chunks_tenant_idx" on "better_supabase"."import_chunks" ("tenant_id");
-create index "import_chunks_open_idx" on "better_supabase"."import_chunks" ("run_id", "entity") where "status" <> 'done';
 
+-- A done chunk keeps its result and drops its items (ADR 1223).
+alter table "better_supabase"."import_chunks"
+  alter column "items" drop not null;
+
+alter table "better_supabase"."import_chunks"
+  add constraint "bsb_import_chunks_status"
+  check ("status" in ('pending', 'claimed', 'done', 'failed'));
+
+alter table "better_supabase"."import_chunks"
+  enable row level security;
+
+revoke all on "better_supabase"."import_chunks" from public, anon, authenticated;
+
+grant all on "better_supabase"."import_chunks" to service_role;
+
+create index "import_chunks_tenant_idx" on "better_supabase"."import_chunks" ("tenant_id");
+
+create index "import_chunks_open_idx" on "better_supabase"."import_chunks" ("run_id", "entity")
+  where "status" <> 'done';
 
 create table "better_supabase".import_run_issues (
-  "id" uuid primary key default gen_random_uuid(),
-  "run_id" uuid not null,
-  "tenant_id" uuid not null,
-  "source" text not null,
-  "entity" text not null,
-  "key" text not null,
-  "kind" text not null,
-  "code" text not null,
-  "message" text not null,
-  "created_at" timestamptz not null default now(),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "run_id"      uuid        not null,
+  "tenant_id"   uuid        not null,
+  "source"      text        not null,
+  "entity"      text        not null,
+  "key"         text        not null,
+  "kind"        text        not null,
+  "code"        text        not null,
+  "message"     text        not null,
+  "created_at"  timestamptz not null default now(),
   "resolved_at" timestamptz,
   constraint bsb_import_run_issues_kind check ("kind" in ('conflict', 'error', 'warning'))
 );
+
 create index import_run_issues_tenant_idx
   on "better_supabase".import_run_issues ("tenant_id");
+
 create index import_run_issues_open_idx
   on "better_supabase".import_run_issues ("tenant_id", "source", "entity", "key")
   where "resolved_at" is null;
+
 create index import_run_issues_run_idx
   on "better_supabase".import_run_issues ("run_id", "entity", "created_at", "id");
+
 create index import_run_issues_page_idx
   on "better_supabase".import_run_issues ("run_id", "created_at", "id");
-alter table "better_supabase".import_run_issues enable row level security;
+
+alter table "better_supabase".import_run_issues
+  enable row level security;
+
 revoke all on "better_supabase".import_run_issues from public, anon, authenticated;
+
 grant all on "better_supabase".import_run_issues to service_role;
 
 create table "better_supabase"."import_dry_run_keys" (
-  "run_id" uuid not null,
-  "tenant_id" uuid not null,
-  "entity" text not null,
-  "scope" text not null default '',
-  "external_key" text not null,
-  "action" text not null,
+  "run_id"       uuid        not null,
+  "tenant_id"    uuid        not null,
+  "entity"       text        not null,
+  "scope"        text        not null default '',
+  "external_key" text        not null,
+  "action"       text        not null,
   "subject_type" text,
-  "subject_id" text,
-  "created_at" timestamptz not null default now(),
+  "subject_id"   text,
+  "created_at"   timestamptz not null default now(),
   primary key ("run_id", "entity", "scope", "external_key"),
-  constraint bsb_import_dry_run_keys_action check ("action" in ('create', 'update', 'unchanged', 'conflict', 'error'))
+  constraint bsb_import_dry_run_keys_action
+    check ("action" in ('create', 'update', 'unchanged', 'conflict', 'error'))
 );
+
 create index import_dry_run_keys_tenant_idx on "better_supabase"."import_dry_run_keys" ("tenant_id");
-alter table "better_supabase"."import_dry_run_keys" enable row level security;
+
+alter table "better_supabase"."import_dry_run_keys"
+  enable row level security;
+
 revoke all on "better_supabase"."import_dry_run_keys" from public, anon, authenticated;
+
 grant all on "better_supabase"."import_dry_run_keys" to service_role;
 
-create or replace function "better_supabase"."start_import_run"(tenant uuid, source text, options jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_import_run" (
+  tenant  uuid,
+  source  text,
+  options jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -193,27 +277,43 @@ begin
   return jsonb_build_object('id', v_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."start_import_run"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."start_import_run"(uuid, text, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."start_import_run"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- The first release's entry point: a run without options.
-create or replace function "better_supabase"."start_import"(tenant uuid, source text, mapping jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_import" (
+  tenant  uuid,
+  source  text,
+  mapping jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$
   select "better_supabase"."start_import_run"(start_import.tenant, start_import.source, jsonb_build_object('mapping', coalesce(start_import.mapping, '{}'::jsonb)));
 $$;
+
 revoke execute on function "better_supabase"."start_import"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."start_import"(uuid, text, jsonb) to authenticated, service_role;
-create or replace function "better_supabase"."get_import_run"(id uuid, include_details boolean default true)
-returns jsonb
-language plpgsql
-security definer
-stable
-set search_path = ''
-as $$
+
+grant execute
+  on function "better_supabase"."start_import"(uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_import_run" (
+  id              uuid,
+  include_details boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  stable
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_run "better_supabase"."import_runs";
@@ -270,19 +370,26 @@ begin
   ));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_import_run"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."get_import_run"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_import_run"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Newest first. filters is { source, status (each a value or a list), sort,
 -- direction, facet, count, limit, after, paged, total, totalCap }
 -- (ADR 0749).
-create or replace function "better_supabase"."list_import_runs"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_import_runs" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  stable
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_import_runs.filters, '{}'::jsonb);
@@ -314,8 +421,36 @@ begin
       select (case v_facet when 'source' then (r."source")::text when 'status' then (r."status")::text end) as v
       from "better_supabase"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (r."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or r."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -330,8 +465,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (r."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or r."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -373,9 +536,43 @@ begin
     from (
       select * from "better_supabase"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (r."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or r."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          r."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (r."created_at" > (v_after ->> 0)::timestamptz)
+            or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by r."created_at" asc, r."id" desc
       limit v_limit + 1
     ) r
@@ -411,8 +608,36 @@ begin
     from (
       select * from "better_supabase"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (r."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or r."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
       limit v_limit + 1
@@ -449,9 +674,43 @@ begin
     from (
       select * from "better_supabase"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (r."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or r."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (v_after is null or (
+          r."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (r."created_at" > (v_after ->> 0)::timestamptz)
+            or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by r."created_at" asc, r."id" desc
       limit v_limit + 1
     ) r
@@ -487,8 +746,36 @@ begin
     from (
       select * from "better_supabase"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (r."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or r."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
       limit v_limit + 1
@@ -502,8 +789,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (r."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or r."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -512,15 +827,21 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."list_import_runs"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_import_runs"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."cancel_import_run"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."list_import_runs"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_import_runs"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."cancel_import_run" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_run "better_supabase"."import_runs";
@@ -553,17 +874,21 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_import_run"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."cancel_import_run"(uuid) to authenticated, service_role;
 
 -- The run moves from pending to running before the first batch, so a run
 -- that dies mid-way is visible as running rather than pending.
-create or replace function "better_supabase"."mark_import_running"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_import_running" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   update "better_supabase"."import_runs" set "status" = 'running', "started_at" = now()
@@ -574,17 +899,26 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."mark_import_running"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."mark_import_running"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."mark_import_running"(uuid) to service_role;
 
 -- Closes a run whose rows the caller wrote itself (`defineImport` without a
 -- target); `finish_import_run` closes a run that used `import_upsert_batch`.
-create or replace function "better_supabase"."finish_import"(id uuid, status text, count integer, error text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."finish_import" (
+  id     uuid,
+  status text,
+  count  integer,
+  error  text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -600,22 +934,49 @@ begin
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
   if finish_import.status = 'failed' then
-    perform "better_supabase".emit_event('import.failed', jsonb_build_object('organizationId', v_tenant, 'id', finish_import.id, 'error', finish_import.error), 'imports/' || finish_import.id::text, (v_tenant)::text, null, 'better-supabase/imports');
+    perform "better_supabase".emit_event(
+    'import.failed',
+    jsonb_build_object('organizationId', v_tenant, 'id', finish_import.id, 'error', finish_import.error),
+    'imports/' || finish_import.id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/imports'
+  );
   else
-    perform "better_supabase".emit_event('import.completed', jsonb_build_object('organizationId', v_tenant, 'id', finish_import.id, 'count', finish_import.count), 'imports/' || finish_import.id::text, (v_tenant)::text, null, 'better-supabase/imports');
+    perform "better_supabase".emit_event(
+    'import.completed',
+    jsonb_build_object('organizationId', v_tenant, 'id', finish_import.id, 'count', finish_import.count),
+    'imports/' || finish_import.id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/imports'
+  );
   end if;
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."finish_import"(uuid, text, integer, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."finish_import"(uuid, text, integer, text) to service_role;
 
-create or replace function "better_supabase"."import_note_issue"(run uuid, entity text, key text, kind text, code text, message text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."finish_import"(uuid, text, integer, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."finish_import"(uuid, text, integer, text)
+  to service_role;
+
+create or replace function "better_supabase"."import_note_issue" (
+  run     uuid,
+  entity  text,
+  key     text,
+  kind    text,
+  code    text,
+  message text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_source text;
@@ -630,12 +991,16 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."import_note_warnings"(run uuid, entity text, warnings jsonb)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_note_warnings" (
+  run      uuid,
+  entity   text,
+  warnings jsonb
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_warning jsonb;
 begin
@@ -654,19 +1019,35 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_note_warnings"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
 -- process_import_dry_run (security invoker, service role) re-records a dry
 -- run's issues after its rollback.
-grant execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) to service_role;
-grant execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) to service_role;
+grant execute
+  on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text)
+  to service_role;
 
-create or replace function "better_supabase"."import_clear_issues"(run uuid, entity text, key text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+grant execute
+  on function "better_supabase"."import_note_warnings"(uuid, text, jsonb)
+  to service_role;
+
+create or replace function "better_supabase"."import_clear_issues" (
+  run    uuid,
+  entity text,
+  key    text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_source text;
@@ -682,19 +1063,27 @@ begin
     and i."resolved_at" is null;
 end;
 $$;
-revoke execute on function "better_supabase"."import_clear_issues"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_clear_issues"(uuid, text, text)
+  from public, anon, authenticated;
 
 -- Pages the issues of one run by keyset on (created_at, id): pass the previous page's next_cursor as
 -- after; there is no offset (ADR 1357). The total counts at most 10,000 rows and is null on a
 -- keyset page, so a caller keeps the one it read on the first page.
 
-create or replace function "better_supabase"."list_import_issues"(run uuid, entity text default null, row_limit integer default 50, after text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_import_issues" (
+  run       uuid,
+  entity    text    default null,
+  row_limit integer default 50,
+  after     text    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_limit integer := least(greatest(coalesce(list_import_issues.row_limit, 50), 1), 200);
@@ -754,18 +1143,29 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_import_issues"(uuid, text, integer, text) from public, anon;
-grant execute on function "better_supabase"."list_import_issues"(uuid, text, integer, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_import_issues"(uuid, text, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_import_issues"(uuid, text, integer, text)
+  to authenticated, service_role;
 
 -- Every conflict of one run, paged by keyset on (created_at, id), where a batch's
 -- conflictKeys stops at 100. Pass the previous page's next_cursor as after.
-create or replace function "better_supabase"."list_import_conflicts"(run uuid, entity text default null, after text default null, row_limit integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_import_conflicts" (
+  run       uuid,
+  entity    text    default null,
+  after     text    default null,
+  row_limit integer default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_limit integer := least(greatest(coalesce(list_import_conflicts.row_limit, 100), 1), 1000);
@@ -812,19 +1212,30 @@ begin
   return jsonb_build_object('rows', v_rows, 'next_cursor', case when v_found > v_limit then v_next else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_import_conflicts"(uuid, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_import_conflicts"(uuid, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_import_conflicts"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_import_conflicts"(uuid, text, text, integer)
+  to authenticated, service_role;
 
 -- Counts and the changed fields of a dry run, paged by position in the diff: pass the previous
 -- page's next_cursor as after; there is no offset (ADR 1357).
 
-create or replace function "better_supabase"."list_import_diff"(run uuid, entity text default null, row_limit integer default 50, after text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_import_diff" (
+  run       uuid,
+  entity    text    default null,
+  row_limit integer default 50,
+  after     text    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_counts jsonb;
@@ -873,15 +1284,27 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_import_diff"(uuid, text, integer, text) from public, anon;
-grant execute on function "better_supabase"."list_import_diff"(uuid, text, integer, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."resolve_import_conflict"(tenant uuid, source text, entity text, key text, action text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."list_import_diff"(uuid, text, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_import_diff"(uuid, text, integer, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."resolve_import_conflict" (
+  tenant uuid,
+  source text,
+  entity text,
+  key    text,
+  action text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_resolved integer;
 begin
@@ -917,18 +1340,33 @@ begin
   return jsonb_build_object('action', resolve_import_conflict.action, 'resolved', v_resolved);
 end;
 $$;
-revoke execute on function "better_supabase"."resolve_import_conflict"(uuid, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."resolve_import_conflict"(uuid, text, text, text, text) to service_role;
-revoke execute on function "better_supabase"."resolve_import_conflict"(uuid, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."resolve_import_conflict"(uuid, text, text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."import_integrity"(tenant uuid, source text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."resolve_import_conflict"(uuid, text, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."resolve_import_conflict"(uuid, text, text, text, text)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."resolve_import_conflict"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."resolve_import_conflict"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."import_integrity" (
+  tenant uuid,
+  source text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_checks jsonb := '[]'::jsonb;
   v_name text;
@@ -972,29 +1410,48 @@ begin
   return jsonb_build_object('checks', v_checks);
 end;
 $$;
-revoke execute on function "better_supabase"."import_integrity"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_integrity"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_integrity"(uuid, text) to service_role;
+
 revoke execute on function "better_supabase"."import_integrity"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."import_integrity"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."import_integrity"(uuid, text)
+  to authenticated, service_role;
 
 create table "better_supabase".import_sources (
-  "id" text primary key,
-  "label_key" text not null,
-  "description_key" text not null,
-  "file_types" text[] not null default '{}',
-  "entities" text[] not null default '{}',
-  "docs_link" text
+  "id"              text   primary key,
+  "label_key"       text   not null,
+  "description_key" text   not null,
+  "file_types"      text[] not null default '{}',
+  "entities"        text[] not null default '{}',
+  "docs_link"       text
 );
-alter table "better_supabase".import_sources enable row level security;
+
+alter table "better_supabase".import_sources
+  enable row level security;
+
 revoke all on "better_supabase".import_sources from public, anon, authenticated;
+
 grant all on "better_supabase".import_sources to service_role;
 
-create or replace function "better_supabase"."register_import_source"(id text, label_key text, description_key text, file_types text[], entities text[], docs_link text default null)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."register_import_source" (
+  id              text,
+  label_key       text,
+  description_key text,
+  file_types      text[],
+  entities        text[],
+  docs_link       text   default null
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
@@ -1011,34 +1468,45 @@ begin
     "docs_link" = excluded."docs_link";
 end;
 $$;
-revoke execute on function "better_supabase"."register_import_source"(text, text, text, text[], text[], text) from public, anon, authenticated;
-grant execute on function "better_supabase"."register_import_source"(text, text, text, text[], text[], text) to service_role;
+
+revoke execute
+  on function "better_supabase"."register_import_source"(text, text, text, text[], text[], text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."register_import_source"(text, text, text, text[], text[], text)
+  to service_role;
 
 create or replace function "better_supabase"."list_import_sources"()
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', s."id", 'labelKey', s."label_key", 'descriptionKey', s."description_key",
     'fileTypes', s."file_types", 'entities', s."entities", 'docsLink', s."docs_link"
   ) order by s."id"), '[]'::jsonb)
   from "better_supabase".import_sources s
 $$;
+
 revoke execute on function "better_supabase"."list_import_sources"() from public, anon;
+
 grant execute on function "better_supabase"."list_import_sources"() to authenticated, service_role;
 
 -- Every run of the tenant, whoever started it: the CLI, an API or the UI.
 -- Needs the permission that lists the tenant's runs.
-create or replace function "better_supabase"."list_import_source_runs"(tenant uuid, source text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_import_source_runs" (
+  tenant uuid,
+  source text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_import_source_runs.tenant, 'imports.manage'), false)) then
     raise exception 'not allowed to list imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
@@ -1053,19 +1521,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_import_source_runs"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_import_source_runs"(uuid, text) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."list_import_source_runs"(uuid, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_import_source_runs"(uuid, text)
+  to authenticated, service_role;
 
 -- Writes the items of one entity: an unknown key inserts, an equal hash is
 -- unchanged and writes nothing, a changed hash updates unless the row changed
 -- after the last import (conflicted). Returns the counts and the item errors.
-create or replace function "better_supabase"."import_apply_batch"(run uuid, entity text, items jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_apply_batch" (
+  run    uuid,
+  entity text,
+  items  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run_id uuid := import_apply_batch.run;
@@ -2731,7 +3206,11 @@ begin
   return jsonb_build_object('inserted', v_inserted, 'updated', v_updated, 'unchanged', v_unchanged, 'conflicted', v_conflicted, 'errors', v_errors) || case when jsonb_array_length(v_conflict_keys) > 0 then jsonb_build_object('conflictKeys', v_conflict_keys) else '{}'::jsonb end || case when jsonb_array_length(v_diff) > 0 then jsonb_build_object('diff', v_diff) else '{}'::jsonb end || case when jsonb_array_length(v_warnings) > 0 then jsonb_build_object('warnings', v_warnings) else '{}'::jsonb end;
 end;
 $$;
-revoke execute on function "better_supabase"."import_apply_batch"(uuid, text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_apply_batch"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_apply_batch"(uuid, text, jsonb) to service_role;
 
 -- Turns import mode on for the rest of the transaction (ADR 0141): the outbox
@@ -2740,12 +3219,14 @@ grant execute on function "better_supabase"."import_apply_batch"(uuid, text, jso
 -- or one summary per entity) and ctx.importing() guards skip their side
 -- effects. The setting is transaction-local and better_supabase.import_run()
 -- only reports it to the service role, so no user session can turn it on.
-create or replace function "better_supabase"."begin_import_session"(run uuid)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."begin_import_session" (
+  run uuid
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_status text;
@@ -2767,18 +3248,26 @@ begin
   return begin_import_session.run;
 end;
 $$;
-revoke execute on function "better_supabase"."begin_import_session"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."begin_import_session"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."begin_import_session"(uuid) to service_role;
 
 -- The single write path of an import (service role). It begins the import
 -- session for its writes and restores the caller's settings afterwards. A dry
 -- run writes inside a subtransaction it rolls back, then keeps the counts.
-create or replace function "better_supabase"."import_upsert_batch"(run uuid, entity text, items jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_upsert_batch" (
+  run    uuid,
+  entity text,
+  items  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run_id uuid := import_upsert_batch.run;
@@ -2943,18 +3432,26 @@ begin
   return v_result || jsonb_build_object('dryRun', v_run."dry_run");
 end;
 $$;
-revoke execute on function "better_supabase"."import_upsert_batch"(uuid, text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_upsert_batch"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_upsert_batch"(uuid, text, jsonb) to service_role;
 
 -- Bulk external key to subject. keys is an array of text, or of { key, scope,
 -- role }; a scope that aliases another resolves through it.
-create or replace function "better_supabase"."import_resolve"(run uuid, entity text, keys jsonb)
-returns jsonb
-language plpgsql
-security definer
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_resolve" (
+  run    uuid,
+  entity text,
+  keys   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  stable
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."import_runs";
@@ -2999,17 +3496,23 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."import_resolve"(uuid, text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_resolve"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_resolve"(uuid, text, jsonb) to service_role;
 
 -- Closes a run that wrote through import_upsert_batch. A full run marks the
 -- records of its entities it didn't see, and never deletes them.
-create or replace function "better_supabase"."finish_import_run"(run uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."finish_import_run" (
+  run uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run_id uuid := finish_import_run.run;
@@ -3079,7 +3582,14 @@ begin
   if not v_run."dry_run" then
     for v_entity in select k.key from jsonb_object_keys(v_counts) k(key) loop
       v_total := v_total + coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0) + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0);
-      perform "better_supabase".emit_event('import.entity_completed', jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run_id, 'entity', v_entity, 'counts', v_counts -> v_entity), 'imports/' || v_run_id::text, (v_run."tenant_id")::text, null, 'better-supabase/imports');
+      perform "better_supabase".emit_event(
+    'import.entity_completed',
+    jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run_id, 'entity', v_entity, 'counts', v_counts -> v_entity),
+    'imports/' || v_run_id::text,
+    (v_run."tenant_id")::text,
+    null,
+    'better-supabase/imports'
+  );
       if coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0) + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0) > 0 then
         perform better_supabase.audit_event(
     event_type => 'import.entity_completed',
@@ -3096,7 +3606,14 @@ begin
   );
       end if;
     end loop;
-    perform "better_supabase".emit_event('import.completed', jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run_id, 'count', v_total), 'imports/' || v_run_id::text, (v_run."tenant_id")::text, null, 'better-supabase/imports');
+    perform "better_supabase".emit_event(
+    'import.completed',
+    jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run_id, 'count', v_total),
+    'imports/' || v_run_id::text,
+    (v_run."tenant_id")::text,
+    null,
+    'better-supabase/imports'
+  );
   else
     delete from "better_supabase"."import_dry_run_keys" d where d."run_id" = v_run_id;
   end if;
@@ -3104,15 +3621,22 @@ begin
   return v_counts;
 end;
 $$;
-revoke execute on function "better_supabase"."finish_import_run"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."finish_import_run"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."finish_import_run"(uuid) to service_role;
 
-create or replace function "better_supabase"."heartbeat_import_run"(run uuid, seconds integer default 30)
-returns timestamptz
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."heartbeat_import_run" (
+  run     uuid,
+  seconds integer default 30
+)
+  returns timestamptz
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_until timestamptz;
 begin
@@ -3128,15 +3652,24 @@ begin
   return v_until;
 end;
 $$;
-revoke execute on function "better_supabase"."heartbeat_import_run"(uuid, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."heartbeat_import_run"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."heartbeat_import_run"(uuid, integer) to service_role;
 
-create or replace function "better_supabase"."import_ensure_ref"(tenant uuid, kind text, key text, defaults jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_ensure_ref" (
+  tenant   uuid,
+  kind     text,
+  key      text,
+  defaults jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -3168,26 +3701,38 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."import_ensure_ref"(uuid, text, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_ensure_ref"(uuid, text, text, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."import_ensure_ref"(uuid, text, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_ensure_ref"(uuid, text, text, jsonb)
+  to service_role;
 
 create or replace function "better_supabase"."import_entities"()
-returns text[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'stock_serial', 'order', 'pipeline', 'pipeline_stage', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'activity', 'deal', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block', 'customer', 'customer_row', 'customer_note']::text[] $$;
+  returns text[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'stock_serial', 'order', 'pipeline', 'pipeline_stage', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'activity', 'deal', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block', 'customer', 'customer_row', 'customer_note']::text[] $$;
+
 revoke execute on function "better_supabase"."import_entities"() from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_entities"() to service_role;
 
-
-create or replace function "better_supabase"."rebase_import_records"(tenant uuid, source text, entities text[] default null, keys text[] default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rebase_import_records" (
+  tenant   uuid,
+  source   text,
+  entities text[] default null,
+  keys     text[] default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -3205,18 +3750,27 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."rebase_import_records"(uuid, text, text[], text[]) from public, anon, authenticated;
-grant execute on function "better_supabase"."rebase_import_records"(uuid, text, text[], text[]) to service_role;
 
+revoke execute
+  on function "better_supabase"."rebase_import_records"(uuid, text, text[], text[])
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."rebase_import_records"(uuid, text, text[], text[])
+  to service_role;
 
 -- Queues one job per chunk of an entity's items, so a worker writes a large
 -- import in batches; the dedupe key makes a retry harmless.
-create or replace function "better_supabase"."enqueue_import_chunks"(run uuid, entity text, chunks integer)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enqueue_import_chunks" (
+  run    uuid,
+  entity text,
+  chunks integer
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."import_runs";
@@ -3249,18 +3803,29 @@ begin
   return enqueue_import_chunks.chunks;
 end;
 $$;
-revoke execute on function "better_supabase"."enqueue_import_chunks"(uuid, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."enqueue_import_chunks"(uuid, text, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."enqueue_import_chunks"(uuid, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."enqueue_import_chunks"(uuid, text, integer)
+  to service_role;
 
 -- Stores the items of one chunk of an entity, ready for a worker. Storing a chunk
 -- again before it is done replaces its items; a done chunk is left as it is and
 -- the answer is false.
-create or replace function "better_supabase"."store_import_chunk"(run uuid, entity text, chunk integer, items jsonb)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."store_import_chunk" (
+  run    uuid,
+  entity text,
+  chunk  integer,
+  items  jsonb
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."import_runs";
@@ -3283,20 +3848,32 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."store_import_chunk"(uuid, text, integer, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."store_import_chunk"(uuid, text, integer, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."store_import_chunk"(uuid, text, integer, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."store_import_chunk"(uuid, text, integer, jsonb)
+  to service_role;
 
 -- Marks a chunk failed with the message a worker gives, so a run can report it
 -- instead of retrying it forever. Storing the chunk again makes it pending. A done
 -- chunk stays done and the answer is false. A final failure (the queue's last
 -- attempt) also fails the run with the chunk's message.
 
-create or replace function "better_supabase"."fail_import_chunk"(run uuid, entity text, chunk integer, message text, final boolean default false)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."fail_import_chunk" (
+  run     uuid,
+  entity  text,
+  chunk   integer,
+  message text,
+  final   boolean default false
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_message text := left(coalesce(fail_import_chunk.message, ''), 500);
@@ -3318,18 +3895,29 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."fail_import_chunk"(uuid, text, integer, text, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."fail_import_chunk"(uuid, text, integer, text, boolean) to service_role;
+
+revoke execute
+  on function "better_supabase"."fail_import_chunk"(uuid, text, integer, text, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."fail_import_chunk"(uuid, text, integer, text, boolean)
+  to service_role;
 
 -- Takes a pending chunk, or one whose claim is older than lease seconds (a worker
 -- that died), and returns { entity, chunk, items }. Null when the chunk is done,
 -- missing or held by a live worker. Rows another worker holds are skipped, not waited for.
-create or replace function "better_supabase"."claim_import_chunk"(run uuid, entity text, chunk integer, lease integer default 300)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_import_chunk" (
+  run    uuid,
+  entity text,
+  chunk  integer,
+  lease  integer default 300
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_items jsonb;
@@ -3352,17 +3940,28 @@ begin
   return jsonb_build_object('entity', claim_import_chunk.entity, 'chunk', claim_import_chunk.chunk, 'items', v_items);
 end;
 $$;
-revoke execute on function "better_supabase"."claim_import_chunk"(uuid, text, integer, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_import_chunk"(uuid, text, integer, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_import_chunk"(uuid, text, integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_import_chunk"(uuid, text, integer, integer)
+  to service_role;
 
 -- Marks a claimed chunk done and keeps what its batch answered. Its items are
 -- written, so they are dropped.
-create or replace function "better_supabase"."complete_import_chunk"(run uuid, entity text, chunk integer, result jsonb)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_import_chunk" (
+  run    uuid,
+  entity text,
+  chunk  integer,
+  result jsonb
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   update "better_supabase"."import_chunks" x set "status" = 'done', "done_at" = now(), "result" = complete_import_chunk.result, "items" = null
@@ -3371,8 +3970,14 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."complete_import_chunk"(uuid, text, integer, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."complete_import_chunk"(uuid, text, integer, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."complete_import_chunk"(uuid, text, integer, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."complete_import_chunk"(uuid, text, integer, jsonb)
+  to service_role;
 
 -- One worker step: claim the chunk, write it with import_upsert_batch and mark it
 -- done, in one transaction, so a failure leaves the chunk pending for the next try.
@@ -3380,12 +3985,16 @@ grant execute on function "better_supabase"."complete_import_chunk"(uuid, text, 
 -- held by another worker, or of a run that is not running, answers { skipped: true };
 -- one marked failed answers { failed: true, message }. A chunk whose earlier wave
 -- is still open is queued again with a delay and answers { waiting: true }.
-create or replace function "better_supabase"."process_import_chunk"(run uuid, entity text, chunk integer)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."process_import_chunk" (
+  run    uuid,
+  entity text,
+  chunk  integer
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."import_runs";
@@ -3431,18 +4040,26 @@ begin
   return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."process_import_chunk"(uuid, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."process_import_chunk"(uuid, text, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."process_import_chunk"(uuid, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."process_import_chunk"(uuid, text, integer)
+  to service_role;
 
 -- How many chunks of a run are pending, claimed and done, so a caller knows when to
 -- finish the run.
-create or replace function "better_supabase"."import_chunk_progress"(run uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_chunk_progress" (
+  run uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'pending', count(*) filter (where x."status" = 'pending'),
     'claimed', count(*) filter (where x."status" = 'claimed'),
@@ -3455,19 +4072,25 @@ as $$
   from "better_supabase"."import_chunks" x
   where x."run_id" = import_chunk_progress.run
 $$;
-revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_chunk_progress"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
 
 -- Marks that every chunk of a run is stored: store_import_chunk refuses new
 -- ones with IMPORT_STAGING_CLOSED, and with chunks.requireClosedStaging
 -- finish_import_run waits for it. Closing again keeps the first time; a run
 -- that is not pending or running answers IMPORT_RUN_NOT_RUNNING.
-create or replace function "better_supabase"."close_import_staging"(run uuid)
-returns timestamptz
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_import_staging" (
+  run uuid
+)
+  returns timestamptz
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."import_runs";
@@ -3485,7 +4108,11 @@ begin
   return v_run."staging_closed_at";
 end;
 $$;
-revoke execute on function "better_supabase"."close_import_staging"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."close_import_staging"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."close_import_staging"(uuid) to service_role;
 
 -- Writes every pending chunk of a dry run in one transaction and rolls it back
@@ -3494,12 +4121,14 @@ grant execute on function "better_supabase"."close_import_staging"(uuid) to serv
 -- It locks the run and its chunks for the whole call, so a second call waits
 -- and a queue worker's process_import_chunk skips them; don't also enqueue the
 -- chunks of a dry run.
-create or replace function "better_supabase"."process_import_dry_run"(run uuid)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."process_import_dry_run" (
+  run uuid
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run_id uuid := process_import_dry_run.run;
@@ -3632,38 +4261,56 @@ begin
     'counts', (select r."counts" from "better_supabase"."import_runs" r where r."id" = v_run_id));
 end;
 $$;
-revoke execute on function "better_supabase"."process_import_dry_run"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."process_import_dry_run"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."process_import_dry_run"(uuid) to service_role;
 
 create table "better_supabase"."import_pulls" (
-  "tenant_id" uuid not null,
-  "source" text not null,
-  "connection_key" text not null default '',
-  "status" text not null default 'idle',
-  "cursor" jsonb,
-  "run_id" uuid references "better_supabase"."import_runs" ("id") on delete set null,
-  "claim" uuid,
-  "lease_seconds" integer not null default 300,
+  "tenant_id"        uuid        not null,
+  "source"           text        not null,
+  "connection_key"   text        not null default '',
+  "status"           text        not null default 'idle',
+  "cursor"           jsonb,
+  "run_id"           uuid        references "better_supabase"."import_runs" ("id") on delete
+    set null,
+  "claim"            uuid,
+  "lease_seconds"    integer     not null default 300,
   "lease_expires_at" timestamptz,
-  "last_success_at" timestamptz,
-  "last_error" text,
-  "last_error_at" timestamptz,
-  "failures" integer not null default 0,
-  "next_due_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "last_success_at"  timestamptz,
+  "last_error"       text,
+  "last_error_at"    timestamptz,
+  "failures"         integer     not null default 0,
+  "next_due_at"      timestamptz,
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now(),
   primary key ("tenant_id", "source", "connection_key")
 );
-alter table "better_supabase"."import_pulls" add constraint "bsb_import_pulls_status"
+
+alter table "better_supabase"."import_pulls"
+  add constraint "bsb_import_pulls_status"
   check ("status" in ('idle', 'running', 'failed'));
-create index "import_pulls_due_idx" on "better_supabase"."import_pulls" ("next_due_at") where "next_due_at" is not null;
-create index "import_pulls_run_idx" on "better_supabase"."import_pulls" ("run_id") where "run_id" is not null;
-alter table "better_supabase"."import_pulls" enable row level security;
+
+create index "import_pulls_due_idx" on "better_supabase"."import_pulls" ("next_due_at")
+  where "next_due_at" is not null;
+
+create index "import_pulls_run_idx" on "better_supabase"."import_pulls" ("run_id")
+  where "run_id" is not null;
+
+alter table "better_supabase"."import_pulls"
+  enable row level security;
+
 revoke all on "better_supabase"."import_pulls" from public, anon, authenticated;
+
 grant select on "better_supabase"."import_pulls" to authenticated;
+
 grant all on "better_supabase"."import_pulls" to service_role;
+
 create policy bsb_import_pulls_read on "better_supabase"."import_pulls"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))));
 
 -- Claims the pull of a tenant's source for lease seconds and answers { claim,
@@ -3673,12 +4320,17 @@ create policy bsb_import_pulls_read on "better_supabase"."import_pulls"
 -- only connection. The first claim creates the row. A worker that needs longer
 -- renews the lease with advance_import_pull.
 
-create or replace function "better_supabase"."claim_import_pull"(tenant uuid, source text, lease integer default 300, key text default '')
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_import_pull" (
+  tenant uuid,
+  source text,
+  lease  integer default 300,
+  key    text    default ''
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."import_pulls";
@@ -3706,8 +4358,14 @@ begin
     'lastSuccessAt', v_row."last_success_at", 'failures', v_row."failures");
 end;
 $$;
-revoke execute on function "better_supabase"."claim_import_pull"(uuid, text, integer, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_import_pull"(uuid, text, integer, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_import_pull"(uuid, text, integer, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_import_pull"(uuid, text, integer, text)
+  to service_role;
 
 -- Moves the cursor of a held pull and renews its lease. stage { run, entity,
 -- chunk, items } also stores that chunk with store_import_chunk, in the same
@@ -3716,12 +4374,20 @@ grant execute on function "better_supabase"."claim_import_pull"(uuid, text, inte
 -- the pull feeds when the caller stages chunks itself; with a stage it must be
 -- the stage's run.
 
-create or replace function "better_supabase"."advance_import_pull"(tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb default null, key text default '', run uuid default null)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."advance_import_pull" (
+  tenant uuid,
+  source text,
+  claim  uuid,
+  cursor jsonb,
+  stage  jsonb default null,
+  key    text  default '',
+  run    uuid  default null
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run uuid;
@@ -3767,19 +4433,33 @@ begin
   return v_stored;
 end;
 $$;
-revoke execute on function "better_supabase"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb, text, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb, text, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb, text, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb, text, uuid)
+  to service_role;
 
 -- Ends a held pull as a success: releases the claim, keeps cursor (or the last
 -- advanced one), clears the error and sets when the next pull is due. run
 -- records the run the pull fed, of the same tenant and source.
 
-create or replace function "better_supabase"."complete_import_pull"(tenant uuid, source text, claim uuid, cursor jsonb default null, next_due_at timestamptz default null, key text default '', run uuid default null)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_import_pull" (
+  tenant      uuid,
+  source      text,
+  claim       uuid,
+  cursor      jsonb       default null,
+  next_due_at timestamptz default null,
+  key         text        default '',
+  run         uuid        default null
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_failed boolean;
@@ -3821,19 +4501,34 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz, text, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz, text, uuid) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz, text, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz, text, uuid)
+  to service_role;
 
 -- Ends a held pull as a failure: releases the claim, keeps the last advanced
 -- cursor so the next pull resumes there, records the message (2000 characters)
 -- and counts the failure. retry_at is when the pull is due again.
 
-create or replace function "better_supabase"."fail_import_pull"(tenant uuid, source text, claim uuid, message text, retry_at timestamptz default null, key text default '')
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."fail_import_pull" (
+  tenant   uuid,
+  source   text,
+  claim    uuid,
+  message  text,
+  retry_at timestamptz default null,
+  key      text        default ''
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   update "better_supabase"."import_pulls" x set "status" = 'failed', "claim" = null, "lease_expires_at" = null,
@@ -3858,19 +4553,29 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."fail_import_pull"(uuid, text, uuid, text, timestamptz, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."fail_import_pull"(uuid, text, uuid, text, timestamptz, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."fail_import_pull"(uuid, text, uuid, text, timestamptz, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."fail_import_pull"(uuid, text, uuid, text, timestamptz, text)
+  to service_role;
 
 -- Removes the pull of one connection, for a connection that went away, so a
 -- new connection starts from no cursor. It also removes a pull under a live
 -- claim; that claim's next call answers IMPORT_PULL_NOT_HELD. False when there
 -- was no such pull.
-create or replace function "better_supabase"."delete_import_pull"(tenant uuid, source text, key text default '')
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_import_pull" (
+  tenant uuid,
+  source text,
+  key    text default ''
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   delete from "better_supabase"."import_pulls" x
@@ -3893,18 +4598,24 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_import_pull"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."delete_import_pull"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."delete_import_pull"(uuid, text, text) to service_role;
 
 -- The pulls that are due and not held by a live claim, oldest due first, as
 -- [{ organizationId, source, key, nextDueAt, failures }], for a scheduler.
-create or replace function "better_supabase"."due_import_pulls"(row_limit integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."due_import_pulls" (
+  row_limit integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('organizationId', d."tenant_id", 'source', d."source", 'key', d."connection_key",
     'nextDueAt', d."next_due_at", 'failures', d."failures") order by d."next_due_at", d."tenant_id", d."source", d."connection_key"), '[]'::jsonb)
   from (
@@ -3915,20 +4626,29 @@ as $$
     limit least(greatest(coalesce(due_import_pulls.row_limit, 100), 1), 1000)
   ) d
 $$;
-revoke execute on function "better_supabase"."due_import_pulls"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."due_import_pulls"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."due_import_pulls"(integer) to service_role;
 
 -- The stored content hashes of some keys of an entity, as { "<key>": "<hash>" }
 -- or, for keys given as { key, scope }, { "<scope>\u001f<key>": "<hash>" }, so
 -- a pull compares one page with what was imported instead of exporting every
 -- hash of the source. Unknown keys are left out; at most 1000 keys.
-create or replace function "better_supabase"."import_hashes"(tenant uuid, source text, entity text, keys jsonb)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_hashes" (
+  tenant uuid,
+  source text,
+  entity text,
+  keys   jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if jsonb_typeof(import_hashes.keys) is distinct from 'array' or jsonb_array_length(import_hashes.keys) > 1000 then
@@ -3949,35 +4669,51 @@ begin
   ), '{}'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."import_hashes"(uuid, text, text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_hashes"(uuid, text, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_hashes"(uuid, text, text, jsonb) to service_role;
 
 create table "better_supabase"."import_mappings" (
-  "tenant_id" uuid not null,
-  "source" text not null constraint bsb_import_mappings_source_check check (length("source") >= 1 and length("source") <= 200),
-  "mapping" jsonb not null default '{}'::jsonb constraint bsb_import_mappings_mapping_check check (jsonb_typeof("mapping") = 'object'),
-  "version" integer not null default 1,
+  "tenant_id"  uuid        not null,
+  "source"     text        not null constraint bsb_import_mappings_source_check
+    check (length("source") >= 1 and length("source") <= 200),
+  "mapping"    jsonb       not null default '{}'::jsonb constraint bsb_import_mappings_mapping_check
+    check (jsonb_typeof("mapping") = 'object'),
+  "version"    integer     not null default 1,
   "updated_by" uuid,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   primary key ("tenant_id", "source")
 );
-alter table "better_supabase"."import_mappings" enable row level security;
+
+alter table "better_supabase"."import_mappings"
+  enable row level security;
+
 revoke all on "better_supabase"."import_mappings" from public, anon, authenticated;
+
 grant select on "better_supabase"."import_mappings" to authenticated;
+
 grant all on "better_supabase"."import_mappings" to service_role;
+
 create policy bsb_import_mappings_read on "better_supabase"."import_mappings"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))));
 
 -- The stored mapping of a tenant's source, or null when none is saved.
-create or replace function "better_supabase"."get_import_mapping"(tenant uuid, source text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_import_mapping" (
+  tenant uuid,
+  source text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."import_mappings";
@@ -3993,18 +4729,27 @@ begin
   return jsonb_build_object('organizationId', v_row."tenant_id", 'source', v_row."source", 'mapping', v_row."mapping", 'version', v_row."version", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_import_mapping"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."get_import_mapping"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_import_mapping"(uuid, text)
+  to authenticated, service_role;
 
 -- Saves the mapping of a tenant's source. expected_version is the version the
 -- caller read, or null for a source with no mapping yet; any other stored
 -- version is IMPORT_MAPPING_CHANGED (409). Returns the saved row.
-create or replace function "better_supabase"."save_import_mapping"(tenant uuid, source text, mapping jsonb, expected_version integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_import_mapping" (
+  tenant           uuid,
+  source           text,
+  mapping          jsonb,
+  expected_version integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."import_mappings";
@@ -4026,7 +4771,14 @@ begin
     if v_row."source" is null then
       raise exception 'the mapping changed since it was read; read it again' using errcode = 'PT409', hint = 'IMPORT_MAPPING_CHANGED';
     end if;
-    perform "better_supabase".emit_event('import_mapping.created', jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version"), 'import-mappings/' || save_import_mapping.source, (save_import_mapping.tenant)::text, null, 'better-supabase/imports');
+    perform "better_supabase".emit_event(
+    'import_mapping.created',
+    jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version"),
+    'import-mappings/' || save_import_mapping.source,
+    (save_import_mapping.tenant)::text,
+    null,
+    'better-supabase/imports'
+  );
   perform better_supabase.audit_event(
     event_type => 'import_mapping.created',
     category => 'configuration',
@@ -4044,7 +4796,14 @@ begin
     if v_row."source" is null then
       raise exception 'the mapping changed since it was read; read it again' using errcode = 'PT409', hint = 'IMPORT_MAPPING_CHANGED';
     end if;
-    perform "better_supabase".emit_event('import_mapping.updated', jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version"), 'import-mappings/' || save_import_mapping.source, (save_import_mapping.tenant)::text, null, 'better-supabase/imports');
+    perform "better_supabase".emit_event(
+    'import_mapping.updated',
+    jsonb_build_object('organizationId', save_import_mapping.tenant, 'source', save_import_mapping.source, 'version', v_row."version"),
+    'import-mappings/' || save_import_mapping.source,
+    (save_import_mapping.tenant)::text,
+    null,
+    'better-supabase/imports'
+  );
   perform better_supabase.audit_event(
     event_type => 'import_mapping.updated',
     category => 'configuration',
@@ -4057,17 +4816,27 @@ begin
   return jsonb_build_object('organizationId', v_row."tenant_id", 'source', v_row."source", 'mapping', v_row."mapping", 'version', v_row."version", 'updatedBy', v_row."updated_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."save_import_mapping"(uuid, text, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."save_import_mapping"(uuid, text, jsonb, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."save_import_mapping"(uuid, text, jsonb, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."save_import_mapping"(uuid, text, jsonb, integer)
+  to authenticated, service_role;
 
 -- Deletes the mapping of a tenant's source at expected_version. False when
 -- none is stored; IMPORT_MAPPING_CHANGED (409) when another version is.
-create or replace function "better_supabase"."delete_import_mapping"(tenant uuid, source text, expected_version integer)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_import_mapping" (
+  tenant           uuid,
+  source           text,
+  expected_version integer
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."import_mappings";
@@ -4088,7 +4857,14 @@ begin
     end if;
     return false;
   end if;
-  perform "better_supabase".emit_event('import_mapping.deleted', jsonb_build_object('organizationId', delete_import_mapping.tenant, 'source', delete_import_mapping.source, 'version', v_row."version"), 'import-mappings/' || delete_import_mapping.source, (delete_import_mapping.tenant)::text, null, 'better-supabase/imports');
+  perform "better_supabase".emit_event(
+    'import_mapping.deleted',
+    jsonb_build_object('organizationId', delete_import_mapping.tenant, 'source', delete_import_mapping.source, 'version', v_row."version"),
+    'import-mappings/' || delete_import_mapping.source,
+    (delete_import_mapping.tenant)::text,
+    null,
+    'better-supabase/imports'
+  );
   perform better_supabase.audit_event(
     event_type => 'import_mapping.deleted',
     category => 'configuration',
@@ -4100,17 +4876,23 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_import_mapping"(uuid, text, integer) from public, anon;
-grant execute on function "better_supabase"."delete_import_mapping"(uuid, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delete_import_mapping"(uuid, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_import_mapping"(uuid, text, integer)
+  to authenticated, service_role;
 
 -- The imports job of maintenance(): drops the items of chunks whose run ended
 -- and of failed chunks older than keepFailedItems.
 create or replace function "better_supabase"."import_chunk_maintenance"()
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_canceled integer := 0;
   v_failed integer := 0;
@@ -4128,19 +4910,28 @@ begin
   return jsonb_build_object('cleared', v_cleared, 'canceled', v_canceled, 'failed', v_failed);
 end;
 $$;
-revoke execute on function "better_supabase"."import_chunk_maintenance"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_chunk_maintenance"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_chunk_maintenance"() to service_role;
 
 -- Clears the content hash of the records of a source (and entity) that a run of
 -- another mapper version last wrote, so the next import treats them as changed and
 -- rewrites them through their target (a row a user changed since stays as it is, as
 -- for any changed hash). Returns how many records it cleared.
-create or replace function "better_supabase"."reapply_import_records"(tenant uuid, source text, mapper_version text, entity text default null)
-returns integer
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reapply_import_records" (
+  tenant         uuid,
+  source         text,
+  mapper_version text,
+  entity         text default null
+)
+  returns integer
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_count integer;
@@ -4154,19 +4945,29 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."reapply_import_records"(uuid, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."reapply_import_records"(uuid, text, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."reapply_import_records"(uuid, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."reapply_import_records"(uuid, text, text, text)
+  to service_role;
 
 -- The record map of a source as { entity, scope, key, role, hash, subjectType,
 -- subjectId }, one object per record in key order, so a caller can compare what the
 -- source sends with what was imported without reading the rows.
-create or replace function "better_supabase"."export_import_hashes"(tenant uuid, source text, entity text default null)
-returns setof jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."export_import_hashes" (
+  tenant uuid,
+  source text,
+  entity text default null
+)
+  returns setof jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('entity', x."entity", 'scope', x."scope", 'key', x."external_key", 'role', x."role",
     'hash', x."content_hash", 'subjectType', x."subject_type", 'subjectId', x."subject_id")
   from "better_supabase"."import_records" x
@@ -4174,35 +4975,39 @@ as $$
     and (export_import_hashes.entity is null or x."entity" = export_import_hashes.entity)
   order by x."entity", x."scope", x."external_key", x."role"
 $$;
-revoke execute on function "better_supabase"."export_import_hashes"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."export_import_hashes"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."export_import_hashes"(uuid, text, text) to service_role;
 
 -- Keyset-paginated record map of a source as typed columns, avoiding jsonb
 -- construction and unbounded scans on large imports.
-create or replace function "better_supabase"."export_import_hashes_page"(
-  p_tenant_id uuid,
-  p_source text,
-  p_entity text default null,
-  p_role text default null,
-  p_after_entity text default null,
-  p_after_scope text default null,
-  p_after_key text default null,
-  p_limit integer default 1000
+create or replace function "better_supabase"."export_import_hashes_page" (
+  p_tenant_id    uuid,
+  p_source       text,
+  p_entity       text    default null,
+  p_role         text    default null,
+  p_after_entity text    default null,
+  p_after_scope  text    default null,
+  p_after_key    text    default null,
+  p_limit        integer default 1000
 )
-returns table (
-  entity text,
-  scope text,
-  external_key text,
-  role text,
-  content_hash text,
-  subject_type text,
-  subject_id text
-)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    entity       text,
+    scope        text,
+    external_key text,
+    role         text,
+    content_hash text,
+    subject_type text,
+    subject_id   text
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select
     x."entity" as entity,
     x."scope" as scope,
@@ -4227,543 +5032,981 @@ as $$
   order by x."entity", x."scope", x."external_key", x."role"
   limit least(greatest(coalesce(export_import_hashes_page.p_limit, 1000), 1), 10000)
 $$;
-revoke execute on function "better_supabase"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer)
+  to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."import_runs" as restrictive
-  for select to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "better_supabase"."import_runs" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."import_runs" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."import_runs" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."import_records" as restrictive
-  for select to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "better_supabase"."import_records" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."import_records" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."import_records" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."import_pulls" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."import_pulls" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."import_pulls" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."import_pulls" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."import_mappings" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."import_mappings" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."import_mappings" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."import_mappings" as restrictive
-  for delete to public
+create policy bsb_tenant_scope_select on "better_supabase"."import_runs"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."import_pulls"
+create policy bsb_tenant_scope_insert on "better_supabase"."import_runs"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."import_runs"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."import_runs"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."import_records"
+  as restrictive
+  for select
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_insert on "better_supabase"."import_records"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."import_records"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."import_records"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."import_pulls"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."import_pulls"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."import_pulls"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."import_pulls"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."import_mappings"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."import_mappings"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."import_mappings"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."import_mappings"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."import_pulls"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."import_mappings"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."import_mappings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.imports.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."start_import_run"(tenant uuid, source text, options jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_import_run"($1, $2, $3) $$;
+create or replace function "api"."start_import_run" (
+  tenant  uuid,
+  source  text,
+  options jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_import_run"($1, $2, $3) $$;
+
 revoke execute on function "api"."start_import_run"(uuid, text, jsonb) from public, anon;
+
 grant execute on function "api"."start_import_run"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."start_import"(tenant uuid, source text, mapping jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_import"($1, $2, $3) $$;
+create or replace function "api"."start_import" (
+  tenant  uuid,
+  source  text,
+  mapping jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_import"($1, $2, $3) $$;
+
 revoke execute on function "api"."start_import"(uuid, text, jsonb) from public, anon;
+
 grant execute on function "api"."start_import"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_import_run"(id uuid, include_details boolean default true)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_import_run"($1, $2) $$;
+create or replace function "api"."get_import_run" (
+  id              uuid,
+  include_details boolean default true
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_import_run"($1, $2) $$;
+
 revoke execute on function "api"."get_import_run"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."get_import_run"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."list_import_runs"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_import_runs"($1, $2) $$;
+create or replace function "api"."list_import_runs" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_import_runs"($1, $2) $$;
+
 revoke execute on function "api"."list_import_runs"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_import_runs"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."cancel_import_run"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_import_run"($1) $$;
+create or replace function "api"."cancel_import_run" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_import_run"($1) $$;
+
 revoke execute on function "api"."cancel_import_run"(uuid) from public, anon;
+
 grant execute on function "api"."cancel_import_run"(uuid) to authenticated, service_role;
 
-create or replace function "api"."mark_import_running"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_import_running"($1) $$;
+create or replace function "api"."mark_import_running" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_import_running"($1) $$;
+
 revoke execute on function "api"."mark_import_running"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."mark_import_running"(uuid) to service_role;
 
-create or replace function "api"."finish_import"(id uuid, status text, count integer, error text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."finish_import"($1, $2, $3, $4) $$;
-revoke execute on function "api"."finish_import"(uuid, text, integer, text) from public, anon, authenticated;
+create or replace function "api"."finish_import" (
+  id     uuid,
+  status text,
+  count  integer,
+  error  text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."finish_import"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."finish_import"(uuid, text, integer, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."finish_import"(uuid, text, integer, text) to service_role;
 
-create or replace function "api"."import_note_issue"(run uuid, entity text, key text, kind text, code text, message text)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_note_issue"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."import_note_issue"(uuid, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function "api"."import_note_issue"(uuid, text, text, text, text, text) to service_role;
+create or replace function "api"."import_note_issue" (
+  run     uuid,
+  entity  text,
+  key     text,
+  kind    text,
+  code    text,
+  message text
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_note_issue"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."import_note_warnings"(run uuid, entity text, warnings jsonb)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_note_warnings"($1, $2, $3) $$;
-revoke execute on function "api"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
+revoke execute
+  on function "api"."import_note_issue"(uuid, text, text, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."import_note_issue"(uuid, text, text, text, text, text)
+  to service_role;
+
+create or replace function "api"."import_note_warnings" (
+  run      uuid,
+  entity   text,
+  warnings jsonb
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_note_warnings"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_note_warnings"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_note_warnings"(uuid, text, jsonb) to service_role;
 
-create or replace function "api"."list_import_issues"(run uuid, entity text default null, row_limit integer default 50, after text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_import_issues"($1, $2, $3, $4) $$;
+create or replace function "api"."list_import_issues" (
+  run       uuid,
+  entity    text    default null,
+  row_limit integer default 50,
+  after     text    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_import_issues"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."list_import_issues"(uuid, text, integer, text) from public, anon;
-grant execute on function "api"."list_import_issues"(uuid, text, integer, text) to authenticated, service_role;
 
-create or replace function "api"."list_import_conflicts"(run uuid, entity text default null, after text default null, row_limit integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_import_conflicts"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_import_conflicts"(uuid, text, text, integer) from public, anon;
-grant execute on function "api"."list_import_conflicts"(uuid, text, text, integer) to authenticated, service_role;
+grant execute
+  on function "api"."list_import_issues"(uuid, text, integer, text)
+  to authenticated, service_role;
 
-create or replace function "api"."list_import_diff"(run uuid, entity text default null, row_limit integer default 50, after text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_import_diff"($1, $2, $3, $4) $$;
+create or replace function "api"."list_import_conflicts" (
+  run       uuid,
+  entity    text    default null,
+  after     text    default null,
+  row_limit integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_import_conflicts"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."list_import_conflicts"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_import_conflicts"(uuid, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."list_import_diff" (
+  run       uuid,
+  entity    text    default null,
+  row_limit integer default 50,
+  after     text    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_import_diff"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."list_import_diff"(uuid, text, integer, text) from public, anon;
-grant execute on function "api"."list_import_diff"(uuid, text, integer, text) to authenticated, service_role;
 
-create or replace function "api"."resolve_import_conflict"(tenant uuid, source text, entity text, key text, action text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resolve_import_conflict"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."resolve_import_conflict"(uuid, text, text, text, text) from public, anon;
-grant execute on function "api"."resolve_import_conflict"(uuid, text, text, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."list_import_diff"(uuid, text, integer, text)
+  to authenticated, service_role;
 
-create or replace function "api"."import_integrity"(tenant uuid, source text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_integrity"($1, $2) $$;
+create or replace function "api"."resolve_import_conflict" (
+  tenant uuid,
+  source text,
+  entity text,
+  key    text,
+  action text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resolve_import_conflict"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."resolve_import_conflict"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."resolve_import_conflict"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."import_integrity" (
+  tenant uuid,
+  source text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_integrity"($1, $2) $$;
+
 revoke execute on function "api"."import_integrity"(uuid, text) from public, anon;
+
 grant execute on function "api"."import_integrity"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."register_import_source"(id text, label_key text, description_key text, file_types text[], entities text[], docs_link text default null)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."register_import_source"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."register_import_source"(text, text, text, text[], text[], text) from public, anon, authenticated;
-grant execute on function "api"."register_import_source"(text, text, text, text[], text[], text) to service_role;
+create or replace function "api"."register_import_source" (
+  id              text,
+  label_key       text,
+  description_key text,
+  file_types      text[],
+  entities        text[],
+  docs_link       text   default null
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."register_import_source"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."register_import_source"(text, text, text, text[], text[], text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."register_import_source"(text, text, text, text[], text[], text)
+  to service_role;
 
 create or replace function "api"."list_import_sources"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_import_sources"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_import_sources"() $$;
+
 revoke execute on function "api"."list_import_sources"() from public, anon;
+
 grant execute on function "api"."list_import_sources"() to authenticated, service_role;
 
-create or replace function "api"."list_import_source_runs"(tenant uuid, source text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_import_source_runs"($1, $2) $$;
+create or replace function "api"."list_import_source_runs" (
+  tenant uuid,
+  source text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_import_source_runs"($1, $2) $$;
+
 revoke execute on function "api"."list_import_source_runs"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_import_source_runs"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."import_apply_batch"(run uuid, entity text, items jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_apply_batch"($1, $2, $3) $$;
-revoke execute on function "api"."import_apply_batch"(uuid, text, jsonb) from public, anon, authenticated;
+create or replace function "api"."import_apply_batch" (
+  run    uuid,
+  entity text,
+  items  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_apply_batch"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_apply_batch"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_apply_batch"(uuid, text, jsonb) to service_role;
 
-create or replace function "api"."begin_import_session"(run uuid)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."begin_import_session"($1) $$;
+create or replace function "api"."begin_import_session" (
+  run uuid
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."begin_import_session"($1) $$;
+
 revoke execute on function "api"."begin_import_session"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."begin_import_session"(uuid) to service_role;
 
-create or replace function "api"."import_upsert_batch"(run uuid, entity text, items jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_upsert_batch"($1, $2, $3) $$;
-revoke execute on function "api"."import_upsert_batch"(uuid, text, jsonb) from public, anon, authenticated;
+create or replace function "api"."import_upsert_batch" (
+  run    uuid,
+  entity text,
+  items  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_upsert_batch"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_upsert_batch"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_upsert_batch"(uuid, text, jsonb) to service_role;
 
-create or replace function "api"."import_resolve"(run uuid, entity text, keys jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_resolve"($1, $2, $3) $$;
-revoke execute on function "api"."import_resolve"(uuid, text, jsonb) from public, anon, authenticated;
+create or replace function "api"."import_resolve" (
+  run    uuid,
+  entity text,
+  keys   jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_resolve"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_resolve"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_resolve"(uuid, text, jsonb) to service_role;
 
-create or replace function "api"."finish_import_run"(run uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."finish_import_run"($1) $$;
+create or replace function "api"."finish_import_run" (
+  run uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."finish_import_run"($1) $$;
+
 revoke execute on function "api"."finish_import_run"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."finish_import_run"(uuid) to service_role;
 
-create or replace function "api"."heartbeat_import_run"(run uuid, seconds integer default 30)
-returns timestamptz
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."heartbeat_import_run"($1, $2) $$;
-revoke execute on function "api"."heartbeat_import_run"(uuid, integer) from public, anon, authenticated;
+create or replace function "api"."heartbeat_import_run" (
+  run     uuid,
+  seconds integer default 30
+)
+  returns timestamptz
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."heartbeat_import_run"($1, $2) $$;
+
+revoke execute
+  on function "api"."heartbeat_import_run"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."heartbeat_import_run"(uuid, integer) to service_role;
 
-create or replace function "api"."import_ensure_ref"(tenant uuid, kind text, key text, defaults jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_ensure_ref"($1, $2, $3, $4) $$;
-revoke execute on function "api"."import_ensure_ref"(uuid, text, text, jsonb) from public, anon, authenticated;
+create or replace function "api"."import_ensure_ref" (
+  tenant   uuid,
+  kind     text,
+  key      text,
+  defaults jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_ensure_ref"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."import_ensure_ref"(uuid, text, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_ensure_ref"(uuid, text, text, jsonb) to service_role;
 
 create or replace function "api"."import_entities"()
-returns text[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_entities"() $$;
+  returns text[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_entities"() $$;
+
 revoke execute on function "api"."import_entities"() from public, anon, authenticated;
+
 grant execute on function "api"."import_entities"() to service_role;
 
-create or replace function "api"."rebase_import_records"(tenant uuid, source text, entities text[] default null, keys text[] default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rebase_import_records"($1, $2, $3, $4) $$;
-revoke execute on function "api"."rebase_import_records"(uuid, text, text[], text[]) from public, anon, authenticated;
+create or replace function "api"."rebase_import_records" (
+  tenant   uuid,
+  source   text,
+  entities text[] default null,
+  keys     text[] default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rebase_import_records"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."rebase_import_records"(uuid, text, text[], text[])
+  from public, anon, authenticated;
+
 grant execute on function "api"."rebase_import_records"(uuid, text, text[], text[]) to service_role;
 
-create or replace function "api"."enqueue_import_chunks"(run uuid, entity text, chunks integer)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."enqueue_import_chunks"($1, $2, $3) $$;
-revoke execute on function "api"."enqueue_import_chunks"(uuid, text, integer) from public, anon, authenticated;
+create or replace function "api"."enqueue_import_chunks" (
+  run    uuid,
+  entity text,
+  chunks integer
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."enqueue_import_chunks"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."enqueue_import_chunks"(uuid, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."enqueue_import_chunks"(uuid, text, integer) to service_role;
 
-create or replace function "api"."store_import_chunk"(run uuid, entity text, chunk integer, items jsonb)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."store_import_chunk"($1, $2, $3, $4) $$;
-revoke execute on function "api"."store_import_chunk"(uuid, text, integer, jsonb) from public, anon, authenticated;
+create or replace function "api"."store_import_chunk" (
+  run    uuid,
+  entity text,
+  chunk  integer,
+  items  jsonb
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."store_import_chunk"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."store_import_chunk"(uuid, text, integer, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."store_import_chunk"(uuid, text, integer, jsonb) to service_role;
 
-create or replace function "api"."fail_import_chunk"(run uuid, entity text, chunk integer, message text, final boolean default false)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."fail_import_chunk"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."fail_import_chunk"(uuid, text, integer, text, boolean) from public, anon, authenticated;
-grant execute on function "api"."fail_import_chunk"(uuid, text, integer, text, boolean) to service_role;
+create or replace function "api"."fail_import_chunk" (
+  run     uuid,
+  entity  text,
+  chunk   integer,
+  message text,
+  final   boolean default false
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."fail_import_chunk"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."claim_import_chunk"(run uuid, entity text, chunk integer, lease integer default 300)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_import_chunk"($1, $2, $3, $4) $$;
-revoke execute on function "api"."claim_import_chunk"(uuid, text, integer, integer) from public, anon, authenticated;
+revoke execute
+  on function "api"."fail_import_chunk"(uuid, text, integer, text, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."fail_import_chunk"(uuid, text, integer, text, boolean)
+  to service_role;
+
+create or replace function "api"."claim_import_chunk" (
+  run    uuid,
+  entity text,
+  chunk  integer,
+  lease  integer default 300
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_import_chunk"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."claim_import_chunk"(uuid, text, integer, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."claim_import_chunk"(uuid, text, integer, integer) to service_role;
 
-create or replace function "api"."complete_import_chunk"(run uuid, entity text, chunk integer, result jsonb)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_import_chunk"($1, $2, $3, $4) $$;
-revoke execute on function "api"."complete_import_chunk"(uuid, text, integer, jsonb) from public, anon, authenticated;
+create or replace function "api"."complete_import_chunk" (
+  run    uuid,
+  entity text,
+  chunk  integer,
+  result jsonb
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_import_chunk"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."complete_import_chunk"(uuid, text, integer, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."complete_import_chunk"(uuid, text, integer, jsonb) to service_role;
 
-create or replace function "api"."process_import_chunk"(run uuid, entity text, chunk integer)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."process_import_chunk"($1, $2, $3) $$;
-revoke execute on function "api"."process_import_chunk"(uuid, text, integer) from public, anon, authenticated;
+create or replace function "api"."process_import_chunk" (
+  run    uuid,
+  entity text,
+  chunk  integer
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."process_import_chunk"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."process_import_chunk"(uuid, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."process_import_chunk"(uuid, text, integer) to service_role;
 
-create or replace function "api"."import_chunk_progress"(run uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_chunk_progress"($1) $$;
+create or replace function "api"."import_chunk_progress" (
+  run uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_chunk_progress"($1) $$;
+
 revoke execute on function "api"."import_chunk_progress"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."import_chunk_progress"(uuid) to service_role;
 
-create or replace function "api"."close_import_staging"(run uuid)
-returns timestamptz
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_import_staging"($1) $$;
+create or replace function "api"."close_import_staging" (
+  run uuid
+)
+  returns timestamptz
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_import_staging"($1) $$;
+
 revoke execute on function "api"."close_import_staging"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."close_import_staging"(uuid) to service_role;
 
-create or replace function "api"."process_import_dry_run"(run uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."process_import_dry_run"($1) $$;
+create or replace function "api"."process_import_dry_run" (
+  run uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."process_import_dry_run"($1) $$;
+
 revoke execute on function "api"."process_import_dry_run"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."process_import_dry_run"(uuid) to service_role;
 
-create or replace function "api"."claim_import_pull"(tenant uuid, source text, lease integer default 300, key text default '')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_import_pull"($1, $2, $3, $4) $$;
-revoke execute on function "api"."claim_import_pull"(uuid, text, integer, text) from public, anon, authenticated;
+create or replace function "api"."claim_import_pull" (
+  tenant uuid,
+  source text,
+  lease  integer default 300,
+  key    text    default ''
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_import_pull"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."claim_import_pull"(uuid, text, integer, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."claim_import_pull"(uuid, text, integer, text) to service_role;
 
-create or replace function "api"."advance_import_pull"(tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb default null, key text default '', run uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."advance_import_pull"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb, text, uuid) from public, anon, authenticated;
-grant execute on function "api"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb, text, uuid) to service_role;
+create or replace function "api"."advance_import_pull" (
+  tenant uuid,
+  source text,
+  claim  uuid,
+  cursor jsonb,
+  stage  jsonb default null,
+  key    text  default '',
+  run    uuid  default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."advance_import_pull"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."complete_import_pull"(tenant uuid, source text, claim uuid, cursor jsonb default null, next_due_at timestamptz default null, key text default '', run uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_import_pull"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz, text, uuid) from public, anon, authenticated;
-grant execute on function "api"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz, text, uuid) to service_role;
+revoke execute
+  on function "api"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb, text, uuid)
+  from public, anon, authenticated;
 
-create or replace function "api"."fail_import_pull"(tenant uuid, source text, claim uuid, message text, retry_at timestamptz default null, key text default '')
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."fail_import_pull"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."fail_import_pull"(uuid, text, uuid, text, timestamptz, text) from public, anon, authenticated;
-grant execute on function "api"."fail_import_pull"(uuid, text, uuid, text, timestamptz, text) to service_role;
+grant execute
+  on function "api"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb, text, uuid)
+  to service_role;
 
-create or replace function "api"."delete_import_pull"(tenant uuid, source text, key text default '')
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_import_pull"($1, $2, $3) $$;
-revoke execute on function "api"."delete_import_pull"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."complete_import_pull" (
+  tenant      uuid,
+  source      text,
+  claim       uuid,
+  cursor      jsonb       default null,
+  next_due_at timestamptz default null,
+  key         text        default '',
+  run         uuid        default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_import_pull"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz, text, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz, text, uuid)
+  to service_role;
+
+create or replace function "api"."fail_import_pull" (
+  tenant   uuid,
+  source   text,
+  claim    uuid,
+  message  text,
+  retry_at timestamptz default null,
+  key      text        default ''
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."fail_import_pull"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."fail_import_pull"(uuid, text, uuid, text, timestamptz, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."fail_import_pull"(uuid, text, uuid, text, timestamptz, text)
+  to service_role;
+
+create or replace function "api"."delete_import_pull" (
+  tenant uuid,
+  source text,
+  key    text default ''
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_import_pull"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."delete_import_pull"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."delete_import_pull"(uuid, text, text) to service_role;
 
-create or replace function "api"."due_import_pulls"(row_limit integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."due_import_pulls"($1) $$;
+create or replace function "api"."due_import_pulls" (
+  row_limit integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."due_import_pulls"($1) $$;
+
 revoke execute on function "api"."due_import_pulls"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."due_import_pulls"(integer) to service_role;
 
-create or replace function "api"."import_hashes"(tenant uuid, source text, entity text, keys jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_hashes"($1, $2, $3, $4) $$;
-revoke execute on function "api"."import_hashes"(uuid, text, text, jsonb) from public, anon, authenticated;
+create or replace function "api"."import_hashes" (
+  tenant uuid,
+  source text,
+  entity text,
+  keys   jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_hashes"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."import_hashes"(uuid, text, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_hashes"(uuid, text, text, jsonb) to service_role;
 
-create or replace function "api"."get_import_mapping"(tenant uuid, source text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_import_mapping"($1, $2) $$;
+create or replace function "api"."get_import_mapping" (
+  tenant uuid,
+  source text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_import_mapping"($1, $2) $$;
+
 revoke execute on function "api"."get_import_mapping"(uuid, text) from public, anon;
+
 grant execute on function "api"."get_import_mapping"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."save_import_mapping"(tenant uuid, source text, mapping jsonb, expected_version integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_import_mapping"($1, $2, $3, $4) $$;
-revoke execute on function "api"."save_import_mapping"(uuid, text, jsonb, integer) from public, anon;
-grant execute on function "api"."save_import_mapping"(uuid, text, jsonb, integer) to authenticated, service_role;
+create or replace function "api"."save_import_mapping" (
+  tenant           uuid,
+  source           text,
+  mapping          jsonb,
+  expected_version integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_import_mapping"($1, $2, $3, $4) $$;
 
-create or replace function "api"."delete_import_mapping"(tenant uuid, source text, expected_version integer)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_import_mapping"($1, $2, $3) $$;
+revoke execute on function "api"."save_import_mapping"(uuid, text, jsonb, integer) from public, anon;
+
+grant execute
+  on function "api"."save_import_mapping"(uuid, text, jsonb, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_import_mapping" (
+  tenant           uuid,
+  source           text,
+  expected_version integer
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_import_mapping"($1, $2, $3) $$;
+
 revoke execute on function "api"."delete_import_mapping"(uuid, text, integer) from public, anon;
-grant execute on function "api"."delete_import_mapping"(uuid, text, integer) to authenticated, service_role;
+
+grant execute
+  on function "api"."delete_import_mapping"(uuid, text, integer)
+  to authenticated, service_role;
 
 create or replace function "api"."import_chunk_maintenance"()
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_chunk_maintenance"() $$;
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_chunk_maintenance"() $$;
+
 revoke execute on function "api"."import_chunk_maintenance"() from public, anon, authenticated;
+
 grant execute on function "api"."import_chunk_maintenance"() to service_role;
 
-create or replace function "api"."reapply_import_records"(tenant uuid, source text, mapper_version text, entity text default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reapply_import_records"($1, $2, $3, $4) $$;
-revoke execute on function "api"."reapply_import_records"(uuid, text, text, text) from public, anon, authenticated;
+create or replace function "api"."reapply_import_records" (
+  tenant         uuid,
+  source         text,
+  mapper_version text,
+  entity         text default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reapply_import_records"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."reapply_import_records"(uuid, text, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."reapply_import_records"(uuid, text, text, text) to service_role;
 
-create or replace function "api"."export_import_hashes"(tenant uuid, source text, entity text default null)
-returns setof jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."export_import_hashes"($1, $2, $3) $$;
-revoke execute on function "api"."export_import_hashes"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."export_import_hashes" (
+  tenant uuid,
+  source text,
+  entity text default null
+)
+  returns setof jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."export_import_hashes"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."export_import_hashes"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."export_import_hashes"(uuid, text, text) to service_role;
 
-create or replace function "api"."export_import_hashes_page"(p_tenant_id uuid, p_source text, p_entity text default null, p_role text default null, p_after_entity text default null, p_after_scope text default null, p_after_key text default null, p_limit integer default 1000)
-returns table (
-  entity text,
-  scope text,
-  external_key text,
-  role text,
-  content_hash text,
-  subject_type text,
-  subject_id text
+create or replace function "api"."export_import_hashes_page" (
+  p_tenant_id    uuid,
+  p_source       text,
+  p_entity       text    default null,
+  p_role         text    default null,
+  p_after_entity text    default null,
+  p_after_scope  text    default null,
+  p_after_key    text    default null,
+  p_limit        integer default 1000
 )
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."export_import_hashes_page"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer) from public, anon, authenticated;
-grant execute on function "api"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer) to service_role;
+  RETURNS TABLE (
+    entity       text,
+    scope        text,
+    external_key text,
+    role         text,
+    content_hash text,
+    subject_type text,
+    subject_id   text
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."export_import_hashes_page"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+
+revoke execute
+  on function "api"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer)
+  to service_role;

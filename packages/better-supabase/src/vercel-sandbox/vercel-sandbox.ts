@@ -331,9 +331,14 @@ export function mergeSandboxOptions(
   return merged;
 }
 
+const isObjectLike = (
+  value: unknown,
+): value is Readonly<Record<string, unknown>> =>
+  value !== null && (typeof value === "object" || typeof value === "function");
+
 const isSandboxModule = (value: unknown): value is VercelSandboxModule =>
   isRecord(value) &&
-  isRecord(value["Sandbox"]) &&
+  isObjectLike(value["Sandbox"]) &&
   typeof value["Sandbox"]["getOrCreate"] === "function" &&
   typeof value["Sandbox"]["get"] === "function";
 

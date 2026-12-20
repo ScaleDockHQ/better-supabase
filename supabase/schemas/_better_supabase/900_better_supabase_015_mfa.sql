@@ -1,18 +1,18 @@
 -- better-supabase module: mfa
 -- @bsb-block mfa@1 managed
--- @bsb-hash sha256:acda099f08070ef0967d89a17844341f9385baf7229ba0d22f415f0d5c73a5ea
+-- @bsb-hash sha256:7df762c217d151edc32c0ee6fb23ad1b5b85795dae7b48d51f56205a5e7ed9e6
 -- mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2). With signInPolicies, each tenant can also require MFA, a passkey or single sign-on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- authenticated can't read auth.mfa_factors, so the check runs as the owner.
 create or replace function better_supabase.mfa_satisfied()
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
     or not exists (
       select 1
@@ -23,6 +23,7 @@ as $$
 $$;
 
 revoke execute on function better_supabase.mfa_satisfied() from public, anon;
+
 grant execute on function better_supabase.mfa_satisfied() to authenticated;
 
 -- How the user verified in this session, from the token's amr entries. With
@@ -31,13 +32,16 @@ grant execute on function better_supabase.mfa_satisfied() to authenticated;
 -- max_age an aal2 session also needs a second factor verified less than
 -- max_age ago (NIST SP 800-63B: 12 hours at AAL3). Pass null for no age limit.
 --   using ((select better_supabase.mfa_satisfied(true, interval '12 hours')))
-create or replace function better_supabase.mfa_satisfied(phishing_resistant boolean, max_age interval)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.mfa_satisfied (
+  phishing_resistant boolean,
+  max_age            interval
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with amr as (
     select e ->> 'method' as method, to_timestamp((e ->> 'timestamp')::double precision) as at
     from jsonb_array_elements(
@@ -64,6 +68,7 @@ as $$
 $$;
 
 revoke execute on function better_supabase.mfa_satisfied(boolean, interval) from public, anon;
+
 grant execute on function better_supabase.mfa_satisfied(boolean, interval) to authenticated;
 
 -- Restrictive, so it applies on top of the table's other policies:
@@ -74,9 +79,7 @@ grant execute on function better_supabase.mfa_satisfied(boolean, interval) to au
 
 -- blocks.mfa.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
-
-
-

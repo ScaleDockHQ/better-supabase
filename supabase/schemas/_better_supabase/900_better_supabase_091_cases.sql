@@ -1,6 +1,6 @@
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:111e6fcf83117f582a556215c73e21465ec13e669c26c867a8669983881b32a8
+-- @bsb-hash sha256:e77503f3484a1c0bb66ebd858ff0aba331d1ecab35b558c44d2c4180d25fc6a0
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,124 +11,178 @@
 -- guard that names what still blocks closing.
 
 create table "better_supabase"."case_kinds" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_case_kinds_key_check check ("key" ~ '^[a-z][a-z0-9_]{0,40}$'),
-  "name" text not null constraint bsb_case_kinds_name_check check (length("name") >= 1 and length("name") <= 200),
+  "id"                       uuid        primary key default gen_random_uuid(),
+  "tenant_id"                uuid        not null,
+  "key"                      text        not null constraint bsb_case_kinds_key_check
+    check ("key" ~ '^[a-z][a-z0-9_]{0,40}$'),
+  "name"                     text        not null constraint bsb_case_kinds_name_check
+    check (length("name") >= 1 and length("name") <= 200),
   -- The capital letters case numbers start with, such as NC-2026-0001.
   "prefix" text not null constraint bsb_case_kinds_prefix_check check ("prefix" ~ '^[A-Z]{1,6}$'),
   -- The kind's pipeline, one per kind (pipelines scope cases by kind).
   "pipeline_id" uuid,
-  "investigation_form_id" uuid,
-  "effectiveness_form_id" uuid,
-  "effectiveness_after_days" integer constraint bsb_case_kinds_effectiveness_after_days_check check ("effectiveness_after_days" is null or "effectiveness_after_days" >= 1 and "effectiveness_after_days" <= 365),
-  "requires_root_cause" boolean not null default true,
-  "requires_actions" boolean not null default true,
-  "requires_effectiveness" boolean not null default false,
-  "requires_revisions" boolean not null default false,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "investigation_form_id"    uuid,
+  "effectiveness_form_id"    uuid,
+  "effectiveness_after_days" integer     constraint bsb_case_kinds_effectiveness_after_days_check
+    check
+    ("effectiveness_after_days" is null or "effectiveness_after_days" >= 1 and
+    "effectiveness_after_days" <= 365),
+  "requires_root_cause"      boolean     not null default true,
+  "requires_actions"         boolean     not null default true,
+  "requires_effectiveness"   boolean     not null default false,
+  "requires_revisions"       boolean     not null default false,
+  "archived_at"              timestamptz,
+  "created_at"               timestamptz not null default now(),
+  "updated_at"               timestamptz not null default now(),
   unique ("tenant_id", "key"),
   unique ("tenant_id", "id")
 );
-alter table "better_supabase"."case_kinds" enable row level security;
+
+alter table "better_supabase"."case_kinds"
+  enable row level security;
+
 revoke all on "better_supabase"."case_kinds" from public, anon, authenticated;
+
 grant select on "better_supabase"."case_kinds" to authenticated;
+
 grant all on "better_supabase"."case_kinds" to service_role;
+
 create policy bsb_case_kinds_read on "better_supabase"."case_kinds"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))));
 
 create table "better_supabase"."cases" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind_id" uuid not null,
+  "id"                          uuid        primary key default gen_random_uuid(),
+  "tenant_id"                   uuid        not null,
+  "kind_id"                     uuid        not null,
   -- The kind's prefix and the number numbering gives, such as NC-2026-0001.
-  "number" text not null constraint bsb_cases_number_check check (length("number") >= 1 and length("number") <= 100),
-  "sequence" bigint not null,
-  "title" text not null constraint bsb_cases_title_check check (length("title") >= 1 and length("title") <= 200),
-  "description" text constraint bsb_cases_description_check check ("description" is null or length("description") <= 20000),
+  "number" text not null constraint bsb_cases_number_check
+    check (length("number") >= 1 and length("number") <= 100),
+  "sequence"                    bigint      not null,
+  "title"                       text        not null constraint bsb_cases_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "description"                 text        constraint bsb_cases_description_check
+    check ("description" is null or length("description") <= 20000),
   -- One of options.severities and options.sources; the functions check them.
-  "severity" text constraint bsb_cases_severity_check check ("severity" is null or length("severity") >= 1 and length("severity") <= 41),
-  "source" text not null default 'internal' constraint bsb_cases_source_check check (length("source") >= 1 and length("source") <= 41),
-  "reporter_id" uuid,
-  "reporter_contact" jsonb constraint bsb_cases_reporter_contact_check check ("reporter_contact" is null or jsonb_typeof("reporter_contact") = 'object'),
-  "owner_id" uuid,
-  "occurred_at" timestamptz,
-  "detected_at" timestamptz not null default now(),
-  "due_on" date,
-  "pipeline_id" uuid,
-  "stage_id" uuid,
-  "stage_entered_at" timestamptz,
+  "severity" text constraint bsb_cases_severity_check
+    check ("severity" is null or length("severity") >= 1 and length("severity") <= 41),
+  "source"                      text        not null default 'internal'
+    constraint bsb_cases_source_check check (length("source") >= 1 and length("source") <= 41),
+  "reporter_id"                 uuid,
+  "reporter_contact"            jsonb       constraint bsb_cases_reporter_contact_check
+    check ("reporter_contact" is null or jsonb_typeof("reporter_contact") = 'object'),
+  "owner_id"                    uuid,
+  "occurred_at"                 timestamptz,
+  "detected_at"                 timestamptz not null default now(),
+  "due_on"                      date,
+  "pipeline_id"                 uuid,
+  "stage_id"                    uuid,
+  "stage_entered_at"            timestamptz,
   -- Follows the stage's outcome: open, closed (success) or canceled (failure).
-  "status" text not null default 'open' constraint bsb_cases_status_check check ("status" in ('open', 'closed', 'canceled')),
-  "root_cause" text constraint bsb_cases_root_cause_check check ("root_cause" is null or length("root_cause") <= 10000),
-  "root_cause_submission_id" uuid,
-  "effective" boolean,
-  "effectiveness_due_on" date,
+  "status" text not null default 'open' constraint bsb_cases_status_check
+    check ("status" in ('open', 'closed', 'canceled')),
+  "root_cause"                  text        constraint bsb_cases_root_cause_check
+    check ("root_cause" is null or length("root_cause") <= 10000),
+  "root_cause_submission_id"    uuid,
+  "effective"                   boolean,
+  "effectiveness_due_on"        date,
   -- The due date notify_due_case_effectiveness last reported, so each date notifies once.
   "effectiveness_notified_for" date,
-  "effectiveness_note" text constraint bsb_cases_effectiveness_note_check check ("effectiveness_note" is null or length("effectiveness_note") <= 4000),
+  "effectiveness_note"          text        constraint bsb_cases_effectiveness_note_check
+    check ("effectiveness_note" is null or length("effectiveness_note") <= 4000),
   "effectiveness_submission_id" uuid,
-  "closed_at" timestamptz,
-  "closed_by" uuid,
-  "close_note" text constraint bsb_cases_close_note_check check ("close_note" is null or length("close_note") <= 4000),
-  "rank" text collate "C" constraint bsb_cases_rank_check check ("rank" is null or "rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
-  "archived_at" timestamptz,
-  "created_by" uuid default auth.uid(),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "closed_at"                   timestamptz,
+  "closed_by"                   uuid,
+  "close_note"                  text        constraint bsb_cases_close_note_check
+    check ("close_note" is null or length("close_note") <= 4000),
+  "rank"                        text        collate "C" constraint bsb_cases_rank_check
+    check ("rank" is null or "rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
+  "archived_at"                 timestamptz,
+  "created_by"                  uuid        default auth.uid(),
+  "created_at"                  timestamptz not null default now(),
+  "updated_at"                  timestamptz not null default now(),
   unique ("tenant_id", "number"),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "kind_id") references "better_supabase"."case_kinds" ("tenant_id", "id") on delete restrict
+  foreign key ("tenant_id", "kind_id") references "better_supabase"."case_kinds" ("tenant_id", "id")
+    on delete restrict
 );
+
 create index "cases_status_idx" on "better_supabase"."cases" ("tenant_id", "status");
-create index "cases_created_idx" on "better_supabase"."cases" ("tenant_id", "created_at" desc, "id" desc);
-create index "cases_kind_stage_idx" on "better_supabase"."cases" ("tenant_id", "kind_id", "stage_id");
+
+create index "cases_created_idx"
+  on "better_supabase"."cases" ("tenant_id", "created_at" desc, "id" desc);
+
+create index "cases_kind_stage_idx"
+  on "better_supabase"."cases" ("tenant_id", "kind_id", "stage_id");
+
 create index "cases_board_idx" on "better_supabase"."cases" ("pipeline_id", "stage_id", "rank");
-create index "cases_owner_idx" on "better_supabase"."cases" ("owner_id") where "owner_id" is not null;
-create index "cases_effectiveness_idx" on "better_supabase"."cases" ("effectiveness_due_on") where "effective" is null and "status" = 'open';
-alter table "better_supabase"."cases" enable row level security;
+
+create index "cases_owner_idx" on "better_supabase"."cases" ("owner_id")
+  where "owner_id" is not null;
+
+create index "cases_effectiveness_idx" on "better_supabase"."cases" ("effectiveness_due_on")
+  where "effective" is null and "status" = 'open';
+
+alter table "better_supabase"."cases"
+  enable row level security;
+
 revoke all on "better_supabase"."cases" from public, anon, authenticated;
+
 grant select on "better_supabase"."cases" to authenticated;
+
 grant all on "better_supabase"."cases" to service_role;
+
 create policy bsb_cases_read on "better_supabase"."cases"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))));
 
 create table "better_supabase"."case_actions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "case_id" uuid not null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "case_id"    uuid        not null,
   -- A work item of the tasks block.
   -- No foreign key: the work items table renders after this one.
   "task_id" uuid not null,
-  "type" text not null constraint bsb_case_actions_type_check check ("type" in ('containment', 'correction', 'corrective', 'preventive', 'improvement')),
-  "required" boolean not null default true,
+  "type"       text        not null constraint bsb_case_actions_type_check
+    check ("type" in ('containment', 'correction', 'corrective', 'preventive', 'improvement')),
+  "required"   boolean     not null default true,
   "created_at" timestamptz not null default now(),
   unique ("case_id", "task_id"),
-  foreign key ("tenant_id", "case_id") references "better_supabase"."cases" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "case_id") references "better_supabase"."cases" ("tenant_id", "id")
+    on delete cascade
 );
-create index "case_actions_tenant_parent_idx" on "better_supabase"."case_actions" ("tenant_id", "case_id");
-create index "case_actions_task_idx" on "better_supabase"."case_actions" ("task_id");
-alter table "better_supabase"."case_actions" enable row level security;
-revoke all on "better_supabase"."case_actions" from public, anon, authenticated;
-grant select on "better_supabase"."case_actions" to authenticated;
-grant all on "better_supabase"."case_actions" to service_role;
-create policy bsb_case_actions_read on "better_supabase"."case_actions"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))));
 
+create index "case_actions_tenant_parent_idx"
+  on "better_supabase"."case_actions" ("tenant_id", "case_id");
+
+create index "case_actions_task_idx" on "better_supabase"."case_actions" ("task_id");
+
+alter table "better_supabase"."case_actions"
+  enable row level security;
+
+revoke all on "better_supabase"."case_actions" from public, anon, authenticated;
+
+grant select on "better_supabase"."case_actions" to authenticated;
+
+grant all on "better_supabase"."case_actions" to service_role;
+
+create policy bsb_case_actions_read on "better_supabase"."case_actions"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))));
 
 -- Seeds options.kinds for an organization the first time and gives every kind
 -- its pipeline. The other functions call it; it is not an entry point.
-create or replace function "better_supabase"."ensure_case_kinds"(tenant uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ensure_case_kinds" (
+  tenant uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_kind record;
@@ -158,17 +212,34 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."ensure_case_kinds"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ensure_case_kinds"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ensure_case_kinds"(uuid) to service_role;
 
 -- Creates a kind or, with kind_id, changes one. The prefix starts the numbers
 -- of the kind's new cases; the flags set what case_close_blockers checks.
-create or replace function "better_supabase"."upsert_case_kind"(tenant uuid, key text, name text, prefix text, investigation_form_id uuid default null, effectiveness_form_id uuid default null, effectiveness_after_days integer default null, requires_root_cause boolean default true, requires_actions boolean default true, requires_effectiveness boolean default false, requires_revisions boolean default false, kind_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_case_kind" (
+  tenant                   uuid,
+  key                      text,
+  name                     text,
+  prefix                   text,
+  investigation_form_id    uuid    default null,
+  effectiveness_form_id    uuid    default null,
+  effectiveness_after_days integer default null,
+  requires_root_cause      boolean default true,
+  requires_actions         boolean default true,
+  requires_effectiveness   boolean default false,
+  requires_revisions       boolean default false,
+  kind_id                  uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."case_kinds";
@@ -200,7 +271,14 @@ begin
     update "better_supabase"."case_kinds" x set "pipeline_id" = "better_supabase"."default_pipeline"(v_row."tenant_id", 'case', v_row."id"::text)
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('case_kind.created', jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"), 'case-kinds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+    perform "better_supabase".emit_event(
+    'case_kind.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"),
+    'case-kinds/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case_kind.created',
     category => 'data',
@@ -229,7 +307,14 @@ begin
     if not found then
       raise exception 'no such case kind in this organization' using errcode = 'P0002', hint = 'CASE_KIND_NOT_FOUND';
     end if;
-    perform "better_supabase".emit_event('case_kind.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"), 'case-kinds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+    perform "better_supabase".emit_event(
+    'case_kind.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"),
+    'case-kinds/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case_kind.updated',
     category => 'data',
@@ -246,16 +331,28 @@ exception when unique_violation then
   raise exception 'another kind of this organization has this key' using errcode = '22023', hint = 'CASE_KIND_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_case_kind"(uuid, text, text, text, uuid, uuid, integer, boolean, boolean, boolean, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_case_kind"(uuid, text, text, text, uuid, uuid, integer, boolean, boolean, boolean, boolean, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_case_kind"(uuid, text, text, text, uuid, uuid, integer, boolean,
+    boolean, boolean, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_case_kind"(uuid, text, text, text, uuid, uuid, integer, boolean,
+    boolean, boolean, boolean, uuid)
+  to authenticated, service_role;
 
 -- Archives a kind: its cases stay, and no new case opens with it.
-create or replace function "better_supabase"."archive_case_kind"(kind_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_case_kind" (
+  kind_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."case_kinds";
@@ -277,7 +374,14 @@ begin
     update "better_supabase"."case_kinds" x set "archived_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('case_kind.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"), 'case-kinds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+    perform "better_supabase".emit_event(
+    'case_kind.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"),
+    'case-kinds/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case_kind.archived',
     category => 'data',
@@ -292,16 +396,20 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix", 'pipelineId', v_row."pipeline_id", 'investigationFormId', v_row."investigation_form_id", 'effectivenessFormId', v_row."effectiveness_form_id", 'effectivenessAfterDays', v_row."effectiveness_after_days", 'requiresRootCause', v_row."requires_root_cause", 'requiresActions', v_row."requires_actions", 'requiresEffectiveness', v_row."requires_effectiveness", 'requiresRevisions', v_row."requires_revisions", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_case_kind"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_case_kind"(uuid) to authenticated, service_role;
 
 -- Restores an archived kind: new cases can use it again.
-create or replace function "better_supabase"."restore_case_kind"(kind_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_case_kind" (
+  kind_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."case_kinds";
@@ -323,7 +431,14 @@ begin
     update "better_supabase"."case_kinds" x set "archived_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('case_kind.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"), 'case-kinds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+    perform "better_supabase".emit_event(
+    'case_kind.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"),
+    'case-kinds/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case_kind.restored',
     category => 'data',
@@ -338,16 +453,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix", 'pipelineId', v_row."pipeline_id", 'investigationFormId', v_row."investigation_form_id", 'effectivenessFormId', v_row."effectiveness_form_id", 'effectivenessAfterDays', v_row."effectiveness_after_days", 'requiresRootCause', v_row."requires_root_cause", 'requiresActions', v_row."requires_actions", 'requiresEffectiveness', v_row."requires_effectiveness", 'requiresRevisions', v_row."requires_revisions", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_case_kind"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_case_kind"(uuid) to authenticated, service_role;
 
 -- The organization's kinds by name, seeding options.kinds the first time.
-create or replace function "better_supabase"."list_case_kinds"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_case_kinds" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_case_kinds.tenant is not null and coalesce(better_supabase.can('tenant', list_case_kinds.tenant, 'cases.read'), false))) then
     raise exception 'not allowed to read cases' using errcode = '42501', hint = 'CASE_FORBIDDEN';
@@ -361,19 +481,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_case_kinds"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_case_kinds"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_case_kinds"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Opens a case of kind_id without a permission check, for open_case, form
 -- intake and other blocks (medications). input is { title, description,
 -- severity, source, occurredAt, ownerId, dueOn, reporterContact, fields,
 -- originType, originId }; reporter is who reported it, if anyone signed in.
-create or replace function "better_supabase"."open_case_as"(kind_id uuid, input jsonb, reporter uuid default null)
-returns "better_supabase"."cases"
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_case_as" (
+  kind_id  uuid,
+  input    jsonb,
+  reporter uuid  default null
+)
+  returns "better_supabase"."cases"
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_kind "better_supabase"."case_kinds";
@@ -455,7 +583,14 @@ begin
       where x."kind" = 'created_from' and x."source_type" = 'case' and x."source_id" = v_row."id"::text
     );
   end if;
-  perform "better_supabase".emit_event('case.created', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', v_kind."key", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+  perform "better_supabase".emit_event(
+    'case.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', v_kind."key", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case.created',
     category => 'data',
@@ -477,17 +612,32 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."open_case_as"(uuid, jsonb, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."open_case_as"(uuid, jsonb, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."open_case_as"(uuid, jsonb, uuid) to service_role;
 
 -- Opens a case of the kind with key kind, with fields as the extra columns.
 -- The case starts on the first open stage of the kind's pipeline.
-create or replace function "better_supabase"."open_case"(tenant uuid, kind text, title text, description text default null, severity text default null, source text default 'internal', occurred_at timestamptz default null, owner_id uuid default null, due_on date default null, fields jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_case" (
+  tenant      uuid,
+  kind        text,
+  title       text,
+  description text        default null,
+  severity    text        default null,
+  source      text        default 'internal',
+  occurred_at timestamptz default null,
+  owner_id    uuid        default null,
+  due_on      date        default null,
+  fields      jsonb       default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_kind uuid;
@@ -518,19 +668,31 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kindId', v_row."kind_id", 'number', v_row."number", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'source', v_row."source", 'reporterId', v_row."reporter_id", 'reporterContact', v_row."reporter_contact", 'ownerId', v_row."owner_id", 'occurredAt', v_row."occurred_at", 'detectedAt', v_row."detected_at", 'dueOn', v_row."due_on", 'pipelineId', v_row."pipeline_id", 'stageId', v_row."stage_id", 'stageEnteredAt', v_row."stage_entered_at", 'status', v_row."status", 'rootCause', v_row."root_cause", 'rootCauseSubmissionId', v_row."root_cause_submission_id", 'effective', v_row."effective", 'effectivenessDueOn', v_row."effectiveness_due_on", 'effectivenessNote', v_row."effectiveness_note", 'effectivenessSubmissionId', v_row."effectiveness_submission_id", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'closeNote', v_row."close_note", 'rank', v_row."rank", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."open_case"(uuid, text, text, text, text, text, timestamptz, uuid, date, jsonb) from public, anon;
-grant execute on function "better_supabase"."open_case"(uuid, text, text, text, text, text, timestamptz, uuid, date, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."open_case"(uuid, text, text, text, text, text, timestamptz, uuid, date,
+    jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."open_case"(uuid, text, text, text, text, text, timestamptz, uuid, date,
+    jsonb)
+  to authenticated, service_role;
 
 -- A forms submission handler (blocks.forms.options.handlers): opens a case
 -- from the answers kind (else options.intakeKind), title, description,
 -- severity, source, occurredAt, name, email and phone. Forms calls it inside
 -- its save, also for anonymous public forms, so it checks no permission.
-create or replace function "better_supabase"."case_from_submission"(submission_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."case_from_submission" (
+  submission_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -576,19 +738,26 @@ begin
   return jsonb_build_object('subjectType', 'case', 'subjectId', v_row."id"::text);
 end;
 $$;
-revoke execute on function "better_supabase"."case_from_submission"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."case_from_submission"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."case_from_submission"(uuid) to service_role;
 
 -- Changes a case's title, description, severity, source, owner, dates,
 -- reporter contact or extra fields, or moves it: stageId to another stage of
 -- its pipeline and rank to its place in the column. A move to a closing
 -- stage, or out of one, needs cases.close and passes the close guard.
-create or replace function "better_supabase"."update_case"(case_id uuid, changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_case" (
+  case_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -673,7 +842,14 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if v_edited then
-    perform "better_supabase".emit_event('case.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'changed', to_jsonb(v_changed)), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+    perform "better_supabase".emit_event(
+    'case.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'changed', to_jsonb(v_changed)),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case.updated',
     category => 'data',
@@ -687,7 +863,14 @@ begin
   end if;
   if v_row."status" is distinct from v_old."status" then
     if v_row."status" = 'closed' then
-      perform "better_supabase".emit_event('case.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'note', null), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+      perform "better_supabase".emit_event(
+    'case.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'note', null),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case.closed',
     category => 'data',
@@ -699,7 +882,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'note', null)
   );
     elsif v_row."status" = 'canceled' then
-      perform "better_supabase".emit_event('case.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', null), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+      perform "better_supabase".emit_event(
+    'case.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', null),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case.cancelled',
     category => 'data',
@@ -711,7 +901,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', null)
   );
     else
-      perform "better_supabase".emit_event('case.reopened', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', null), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+      perform "better_supabase".emit_event(
+    'case.reopened',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', null),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case.reopened',
     category => 'data',
@@ -727,16 +924,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kindId', v_row."kind_id", 'number', v_row."number", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'source', v_row."source", 'reporterId', v_row."reporter_id", 'reporterContact', v_row."reporter_contact", 'ownerId', v_row."owner_id", 'occurredAt', v_row."occurred_at", 'detectedAt', v_row."detected_at", 'dueOn', v_row."due_on", 'pipelineId', v_row."pipeline_id", 'stageId', v_row."stage_id", 'stageEnteredAt', v_row."stage_entered_at", 'status', v_row."status", 'rootCause', v_row."root_cause", 'rootCauseSubmissionId', v_row."root_cause_submission_id", 'effective', v_row."effective", 'effectivenessDueOn', v_row."effectiveness_due_on", 'effectivenessNote', v_row."effectiveness_note", 'effectivenessSubmissionId', v_row."effectiveness_submission_id", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'closeNote', v_row."close_note", 'rank', v_row."rank", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_case"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_case"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_case"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Records the root cause, from text or an investigation form submission.
-create or replace function "better_supabase"."record_case_root_cause"(case_id uuid, root_cause text, submission_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_case_root_cause" (
+  case_id       uuid,
+  root_cause    text,
+  submission_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -766,7 +971,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('case.root_cause_recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'rootCause', v_row."root_cause"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+  perform "better_supabase".emit_event(
+    'case.root_cause_recorded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'rootCause', v_row."root_cause"),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case.root_cause_recorded',
     category => 'data',
@@ -780,18 +992,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kindId', v_row."kind_id", 'number', v_row."number", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'source', v_row."source", 'reporterId', v_row."reporter_id", 'reporterContact', v_row."reporter_contact", 'ownerId', v_row."owner_id", 'occurredAt', v_row."occurred_at", 'detectedAt', v_row."detected_at", 'dueOn', v_row."due_on", 'pipelineId', v_row."pipeline_id", 'stageId', v_row."stage_id", 'stageEnteredAt', v_row."stage_entered_at", 'status', v_row."status", 'rootCause', v_row."root_cause", 'rootCauseSubmissionId', v_row."root_cause_submission_id", 'effective', v_row."effective", 'effectivenessDueOn', v_row."effectiveness_due_on", 'effectivenessNote', v_row."effectiveness_note", 'effectivenessSubmissionId', v_row."effectiveness_submission_id", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'closeNote', v_row."close_note", 'rank', v_row."rank", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_case_root_cause"(uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."record_case_root_cause"(uuid, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_case_root_cause"(uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_case_root_cause"(uuid, text, uuid)
+  to authenticated, service_role;
 
 -- Records whether the actions worked, from a check or an effectiveness form
 -- submission. A case of a kind that requires effectiveness closes only once
 -- this is true.
-create or replace function "better_supabase"."record_case_effectiveness"(case_id uuid, effective boolean, submission_id uuid default null, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_case_effectiveness" (
+  case_id       uuid,
+  effective     boolean,
+  submission_id uuid    default null,
+  note          text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -825,7 +1048,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('case.effectiveness_recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'effective', v_row."effective", 'note', v_row."effectiveness_note"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+  perform "better_supabase".emit_event(
+    'case.effectiveness_recorded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'effective', v_row."effective", 'note', v_row."effectiveness_note"),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case.effectiveness_recorded',
     category => 'data',
@@ -839,17 +1069,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kindId', v_row."kind_id", 'number', v_row."number", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'source', v_row."source", 'reporterId', v_row."reporter_id", 'reporterContact', v_row."reporter_contact", 'ownerId', v_row."owner_id", 'occurredAt', v_row."occurred_at", 'detectedAt', v_row."detected_at", 'dueOn', v_row."due_on", 'pipelineId', v_row."pipeline_id", 'stageId', v_row."stage_id", 'stageEnteredAt', v_row."stage_entered_at", 'status', v_row."status", 'rootCause', v_row."root_cause", 'rootCauseSubmissionId', v_row."root_cause_submission_id", 'effective', v_row."effective", 'effectivenessDueOn', v_row."effectiveness_due_on", 'effectivenessNote', v_row."effectiveness_note", 'effectivenessSubmissionId', v_row."effectiveness_submission_id", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'closeNote', v_row."close_note", 'rank', v_row."rank", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_case_effectiveness"(uuid, boolean, uuid, text) from public, anon;
-grant execute on function "better_supabase"."record_case_effectiveness"(uuid, boolean, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_case_effectiveness"(uuid, boolean, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_case_effectiveness"(uuid, boolean, uuid, text)
+  to authenticated, service_role;
 
 -- Adds an action: a new work item with the title, assignee and due date,
 -- linked to the case. Creating the work item needs the tasks permission too.
-create or replace function "better_supabase"."create_case_action"(case_id uuid, type text, title text, assignee_id uuid default null, due_at timestamptz default null, required boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_case_action" (
+  case_id     uuid,
+  type        text,
+  title       text,
+  assignee_id uuid        default null,
+  due_at      timestamptz default null,
+  required    boolean     default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -893,7 +1136,14 @@ begin
       select 1 from "better_supabase"."relations" x
       where x."kind" = 'created_from' and x."source_type" = 'work_item' and x."source_id" = v_task::text
     );
-  perform "better_supabase".emit_event('case_action.created', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', v_task, 'type', v_action."type", 'required', v_action."required"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+  perform "better_supabase".emit_event(
+    'case_action.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', v_task, 'type', v_action."type", 'required', v_action."required"),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case_action.created',
     category => 'data',
@@ -907,16 +1157,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kindId', v_row."kind_id", 'number', v_row."number", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'source', v_row."source", 'reporterId', v_row."reporter_id", 'reporterContact', v_row."reporter_contact", 'ownerId', v_row."owner_id", 'occurredAt', v_row."occurred_at", 'detectedAt', v_row."detected_at", 'dueOn', v_row."due_on", 'pipelineId', v_row."pipeline_id", 'stageId', v_row."stage_id", 'stageEnteredAt', v_row."stage_entered_at", 'status', v_row."status", 'rootCause', v_row."root_cause", 'rootCauseSubmissionId', v_row."root_cause_submission_id", 'effective', v_row."effective", 'effectivenessDueOn', v_row."effectiveness_due_on", 'effectivenessNote', v_row."effectiveness_note", 'effectivenessSubmissionId', v_row."effectiveness_submission_id", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'closeNote', v_row."close_note", 'rank', v_row."rank", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('actionId', v_action."id", 'taskId', v_task);
 end;
 $$;
-revoke execute on function "better_supabase"."create_case_action"(uuid, text, text, uuid, timestamptz, boolean) from public, anon;
-grant execute on function "better_supabase"."create_case_action"(uuid, text, text, uuid, timestamptz, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_case_action"(uuid, text, text, uuid, timestamptz, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_case_action"(uuid, text, text, uuid, timestamptz, boolean)
+  to authenticated, service_role;
 
 -- Makes an existing work item an action of the case.
-create or replace function "better_supabase"."link_case_action"(case_id uuid, task_id uuid, type text, required boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."link_case_action" (
+  case_id  uuid,
+  task_id  uuid,
+  type     text,
+  required boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -955,7 +1216,14 @@ begin
   exception when unique_violation then
     raise exception 'the work item is already an action of this case' using errcode = '22023', hint = 'CASE_INVALID';
   end;
-  perform "better_supabase".emit_event('case_action.created', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', link_case_action.task_id, 'type', v_action."type", 'required', v_action."required"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+  perform "better_supabase".emit_event(
+    'case_action.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', link_case_action.task_id, 'type', v_action."type", 'required', v_action."required"),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case_action.created',
     category => 'data',
@@ -970,16 +1238,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kindId', v_row."kind_id", 'number', v_row."number", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'source', v_row."source", 'reporterId', v_row."reporter_id", 'reporterContact', v_row."reporter_contact", 'ownerId', v_row."owner_id", 'occurredAt', v_row."occurred_at", 'detectedAt', v_row."detected_at", 'dueOn', v_row."due_on", 'pipelineId', v_row."pipeline_id", 'stageId', v_row."stage_id", 'stageEnteredAt', v_row."stage_entered_at", 'status', v_row."status", 'rootCause', v_row."root_cause", 'rootCauseSubmissionId', v_row."root_cause_submission_id", 'effective', v_row."effective", 'effectivenessDueOn', v_row."effectiveness_due_on", 'effectivenessNote', v_row."effectiveness_note", 'effectivenessSubmissionId', v_row."effectiveness_submission_id", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'closeNote', v_row."close_note", 'rank', v_row."rank", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('actionId', v_action."id", 'taskId', link_case_action.task_id);
 end;
 $$;
-revoke execute on function "better_supabase"."link_case_action"(uuid, uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."link_case_action"(uuid, uuid, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."link_case_action"(uuid, uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."link_case_action"(uuid, uuid, text, boolean)
+  to authenticated, service_role;
 
 -- Removes an action from its case; the work item stays.
-create or replace function "better_supabase"."delete_case_action"(action_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_case_action" (
+  action_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_action "better_supabase"."case_actions";
@@ -1004,7 +1280,14 @@ begin
   end if;
   delete from "better_supabase"."case_actions" x where x."id" = v_action."id";
   perform "better_supabase"."schedule_case_effectiveness"(v_row."id");
-  perform "better_supabase".emit_event('case_action.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', v_action."task_id", 'type', v_action."type"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+  perform "better_supabase".emit_event(
+    'case_action.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', v_action."task_id", 'type', v_action."type"),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case_action.deleted',
     category => 'data',
@@ -1018,18 +1301,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kindId', v_row."kind_id", 'number', v_row."number", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'source', v_row."source", 'reporterId', v_row."reporter_id", 'reporterContact', v_row."reporter_contact", 'ownerId', v_row."owner_id", 'occurredAt', v_row."occurred_at", 'detectedAt', v_row."detected_at", 'dueOn', v_row."due_on", 'pipelineId', v_row."pipeline_id", 'stageId', v_row."stage_id", 'stageEnteredAt', v_row."stage_entered_at", 'status', v_row."status", 'rootCause', v_row."root_cause", 'rootCauseSubmissionId', v_row."root_cause_submission_id", 'effective', v_row."effective", 'effectivenessDueOn', v_row."effectiveness_due_on", 'effectivenessNote', v_row."effectiveness_note", 'effectivenessSubmissionId', v_row."effectiveness_submission_id", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'closeNote', v_row."close_note", 'rank', v_row."rank", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."delete_case_action"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_case_action"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."delete_case_action"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_case_action"(uuid)
+  to authenticated, service_role;
 
 -- What still stops the case in row from closing, as hint codes in check order.
-create or replace function "better_supabase"."case_blockers_of"(target "better_supabase"."cases")
-returns text[]
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."case_blockers_of" (
+  target "better_supabase"."cases"
+)
+  returns text[]
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_kind "better_supabase"."case_kinds";
   v_blockers text[] := '{}';
@@ -1081,21 +1369,29 @@ begin
   return v_blockers;
 end;
 $$;
-revoke execute on function "better_supabase"."case_blockers_of"("better_supabase"."cases") from public, anon, authenticated;
-grant execute on function "better_supabase"."case_blockers_of"("better_supabase"."cases") to service_role;
+
+revoke execute
+  on function "better_supabase"."case_blockers_of"("better_supabase"."cases")
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."case_blockers_of"("better_supabase"."cases")
+  to service_role;
 
 -- What still stops the case from closing: CASE_ROOT_CAUSE_REQUIRED,
 -- CASE_ACTIONS_REQUIRED, CASE_ACTIONS_OPEN, CASE_EFFECTIVENESS_REQUIRED and
 -- CASE_DOCUMENTS_NOT_REVISED, as the kind requires them, and
 -- CASE_APPROVAL_REQUIRED while approvals asks for a decision on closing. Empty
 -- when it may close.
-create or replace function "better_supabase"."case_close_blockers"(case_id uuid)
-returns text[]
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."case_close_blockers" (
+  case_id uuid
+)
+  returns text[]
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -1110,18 +1406,22 @@ begin
   return "better_supabase"."case_blockers_of"(v_row);
 end;
 $$;
+
 revoke execute on function "better_supabase"."case_close_blockers"(uuid) from public, anon;
-grant execute on function "better_supabase"."case_close_blockers"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."case_close_blockers"(uuid)
+  to authenticated, service_role;
 
 -- Keeps status on the stage's outcome: a move to a success stage closes the
 -- case once nothing blocks it, a failure stage cancels it and an open stage
 -- reopens it. Runs before the pipelines trigger (triggers fire by name).
 create or replace function better_supabase.bsb_case_guard()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_outcome text;
   v_blockers text[];
@@ -1158,16 +1458,22 @@ begin
   return new;
 end;
 $$;
-revoke execute on function better_supabase.bsb_case_guard() from public, anon, authenticated;
-create trigger bsb_case_guard before update of "stage_id" on "better_supabase"."cases"
-for each row execute function better_supabase.bsb_case_guard();
 
-create or replace function "better_supabase"."case_close_approved"(case_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function better_supabase.bsb_case_guard() from public, anon, authenticated;
+
+create trigger bsb_case_guard
+  before update of "stage_id" on "better_supabase"."cases"
+  for each row
+  execute function better_supabase.bsb_case_guard();
+
+create or replace function "better_supabase"."case_close_approved" (
+  case_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -1186,18 +1492,25 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."case_close_approved"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."case_close_approved"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."case_close_approved"(uuid) to service_role;
 
 -- Closes the case: moves it to its pipeline's first success stage. Refuses
 -- with the first blocker as the hint and every blocker in the detail while one
 -- remains.
-create or replace function "better_supabase"."close_case"(case_id uuid, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_case" (
+  case_id uuid,
+  note    text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -1240,7 +1553,14 @@ begin
   update "better_supabase"."cases" x set "stage_id" = v_stage, "close_note" = nullif(trim(close_case.note), '')
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('case.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'note', v_row."close_note"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+  perform "better_supabase".emit_event(
+    'case.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'note', v_row."close_note"),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case.closed',
     category => 'data',
@@ -1262,16 +1582,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kindId', v_row."kind_id", 'number', v_row."number", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'source', v_row."source", 'reporterId', v_row."reporter_id", 'reporterContact', v_row."reporter_contact", 'ownerId', v_row."owner_id", 'occurredAt', v_row."occurred_at", 'detectedAt', v_row."detected_at", 'dueOn', v_row."due_on", 'pipelineId', v_row."pipeline_id", 'stageId', v_row."stage_id", 'stageEnteredAt', v_row."stage_entered_at", 'status', v_row."status", 'rootCause', v_row."root_cause", 'rootCauseSubmissionId', v_row."root_cause_submission_id", 'effective', v_row."effective", 'effectivenessDueOn', v_row."effectiveness_due_on", 'effectivenessNote', v_row."effectiveness_note", 'effectivenessSubmissionId', v_row."effectiveness_submission_id", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'closeNote', v_row."close_note", 'rank', v_row."rank", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_case"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."close_case"(uuid, text) to authenticated, service_role;
 
 -- Cancels the case: moves it to its pipeline's first failure stage.
-create or replace function "better_supabase"."cancel_case"(case_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_case" (
+  case_id uuid,
+  reason  text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -1306,7 +1631,14 @@ begin
   update "better_supabase"."cases" x set "stage_id" = v_stage, "close_note" = nullif(trim(cancel_case.reason), '')
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('case.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(cancel_case.reason), '')), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+  perform "better_supabase".emit_event(
+    'case.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(cancel_case.reason), '')),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case.cancelled',
     category => 'data',
@@ -1320,16 +1652,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kindId', v_row."kind_id", 'number', v_row."number", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'source', v_row."source", 'reporterId', v_row."reporter_id", 'reporterContact', v_row."reporter_contact", 'ownerId', v_row."owner_id", 'occurredAt', v_row."occurred_at", 'detectedAt', v_row."detected_at", 'dueOn', v_row."due_on", 'pipelineId', v_row."pipeline_id", 'stageId', v_row."stage_id", 'stageEnteredAt', v_row."stage_entered_at", 'status', v_row."status", 'rootCause', v_row."root_cause", 'rootCauseSubmissionId', v_row."root_cause_submission_id", 'effective', v_row."effective", 'effectivenessDueOn', v_row."effectiveness_due_on", 'effectivenessNote', v_row."effectiveness_note", 'effectivenessSubmissionId', v_row."effectiveness_submission_id", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'closeNote', v_row."close_note", 'rank', v_row."rank", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_case"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."cancel_case"(uuid, text) to authenticated, service_role;
 
 -- Reopens a closed or canceled case on its pipeline's first open stage.
-create or replace function "better_supabase"."reopen_case"(case_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reopen_case" (
+  case_id uuid,
+  reason  text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -1364,7 +1701,14 @@ begin
   update "better_supabase"."cases" x set "stage_id" = v_stage
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('case.reopened', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(reopen_case.reason), '')), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+  perform "better_supabase".emit_event(
+    'case.reopened',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(reopen_case.reason), '')),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case.reopened',
     category => 'data',
@@ -1378,18 +1722,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kindId', v_row."kind_id", 'number', v_row."number", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'source', v_row."source", 'reporterId', v_row."reporter_id", 'reporterContact', v_row."reporter_contact", 'ownerId', v_row."owner_id", 'occurredAt', v_row."occurred_at", 'detectedAt', v_row."detected_at", 'dueOn', v_row."due_on", 'pipelineId', v_row."pipeline_id", 'stageId', v_row."stage_id", 'stageEnteredAt', v_row."stage_entered_at", 'status', v_row."status", 'rootCause', v_row."root_cause", 'rootCauseSubmissionId', v_row."root_cause_submission_id", 'effective', v_row."effective", 'effectivenessDueOn', v_row."effectiveness_due_on", 'effectivenessNote', v_row."effectiveness_note", 'effectivenessSubmissionId', v_row."effectiveness_submission_id", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'closeNote', v_row."close_note", 'rank', v_row."rank", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."reopen_case"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."reopen_case"(uuid, text) to authenticated, service_role;
 
 -- Sets when the effectiveness check is due: the kind's days after the last
 -- required action was done. Runs when actions change and before each
 -- notify_due_case_effectiveness run.
-create or replace function "better_supabase"."schedule_case_effectiveness"(case_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."schedule_case_effectiveness" (
+  case_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -1424,18 +1772,23 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."schedule_case_effectiveness"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."schedule_case_effectiveness"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."schedule_case_effectiveness"(uuid) to service_role;
+
 -- Schedules the checks whose required actions are now done, then reports each
 -- open case whose effectiveness check has come due, once per date: a
 -- case.effectiveness_date_reached event and, with notifications, a
 -- notification to its owner. Run it daily (the effectiveness-due schedule).
 create or replace function "better_supabase"."notify_due_case_effectiveness"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."cases"%rowtype;
   v_claims text;
@@ -1452,7 +1805,14 @@ begin
       and x."effectiveness_notified_for" is distinct from x."effectiveness_due_on"
     for update skip locked
   loop
-    perform "better_supabase".emit_event('case.effectiveness_date_reached', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'ownerId', v_row."owner_id", 'effectivenessDueOn', v_row."effectiveness_due_on"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
+    perform "better_supabase".emit_event(
+    'case.effectiveness_date_reached',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'ownerId', v_row."owner_id", 'effectivenessDueOn', v_row."effectiveness_due_on"),
+    'cases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/cases'
+  );
   perform better_supabase.audit_event(
     event_type => 'case.effectiveness_date_reached',
     category => 'data',
@@ -1487,19 +1847,24 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."notify_due_case_effectiveness"() from public, anon, authenticated;
-grant execute on function "better_supabase"."notify_due_case_effectiveness"() to service_role;
 
+revoke execute
+  on function "better_supabase"."notify_due_case_effectiveness"()
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."notify_due_case_effectiveness"() to service_role;
 
 -- A case with its kind, its actions (with the work item's title, state and
 -- assignees), what blocks closing it and how many links of each relation kind it has.
-create or replace function "better_supabase"."get_case"(case_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_case" (
+  case_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."cases";
@@ -1541,19 +1906,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_case"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_case"(uuid) to authenticated, service_role;
 
 -- The organization's cases, newest first, a page at a time. filters: kind
 -- (a key), status, severity, source, owner, stage, overdue (dueOn passed),
 -- search, limit (up to 200) and cursor (the nextCursor of the last page).
-create or replace function "better_supabase"."list_cases"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_cases" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_cases.filters, '{}'::jsonb);
@@ -1604,20 +1974,25 @@ begin
       else null end);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_cases"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."list_cases"(uuid, jsonb) to authenticated, service_role;
 
 -- The organization's cases as a keyset page (ADR 0749, 0949), newest first.
 -- filters is { kind (keys), status, severity, source, owner, stage (each a
 -- value or a list of them), overdue (open cases past dueOn), search, sort,
 -- direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_cases"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_cases" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_cases.filters, '{}'::jsonb);
@@ -1643,7 +2018,27 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner' when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner'
+          when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) or exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
+          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'owner and stage must be uuids' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -1658,12 +2053,103 @@ begin
       from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
+        and (not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (y."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'severity' is not null
+        and jsonb_typeof(v_filters -> 'severity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'severity') = 'array'
+          and jsonb_array_length(v_filters -> 'severity') = 0
+        )
+      )
+      or (x."severity")::text = any((case
+        when jsonb_typeof(v_filters -> 'severity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'severity'))
+        else array[v_filters ->> 'severity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'owner' is not null
+        and jsonb_typeof(v_filters -> 'owner') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'owner') = 'array'
+          and jsonb_array_length(v_filters -> 'owner') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'owner') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'owner'))
+        else array[v_filters ->> 'owner']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or x."stage_id" = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -1681,12 +2167,103 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
+        and (not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (y."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'severity' is not null
+        and jsonb_typeof(v_filters -> 'severity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'severity') = 'array'
+          and jsonb_array_length(v_filters -> 'severity') = 0
+        )
+      )
+      or (x."severity")::text = any((case
+        when jsonb_typeof(v_filters -> 'severity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'severity'))
+        else array[v_filters ->> 'severity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'owner' is not null
+        and jsonb_typeof(v_filters -> 'owner') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'owner') = 'array'
+          and jsonb_array_length(v_filters -> 'owner') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'owner') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'owner'))
+        else array[v_filters ->> 'owner']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or x."stage_id" = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -1713,15 +2290,112 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
+        and (not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (y."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'severity' is not null
+        and jsonb_typeof(v_filters -> 'severity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'severity') = 'array'
+          and jsonb_array_length(v_filters -> 'severity') = 0
+        )
+      )
+      or (x."severity")::text = any((case
+        when jsonb_typeof(v_filters -> 'severity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'severity'))
+        else array[v_filters ->> 'severity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'owner' is not null
+        and jsonb_typeof(v_filters -> 'owner') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'owner') = 'array'
+          and jsonb_array_length(v_filters -> 'owner') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'owner') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'owner'))
+        else array[v_filters ->> 'owner']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or x."stage_id" = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1740,12 +2414,103 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
+        and (not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (y."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'severity' is not null
+        and jsonb_typeof(v_filters -> 'severity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'severity') = 'array'
+          and jsonb_array_length(v_filters -> 'severity') = 0
+        )
+      )
+      or (x."severity")::text = any((case
+        when jsonb_typeof(v_filters -> 'severity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'severity'))
+        else array[v_filters ->> 'severity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'owner' is not null
+        and jsonb_typeof(v_filters -> 'owner') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'owner') = 'array'
+          and jsonb_array_length(v_filters -> 'owner') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'owner') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'owner'))
+        else array[v_filters ->> 'owner']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or x."stage_id" = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1767,15 +2532,112 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
+        and (not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (y."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'severity' is not null
+        and jsonb_typeof(v_filters -> 'severity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'severity') = 'array'
+          and jsonb_array_length(v_filters -> 'severity') = 0
+        )
+      )
+      or (x."severity")::text = any((case
+        when jsonb_typeof(v_filters -> 'severity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'severity'))
+        else array[v_filters ->> 'severity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'owner' is not null
+        and jsonb_typeof(v_filters -> 'owner') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'owner') = 'array'
+          and jsonb_array_length(v_filters -> 'owner') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'owner') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'owner'))
+        else array[v_filters ->> 'owner']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or x."stage_id" = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1794,12 +2656,103 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
+        and (not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (y."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'severity' is not null
+        and jsonb_typeof(v_filters -> 'severity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'severity') = 'array'
+          and jsonb_array_length(v_filters -> 'severity') = 0
+        )
+      )
+      or (x."severity")::text = any((case
+        when jsonb_typeof(v_filters -> 'severity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'severity'))
+        else array[v_filters ->> 'severity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'owner' is not null
+        and jsonb_typeof(v_filters -> 'owner') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'owner') = 'array'
+          and jsonb_array_length(v_filters -> 'owner') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'owner') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'owner'))
+        else array[v_filters ->> 'owner']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or x."stage_id" = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1821,15 +2774,112 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
+        and (not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (y."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'severity' is not null
+        and jsonb_typeof(v_filters -> 'severity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'severity') = 'array'
+          and jsonb_array_length(v_filters -> 'severity') = 0
+        )
+      )
+      or (x."severity")::text = any((case
+        when jsonb_typeof(v_filters -> 'severity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'severity'))
+        else array[v_filters ->> 'severity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'owner' is not null
+        and jsonb_typeof(v_filters -> 'owner') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'owner') = 'array'
+          and jsonb_array_length(v_filters -> 'owner') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'owner') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'owner'))
+        else array[v_filters ->> 'owner']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or x."stage_id" = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date)
+            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", 'infinity'::date) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1848,12 +2898,103 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
+        and (not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (y."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'severity' is not null
+        and jsonb_typeof(v_filters -> 'severity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'severity') = 'array'
+          and jsonb_array_length(v_filters -> 'severity') = 0
+        )
+      )
+      or (x."severity")::text = any((case
+        when jsonb_typeof(v_filters -> 'severity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'severity'))
+        else array[v_filters ->> 'severity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'owner' is not null
+        and jsonb_typeof(v_filters -> 'owner') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'owner') = 'array'
+          and jsonb_array_length(v_filters -> 'owner') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'owner') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'owner'))
+        else array[v_filters ->> 'owner']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or x."stage_id" = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", 'infinity'::date), x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
@@ -1870,12 +3011,103 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
-        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
+        and (not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (y."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'severity' is not null
+        and jsonb_typeof(v_filters -> 'severity') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'severity') = 'array'
+          and jsonb_array_length(v_filters -> 'severity') = 0
+        )
+      )
+      or (x."severity")::text = any((case
+        when jsonb_typeof(v_filters -> 'severity') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'severity'))
+        else array[v_filters ->> 'severity']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or (x."source")::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'owner' is not null
+        and jsonb_typeof(v_filters -> 'owner') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'owner') = 'array'
+          and jsonb_array_length(v_filters -> 'owner') = 0
+        )
+      )
+      or x."owner_id" = any((case
+        when jsonb_typeof(v_filters -> 'owner') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'owner'))
+        else array[v_filters ->> 'owner']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'stage' is not null
+        and jsonb_typeof(v_filters -> 'stage') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'stage') = 'array'
+          and jsonb_array_length(v_filters -> 'stage') = 0
+        )
+      )
+      or x."stage_id" = any((case
+        when jsonb_typeof(v_filters -> 'stage') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'stage'))
+        else array[v_filters ->> 'stage']
+      end)::uuid[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -1886,19 +3118,27 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_cases"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."page_cases"(uuid, jsonb) to authenticated, service_role;
 
 -- How many cases there are per severity, source, stage, kind or root cause,
 -- most first (a Pareto), optionally of one kind and opened between since and
 -- until. Returns [{ key, count }]; a case without a value counts under null.
-create or replace function "better_supabase"."case_stats"(tenant uuid, kind text default null, since date default null, until date default null, group_by text default 'severity')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."case_stats" (
+  tenant   uuid,
+  kind     text default null,
+  since    date default null,
+  until    date default null,
+  group_by text default 'severity'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (case_stats.tenant is not null and coalesce(better_supabase.can('tenant', case_stats.tenant, 'cases.read'), false))) then
@@ -1930,17 +3170,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."case_stats"(uuid, text, date, date, text) from public, anon;
-grant execute on function "better_supabase"."case_stats"(uuid, text, date, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."case_stats"(uuid, text, date, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."case_stats"(uuid, text, date, date, text)
+  to authenticated, service_role;
 
 -- Seeds the rows every organization starts with for cases. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
-create or replace function "better_supabase"."seed_cases_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."seed_cases_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   insert into "better_supabase"."case_kinds" ("tenant_id", "key", "name", "prefix", "effectiveness_after_days", "requires_root_cause", "requires_actions", "requires_effectiveness", "requires_revisions")
   select p_tenant, 'nonconformity', 'Nonconformity', 'NC', null, true, true, false, false
@@ -1968,329 +3218,591 @@ begin
   where not exists (select 1 from "better_supabase"."case_kinds" x where x."tenant_id" = p_tenant and x."key" is not distinct from 'finding');
 end;
 $$;
-revoke execute on function "better_supabase"."seed_cases_defaults"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."seed_cases_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."seed_cases_defaults"(uuid, text, text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."case_kinds" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."case_kinds"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."case_kinds" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."case_kinds"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."case_kinds" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."case_kinds"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."case_kinds" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."cases" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."cases" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."cases" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."cases" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."case_actions" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."case_actions" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."case_actions" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."case_actions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."case_kinds"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."case_kinds"
+create policy bsb_tenant_scope_select on "better_supabase"."cases"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."cases"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."cases"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."cases"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."case_actions"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."case_actions"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."case_actions"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."case_actions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."case_kinds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."cases"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_case_index"
   after insert or delete on "better_supabase"."cases"
-  for each row execute function "better_supabase"."search_index_row"('case', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('case', 'id');
+
 create trigger "bsb_search_case_index_u"
-  after update of "id", "tenant_id", "title", "number", "description", "root_cause", "archived_at" on "better_supabase"."cases"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."number" is distinct from new."number" or old."description" is distinct from new."description" or old."root_cause" is distinct from new."root_cause" or old."archived_at" is distinct from new."archived_at")
+  after update of "id",
+    "tenant_id",
+    "title", "number", "description", "root_cause", "archived_at" on "better_supabase"."cases"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."number" is distinct from new."number" or
+    old."description" is distinct from new."description" or old."root_cause" is distinct from
+    new."root_cause" or old."archived_at" is distinct from new."archived_at")
   execute function "better_supabase"."search_index_row"('case', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.cases deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"case","event_prefix":"case","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.case_kinds deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"case_kind","event_prefix":"case_kind","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.case_actions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"case_action","event_prefix":"case_action"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.cases deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"case","event_prefix":"case","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.case_kinds deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"case_kind","event_prefix":"case_kind","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.case_actions deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"case_action","event_prefix":"case_action"}');
 
 -- blocks.cases.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."ensure_case_kinds"(tenant uuid)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ensure_case_kinds"($1) $$;
+create or replace function "api"."ensure_case_kinds" (
+  tenant uuid
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ensure_case_kinds"($1) $$;
+
 revoke execute on function "api"."ensure_case_kinds"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."ensure_case_kinds"(uuid) to service_role;
 
-create or replace function "api"."upsert_case_kind"(tenant uuid, key text, name text, prefix text, investigation_form_id uuid default null, effectiveness_form_id uuid default null, effectiveness_after_days integer default null, requires_root_cause boolean default true, requires_actions boolean default true, requires_effectiveness boolean default false, requires_revisions boolean default false, kind_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_case_kind"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) $$;
-revoke execute on function "api"."upsert_case_kind"(uuid, text, text, text, uuid, uuid, integer, boolean, boolean, boolean, boolean, uuid) from public, anon;
-grant execute on function "api"."upsert_case_kind"(uuid, text, text, text, uuid, uuid, integer, boolean, boolean, boolean, boolean, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_case_kind" (
+  tenant                   uuid,
+  key                      text,
+  name                     text,
+  prefix                   text,
+  investigation_form_id    uuid    default null,
+  effectiveness_form_id    uuid    default null,
+  effectiveness_after_days integer default null,
+  requires_root_cause      boolean default true,
+  requires_actions         boolean default true,
+  requires_effectiveness   boolean default false,
+  requires_revisions       boolean default false,
+  kind_id                  uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_case_kind"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) $$;
 
-create or replace function "api"."archive_case_kind"(kind_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_case_kind"($1) $$;
+revoke execute
+  on function
+    "api"."upsert_case_kind"(uuid, text, text, text, uuid, uuid, integer, boolean, boolean, boolean,
+    boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."upsert_case_kind"(uuid, text, text, text, uuid, uuid, integer, boolean, boolean, boolean,
+    boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_case_kind" (
+  kind_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_case_kind"($1) $$;
+
 revoke execute on function "api"."archive_case_kind"(uuid) from public, anon;
+
 grant execute on function "api"."archive_case_kind"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_case_kind"(kind_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_case_kind"($1) $$;
+create or replace function "api"."restore_case_kind" (
+  kind_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_case_kind"($1) $$;
+
 revoke execute on function "api"."restore_case_kind"(uuid) from public, anon;
+
 grant execute on function "api"."restore_case_kind"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_case_kinds"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_case_kinds"($1, $2) $$;
+create or replace function "api"."list_case_kinds" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_case_kinds"($1, $2) $$;
+
 revoke execute on function "api"."list_case_kinds"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."list_case_kinds"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."open_case_as"(kind_id uuid, input jsonb, reporter uuid default null)
-returns "better_supabase"."cases"
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_case_as"($1, $2, $3) $$;
+create or replace function "api"."open_case_as" (
+  kind_id  uuid,
+  input    jsonb,
+  reporter uuid  default null
+)
+  returns "better_supabase"."cases"
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_case_as"($1, $2, $3) $$;
+
 revoke execute on function "api"."open_case_as"(uuid, jsonb, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."open_case_as"(uuid, jsonb, uuid) to service_role;
 
-create or replace function "api"."open_case"(tenant uuid, kind text, title text, description text default null, severity text default null, source text default 'internal', occurred_at timestamptz default null, owner_id uuid default null, due_on date default null, fields jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_case"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."open_case"(uuid, text, text, text, text, text, timestamptz, uuid, date, jsonb) from public, anon;
-grant execute on function "api"."open_case"(uuid, text, text, text, text, text, timestamptz, uuid, date, jsonb) to authenticated, service_role;
+create or replace function "api"."open_case" (
+  tenant      uuid,
+  kind        text,
+  title       text,
+  description text        default null,
+  severity    text        default null,
+  source      text        default 'internal',
+  occurred_at timestamptz default null,
+  owner_id    uuid        default null,
+  due_on      date        default null,
+  fields      jsonb       default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_case"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."case_from_submission"(submission_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."case_from_submission"($1) $$;
+revoke execute
+  on function "api"."open_case"(uuid, text, text, text, text, text, timestamptz, uuid, date, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."open_case"(uuid, text, text, text, text, text, timestamptz, uuid, date, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."case_from_submission" (
+  submission_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."case_from_submission"($1) $$;
+
 revoke execute on function "api"."case_from_submission"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."case_from_submission"(uuid) to service_role;
 
-create or replace function "api"."update_case"(case_id uuid, changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_case"($1, $2) $$;
+create or replace function "api"."update_case" (
+  case_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_case"($1, $2) $$;
+
 revoke execute on function "api"."update_case"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_case"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."record_case_root_cause"(case_id uuid, root_cause text, submission_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_case_root_cause"($1, $2, $3) $$;
+create or replace function "api"."record_case_root_cause" (
+  case_id       uuid,
+  root_cause    text,
+  submission_id uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_case_root_cause"($1, $2, $3) $$;
+
 revoke execute on function "api"."record_case_root_cause"(uuid, text, uuid) from public, anon;
-grant execute on function "api"."record_case_root_cause"(uuid, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."record_case_effectiveness"(case_id uuid, effective boolean, submission_id uuid default null, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_case_effectiveness"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_case_effectiveness"(uuid, boolean, uuid, text) from public, anon;
-grant execute on function "api"."record_case_effectiveness"(uuid, boolean, uuid, text) to authenticated, service_role;
+grant execute
+  on function "api"."record_case_root_cause"(uuid, text, uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."create_case_action"(case_id uuid, type text, title text, assignee_id uuid default null, due_at timestamptz default null, required boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_case_action"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."create_case_action"(uuid, text, text, uuid, timestamptz, boolean) from public, anon;
-grant execute on function "api"."create_case_action"(uuid, text, text, uuid, timestamptz, boolean) to authenticated, service_role;
+create or replace function "api"."record_case_effectiveness" (
+  case_id       uuid,
+  effective     boolean,
+  submission_id uuid    default null,
+  note          text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_case_effectiveness"($1, $2, $3, $4) $$;
 
-create or replace function "api"."link_case_action"(case_id uuid, task_id uuid, type text, required boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."link_case_action"($1, $2, $3, $4) $$;
+revoke execute
+  on function "api"."record_case_effectiveness"(uuid, boolean, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "api"."record_case_effectiveness"(uuid, boolean, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."create_case_action" (
+  case_id     uuid,
+  type        text,
+  title       text,
+  assignee_id uuid        default null,
+  due_at      timestamptz default null,
+  required    boolean     default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_case_action"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."create_case_action"(uuid, text, text, uuid, timestamptz, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."create_case_action"(uuid, text, text, uuid, timestamptz, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."link_case_action" (
+  case_id  uuid,
+  task_id  uuid,
+  type     text,
+  required boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."link_case_action"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."link_case_action"(uuid, uuid, text, boolean) from public, anon;
-grant execute on function "api"."link_case_action"(uuid, uuid, text, boolean) to authenticated, service_role;
 
-create or replace function "api"."delete_case_action"(action_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_case_action"($1) $$;
+grant execute
+  on function "api"."link_case_action"(uuid, uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_case_action" (
+  action_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_case_action"($1) $$;
+
 revoke execute on function "api"."delete_case_action"(uuid) from public, anon;
+
 grant execute on function "api"."delete_case_action"(uuid) to authenticated, service_role;
 
-create or replace function "api"."case_blockers_of"(target "better_supabase"."cases")
-returns text[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."case_blockers_of"($1) $$;
-revoke execute on function "api"."case_blockers_of"(better_supabase.cases) from public, anon, authenticated;
+create or replace function "api"."case_blockers_of" (
+  target "better_supabase"."cases"
+)
+  returns text[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."case_blockers_of"($1) $$;
+
+revoke execute
+  on function "api"."case_blockers_of"(better_supabase.cases)
+  from public, anon, authenticated;
+
 grant execute on function "api"."case_blockers_of"(better_supabase.cases) to service_role;
 
-create or replace function "api"."case_close_blockers"(case_id uuid)
-returns text[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."case_close_blockers"($1) $$;
+create or replace function "api"."case_close_blockers" (
+  case_id uuid
+)
+  returns text[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."case_close_blockers"($1) $$;
+
 revoke execute on function "api"."case_close_blockers"(uuid) from public, anon;
+
 grant execute on function "api"."case_close_blockers"(uuid) to authenticated, service_role;
 
-create or replace function "api"."case_close_approved"(case_id uuid)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."case_close_approved"($1) $$;
+create or replace function "api"."case_close_approved" (
+  case_id uuid
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."case_close_approved"($1) $$;
+
 revoke execute on function "api"."case_close_approved"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."case_close_approved"(uuid) to service_role;
 
-create or replace function "api"."close_case"(case_id uuid, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_case"($1, $2) $$;
+create or replace function "api"."close_case" (
+  case_id uuid,
+  note    text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_case"($1, $2) $$;
+
 revoke execute on function "api"."close_case"(uuid, text) from public, anon;
+
 grant execute on function "api"."close_case"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."cancel_case"(case_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_case"($1, $2) $$;
+create or replace function "api"."cancel_case" (
+  case_id uuid,
+  reason  text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_case"($1, $2) $$;
+
 revoke execute on function "api"."cancel_case"(uuid, text) from public, anon;
+
 grant execute on function "api"."cancel_case"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."reopen_case"(case_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reopen_case"($1, $2) $$;
+create or replace function "api"."reopen_case" (
+  case_id uuid,
+  reason  text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reopen_case"($1, $2) $$;
+
 revoke execute on function "api"."reopen_case"(uuid, text) from public, anon;
+
 grant execute on function "api"."reopen_case"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."schedule_case_effectiveness"(case_id uuid)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."schedule_case_effectiveness"($1) $$;
-revoke execute on function "api"."schedule_case_effectiveness"(uuid) from public, anon, authenticated;
+create or replace function "api"."schedule_case_effectiveness" (
+  case_id uuid
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."schedule_case_effectiveness"($1) $$;
+
+revoke execute
+  on function "api"."schedule_case_effectiveness"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."schedule_case_effectiveness"(uuid) to service_role;
 
 create or replace function "api"."notify_due_case_effectiveness"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notify_due_case_effectiveness"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notify_due_case_effectiveness"() $$;
+
 revoke execute on function "api"."notify_due_case_effectiveness"() from public, anon, authenticated;
+
 grant execute on function "api"."notify_due_case_effectiveness"() to service_role;
 
-create or replace function "api"."get_case"(case_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_case"($1) $$;
+create or replace function "api"."get_case" (
+  case_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_case"($1) $$;
+
 revoke execute on function "api"."get_case"(uuid) from public, anon;
+
 grant execute on function "api"."get_case"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_cases"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_cases"($1, $2) $$;
+create or replace function "api"."list_cases" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_cases"($1, $2) $$;
+
 revoke execute on function "api"."list_cases"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_cases"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_cases"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_cases"($1, $2) $$;
+create or replace function "api"."page_cases" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_cases"($1, $2) $$;
+
 revoke execute on function "api"."page_cases"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_cases"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."case_stats"(tenant uuid, kind text default null, since date default null, until date default null, group_by text default 'severity')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."case_stats"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."case_stats"(uuid, text, date, date, text) from public, anon;
-grant execute on function "api"."case_stats"(uuid, text, date, date, text) to authenticated, service_role;
+create or replace function "api"."case_stats" (
+  tenant   uuid,
+  kind     text default null,
+  since    date default null,
+  until    date default null,
+  group_by text default 'severity'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."case_stats"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."seed_cases_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."seed_cases_defaults"($1, $2, $3) $$;
-revoke execute on function "api"."seed_cases_defaults"(uuid, text, text) from public, anon, authenticated;
+revoke execute on function "api"."case_stats"(uuid, text, date, date, text) from public, anon;
+
+grant execute
+  on function "api"."case_stats"(uuid, text, date, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."seed_cases_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."seed_cases_defaults"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."seed_cases_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."seed_cases_defaults"(uuid, text, text) to service_role;

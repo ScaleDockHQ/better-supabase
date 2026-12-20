@@ -10,7 +10,7 @@ verifies the delivery, looks up the subscription's tenant, and writes the event
 to the [outbox](/docs/blocks/outbox), so your handlers, workflows and webhooks
 see it like any other event. A redelivery is written once.
 
-`@vercel/connect` (`>=2.9.6 <4`) is an optional peer. You pass its
+`@vercel/connect` (`>=3.0.3 <4`) is an optional peer. You pass its
 `experimental_verifyMcpEvent` in, so the entry imports nothing at load time.
 
 ## The subscriptions table
@@ -92,6 +92,61 @@ subscription `failed` with the reason, which stops later deliveries from being
 accepted until you subscribe again. `onDelivery` receives each stored
 delivery for logging or metrics. Like every sink, it can't change the response:
 an error it throws is ignored.
+
+## Subscription lifecycle and subject issuer
+
+`connectEvents` from `better-supabase/vercel-connect` manages upstream Connect
+event subscriptions alongside your local table. Pass `supabaseUrl` to derive
+the user subject issuer as `<supabaseUrl>/auth/v1`, or pass `subjectIssuer` to
+override it explicitly (`subjectIssuer` takes precedence over `supabaseUrl`).
+
+```ts title="lib/connect-events.ts"
+import {
+  connectEvents,
+  postgresConnectEventSubscriptions,
+} from "better-supabase/vercel-connect";
+
+import { sql } from "@/lib/server";
+
+export const events = connectEvents({
+  subscriptions: postgresConnectEventSubscriptions(sql),
+  destination: { path: "/api/connect/events" },
+  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  // subjectIssuer: "https://auth.example.com",
+});
+
+const catalog = await events
+  .discover({ connectorId: "scl_linear", userId })
+  .orThrow();
+
+const created = await events
+  .subscribe({
+    tenantId: organizationId,
+    connectorId: "scl_linear",
+    userId,
+    name: "issue.created",
+    idempotencyKey: `${organizationId}:linear:issue.created`,
+  })
+  .orThrow();
+
+await events
+  .reconcile({ tenantId: organizationId, connectorId: "scl_linear", userId })
+  .orThrow();
+
+await events
+  .unsubscribe({ tenantId: organizationId, id: created.id, userId })
+  .orThrow();
+```
+
+Limits to keep in mind:
+
+- `ttlMs` must fall inside `@vercel/connect/mcp`'s accepted range (120,000 ms
+  to 31,536,000,000 ms). A value outside that range returns `invalid_request`
+  with hint `CONNECT_EVENTS_INVALID_REQUEST`.
+- If saving the local subscription row fails after upstream creation,
+  `subscribe` unsubscribes upstream as a rollback before returning the error.
+- `unsubscribe` passes `expectedSubject` to Connect so a call scoped to one
+  user cannot delete another user's subscription.
 
 ## Vercel Connect through eve
 

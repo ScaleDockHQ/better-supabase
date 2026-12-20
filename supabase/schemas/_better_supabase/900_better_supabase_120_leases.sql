@@ -1,6 +1,6 @@
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:321801186ae0149d4176a7924692b4b7edf17d7bf7a3c43c7ac2494856ed7dbd
+-- @bsb-hash sha256:aae43626fd75374f81c258bb5ec43f1df611ccd19f9b41a5e7b8b4ff742660ca
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,80 +9,125 @@
 -- period, and deposits held through ledger holds.
 
 create table "better_supabase"."leases" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "unit_id" uuid not null references "better_supabase"."assets" ("id") on delete restrict,
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "unit_id"            uuid        not null references "better_supabase"."assets" ("id")
+    on delete restrict,
   -- The party renting the unit: a registered subject such as a contact.
   "party_type" text not null,
-  "party_id" text not null,
-  "title" text not null constraint bsb_leases_title_check check (length("title") >= 1 and length("title") <= 200),
-  "status" text not null default 'draft' constraint bsb_leases_status_check check ("status" in ('draft', 'active', 'ended', 'terminated')),
-  "starts_on" date not null,
+  "party_id"           text        not null,
+  "title"              text        not null constraint bsb_leases_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "status"             text        not null default 'draft' constraint bsb_leases_status_check
+    check ("status" in ('draft', 'active', 'ended', 'terminated')),
+  "starts_on"          date        not null,
   -- Null runs the lease until it is terminated.
   "ends_on" date,
   -- Minor units of currency per period (ADR 0037).
   "rent" bigint not null constraint bsb_leases_rent_check check ("rent" > 0),
-  "currency" char(3) not null constraint bsb_leases_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "frequency" text not null default 'monthly' constraint bsb_leases_frequency_check check ("frequency" in ('weekly', 'monthly', 'quarterly', 'yearly')),
-  "deposit" bigint not null default 0 constraint bsb_leases_deposit_check check ("deposit" >= 0),
+  "currency"           char(3)     not null constraint bsb_leases_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "frequency"          text        not null default 'monthly' constraint bsb_leases_frequency_check
+    check ("frequency" in ('weekly', 'monthly', 'quarterly', 'yearly')),
+  "deposit"            bigint      not null default 0 constraint bsb_leases_deposit_check
+    check ("deposit" >= 0),
   -- The ledger hold that keeps the deposit aside while the lease runs.
   "deposit_hold_id" uuid,
-  "renewed_at" timestamptz,
-  "terminated_on" date,
-  "termination_reason" text constraint bsb_leases_termination_reason_check check ("termination_reason" is null or length("termination_reason") <= 2000),
-  "metadata" jsonb not null default '{}'::jsonb,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "renewed_at"         timestamptz,
+  "terminated_on"      date,
+  "termination_reason" text        constraint bsb_leases_termination_reason_check
+    check ("termination_reason" is null or length("termination_reason") <= 2000),
+  "metadata"           jsonb       not null default '{}'::jsonb,
+  "created_by"         uuid,
+  "created_at"         timestamptz not null default now(),
+  "updated_at"         timestamptz not null default now(),
   constraint bsb_leases_check check ("ends_on" is null or "ends_on" > "starts_on")
 );
-create index "leases_tenant_idx" on "better_supabase"."leases" ("tenant_id", "status", "starts_on" desc);
+
+create index "leases_tenant_idx"
+  on "better_supabase"."leases" ("tenant_id", "status", "starts_on" desc);
+
 create index "leases_unit_idx" on "better_supabase"."leases" ("unit_id");
-create index "leases_party_idx" on "better_supabase"."leases" ("tenant_id", "party_type", "party_id");
-create index "leases_deposit_hold_idx" on "better_supabase"."leases" ("deposit_hold_id") where "deposit_hold_id" is not null;
-alter table "better_supabase"."leases" enable row level security;
+
+create index "leases_party_idx"
+  on "better_supabase"."leases" ("tenant_id", "party_type", "party_id");
+
+create index "leases_deposit_hold_idx" on "better_supabase"."leases" ("deposit_hold_id")
+  where "deposit_hold_id" is not null;
+
+alter table "better_supabase"."leases"
+  enable row level security;
+
 revoke all on "better_supabase"."leases" from public, anon, authenticated;
+
 grant select on "better_supabase"."leases" to authenticated;
+
 grant all on "better_supabase"."leases" to service_role;
+
 create policy bsb_leases_read on "better_supabase"."leases"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))));
 
 -- One row per rent period posted to the ledger, so each period posts once.
 create table "better_supabase"."lease_charges" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "lease_id" uuid not null references "better_supabase"."leases" ("id") on delete restrict,
-  "period_start" date not null,
-  "period_end" date not null,
-  "amount" bigint not null constraint bsb_lease_charges_amount_check check ("amount" > 0),
-  "currency" char(3) not null,
-  "transaction_id" uuid not null,
-  "created_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "lease_id"       uuid        not null references "better_supabase"."leases" ("id")
+    on delete restrict,
+  "period_start"   date        not null,
+  "period_end"     date        not null,
+  "amount"         bigint      not null constraint bsb_lease_charges_amount_check
+    check ("amount" > 0),
+  "currency"       char(3)     not null,
+  "transaction_id" uuid        not null,
+  "created_at"     timestamptz not null default now(),
   unique ("lease_id", "period_start"),
   constraint bsb_lease_charges_check check ("period_end" > "period_start")
 );
-create index "lease_charges_tenant_idx" on "better_supabase"."lease_charges" ("tenant_id", "period_start" desc);
-create index "lease_charges_transaction_idx" on "better_supabase"."lease_charges" ("transaction_id");
-alter table "better_supabase"."lease_charges" enable row level security;
-revoke all on "better_supabase"."lease_charges" from public, anon, authenticated;
-grant select on "better_supabase"."lease_charges" to authenticated;
-grant all on "better_supabase"."lease_charges" to service_role;
-create policy bsb_lease_charges_read on "better_supabase"."lease_charges"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))));
 
+create index "lease_charges_tenant_idx"
+  on "better_supabase"."lease_charges" ("tenant_id", "period_start" desc);
+
+create index "lease_charges_transaction_idx" on "better_supabase"."lease_charges" ("transaction_id");
+
+alter table "better_supabase"."lease_charges"
+  enable row level security;
+
+revoke all on "better_supabase"."lease_charges" from public, anon, authenticated;
+
+grant select on "better_supabase"."lease_charges" to authenticated;
+
+grant all on "better_supabase"."lease_charges" to service_role;
+
+create policy bsb_lease_charges_read on "better_supabase"."lease_charges"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))));
 
 -- Creates a draft lease of a unit (an asset) to a party (a registered
 -- subject). Rent is minor units of currency per period of frequency.
 -- fields: the extra columns to set.
 
-create or replace function "better_supabase"."create_lease"(tenant uuid, unit_id uuid, party_type text, party_id text, starts_on date, rent bigint, currency text, frequency text default 'monthly', ends_on date default null, deposit bigint default 0, title text default null, metadata jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_lease" (
+  tenant     uuid,
+  unit_id    uuid,
+  party_type text,
+  party_id   text,
+  starts_on  date,
+  rent       bigint,
+  currency   text,
+  frequency  text   default 'monthly',
+  ends_on    date   default null,
+  deposit    bigint default 0,
+  title      text   default null,
+  metadata   jsonb  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."leases"%rowtype;
@@ -199,7 +244,14 @@ begin
     create_lease.rent, create_lease.currency, coalesce(create_lease.frequency, 'monthly'), coalesce(create_lease.deposit, 0),
     coalesce(create_lease.metadata, '{}'::jsonb), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('lease.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'unitId', v_row."unit_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'rent', v_row."rent"::text, 'currency', v_row."currency"), 'leases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leases');
+  perform "better_supabase".emit_event(
+    'lease.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'unitId', v_row."unit_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'rent', v_row."rent"::text, 'currency', v_row."currency"),
+    'leases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leases'
+  );
   perform better_supabase.audit_event(
     event_type => 'lease.created',
     category => 'billing',
@@ -214,19 +266,31 @@ begin
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'leases.rent:' || v_row."id"::text), 0)::text, 'renewedAt', v_row."renewed_at", 'terminatedOn', v_row."terminated_on", 'terminationReason', v_row."termination_reason", 'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_lease"(uuid, uuid, text, text, date, bigint, text, text, date, bigint, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_lease"(uuid, uuid, text, text, date, bigint, text, text, date, bigint, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_lease"(uuid, uuid, text, text, date, bigint, text, text, date, bigint,
+    text, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_lease"(uuid, uuid, text, text, date, bigint, text, text, date, bigint,
+    text, jsonb)
+  to authenticated, service_role;
 
 -- Starts a draft lease. Fails while another active lease of the unit
 -- overlaps it. A deposit is received on the lease's deposit account and
 -- held there until the lease ends.
 -- @bsb-human-only
-create or replace function "better_supabase"."activate_lease"(lease_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activate_lease" (
+  lease_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."leases"%rowtype;
   v_account uuid;
@@ -270,7 +334,14 @@ begin
   update "better_supabase"."leases" x set "status" = 'active', "deposit_hold_id" = v_hold."id", "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('lease.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'unitId', v_row."unit_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'rent', v_row."rent"::text, 'currency', v_row."currency"), 'leases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leases');
+  perform "better_supabase".emit_event(
+    'lease.activated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'unitId', v_row."unit_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'rent', v_row."rent"::text, 'currency', v_row."currency"),
+    'leases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leases'
+  );
   perform better_supabase.audit_event(
     event_type => 'lease.activated',
     category => 'billing',
@@ -285,17 +356,23 @@ begin
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'leases.rent:' || v_row."id"::text), 0)::text, 'renewedAt', v_row."renewed_at", 'terminatedOn', v_row."terminated_on", 'terminationReason', v_row."termination_reason", 'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."activate_lease"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."activate_lease"(uuid) to authenticated, service_role;
 
 -- Extends an active lease with a fixed end to a later ends_on, at a new
 -- rent when one is given. Periods posted from then on use the new rent.
-create or replace function "better_supabase"."renew_lease"(lease_id uuid, ends_on date, rent bigint default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."renew_lease" (
+  lease_id uuid,
+  ends_on  date,
+  rent     bigint default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."leases"%rowtype;
@@ -331,7 +408,14 @@ begin
       "renewed_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('lease.renewed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'unitId', v_row."unit_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'rent', v_row."rent"::text, 'currency', v_row."currency"), 'leases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leases');
+  perform "better_supabase".emit_event(
+    'lease.renewed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'unitId', v_row."unit_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'rent', v_row."rent"::text, 'currency', v_row."currency"),
+    'leases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leases'
+  );
   perform better_supabase.audit_event(
     event_type => 'lease.renewed',
     category => 'billing',
@@ -346,20 +430,29 @@ begin
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'leases.rent:' || v_row."id"::text), 0)::text, 'renewedAt', v_row."renewed_at", 'terminatedOn', v_row."terminated_on", 'terminationReason', v_row."termination_reason", 'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."renew_lease"(uuid, date, bigint) from public, anon;
-grant execute on function "better_supabase"."renew_lease"(uuid, date, bigint) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."renew_lease"(uuid, date, bigint)
+  to authenticated, service_role;
 
 -- Ends a lease on terminates_on (default today): ended on or after its end,
 -- terminated before. No rent posts for periods from that day. The deposit
 -- hold is captured for deposit_deduction (into rent income) and the rest
 -- goes back to the party. A draft is terminated without touching the ledger.
 -- @bsb-human-only
-create or replace function "better_supabase"."terminate_lease"(lease_id uuid, terminates_on date default null, reason text default null, deposit_deduction bigint default 0)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."terminate_lease" (
+  lease_id          uuid,
+  terminates_on     date   default null,
+  reason            text   default null,
+  deposit_deduction bigint default 0
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."leases"%rowtype;
@@ -415,7 +508,14 @@ begin
       "terminated_on" = v_on, "termination_reason" = nullif(trim(terminate_lease.reason), ''), "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('lease.terminated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'unitId', v_row."unit_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'rent', v_row."rent"::text, 'currency', v_row."currency"), 'leases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leases');
+  perform "better_supabase".emit_event(
+    'lease.terminated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'unitId', v_row."unit_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'rent', v_row."rent"::text, 'currency', v_row."currency"),
+    'leases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leases'
+  );
   perform better_supabase.audit_event(
     event_type => 'lease.terminated',
     category => 'billing',
@@ -430,16 +530,24 @@ begin
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'leases.rent:' || v_row."id"::text), 0)::text, 'renewedAt', v_row."renewed_at", 'terminatedOn', v_row."terminated_on", 'terminationReason', v_row."termination_reason", 'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."terminate_lease"(uuid, date, text, bigint) from public, anon;
-grant execute on function "better_supabase"."terminate_lease"(uuid, date, text, bigint) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_lease"(lease_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."terminate_lease"(uuid, date, text, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."terminate_lease"(uuid, date, text, bigint)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_lease" (
+  lease_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."leases"%rowtype;
 begin
@@ -451,19 +559,24 @@ begin
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'leases.rent:' || v_row."id"::text), 0)::text, 'renewedAt', v_row."renewed_at", 'terminatedOn', v_row."terminated_on", 'terminationReason', v_row."termination_reason", 'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_lease"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_lease"(uuid) to authenticated, service_role;
 
 -- Leases, latest start first. filters is { status, unitId, partyType, partyId
 -- (each a value or a list), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_leases"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_leases" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_leases.filters, '{}'::jsonb);
@@ -497,10 +610,66 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'unitId' then (x."unit_id")::text end) as v
       from "better_supabase"."leases" x
       where x."tenant_id" = list_leases.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'unitId' is not null and jsonb_typeof(v_filters -> 'unitId') <> 'null' and not (jsonb_typeof(v_filters -> 'unitId') = 'array' and jsonb_array_length(v_filters -> 'unitId') = 0)) or x."unit_id" = any((case when jsonb_typeof(v_filters -> 'unitId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unitId')) else array[v_filters ->> 'unitId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unitId' is not null
+        and jsonb_typeof(v_filters -> 'unitId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unitId') = 'array'
+          and jsonb_array_length(v_filters -> 'unitId') = 0
+        )
+      )
+      or x."unit_id" = any((case
+        when jsonb_typeof(v_filters -> 'unitId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unitId'))
+        else array[v_filters ->> 'unitId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -516,10 +685,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."leases" x
       where x."tenant_id" = list_leases.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'unitId' is not null and jsonb_typeof(v_filters -> 'unitId') <> 'null' and not (jsonb_typeof(v_filters -> 'unitId') = 'array' and jsonb_array_length(v_filters -> 'unitId') = 0)) or x."unit_id" = any((case when jsonb_typeof(v_filters -> 'unitId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unitId')) else array[v_filters ->> 'unitId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unitId' is not null
+        and jsonb_typeof(v_filters -> 'unitId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unitId') = 'array'
+          and jsonb_array_length(v_filters -> 'unitId') = 0
+        )
+      )
+      or x."unit_id" = any((case
+        when jsonb_typeof(v_filters -> 'unitId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unitId'))
+        else array[v_filters ->> 'unitId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -545,10 +770,66 @@ begin
     from (
       select * from "better_supabase"."leases" x
       where x."tenant_id" = list_leases.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'unitId' is not null and jsonb_typeof(v_filters -> 'unitId') <> 'null' and not (jsonb_typeof(v_filters -> 'unitId') = 'array' and jsonb_array_length(v_filters -> 'unitId') = 0)) or x."unit_id" = any((case when jsonb_typeof(v_filters -> 'unitId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unitId')) else array[v_filters ->> 'unitId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unitId' is not null
+        and jsonb_typeof(v_filters -> 'unitId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unitId') = 'array'
+          and jsonb_array_length(v_filters -> 'unitId') = 0
+        )
+      )
+      or x."unit_id" = any((case
+        when jsonb_typeof(v_filters -> 'unitId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unitId'))
+        else array[v_filters ->> 'unitId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_on", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."starts_on" asc, x."id" asc
@@ -569,12 +850,74 @@ begin
     from (
       select * from "better_supabase"."leases" x
       where x."tenant_id" = list_leases.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'unitId' is not null and jsonb_typeof(v_filters -> 'unitId') <> 'null' and not (jsonb_typeof(v_filters -> 'unitId') = 'array' and jsonb_array_length(v_filters -> 'unitId') = 0)) or x."unit_id" = any((case when jsonb_typeof(v_filters -> 'unitId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unitId')) else array[v_filters ->> 'unitId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unitId' is not null
+        and jsonb_typeof(v_filters -> 'unitId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unitId') = 'array'
+          and jsonb_array_length(v_filters -> 'unitId') = 0
+        )
+      )
+      or x."unit_id" = any((case
+        when jsonb_typeof(v_filters -> 'unitId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unitId'))
+        else array[v_filters ->> 'unitId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -593,10 +936,66 @@ begin
     from (
       select * from "better_supabase"."leases" x
       where x."tenant_id" = list_leases.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'unitId' is not null and jsonb_typeof(v_filters -> 'unitId') <> 'null' and not (jsonb_typeof(v_filters -> 'unitId') = 'array' and jsonb_array_length(v_filters -> 'unitId') = 0)) or x."unit_id" = any((case when jsonb_typeof(v_filters -> 'unitId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unitId')) else array[v_filters ->> 'unitId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unitId' is not null
+        and jsonb_typeof(v_filters -> 'unitId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unitId') = 'array'
+          and jsonb_array_length(v_filters -> 'unitId') = 0
+        )
+      )
+      or x."unit_id" = any((case
+        when jsonb_typeof(v_filters -> 'unitId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unitId'))
+        else array[v_filters ->> 'unitId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_on", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."starts_on" asc, x."id" asc
@@ -617,12 +1016,74 @@ begin
     from (
       select * from "better_supabase"."leases" x
       where x."tenant_id" = list_leases.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'unitId' is not null and jsonb_typeof(v_filters -> 'unitId') <> 'null' and not (jsonb_typeof(v_filters -> 'unitId') = 'array' and jsonb_array_length(v_filters -> 'unitId') = 0)) or x."unit_id" = any((case when jsonb_typeof(v_filters -> 'unitId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unitId')) else array[v_filters ->> 'unitId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unitId' is not null
+        and jsonb_typeof(v_filters -> 'unitId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unitId') = 'array'
+          and jsonb_array_length(v_filters -> 'unitId') = 0
+        )
+      )
+      or x."unit_id" = any((case
+        when jsonb_typeof(v_filters -> 'unitId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unitId'))
+        else array[v_filters ->> 'unitId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -641,10 +1102,66 @@ begin
     from (
       select * from "better_supabase"."leases" x
       where x."tenant_id" = list_leases.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'unitId' is not null and jsonb_typeof(v_filters -> 'unitId') <> 'null' and not (jsonb_typeof(v_filters -> 'unitId') = 'array' and jsonb_array_length(v_filters -> 'unitId') = 0)) or x."unit_id" = any((case when jsonb_typeof(v_filters -> 'unitId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unitId')) else array[v_filters ->> 'unitId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unitId' is not null
+        and jsonb_typeof(v_filters -> 'unitId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unitId') = 'array'
+          and jsonb_array_length(v_filters -> 'unitId') = 0
+        )
+      )
+      or x."unit_id" = any((case
+        when jsonb_typeof(v_filters -> 'unitId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unitId'))
+        else array[v_filters ->> 'unitId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", 'infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", 'infinity'::date) asc, x."id" asc
@@ -665,12 +1182,74 @@ begin
     from (
       select * from "better_supabase"."leases" x
       where x."tenant_id" = list_leases.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'unitId' is not null and jsonb_typeof(v_filters -> 'unitId') <> 'null' and not (jsonb_typeof(v_filters -> 'unitId') = 'array' and jsonb_array_length(v_filters -> 'unitId') = 0)) or x."unit_id" = any((case when jsonb_typeof(v_filters -> 'unitId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unitId')) else array[v_filters ->> 'unitId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unitId' is not null
+        and jsonb_typeof(v_filters -> 'unitId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unitId') = 'array'
+          and jsonb_array_length(v_filters -> 'unitId') = 0
+        )
+      )
+      or x."unit_id" = any((case
+        when jsonb_typeof(v_filters -> 'unitId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unitId'))
+        else array[v_filters ->> 'unitId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (coalesce(x."ends_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."ends_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."ends_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ends_on", 'infinity'::date) <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."ends_on", 'infinity'::date) < (v_after ->> 0)::date)
+            or (coalesce(x."ends_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ends_on", 'infinity'::date) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -689,10 +1268,66 @@ begin
     from (
       select * from "better_supabase"."leases" x
       where x."tenant_id" = list_leases.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'unitId' is not null and jsonb_typeof(v_filters -> 'unitId') <> 'null' and not (jsonb_typeof(v_filters -> 'unitId') = 'array' and jsonb_array_length(v_filters -> 'unitId') = 0)) or x."unit_id" = any((case when jsonb_typeof(v_filters -> 'unitId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unitId')) else array[v_filters ->> 'unitId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unitId' is not null
+        and jsonb_typeof(v_filters -> 'unitId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unitId') = 'array'
+          and jsonb_array_length(v_filters -> 'unitId') = 0
+        )
+      )
+      or x."unit_id" = any((case
+        when jsonb_typeof(v_filters -> 'unitId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unitId'))
+        else array[v_filters ->> 'unitId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -713,12 +1348,74 @@ begin
     from (
       select * from "better_supabase"."leases" x
       where x."tenant_id" = list_leases.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'unitId' is not null and jsonb_typeof(v_filters -> 'unitId') <> 'null' and not (jsonb_typeof(v_filters -> 'unitId') = 'array' and jsonb_array_length(v_filters -> 'unitId') = 0)) or x."unit_id" = any((case when jsonb_typeof(v_filters -> 'unitId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unitId')) else array[v_filters ->> 'unitId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unitId' is not null
+        and jsonb_typeof(v_filters -> 'unitId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unitId') = 'array'
+          and jsonb_array_length(v_filters -> 'unitId') = 0
+        )
+      )
+      or x."unit_id" = any((case
+        when jsonb_typeof(v_filters -> 'unitId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unitId'))
+        else array[v_filters ->> 'unitId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -731,10 +1428,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."leases" x
       where x."tenant_id" = list_leases.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'unitId' is not null and jsonb_typeof(v_filters -> 'unitId') <> 'null' and not (jsonb_typeof(v_filters -> 'unitId') = 'array' and jsonb_array_length(v_filters -> 'unitId') = 0)) or x."unit_id" = any((case when jsonb_typeof(v_filters -> 'unitId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unitId')) else array[v_filters ->> 'unitId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unitId' is not null
+        and jsonb_typeof(v_filters -> 'unitId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unitId') = 'array'
+          and jsonb_array_length(v_filters -> 'unitId') = 0
+        )
+      )
+      or x."unit_id" = any((case
+        when jsonb_typeof(v_filters -> 'unitId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unitId'))
+        else array[v_filters ->> 'unitId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -744,8 +1497,12 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_leases"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_leases"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_leases"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Posts the rent of every period of an active lease that starts on or
 -- before through (default today), up to max_rows charges. Each period posts
@@ -754,12 +1511,16 @@ grant execute on function "better_supabase"."list_leases"(uuid, jsonb) to authen
 -- tenant it runs for every organization and needs the service role, so a
 -- scheduled job can call it.
 -- @bsb-human-only
-create or replace function "better_supabase"."post_due_rent"(tenant uuid default null, through date default null, max_rows integer default 500)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."post_due_rent" (
+  tenant   uuid    default null,
+  through  date    default null,
+  max_rows integer default 500
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_through date := coalesce(post_due_rent.through, current_date);
@@ -833,7 +1594,14 @@ begin
         using v_row."id", v_charge."id";
     end if;
   end;
-        perform "better_supabase".emit_event('lease.charged', jsonb_build_object('organizationId', v_charge."tenant_id", 'id', v_charge."id", 'leaseId', v_charge."lease_id", 'periodStart', v_charge."period_start", 'periodEnd', v_charge."period_end", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'transactionId', v_charge."transaction_id"), 'lease-charges/' || v_charge."id"::text, (v_charge."tenant_id")::text, null, 'better-supabase/leases');
+        perform "better_supabase".emit_event(
+    'lease.charged',
+    jsonb_build_object('organizationId', v_charge."tenant_id", 'id', v_charge."id", 'leaseId', v_charge."lease_id", 'periodStart', v_charge."period_start", 'periodEnd', v_charge."period_end", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'transactionId', v_charge."transaction_id"),
+    'lease-charges/' || v_charge."id"::text,
+    (v_charge."tenant_id")::text,
+    null,
+    'better-supabase/leases'
+  );
   perform better_supabase.audit_event(
     event_type => 'lease.charged',
     category => 'billing',
@@ -852,17 +1620,26 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."post_due_rent"(uuid, date, integer) from public, anon;
-grant execute on function "better_supabase"."post_due_rent"(uuid, date, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."post_due_rent"(uuid, date, integer)
+  to authenticated, service_role;
 
 -- Records a rent payment: it moves amount from the lease's receivable to
 -- rent received. With a reference a second call returns the first payment.
-create or replace function "better_supabase"."record_rent_payment"(lease_id uuid, amount bigint, paid_at timestamptz default null, reference text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_rent_payment" (
+  lease_id  uuid,
+  amount    bigint,
+  paid_at   timestamptz default null,
+  reference text        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."leases"%rowtype;
@@ -897,7 +1674,14 @@ begin
     if not better_supabase.import_run() is not null then
     perform "better_supabase"."accounting_post_source"('lease_payment', v_tx::text);
   end if;
-    perform "better_supabase".emit_event('lease.paid', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'transactionId', v_tx, 'amount', record_rent_payment.amount::text, 'currency', v_row."currency"), 'leases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leases');
+    perform "better_supabase".emit_event(
+    'lease.paid',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'transactionId', v_tx, 'amount', record_rent_payment.amount::text, 'currency', v_row."currency"),
+    'leases/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leases'
+  );
   perform better_supabase.audit_event(
     event_type => 'lease.paid',
     category => 'billing',
@@ -914,16 +1698,25 @@ begin
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'leases.rent:' || v_row."id"::text), 0)::text);
 end;
 $$;
-revoke execute on function "better_supabase"."record_rent_payment"(uuid, bigint, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."record_rent_payment"(uuid, bigint, timestamptz, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_lease_charges"(lease_id uuid, page_size integer default 200)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."record_rent_payment"(uuid, bigint, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_rent_payment"(uuid, bigint, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_lease_charges" (
+  lease_id  uuid,
+  page_size integer default 200
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."leases"%rowtype;
 begin
@@ -941,65 +1734,86 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_lease_charges"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_lease_charges"(uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_lease_charges"(uuid, integer)
+  to authenticated, service_role;
 
 -- Lease indexation history, co-tenants/guarantors and rent-free periods (R5).
-alter table "better_supabase"."leases" add column notice_days integer;
-alter table "better_supabase"."leases" add column earliest_end_on date;
-alter table "better_supabase"."leases" add column end_reminded_at timestamptz;
+alter table "better_supabase"."leases"
+  add column notice_days integer;
+
+alter table "better_supabase"."leases"
+  add column earliest_end_on date;
+
+alter table "better_supabase"."leases"
+  add column end_reminded_at timestamptz;
 
 create table "better_supabase"."lease_indexations" (
-  id uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  lease_id uuid not null,
-  effective_on date not null,
-  previous_rent bigint not null,
-  new_rent bigint not null,
-  note text,
-  created_at timestamptz not null default now()
+  id            uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  lease_id      uuid        not null,
+  effective_on  date        not null,
+  previous_rent bigint      not null,
+  new_rent      bigint      not null,
+  note          text,
+  created_at    timestamptz not null default now()
 );
-alter table "better_supabase"."lease_indexations" enable row level security;
-create unique index bsb_lease_indexations_effective_idx on "better_supabase"."lease_indexations" (lease_id, effective_on);
+
+alter table "better_supabase"."lease_indexations"
+  enable row level security;
+
+create unique index bsb_lease_indexations_effective_idx
+  on "better_supabase"."lease_indexations" (lease_id, effective_on);
+
 create index bsb_lease_indexations_tenant_idx on "better_supabase"."lease_indexations" ("tenant_id");
 
 create table "better_supabase"."lease_parties" (
-  id uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  lease_id uuid not null,
-  party_type text not null,
-  party_id text not null,
-  role text not null default 'co_tenant',
-  created_at timestamptz not null default now()
+  id          uuid        primary key default gen_random_uuid(),
+  "tenant_id" uuid        not null,
+  lease_id    uuid        not null,
+  party_type  text        not null,
+  party_id    text        not null,
+  role        text        not null default 'co_tenant',
+  created_at  timestamptz not null default now()
 );
-alter table "better_supabase"."lease_parties" enable row level security;
+
+alter table "better_supabase"."lease_parties"
+  enable row level security;
+
 create index bsb_lease_parties_tenant_idx on "better_supabase"."lease_parties" ("tenant_id");
 
 create table "better_supabase"."lease_rent_free_periods" (
-  id uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  lease_id uuid not null,
-  starts_on date not null,
-  ends_on date not null,
-  reason text,
-  created_at timestamptz not null default now(),
+  id          uuid        primary key default gen_random_uuid(),
+  "tenant_id" uuid        not null,
+  lease_id    uuid        not null,
+  starts_on   date        not null,
+  ends_on     date        not null,
+  reason      text,
+  created_at  timestamptz not null default now(),
   constraint bsb_lease_rent_free_periods_check check (ends_on > starts_on)
 );
-alter table "better_supabase"."lease_rent_free_periods" enable row level security;
-create index bsb_lease_rent_free_periods_tenant_idx on "better_supabase"."lease_rent_free_periods" ("tenant_id");
+
+alter table "better_supabase"."lease_rent_free_periods"
+  enable row level security;
+
+create index bsb_lease_rent_free_periods_tenant_idx
+  on "better_supabase"."lease_rent_free_periods" ("tenant_id");
 
 -- Applies a rent indexation on effective_on and records history (R5).
-create or replace function "better_supabase"."index_lease"(
-  lease_id uuid,
+create or replace function "better_supabase"."index_lease" (
+  lease_id     uuid,
   effective_on date,
-  new_rent bigint,
-  note text default null
+  new_rent     bigint,
+  note         text   default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row record;
@@ -1032,16 +1846,24 @@ begin
   return to_jsonb(v_idx);
 end;
 $$;
-revoke execute on function "better_supabase"."index_lease"(uuid, date, bigint, text) from public, anon;
-grant execute on function "better_supabase"."index_lease"(uuid, date, bigint, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."index_lease"(uuid, date, bigint, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."index_lease"(uuid, date, bigint, text)
+  to authenticated, service_role;
 
 -- Emits lease.end_reminded once per lease nearing its end date (R8).
-create or replace function "better_supabase"."run_lease_due_events"(tenant uuid default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_lease_due_events" (
+  tenant uuid default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row record;
   v_count integer := 0;
@@ -1067,22 +1889,37 @@ begin
       returning x."id" as id, x."tenant_id" as tenant
   loop
     v_count := v_count + 1;
-    perform "better_supabase".emit_event('lease.end_reminded', jsonb_build_object('organizationId', v_row.tenant, 'id', v_row.id), 'leases/' || v_row.id::text, (v_row.tenant)::text, 'lease.end_reminded:' || v_row.id::text, 'better-supabase/leases');
+    perform "better_supabase".emit_event(
+    'lease.end_reminded',
+    jsonb_build_object('organizationId', v_row.tenant, 'id', v_row.id),
+    'leases/' || v_row.id::text,
+    (v_row.tenant)::text,
+    'lease.end_reminded:' || v_row.id::text,
+    'better-supabase/leases'
+  );
   end loop;
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."run_lease_due_events"(uuid) from public, anon;
-grant execute on function "better_supabase"."run_lease_due_events"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."run_lease_due_events"(uuid)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."leases_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leases_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -1093,18 +1930,25 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."leases_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."leases_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."leases_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."leases_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- The entry of a posted rent charge for accounting: the tenant's receivable
 -- against rent revenue.
-create or replace function "better_supabase"."accounting_lease_rent_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_lease_rent_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', y."tenant_id",
     'entryDate', y."period_start",
@@ -1117,17 +1961,22 @@ as $$
   from "better_supabase"."lease_charges" y join "better_supabase"."leases" v on v."id" = y."lease_id"
   where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."lease_charges")."id") and y."amount" <> 0
 $$;
-revoke execute on function "better_supabase"."accounting_lease_rent_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_lease_rent_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of a rent payment for accounting: bank against the tenant's
 -- receivable.
-create or replace function "better_supabase"."accounting_lease_payment_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_lease_payment_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', v."tenant_id",
     'entryDate', (y."effective_at" at time zone 'UTC')::date,
@@ -1147,160 +1996,287 @@ as $$
   where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'leases' and y."kind" = 'lease.payment'
     and p.amount <> 0
 $$;
-revoke execute on function "better_supabase"."accounting_lease_payment_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_lease_payment_lines"(text)
+  from public, anon, authenticated;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."leases" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."leases"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."leases" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."leases"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."leases" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."leases"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."leases" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."lease_charges" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."lease_charges" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."lease_charges" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."lease_charges" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."leases"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."leases"
+create policy bsb_tenant_scope_select on "better_supabase"."lease_charges"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."lease_charges"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."lease_charges"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."lease_charges"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."leases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_lease_index"
   after insert or delete on "better_supabase"."leases"
-  for each row execute function "better_supabase"."search_index_row"('lease', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('lease', 'id');
+
 create trigger "bsb_search_lease_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."leases"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('lease', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.leases deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lease","event_prefix":"lease"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.leases deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lease","event_prefix":"lease"}');
 
 -- blocks.leases.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_lease"(tenant uuid, unit_id uuid, party_type text, party_id text, starts_on date, rent bigint, currency text, frequency text default 'monthly', ends_on date default null, deposit bigint default 0, title text default null, metadata jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_lease"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) $$;
-revoke execute on function "api"."create_lease"(uuid, uuid, text, text, date, bigint, text, text, date, bigint, text, jsonb) from public, anon;
-grant execute on function "api"."create_lease"(uuid, uuid, text, text, date, bigint, text, text, date, bigint, text, jsonb) to authenticated, service_role;
+create or replace function "api"."create_lease" (
+  tenant     uuid,
+  unit_id    uuid,
+  party_type text,
+  party_id   text,
+  starts_on  date,
+  rent       bigint,
+  currency   text,
+  frequency  text   default 'monthly',
+  ends_on    date   default null,
+  deposit    bigint default 0,
+  title      text   default null,
+  metadata   jsonb  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_lease"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) $$;
 
-create or replace function "api"."activate_lease"(lease_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activate_lease"($1) $$;
+revoke execute
+  on function
+    "api"."create_lease"(uuid, uuid, text, text, date, bigint, text, text, date, bigint, text,
+    jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."create_lease"(uuid, uuid, text, text, date, bigint, text, text, date, bigint, text,
+    jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."activate_lease" (
+  lease_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activate_lease"($1) $$;
+
 revoke execute on function "api"."activate_lease"(uuid) from public, anon;
+
 grant execute on function "api"."activate_lease"(uuid) to authenticated, service_role;
 
-create or replace function "api"."renew_lease"(lease_id uuid, ends_on date, rent bigint default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."renew_lease"($1, $2, $3) $$;
+create or replace function "api"."renew_lease" (
+  lease_id uuid,
+  ends_on  date,
+  rent     bigint default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."renew_lease"($1, $2, $3) $$;
+
 revoke execute on function "api"."renew_lease"(uuid, date, bigint) from public, anon;
+
 grant execute on function "api"."renew_lease"(uuid, date, bigint) to authenticated, service_role;
 
-create or replace function "api"."terminate_lease"(lease_id uuid, terminates_on date default null, reason text default null, deposit_deduction bigint default 0)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."terminate_lease"($1, $2, $3, $4) $$;
-revoke execute on function "api"."terminate_lease"(uuid, date, text, bigint) from public, anon;
-grant execute on function "api"."terminate_lease"(uuid, date, text, bigint) to authenticated, service_role;
+create or replace function "api"."terminate_lease" (
+  lease_id          uuid,
+  terminates_on     date   default null,
+  reason            text   default null,
+  deposit_deduction bigint default 0
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."terminate_lease"($1, $2, $3, $4) $$;
 
-create or replace function "api"."get_lease"(lease_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_lease"($1) $$;
+revoke execute on function "api"."terminate_lease"(uuid, date, text, bigint) from public, anon;
+
+grant execute
+  on function "api"."terminate_lease"(uuid, date, text, bigint)
+  to authenticated, service_role;
+
+create or replace function "api"."get_lease" (
+  lease_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_lease"($1) $$;
+
 revoke execute on function "api"."get_lease"(uuid) from public, anon;
+
 grant execute on function "api"."get_lease"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_leases"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_leases"($1, $2) $$;
+create or replace function "api"."list_leases" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_leases"($1, $2) $$;
+
 revoke execute on function "api"."list_leases"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_leases"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."post_due_rent"(tenant uuid default null, through date default null, max_rows integer default 500)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."post_due_rent"($1, $2, $3) $$;
+create or replace function "api"."post_due_rent" (
+  tenant   uuid    default null,
+  through  date    default null,
+  max_rows integer default 500
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."post_due_rent"($1, $2, $3) $$;
+
 revoke execute on function "api"."post_due_rent"(uuid, date, integer) from public, anon;
+
 grant execute on function "api"."post_due_rent"(uuid, date, integer) to authenticated, service_role;
 
-create or replace function "api"."record_rent_payment"(lease_id uuid, amount bigint, paid_at timestamptz default null, reference text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_rent_payment"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_rent_payment"(uuid, bigint, timestamptz, text) from public, anon;
-grant execute on function "api"."record_rent_payment"(uuid, bigint, timestamptz, text) to authenticated, service_role;
+create or replace function "api"."record_rent_payment" (
+  lease_id  uuid,
+  amount    bigint,
+  paid_at   timestamptz default null,
+  reference text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_rent_payment"($1, $2, $3, $4) $$;
 
-create or replace function "api"."list_lease_charges"(lease_id uuid, page_size integer default 200)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_lease_charges"($1, $2) $$;
+revoke execute
+  on function "api"."record_rent_payment"(uuid, bigint, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "api"."record_rent_payment"(uuid, bigint, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_lease_charges" (
+  lease_id  uuid,
+  page_size integer default 200
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_lease_charges"($1, $2) $$;
+
 revoke execute on function "api"."list_lease_charges"(uuid, integer) from public, anon;
+
 grant execute on function "api"."list_lease_charges"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."index_lease"(lease_id uuid, effective_on date, new_rent bigint, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."index_lease"($1, $2, $3, $4) $$;
-revoke execute on function "api"."index_lease"(uuid, date, bigint, text) from public, anon;
-grant execute on function "api"."index_lease"(uuid, date, bigint, text) to authenticated, service_role;
+create or replace function "api"."index_lease" (
+  lease_id     uuid,
+  effective_on date,
+  new_rent     bigint,
+  note         text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."index_lease"($1, $2, $3, $4) $$;
 
-create or replace function "api"."run_lease_due_events"(tenant uuid default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_lease_due_events"($1) $$;
+revoke execute on function "api"."index_lease"(uuid, date, bigint, text) from public, anon;
+
+grant execute
+  on function "api"."index_lease"(uuid, date, bigint, text)
+  to authenticated, service_role;
+
+create or replace function "api"."run_lease_due_events" (
+  tenant uuid default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_lease_due_events"($1) $$;
+
 revoke execute on function "api"."run_lease_due_events"(uuid) from public, anon;
+
 grant execute on function "api"."run_lease_due_events"(uuid) to authenticated, service_role;

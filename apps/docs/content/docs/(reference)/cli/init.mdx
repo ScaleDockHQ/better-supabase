@@ -401,6 +401,7 @@ Side effects: Writes files.
 pnpm better-supabase upgrade
 pnpm better-supabase upgrade --check
 pnpm better-supabase upgrade --plan
+pnpm better-supabase upgrade --layout structured --dry-run
 ```
 
 `upgrade` writes the module files of every block in the config again, with
@@ -413,8 +414,12 @@ older than its 0.95 version, `upgrade` exits 1 with `config_invalid` and asks
 you to run `npx better-supabase@0.95 upgrade` first (see
 [Upgrading modules](/docs/blocks/sql#upgrading-modules)). `--check` exits 1 when a file differs and is the CI check,
 `--dry-run` prints the diff, `--plan` writes nothing and lists each upgrade step
-with the tables of your own that it changes, and `--tests-dir <dir>` writes the pgTAP files
-somewhere other than `database.sql.testsDir`. Rendered modules are cached in
+with the tables of your own that it changes, `--layout <flat|structured>` runs
+a checked conversion between flat and structured declarative SQL layouts
+(blocking on collisions, hand-edited files or semantic differences before
+rewriting confirmed owned files and `.better-supabase/gen-manifest.json`), and
+`--tests-dir <dir>` writes the pgTAP files somewhere other than
+`database.sql.testsDir`. Rendered modules are cached in
 `node_modules/.cache/better-supabase/render-blocks.json`, keyed on the block
 names, the layout and the CLI version, and a file whose hash line no longer
 matches is never read from it. `--no-cache` renders every module again and

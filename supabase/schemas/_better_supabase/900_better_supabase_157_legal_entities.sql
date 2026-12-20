@@ -1,6 +1,6 @@
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:d47464e6a3fe5d1ea985c0d29c2d299e0c267c29846d931b653e19fec88d7492
+-- @bsb-hash sha256:efe326ed7d9d2e027c94ab4027445a308edd7ad3ec8af854cba37d454abfa847
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,75 +12,123 @@
 -- The legal entities of an organization: the companies that issue documents,
 -- keep books and pay tax. Contacts, products and members stay shared.
 create table "better_supabase"."legal_entities" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "code" text not null constraint bsb_legal_entities_code_check check ("code" ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$'),
-  "name" text not null constraint bsb_legal_entities_name_check check (length("name") >= 1 and length("name") <= 200),
-  "address" jsonb not null default '{}'::jsonb constraint bsb_legal_entities_address_check check (jsonb_typeof("address") = 'object'),
-  "vat_number" text constraint bsb_legal_entities_vat_number_check check ("vat_number" is null or length("vat_number") >= 1 and length("vat_number") <= 50),
-  "coc_number" text constraint bsb_legal_entities_coc_number_check check ("coc_number" is null or length("coc_number") >= 1 and length("coc_number") <= 50),
-  "iban" text constraint bsb_legal_entities_iban_check check ("iban" is null or length("iban") >= 1 and length("iban") <= 34),
-  "bic" text constraint bsb_legal_entities_bic_check check ("bic" is null or length("bic") >= 1 and length("bic") <= 11),
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "code"               text        not null constraint bsb_legal_entities_code_check
+    check ("code" ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$'),
+  "name"               text        not null constraint bsb_legal_entities_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "address"            jsonb       not null default '{}'::jsonb
+    constraint bsb_legal_entities_address_check check (jsonb_typeof("address") = 'object'),
+  "vat_number"         text        constraint bsb_legal_entities_vat_number_check
+    check ("vat_number" is null or length("vat_number") >= 1 and length("vat_number") <= 50),
+  "coc_number"         text        constraint bsb_legal_entities_coc_number_check
+    check ("coc_number" is null or length("coc_number") >= 1 and length("coc_number") <= 50),
+  "iban"               text        constraint bsb_legal_entities_iban_check
+    check ("iban" is null or length("iban") >= 1 and length("iban") <= 34),
+  "bic"                text        constraint bsb_legal_entities_bic_check
+    check ("bic" is null or length("bic") >= 1 and length("bic") <= 11),
   -- The ISO/IEC 6523 ICD of coc_number's register, such as 0106 for the Dutch
   -- chamber of commerce: four digits.
-  "registration_scheme" text constraint bsb_legal_entities_registration_scheme_check check ("registration_scheme" is null or "registration_scheme" ~ '^[0-9]{4}$'),
-  "logo_attachment_id" uuid references "better_supabase"."attachments" ("id") on delete set null,
-  "default_currency" text constraint bsb_legal_entities_default_currency_check check ("default_currency" is null or "default_currency" ~ '^[A-Z]{3}$'),
+  "registration_scheme" text constraint bsb_legal_entities_registration_scheme_check
+    check ("registration_scheme" is null or "registration_scheme" ~ '^[0-9]{4}$'),
+  "logo_attachment_id" uuid        references "better_supabase"."attachments" ("id") on delete
+    set null,
+  "default_currency"   text        constraint bsb_legal_entities_default_currency_check
+    check ("default_currency" is null or "default_currency" ~ '^[A-Z]{3}$'),
   -- { "fiscalYearStartMonth": 1 to 12, "taxPeriod": "monthly" or "quarterly" }.
-  "fiscal" jsonb not null default '{"fiscalYearStartMonth": 1, "taxPeriod": "quarterly"}'::jsonb constraint bsb_legal_entities_fiscal_check check (jsonb_typeof("fiscal") = 'object'),
-  "is_default" boolean not null default false,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "fiscal" jsonb not null default '{"fiscalYearStartMonth": 1, "taxPeriod": "quarterly"}'::jsonb
+    constraint bsb_legal_entities_fiscal_check check (jsonb_typeof("fiscal") = 'object'),
+  "is_default"         boolean     not null default false,
+  "archived_at"        timestamptz,
+  "created_at"         timestamptz not null default now(),
+  "updated_at"         timestamptz not null default now(),
   unique ("tenant_id", "code"),
   unique ("tenant_id", "id"),
   constraint bsb_legal_entities_check check (not ("is_default" and "archived_at" is not null))
 );
+
 -- One default entity per organization.
-create unique index "legal_entities_default_idx" on "better_supabase"."legal_entities" ("tenant_id") where "is_default";
-create index "legal_entities_logo_idx" on "better_supabase"."legal_entities" ("logo_attachment_id") where "logo_attachment_id" is not null;
-alter table "better_supabase"."legal_entities" enable row level security;
+create unique index "legal_entities_default_idx" on "better_supabase"."legal_entities" ("tenant_id")
+  where "is_default";
+
+create index "legal_entities_logo_idx" on "better_supabase"."legal_entities" ("logo_attachment_id")
+  where "logo_attachment_id" is not null;
+
+alter table "better_supabase"."legal_entities"
+  enable row level security;
+
 revoke all on "better_supabase"."legal_entities" from public, anon, authenticated;
+
 grant select on "better_supabase"."legal_entities" to authenticated;
+
 grant all on "better_supabase"."legal_entities" to service_role;
+
 create policy bsb_legal_entities_read on "better_supabase"."legal_entities"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('legal_entities.read'))));
 
 -- Settings that differ per legal entity; resolve_setting falls back to the
 -- organization's setting, then to the code default.
 create table "better_supabase"."legal_entity_settings" (
-  "tenant_id" uuid not null,
-  "legal_entity_id" uuid not null,
-  "key" text not null constraint bsb_legal_entity_settings_key_check check ("key" ~ '^[A-Za-z][A-Za-z0-9_.:-]{0,127}$'),
-  "value" jsonb not null,
-  "updated_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "updated_at" timestamptz not null default now(),
+  "tenant_id"       uuid        not null,
+  "legal_entity_id" uuid        not null,
+  "key"             text        not null constraint bsb_legal_entity_settings_key_check
+    check ("key" ~ '^[A-Za-z][A-Za-z0-9_.:-]{0,127}$'),
+  "value"           jsonb       not null,
+  "updated_by"      uuid        references auth.users (id) on delete set null default auth.uid(),
+  "updated_at"      timestamptz not null default now(),
   primary key ("legal_entity_id", "key"),
-  foreign key ("tenant_id", "legal_entity_id") references "better_supabase"."legal_entities" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "legal_entity_id")
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete cascade
 );
-create index "legal_entity_settings_tenant_idx" on "better_supabase"."legal_entity_settings" ("tenant_id", "legal_entity_id");
-create index "legal_entity_settings_updated_by_idx" on "better_supabase"."legal_entity_settings" ("updated_by") where "updated_by" is not null;
-alter table "better_supabase"."legal_entity_settings" enable row level security;
+
+create index "legal_entity_settings_tenant_idx"
+  on "better_supabase"."legal_entity_settings" ("tenant_id", "legal_entity_id");
+
+create index "legal_entity_settings_updated_by_idx"
+  on "better_supabase"."legal_entity_settings" ("updated_by")
+  where "updated_by" is not null;
+
+alter table "better_supabase"."legal_entity_settings"
+  enable row level security;
+
 revoke all on "better_supabase"."legal_entity_settings" from public, anon, authenticated;
+
 grant select on "better_supabase"."legal_entity_settings" to authenticated;
+
 grant all on "better_supabase"."legal_entity_settings" to service_role;
+
 create policy bsb_legal_entity_settings_read on "better_supabase"."legal_entity_settings"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('legal_entities.read'))));
-alter table "better_supabase"."invoices" add column legal_entity_id uuid;
-alter table "better_supabase"."invoices" add constraint "bsb_invoices_legal_entity_fk" foreign key ("tenant_id", legal_entity_id) references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
-create index "bsb_invoices_legal_entity_idx" on "better_supabase"."invoices" ("tenant_id", legal_entity_id) where legal_entity_id is not null;
-create unique index "invoices_tenant_id_direction_kind_identifier_key" on "better_supabase"."invoices" ("tenant_id", "direction", "kind", "identifier", coalesce(legal_entity_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
+alter table "better_supabase"."invoices"
+  add column legal_entity_id uuid;
+
+alter table "better_supabase"."invoices"
+  add constraint "bsb_invoices_legal_entity_fk" foreign key ("tenant_id", legal_entity_id)
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
+
+create index "bsb_invoices_legal_entity_idx"
+  on "better_supabase"."invoices" ("tenant_id", legal_entity_id)
+  where legal_entity_id is not null;
+
+create unique index "invoices_tenant_id_direction_kind_identifier_key"
+  on "better_supabase"."invoices"
+  ("tenant_id", "direction", "kind", "identifier", coalesce(legal_entity_id,
+  '00000000-0000-0000-0000-000000000000'::uuid));
 
 -- A number may not be held twice by the default legal entity and by documents
 -- without one (null stands for the default entity).
 create or replace function "better_supabase"."bsb_invoices_entity_numbers"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_default uuid;
 begin
@@ -113,22 +161,41 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."bsb_invoices_entity_numbers"() from public, anon, authenticated;
-create trigger "bsb_invoices_entity_numbers" before insert or update of "number", "identifier", "direction", "kind", legal_entity_id on "better_supabase"."invoices"
-  for each row execute function "better_supabase"."bsb_invoices_entity_numbers"();
-alter table "better_supabase"."quotes" add column legal_entity_id uuid;
-alter table "better_supabase"."quotes" add constraint "bsb_quotes_legal_entity_fk" foreign key ("tenant_id", legal_entity_id) references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
-create index "bsb_quotes_legal_entity_idx" on "better_supabase"."quotes" ("tenant_id", legal_entity_id) where legal_entity_id is not null;
-create unique index "quotes_tenant_id_number_revision_key" on "better_supabase"."quotes" ("tenant_id", "number", "revision", coalesce(legal_entity_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
+revoke execute
+  on function "better_supabase"."bsb_invoices_entity_numbers"()
+  from public, anon, authenticated;
+
+create trigger "bsb_invoices_entity_numbers"
+  before insert or update of "number",
+    "identifier", "direction", "kind", legal_entity_id on "better_supabase"."invoices"
+  for each row
+  execute function "better_supabase"."bsb_invoices_entity_numbers"();
+
+alter table "better_supabase"."quotes"
+  add column legal_entity_id uuid;
+
+alter table "better_supabase"."quotes"
+  add constraint "bsb_quotes_legal_entity_fk" foreign key ("tenant_id", legal_entity_id)
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
+
+create index "bsb_quotes_legal_entity_idx"
+  on "better_supabase"."quotes" ("tenant_id", legal_entity_id)
+  where legal_entity_id is not null;
+
+create unique index "quotes_tenant_id_number_revision_key"
+  on "better_supabase"."quotes"
+  ("tenant_id", "number", "revision", coalesce(legal_entity_id,
+  '00000000-0000-0000-0000-000000000000'::uuid));
 
 -- A number may not be held twice by the default legal entity and by documents
 -- without one (null stands for the default entity).
 create or replace function "better_supabase"."bsb_quotes_entity_numbers"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_default uuid;
 begin
@@ -150,23 +217,44 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."bsb_quotes_entity_numbers"() from public, anon, authenticated;
-create trigger "bsb_quotes_entity_numbers" before insert or update of "number", "revision", legal_entity_id on "better_supabase"."quotes"
-  for each row execute function "better_supabase"."bsb_quotes_entity_numbers"();
-alter table "better_supabase"."orders" add column legal_entity_id uuid;
-alter table "better_supabase"."orders" add constraint "bsb_orders_legal_entity_fk" foreign key ("tenant_id", legal_entity_id) references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
-create index "bsb_orders_legal_entity_idx" on "better_supabase"."orders" ("tenant_id", legal_entity_id) where legal_entity_id is not null;
-create unique index "orders_tenant_id_number_key" on "better_supabase"."orders" ("tenant_id", "number", coalesce(legal_entity_id, '00000000-0000-0000-0000-000000000000'::uuid));
-create unique index "orders_tenant_id_invoice_number_key" on "better_supabase"."orders" ("tenant_id", "invoice_number", coalesce(legal_entity_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
+revoke execute
+  on function "better_supabase"."bsb_quotes_entity_numbers"()
+  from public, anon, authenticated;
+
+create trigger "bsb_quotes_entity_numbers"
+  before insert or update of "number", "revision", legal_entity_id on "better_supabase"."quotes"
+  for each row
+  execute function "better_supabase"."bsb_quotes_entity_numbers"();
+
+alter table "better_supabase"."orders"
+  add column legal_entity_id uuid;
+
+alter table "better_supabase"."orders"
+  add constraint "bsb_orders_legal_entity_fk" foreign key ("tenant_id", legal_entity_id)
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
+
+create index "bsb_orders_legal_entity_idx"
+  on "better_supabase"."orders" ("tenant_id", legal_entity_id)
+  where legal_entity_id is not null;
+
+create unique index "orders_tenant_id_number_key"
+  on "better_supabase"."orders"
+  ("tenant_id", "number", coalesce(legal_entity_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
+create unique index "orders_tenant_id_invoice_number_key"
+  on "better_supabase"."orders"
+  ("tenant_id", "invoice_number", coalesce(legal_entity_id,
+  '00000000-0000-0000-0000-000000000000'::uuid));
 
 -- A number may not be held twice by the default legal entity and by documents
 -- without one (null stands for the default entity).
 create or replace function "better_supabase"."bsb_orders_entity_numbers"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_default uuid;
 begin
@@ -199,33 +287,83 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."bsb_orders_entity_numbers"() from public, anon, authenticated;
-create trigger "bsb_orders_entity_numbers" before insert or update of "number", "invoice_number", legal_entity_id on "better_supabase"."orders"
-  for each row execute function "better_supabase"."bsb_orders_entity_numbers"();
-alter table "better_supabase"."number_sequences" add column legal_entity_id uuid;
-alter table "better_supabase"."number_sequences" add constraint "bsb_number_sequences_legal_entity_fk" foreign key ("tenant_id", legal_entity_id) references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
-create index "bsb_number_sequences_legal_entity_idx" on "better_supabase"."number_sequences" ("tenant_id", legal_entity_id) where legal_entity_id is not null;
-alter table "better_supabase"."accounting_journals" add column legal_entity_id uuid;
-alter table "better_supabase"."accounting_journals" add constraint "bsb_accounting_journals_legal_entity_fk" foreign key ("tenant_id", legal_entity_id) references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
-create index "bsb_accounting_journals_legal_entity_idx" on "better_supabase"."accounting_journals" ("tenant_id", legal_entity_id) where legal_entity_id is not null;
-alter table "better_supabase"."accounting_entries" add column legal_entity_id uuid;
-alter table "better_supabase"."accounting_entries" add constraint "bsb_accounting_entries_legal_entity_fk" foreign key ("tenant_id", legal_entity_id) references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
-create index "bsb_accounting_entries_legal_entity_idx" on "better_supabase"."accounting_entries" ("tenant_id", legal_entity_id) where legal_entity_id is not null;
-alter table "better_supabase"."inventory_locations" add column legal_entity_id uuid;
-alter table "better_supabase"."inventory_locations" add constraint "bsb_inventory_locations_legal_entity_fk" foreign key ("tenant_id", legal_entity_id) references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
-create index "bsb_inventory_locations_legal_entity_idx" on "better_supabase"."inventory_locations" ("tenant_id", legal_entity_id) where legal_entity_id is not null;
-alter table "better_supabase"."organization_settings" add column legal_entity_id uuid;
-alter table "better_supabase"."organization_settings" add constraint "bsb_organization_settings_legal_entity_fk" foreign key ("tenant_id", legal_entity_id) references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
-create index "bsb_organization_settings_legal_entity_idx" on "better_supabase"."organization_settings" ("tenant_id", legal_entity_id) where legal_entity_id is not null;
+
+revoke execute
+  on function "better_supabase"."bsb_orders_entity_numbers"()
+  from public, anon, authenticated;
+
+create trigger "bsb_orders_entity_numbers"
+  before insert or update of "number",
+    "invoice_number", legal_entity_id on "better_supabase"."orders"
+  for each row
+  execute function "better_supabase"."bsb_orders_entity_numbers"();
+
+alter table "better_supabase"."number_sequences"
+  add column legal_entity_id uuid;
+
+alter table "better_supabase"."number_sequences"
+  add constraint "bsb_number_sequences_legal_entity_fk" foreign key ("tenant_id", legal_entity_id)
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
+
+create index "bsb_number_sequences_legal_entity_idx"
+  on "better_supabase"."number_sequences" ("tenant_id", legal_entity_id)
+  where legal_entity_id is not null;
+
+alter table "better_supabase"."accounting_journals"
+  add column legal_entity_id uuid;
+
+alter table "better_supabase"."accounting_journals"
+  add constraint "bsb_accounting_journals_legal_entity_fk"
+    foreign key ("tenant_id", legal_entity_id)
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
+
+create index "bsb_accounting_journals_legal_entity_idx"
+  on "better_supabase"."accounting_journals" ("tenant_id", legal_entity_id)
+  where legal_entity_id is not null;
+
+alter table "better_supabase"."accounting_entries"
+  add column legal_entity_id uuid;
+
+alter table "better_supabase"."accounting_entries"
+  add constraint "bsb_accounting_entries_legal_entity_fk" foreign key ("tenant_id", legal_entity_id)
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
+
+create index "bsb_accounting_entries_legal_entity_idx"
+  on "better_supabase"."accounting_entries" ("tenant_id", legal_entity_id)
+  where legal_entity_id is not null;
+
+alter table "better_supabase"."inventory_locations"
+  add column legal_entity_id uuid;
+
+alter table "better_supabase"."inventory_locations"
+  add constraint "bsb_inventory_locations_legal_entity_fk"
+    foreign key ("tenant_id", legal_entity_id)
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
+
+create index "bsb_inventory_locations_legal_entity_idx"
+  on "better_supabase"."inventory_locations" ("tenant_id", legal_entity_id)
+  where legal_entity_id is not null;
+
+alter table "better_supabase"."organization_settings"
+  add column legal_entity_id uuid;
+
+alter table "better_supabase"."organization_settings"
+  add constraint "bsb_organization_settings_legal_entity_fk"
+    foreign key ("tenant_id", legal_entity_id)
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
+
+create index "bsb_organization_settings_legal_entity_idx"
+  on "better_supabase"."organization_settings" ("tenant_id", legal_entity_id)
+  where legal_entity_id is not null;
 
 -- Making an entity the default merges its numbers with those of documents that
 -- have no legal entity, so the switch needs them to be distinct.
 create or replace function "better_supabase"."legal_entity_default_guard"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_number text;
 begin
@@ -282,9 +420,16 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."legal_entity_default_guard"() from public, anon, authenticated;
-create trigger bsb_legal_entity_default_guard after update of "is_default" on "better_supabase"."legal_entities"
-  for each row when (new."is_default" and not old."is_default") execute function "better_supabase"."legal_entity_default_guard"();
+
+revoke execute
+  on function "better_supabase"."legal_entity_default_guard"()
+  from public, anon, authenticated;
+
+create trigger bsb_legal_entity_default_guard
+  after update of "is_default" on "better_supabase"."legal_entities"
+  for each row
+  when (new."is_default" and not old."is_default")
+  execute function "better_supabase"."legal_entity_default_guard"();
 
 -- Lists what blocks legal-entities from handing a number back to the
 -- organization: collisions are numbers that more than one legal entity holds
@@ -293,13 +438,15 @@ create trigger bsb_legal_entity_default_guard after update of "is_default" on "b
 -- defaultCollisions are numbers the default entity and documents without an
 -- entity hold twice already. ok is true when there are no collisions. Needs
 -- legal-entities.manage.
-create or replace function "better_supabase"."legal_entities_disable_check"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."legal_entities_disable_check" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_collisions jsonb;
   v_defaults jsonb;
@@ -382,21 +529,38 @@ begin
   return jsonb_build_object('ok', jsonb_array_length(v_collisions) = 0, 'collisions', v_collisions, 'defaultCollisions', v_defaults);
 end;
 $$;
-revoke execute on function "better_supabase"."legal_entities_disable_check"(uuid) from public, anon;
-grant execute on function "better_supabase"."legal_entities_disable_check"(uuid) to authenticated, service_role;
-alter table "better_supabase"."field_values" add column legal_entity_id uuid;
-alter table "better_supabase"."field_values" add constraint "bsb_field_values_legal_entity_fk" foreign key ("tenant_id", legal_entity_id) references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
-create index "bsb_field_values_legal_entity_idx" on "better_supabase"."field_values" ("tenant_id", legal_entity_id) where legal_entity_id is not null;
-create unique index "bsb_field_values_entity_key_idx" on "better_supabase"."field_values" ("tenant_id", "subject_type", "subject_id", "definition_id", coalesce(legal_entity_id, '00000000-0000-0000-0000-000000000000'::uuid));
 
+revoke execute on function "better_supabase"."legal_entities_disable_check"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."legal_entities_disable_check"(uuid)
+  to authenticated, service_role;
+
+alter table "better_supabase"."field_values"
+  add column legal_entity_id uuid;
+
+alter table "better_supabase"."field_values"
+  add constraint "bsb_field_values_legal_entity_fk" foreign key ("tenant_id", legal_entity_id)
+    references "better_supabase"."legal_entities" ("tenant_id", "id") on delete restrict;
+
+create index "bsb_field_values_legal_entity_idx"
+  on "better_supabase"."field_values" ("tenant_id", legal_entity_id)
+  where legal_entity_id is not null;
+
+create unique index "bsb_field_values_entity_key_idx"
+  on "better_supabase"."field_values"
+  ("tenant_id", "subject_type", "subject_id", "definition_id", coalesce(legal_entity_id,
+  '00000000-0000-0000-0000-000000000000'::uuid));
 
 -- The address with its country as an ISO 3166-1 alpha-2 code in upper case.
-create or replace function "better_supabase"."legal_entity_address"(address jsonb)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."legal_entity_address" (
+  address jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_country text;
 begin
@@ -416,17 +580,26 @@ begin
   return jsonb_set(address, '{country}', to_jsonb(v_country));
 end;
 $$;
-revoke execute on function "better_supabase"."legal_entity_address"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."legal_entity_address"(jsonb)
+  from public, anon, authenticated;
 
 -- Checks the identifiers a write set, after the write normalized them: the
 -- IBAN's ISO 13616 check digits, the BIC's ISO 9362 form, the VAT number's
 -- country prefix and the ISO/IEC 6523 ICD of the registration number.
-create or replace function "better_supabase"."legal_entity_identifiers"(vat_number text, iban text, bic text, coc_number text, registration_scheme text)
-returns void
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."legal_entity_identifiers" (
+  vat_number          text,
+  iban                text,
+  bic                 text,
+  coc_number          text,
+  registration_scheme text
+)
+  returns void
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 begin
   if iban is not null and not better_supabase.validate_iban(iban) then
     raise exception 'the IBAN''s check digits don''t match (ISO 13616)' using errcode = '22023', hint = 'LEGAL_ENTITY_INVALID';
@@ -445,16 +618,21 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."legal_entity_identifiers"(text, text, text, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."legal_entity_identifiers"(text, text, text, text, text)
+  from public, anon, authenticated;
 
 -- Checks the fiscal settings and fills the defaults: the first month of the
 -- fiscal year (1 to 12) and the tax period (monthly or quarterly).
-create or replace function "better_supabase"."legal_entity_fiscal"(fiscal jsonb)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."legal_entity_fiscal" (
+  fiscal jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_month text;
   v_period text;
@@ -473,17 +651,34 @@ begin
   return jsonb_build_object('fiscalYearStartMonth', v_month::integer, 'taxPeriod', v_period);
 end;
 $$;
-revoke execute on function "better_supabase"."legal_entity_fiscal"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."legal_entity_fiscal"(jsonb)
+  from public, anon, authenticated;
 
 -- Creates a legal entity. The first entity of an organization becomes its
 -- default, and is_default makes a later one the default instead.
 
-create or replace function "better_supabase"."create_legal_entity"(tenant uuid, code text, name text, address jsonb default null, vat_number text default null, coc_number text default null, iban text default null, bic text default null, logo_attachment_id uuid default null, default_currency text default null, fiscal jsonb default null, is_default boolean default false, registration_scheme text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_legal_entity" (
+  tenant              uuid,
+  code                text,
+  name                text,
+  address             jsonb   default null,
+  vat_number          text    default null,
+  coc_number          text    default null,
+  iban                text    default null,
+  bic                 text    default null,
+  logo_attachment_id  uuid    default null,
+  default_currency    text    default null,
+  fiscal              jsonb   default null,
+  is_default          boolean default false,
+  registration_scheme text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."legal_entities"%rowtype;
@@ -523,7 +718,14 @@ begin
     "better_supabase"."legal_entity_fiscal"(coalesce(create_legal_entity.fiscal, '{}'::jsonb)), v_default, nullif(trim(create_legal_entity.registration_scheme), ''))
   returning * into v_row;
   perform "better_supabase"."legal_entity_identifiers"(v_row."vat_number", v_row."iban", v_row."bic", v_row."coc_number", v_row."registration_scheme");
-  perform "better_supabase".emit_event('legal_entity.created', jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"), 'legal-entities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/legal-entities');
+  perform "better_supabase".emit_event(
+    'legal_entity.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"),
+    'legal-entities/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/legal-entities'
+  );
   perform better_supabase.audit_event(
     event_type => 'legal_entity.created',
     category => 'data',
@@ -544,19 +746,32 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'address', v_row."address", 'vatNumber', v_row."vat_number", 'cocNumber', v_row."coc_number", 'iban', v_row."iban", 'bic', v_row."bic", 'registrationScheme', v_row."registration_scheme", 'logoAttachmentId', v_row."logo_attachment_id", 'defaultCurrency', v_row."default_currency", 'fiscal', v_row."fiscal", 'isDefault', v_row."is_default", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_legal_entity"(uuid, text, text, jsonb, text, text, text, text, uuid, text, jsonb, boolean, text) from public, anon;
-grant execute on function "better_supabase"."create_legal_entity"(uuid, text, text, jsonb, text, text, text, text, uuid, text, jsonb, boolean, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_legal_entity"(uuid, text, text, jsonb, text, text, text, text, uuid,
+    text, jsonb, boolean, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_legal_entity"(uuid, text, text, jsonb, text, text, text, text, uuid,
+    text, jsonb, boolean, text)
+  to authenticated, service_role;
 
 -- Changes the keys present in patch (code, name, address, vat_number,
 -- coc_number, iban, bic, registration_scheme, logo_attachment_id,
 -- default_currency, fiscal). Only the identifiers in patch are checked, so an
 -- older value doesn't block another change.
-create or replace function "better_supabase"."update_legal_entity"(legal_entity_id uuid, patch jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_legal_entity" (
+  legal_entity_id uuid,
+  patch           jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."legal_entities"%rowtype;
@@ -619,7 +834,14 @@ begin
     case when update_legal_entity.patch ? 'bic' then v_row."bic" end,
     v_row."coc_number",
     case when update_legal_entity.patch ?| array['registration_scheme', 'coc_number'] then v_row."registration_scheme" end);
-  perform "better_supabase".emit_event('legal_entity.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"), 'legal-entities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/legal-entities');
+  perform "better_supabase".emit_event(
+    'legal_entity.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"),
+    'legal-entities/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/legal-entities'
+  );
   perform better_supabase.audit_event(
     event_type => 'legal_entity.updated',
     category => 'data',
@@ -640,16 +862,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'address', v_row."address", 'vatNumber', v_row."vat_number", 'cocNumber', v_row."coc_number", 'iban', v_row."iban", 'bic', v_row."bic", 'registrationScheme', v_row."registration_scheme", 'logoAttachmentId', v_row."logo_attachment_id", 'defaultCurrency', v_row."default_currency", 'fiscal', v_row."fiscal", 'isDefault', v_row."is_default", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_legal_entity"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_legal_entity"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_legal_entity"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Makes an active legal entity the organization's default.
-create or replace function "better_supabase"."set_default_legal_entity"(legal_entity_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_default_legal_entity" (
+  legal_entity_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."legal_entities"%rowtype;
@@ -676,7 +904,14 @@ begin
   update "better_supabase"."legal_entities" x set "is_default" = true, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('legal_entity.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"), 'legal-entities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/legal-entities');
+  perform "better_supabase".emit_event(
+    'legal_entity.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"),
+    'legal-entities/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/legal-entities'
+  );
   perform better_supabase.audit_event(
     event_type => 'legal_entity.updated',
     category => 'data',
@@ -689,17 +924,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'address', v_row."address", 'vatNumber', v_row."vat_number", 'cocNumber', v_row."coc_number", 'iban', v_row."iban", 'bic', v_row."bic", 'registrationScheme', v_row."registration_scheme", 'logoAttachmentId', v_row."logo_attachment_id", 'defaultCurrency', v_row."default_currency", 'fiscal', v_row."fiscal", 'isDefault', v_row."is_default", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_default_legal_entity"(uuid) from public, anon;
-grant execute on function "better_supabase"."set_default_legal_entity"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_default_legal_entity"(uuid)
+  to authenticated, service_role;
 
 -- Archives a legal entity, or restores it. The default can't be archived:
 -- make another one the default first.
-create or replace function "better_supabase"."set_legal_entity_archived"(legal_entity_id uuid, archived boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_legal_entity_archived" (
+  legal_entity_id uuid,
+  archived        boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."legal_entities"%rowtype;
@@ -726,7 +968,14 @@ begin
     "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('legal_entity.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"), 'legal-entities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/legal-entities');
+  perform "better_supabase".emit_event(
+    'legal_entity.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"),
+    'legal-entities/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/legal-entities'
+  );
   perform better_supabase.audit_event(
     event_type => 'legal_entity.updated',
     category => 'data',
@@ -739,16 +988,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'address', v_row."address", 'vatNumber', v_row."vat_number", 'cocNumber', v_row."coc_number", 'iban', v_row."iban", 'bic', v_row."bic", 'registrationScheme', v_row."registration_scheme", 'logoAttachmentId', v_row."logo_attachment_id", 'defaultCurrency', v_row."default_currency", 'fiscal', v_row."fiscal", 'isDefault', v_row."is_default", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_legal_entity_archived"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."set_legal_entity_archived"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_legal_entity"(legal_entity_id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."set_legal_entity_archived"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_legal_entity_archived"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_legal_entity" (
+  legal_entity_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."legal_entities"%rowtype;
 begin
@@ -759,20 +1016,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'name', v_row."name", 'address', v_row."address", 'vatNumber', v_row."vat_number", 'cocNumber', v_row."coc_number", 'iban', v_row."iban", 'bic', v_row."bic", 'registrationScheme', v_row."registration_scheme", 'logoAttachmentId', v_row."logo_attachment_id", 'defaultCurrency', v_row."default_currency", 'fiscal', v_row."fiscal", 'isDefault', v_row."is_default", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_legal_entity"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_legal_entity"(uuid) to authenticated, service_role;
 
 -- The default entity first, then by code. filters is { includeArchived, isDefault,
 -- sort, direction, facet, count, limit, after, paged, total, totalCap }
 -- (ADR 0749); includeArchived takes true, and archived entities stay out
 -- without it.
-create or replace function "better_supabase"."list_legal_entities"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_legal_entities" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_legal_entities.filters, '{}'::jsonb);
@@ -802,7 +1064,21 @@ begin
       from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -818,7 +1094,21 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -843,7 +1133,21 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_after is null or (x."is_default", x."code", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_default" asc, x."code" asc, x."id" asc
       limit v_limit + 1
@@ -863,8 +1167,29 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (v_after is null or (x."is_default" <= (v_after ->> 0)::boolean and ((x."is_default" < (v_after ->> 0)::boolean) or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text) or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."is_default" <= (v_after ->> 0)::boolean
+          and (
+            (x."is_default" < (v_after ->> 0)::boolean)
+            or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text)
+            or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."is_default" desc, x."code" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -883,7 +1208,21 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
       limit v_limit + 1
@@ -903,8 +1242,28 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -923,7 +1282,21 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -943,8 +1316,28 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -958,7 +1351,21 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'isDefault' is not null
+        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'isDefault') = 'array'
+          and jsonb_array_length(v_filters -> 'isDefault') = 0
+        )
+      )
+      or x."is_default"::text = any((case
+        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
+        else array[v_filters ->> 'isDefault']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -967,21 +1374,28 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_legal_entities"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_legal_entities"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_legal_entities"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The legal entity a row belongs to: the given one when it is the
 -- organization's, otherwise the organization's default. Null means the
 -- organization has no legal entity yet, which is how a single-entity
 -- organization runs with no configuration. Other modules call this with a
 -- legal_entity_id column that may be null.
-create or replace function "better_supabase"."legal_entity_of"(tenant uuid, id uuid default null)
-returns uuid
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."legal_entity_of" (
+  tenant uuid,
+  id     uuid default null
+)
+  returns uuid
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -998,31 +1412,45 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."legal_entity_of"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."legal_entity_of"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_legal_entity_settings"(legal_entity_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."legal_entity_of"(uuid, uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."legal_entity_of"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_legal_entity_settings" (
+  legal_entity_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(s."key", s."value"), '{}'::jsonb)
   from "better_supabase"."legal_entity_settings" s
   where s."legal_entity_id" = get_legal_entity_settings.legal_entity_id
 $$;
+
 revoke execute on function "better_supabase"."get_legal_entity_settings"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_legal_entity_settings"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_legal_entity_settings"(uuid)
+  to authenticated, service_role;
 
 -- Stores one setting of a legal entity. value takes the same envelope as
 -- set_organization_setting: { "value": ... }.
-create or replace function "better_supabase"."set_legal_entity_setting"(legal_entity_id uuid, key text, value jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_legal_entity_setting" (
+  legal_entity_id uuid,
+  key             text,
+  value           jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -1049,15 +1477,24 @@ begin
   return v_value;
 end;
 $$;
-revoke execute on function "better_supabase"."set_legal_entity_setting"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_legal_entity_setting"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."reset_legal_entity_setting"(legal_entity_id uuid, key text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."set_legal_entity_setting"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_legal_entity_setting"(uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."reset_legal_entity_setting" (
+  legal_entity_id uuid,
+  key             text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -1080,21 +1517,31 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."reset_legal_entity_setting"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."reset_legal_entity_setting"(uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."reset_legal_entity_setting"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."reset_legal_entity_setting"(uuid, text)
+  to authenticated, service_role;
 
 -- One setting for a legal entity: its own value, else the organization's
 -- value, else { "source": "default", "value": null }, where the caller applies
 -- the code default. Without a legal entity the organization's default entity
 -- answers. Reads as the caller, so the settings the caller may not read count
 -- as unset.
-create or replace function "better_supabase"."resolve_setting"(tenant uuid, key text, legal_entity uuid default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_setting" (
+  tenant       uuid,
+  key          text,
+  legal_entity uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_entity uuid;
@@ -1116,170 +1563,300 @@ begin
   return jsonb_build_object('value', null, 'source', 'default', 'legalEntityId', v_entity);
 end;
 $$;
+
 revoke execute on function "better_supabase"."resolve_setting"(uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."resolve_setting"(uuid, text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."resolve_setting"(uuid, text, uuid)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."legal_entities" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."legal_entities"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('legal_entities.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."legal_entities" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."legal_entities"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."legal_entities" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."legal_entities"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."legal_entities" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."legal_entity_settings" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('legal_entities.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."legal_entity_settings" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."legal_entity_settings" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."legal_entity_settings" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."legal_entities"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."legal_entities"
+create policy bsb_tenant_scope_select on "better_supabase"."legal_entity_settings"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('legal_entities.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."legal_entity_settings"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."legal_entity_settings"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."legal_entity_settings"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."legal_entities"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."legal_entity_settings"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."legal_entity_settings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.legal_entities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"legal_entity","event_prefix":"legal_entity","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.legal_entity_settings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"legal_entity_setting","event_prefix":"legal_entity_setting"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.legal_entities deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"legal_entity","event_prefix":"legal_entity","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.legal_entity_settings deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"legal_entity_setting","event_prefix":"legal_entity_setting"}');
 
 -- blocks.legal-entities.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."legal_entities_disable_check"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."legal_entities_disable_check"($1) $$;
+create or replace function "api"."legal_entities_disable_check" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."legal_entities_disable_check"($1) $$;
+
 revoke execute on function "api"."legal_entities_disable_check"(uuid) from public, anon;
+
 grant execute on function "api"."legal_entities_disable_check"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_legal_entity"(tenant uuid, code text, name text, address jsonb default null, vat_number text default null, coc_number text default null, iban text default null, bic text default null, logo_attachment_id uuid default null, default_currency text default null, fiscal jsonb default null, is_default boolean default false, registration_scheme text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_legal_entity"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) $$;
-revoke execute on function "api"."create_legal_entity"(uuid, text, text, jsonb, text, text, text, text, uuid, text, jsonb, boolean, text) from public, anon;
-grant execute on function "api"."create_legal_entity"(uuid, text, text, jsonb, text, text, text, text, uuid, text, jsonb, boolean, text) to authenticated, service_role;
+create or replace function "api"."create_legal_entity" (
+  tenant              uuid,
+  code                text,
+  name                text,
+  address             jsonb   default null,
+  vat_number          text    default null,
+  coc_number          text    default null,
+  iban                text    default null,
+  bic                 text    default null,
+  logo_attachment_id  uuid    default null,
+  default_currency    text    default null,
+  fiscal              jsonb   default null,
+  is_default          boolean default false,
+  registration_scheme text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_legal_entity"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) $$;
 
-create or replace function "api"."update_legal_entity"(legal_entity_id uuid, patch jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_legal_entity"($1, $2) $$;
+revoke execute
+  on function
+    "api"."create_legal_entity"(uuid, text, text, jsonb, text, text, text, text, uuid, text, jsonb,
+    boolean, text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."create_legal_entity"(uuid, text, text, jsonb, text, text, text, text, uuid, text, jsonb,
+    boolean, text)
+  to authenticated, service_role;
+
+create or replace function "api"."update_legal_entity" (
+  legal_entity_id uuid,
+  patch           jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_legal_entity"($1, $2) $$;
+
 revoke execute on function "api"."update_legal_entity"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_legal_entity"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_default_legal_entity"(legal_entity_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_default_legal_entity"($1) $$;
+create or replace function "api"."set_default_legal_entity" (
+  legal_entity_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_default_legal_entity"($1) $$;
+
 revoke execute on function "api"."set_default_legal_entity"(uuid) from public, anon;
+
 grant execute on function "api"."set_default_legal_entity"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_legal_entity_archived"(legal_entity_id uuid, archived boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_legal_entity_archived"($1, $2) $$;
-revoke execute on function "api"."set_legal_entity_archived"(uuid, boolean) from public, anon;
-grant execute on function "api"."set_legal_entity_archived"(uuid, boolean) to authenticated, service_role;
+create or replace function "api"."set_legal_entity_archived" (
+  legal_entity_id uuid,
+  archived        boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_legal_entity_archived"($1, $2) $$;
 
-create or replace function "api"."get_legal_entity"(legal_entity_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_legal_entity"($1) $$;
+revoke execute on function "api"."set_legal_entity_archived"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "api"."set_legal_entity_archived"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."get_legal_entity" (
+  legal_entity_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_legal_entity"($1) $$;
+
 revoke execute on function "api"."get_legal_entity"(uuid) from public, anon;
+
 grant execute on function "api"."get_legal_entity"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_legal_entities"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_legal_entities"($1, $2) $$;
+create or replace function "api"."list_legal_entities" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_legal_entities"($1, $2) $$;
+
 revoke execute on function "api"."list_legal_entities"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_legal_entities"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."legal_entity_of"(tenant uuid, id uuid default null)
-returns uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."legal_entity_of"($1, $2) $$;
+create or replace function "api"."legal_entity_of" (
+  tenant uuid,
+  id     uuid default null
+)
+  returns uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."legal_entity_of"($1, $2) $$;
+
 revoke execute on function "api"."legal_entity_of"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."legal_entity_of"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."get_legal_entity_settings"(legal_entity_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_legal_entity_settings"($1) $$;
+create or replace function "api"."get_legal_entity_settings" (
+  legal_entity_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_legal_entity_settings"($1) $$;
+
 revoke execute on function "api"."get_legal_entity_settings"(uuid) from public, anon;
+
 grant execute on function "api"."get_legal_entity_settings"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_legal_entity_setting"(legal_entity_id uuid, key text, value jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_legal_entity_setting"($1, $2, $3) $$;
+create or replace function "api"."set_legal_entity_setting" (
+  legal_entity_id uuid,
+  key             text,
+  value           jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_legal_entity_setting"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_legal_entity_setting"(uuid, text, jsonb) from public, anon;
-grant execute on function "api"."set_legal_entity_setting"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."reset_legal_entity_setting"(legal_entity_id uuid, key text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reset_legal_entity_setting"($1, $2) $$;
+grant execute
+  on function "api"."set_legal_entity_setting"(uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."reset_legal_entity_setting" (
+  legal_entity_id uuid,
+  key             text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reset_legal_entity_setting"($1, $2) $$;
+
 revoke execute on function "api"."reset_legal_entity_setting"(uuid, text) from public, anon;
-grant execute on function "api"."reset_legal_entity_setting"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."resolve_setting"(tenant uuid, key text, legal_entity uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resolve_setting"($1, $2, $3) $$;
+grant execute
+  on function "api"."reset_legal_entity_setting"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."resolve_setting" (
+  tenant       uuid,
+  key          text,
+  legal_entity uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resolve_setting"($1, $2, $3) $$;
+
 revoke execute on function "api"."resolve_setting"(uuid, text, uuid) from public, anon;
+
 grant execute on function "api"."resolve_setting"(uuid, text, uuid) to authenticated, service_role;

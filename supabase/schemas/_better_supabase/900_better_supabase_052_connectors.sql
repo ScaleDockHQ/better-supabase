@@ -1,6 +1,6 @@
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:99765bd8e13f55262b5ed23a86e82eaec1dd34cc6676b0c2d99de75765ce6646
+-- @bsb-hash sha256:f7238e6586c89c7ec038896752cbe07c27954c427c5fa4cb0cde471a29098267
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,105 +9,171 @@
 -- authenticate (none, OAuth per user, or a header from credential_ref) and
 -- never holds a token itself.
 create table "better_supabase"."connector_servers" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_connector_servers_name_check check (length("name") >= 1 and length("name") <= 200),
-  "url" text not null constraint bsb_connector_servers_url_check check ("url" ~ '^(https://|http://(localhost|127[.]0[.]0[.]1)(:[0-9]+)?(/|$))' and length("url") <= 2000),
-  "transport" text not null default 'http' constraint bsb_connector_servers_transport_check check ("transport" in ('http', 'sse')),
-  "auth_type" text not null default 'oauth' constraint bsb_connector_servers_auth_type_check check ("auth_type" in ('none', 'oauth', 'header')),
-  "credential_ref" jsonb constraint bsb_connector_servers_credential_ref_check check ("credential_ref" is null or (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider')),
-  "scopes" text[] not null default '{}',
-  "client_metadata" jsonb not null default '{}' constraint bsb_connector_servers_client_metadata_check check (jsonb_typeof("client_metadata") = 'object'),
-  "enabled" boolean not null default true,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  constraint bsb_connector_servers_check check (("auth_type" = 'header') = ("credential_ref" is not null))
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "name"            text        not null constraint bsb_connector_servers_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "url"             text        not null constraint bsb_connector_servers_url_check
+    check
+    ("url" ~ '^(https://|http://(localhost|127[.]0[.]0[.]1)(:[0-9]+)?(/|$))' and length("url") <=
+    2000),
+  "transport"       text        not null default 'http'
+    constraint bsb_connector_servers_transport_check check ("transport" in ('http', 'sse')),
+  "auth_type"       text        not null default 'oauth'
+    constraint bsb_connector_servers_auth_type_check
+    check ("auth_type" in ('none', 'oauth', 'header')),
+  "credential_ref"  jsonb       constraint bsb_connector_servers_credential_ref_check
+    check
+    ("credential_ref" is null or (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ?
+    'provider')),
+  "scopes"          text[]      not null default '{}',
+  "client_metadata" jsonb       not null default '{}'
+    constraint bsb_connector_servers_client_metadata_check
+    check (jsonb_typeof("client_metadata") = 'object'),
+  "enabled"         boolean     not null default true,
+  "created_by"      uuid        references auth.users (id) on delete set null,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
+  constraint bsb_connector_servers_check check (("auth_type" = 'header') = ("credential_ref" is
+    not null))
 );
+
 create index connector_servers_tenant_idx on "better_supabase"."connector_servers" ("tenant_id");
-create index connector_servers_created_by_idx on "better_supabase"."connector_servers" ("created_by");
-alter table "better_supabase"."connector_servers" enable row level security;
+
+create index connector_servers_created_by_idx
+  on "better_supabase"."connector_servers" ("created_by");
+
+alter table "better_supabase"."connector_servers"
+  enable row level security;
+
 revoke all on "better_supabase"."connector_servers" from public, anon, authenticated;
+
 grant select on "better_supabase"."connector_servers" to authenticated;
+
 grant all on "better_supabase"."connector_servers" to service_role;
+
 create policy bsb_connector_servers_read on "better_supabase"."connector_servers"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connectors.read'))));
 
 -- A user's connection to a server. credential_ref names where the provider
 -- keeps the token (Vault, Vercel Connect); the row holds none.
 create table "better_supabase"."connector_grants" (
-  "id" uuid primary key default gen_random_uuid(),
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "server_id" uuid not null references "better_supabase"."connector_servers" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "credential_ref" jsonb not null constraint bsb_connector_grants_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
-  "scopes" text[] not null default '{}',
-  "expires_at" timestamptz,
-  "granted_at" timestamptz not null default now(),
-  "revoked_at" timestamptz
+  "id"             uuid        primary key default gen_random_uuid(),
+  "user_id"        uuid        not null references auth.users (id) on delete cascade,
+  "server_id"      uuid        not null references "better_supabase"."connector_servers" ("id")
+    on delete cascade,
+  "tenant_id"      uuid        not null,
+  "credential_ref" jsonb       not null constraint bsb_connector_grants_credential_ref_check
+    check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
+  "scopes"         text[]      not null default '{}',
+  "expires_at"     timestamptz,
+  "granted_at"     timestamptz not null default now(),
+  "revoked_at"     timestamptz
 );
-create unique index connector_grants_active_idx on "better_supabase"."connector_grants" ("user_id", "server_id") where "revoked_at" is null;
+
+create unique index connector_grants_active_idx
+  on "better_supabase"."connector_grants" ("user_id", "server_id")
+  where "revoked_at" is null;
+
 create index connector_grants_server_idx on "better_supabase"."connector_grants" ("server_id");
+
 create index connector_grants_user_idx on "better_supabase"."connector_grants" ("user_id");
-alter table "better_supabase"."connector_grants" enable row level security;
+
+alter table "better_supabase"."connector_grants"
+  enable row level security;
+
 revoke all on "better_supabase"."connector_grants" from public, anon, authenticated;
+
 grant select on "better_supabase"."connector_grants" to authenticated;
+
 grant all on "better_supabase"."connector_grants" to service_role;
+
 create policy bsb_connector_grants_read on "better_supabase"."connector_grants"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
 
 -- The MCP session a user holds with a server per chat, so a later request
 -- reuses it instead of initializing again.
 create table "better_supabase"."connector_sessions" (
-  "server_id" uuid not null references "better_supabase"."connector_servers" ("id") on delete cascade,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "chat_key" text not null default '',
-  "session_id" text,
+  "server_id"         uuid        not null references "better_supabase"."connector_servers" ("id")
+    on delete cascade,
+  "user_id"           uuid        not null references auth.users (id) on delete cascade,
+  "chat_key"          text        not null default '',
+  "session_id"        text,
   "initialize_result" jsonb,
-  "last_used_at" timestamptz not null default now(),
-  "expires_at" timestamptz not null,
+  "last_used_at"      timestamptz not null default now(),
+  "expires_at"        timestamptz not null,
   primary key ("server_id", "user_id", "chat_key")
 );
+
 create index connector_sessions_expires_idx on "better_supabase"."connector_sessions" ("expires_at");
+
 create index connector_sessions_user_idx on "better_supabase"."connector_sessions" ("user_id");
-alter table "better_supabase"."connector_sessions" enable row level security;
+
+alter table "better_supabase"."connector_sessions"
+  enable row level security;
+
 revoke all on "better_supabase"."connector_sessions" from public, anon, authenticated;
+
 grant select on "better_supabase"."connector_sessions" to authenticated;
+
 grant all on "better_supabase"."connector_sessions" to service_role;
+
 create policy bsb_connector_sessions_read on "better_supabase"."connector_sessions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
 
 -- Fingerprints of a server's tool list. A list that changed waits for an
 -- admin before an assistant may call it.
 create table "better_supabase"."connector_tool_fingerprints" (
-  "server_id" uuid not null references "better_supabase"."connector_servers" ("id") on delete cascade,
-  "fingerprint" text not null constraint bsb_connector_tool_fingerprints_fingerprint_check check (length("fingerprint") >= 1 and length("fingerprint") <= 200),
-  "tools" jsonb not null default '{}' constraint bsb_connector_tool_fingerprints_tools_check check (jsonb_typeof("tools") = 'object'),
-  "status" text not null default 'pending' constraint bsb_connector_tool_fingerprints_status_check check ("status" in ('pending', 'approved', 'rejected')),
-  "approved_by" uuid references auth.users (id) on delete set null,
+  "server_id"   uuid        not null references "better_supabase"."connector_servers" ("id")
+    on delete cascade,
+  "fingerprint" text        not null constraint bsb_connector_tool_fingerprints_fingerprint_check
+    check (length("fingerprint") >= 1 and length("fingerprint") <= 200),
+  "tools"       jsonb       not null default '{}'
+    constraint bsb_connector_tool_fingerprints_tools_check check (jsonb_typeof("tools") = 'object'),
+  "status"      text        not null default 'pending'
+    constraint bsb_connector_tool_fingerprints_status_check
+    check ("status" in ('pending', 'approved', 'rejected')),
+  "approved_by" uuid        references auth.users (id) on delete set null,
   "approved_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "created_at"  timestamptz not null default now(),
   primary key ("server_id", "fingerprint")
 );
-create index connector_tool_fingerprints_approved_by_idx on "better_supabase"."connector_tool_fingerprints" ("approved_by");
-alter table "better_supabase"."connector_tool_fingerprints" enable row level security;
+
+create index connector_tool_fingerprints_approved_by_idx
+  on "better_supabase"."connector_tool_fingerprints" ("approved_by");
+
+alter table "better_supabase"."connector_tool_fingerprints"
+  enable row level security;
+
 revoke all on "better_supabase"."connector_tool_fingerprints" from public, anon, authenticated;
+
 grant select on "better_supabase"."connector_tool_fingerprints" to authenticated;
+
 grant all on "better_supabase"."connector_tool_fingerprints" to service_role;
-create policy bsb_connector_tool_fingerprints_read on "better_supabase"."connector_tool_fingerprints"
-  for select to authenticated
+
+create policy bsb_connector_tool_fingerprints_read
+  on "better_supabase"."connector_tool_fingerprints"
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."connector_servers" x where x."id" = "server_id"));
 
 -- Adds a server (id null) or changes one ('connectors.manage').
-create or replace function "better_supabase"."upsert_connector_server"(tenant uuid, id uuid default null, fields jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_connector_server" (
+  tenant uuid,
+  id     uuid  default null,
+  fields jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."connector_servers"%rowtype;
 begin
@@ -149,7 +215,14 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if upsert_connector_server.id is null then
-    perform "better_supabase".emit_event('connector.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connectors');
+    perform "better_supabase".emit_event(
+    'connector.created',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"),
+    'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/connectors'
+  );
   perform better_supabase.audit_event(
     event_type => 'connector.created',
     category => 'integration',
@@ -160,7 +233,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name")
   );
   else
-    perform "better_supabase".emit_event('connector.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connectors');
+    perform "better_supabase".emit_event(
+    'connector.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"),
+    'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/connectors'
+  );
   perform better_supabase.audit_event(
     event_type => 'connector.updated',
     category => 'integration',
@@ -174,17 +254,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'url', v_row."url", 'transport', v_row."transport", 'auth_type', v_row."auth_type", 'credential_ref', v_row."credential_ref", 'scopes', v_row."scopes", 'client_metadata', v_row."client_metadata", 'enabled', v_row."enabled", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_connector_server"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_connector_server"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_connector_server"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_connector_server"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Deletes a server and returns the grants it had, so the caller revokes
 -- each credential through its provider.
-create or replace function "better_supabase"."delete_connector_server"(id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_connector_server" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."connector_servers"%rowtype;
   v_grants jsonb;
@@ -199,7 +287,14 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'user_id', y."user_id", 'server_id', y."server_id", 'tenant_id', y."tenant_id", 'credential_ref', y."credential_ref", 'scopes', y."scopes", 'expires_at', y."expires_at", 'granted_at', y."granted_at", 'revoked_at', y."revoked_at")), '[]') into v_grants
   from "better_supabase"."connector_grants" y where y."server_id" = v_row."id" and y."revoked_at" is null;
   delete from "better_supabase"."connector_servers" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('connector.deleted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connectors');
+  perform "better_supabase".emit_event(
+    'connector.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"),
+    'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/connectors'
+  );
   perform better_supabase.audit_event(
     event_type => 'connector.deleted',
     category => 'integration',
@@ -212,35 +307,48 @@ begin
   return v_grants;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_connector_server"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_connector_server"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_connector_server"(uuid)
+  to authenticated, service_role;
 
 -- The tenant's servers with the caller's active grant on each.
-create or replace function "better_supabase"."list_connector_servers"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_connector_servers" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'url', x."url", 'transport', x."transport", 'auth_type', x."auth_type", 'credential_ref', x."credential_ref", 'scopes', x."scopes", 'client_metadata', x."client_metadata", 'enabled', x."enabled", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") || jsonb_build_object('grant', (
     select jsonb_build_object('id', y."id", 'user_id', y."user_id", 'server_id', y."server_id", 'tenant_id', y."tenant_id", 'credential_ref', y."credential_ref", 'scopes', y."scopes", 'expires_at', y."expires_at", 'granted_at', y."granted_at", 'revoked_at', y."revoked_at") from "better_supabase"."connector_grants" y
     where y."server_id" = x."id" and y."user_id" = auth.uid() and y."revoked_at" is null
   )) order by x."name"), '[]')
   from "better_supabase"."connector_servers" x where x."tenant_id" = list_connector_servers.tenant
 $$;
+
 revoke execute on function "better_supabase"."list_connector_servers"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_connector_servers"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_connector_servers"(uuid)
+  to authenticated, service_role;
 
 -- A server and the active grant of a user on it: the caller's, or for the
 -- service role the one of owner.
-create or replace function "better_supabase"."get_connector"(id uuid, owner uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_connector" (
+  id    uuid,
+  owner uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid := case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then get_connector.owner else auth.uid() end;
   v_row "better_supabase"."connector_servers"%rowtype;
@@ -255,17 +363,27 @@ begin
   ));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_connector"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."get_connector"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_connector"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Records a user's grant after the provider stored the credential, revoking
 -- the previous one (service role). Returns the new grant and the old one.
-create or replace function "better_supabase"."record_connector_grant"(server_id uuid, owner uuid, credential_ref jsonb, scopes text[] default '{}', expires_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_connector_grant" (
+  server_id      uuid,
+  owner          uuid,
+  credential_ref jsonb,
+  scopes         text[]      default '{}',
+  expires_at     timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_server "better_supabase"."connector_servers"%rowtype;
   v_old "better_supabase"."connector_grants"%rowtype;
@@ -285,7 +403,14 @@ begin
   values (record_connector_grant.owner, v_server."id", v_server."tenant_id", record_connector_grant.credential_ref,
     coalesce(record_connector_grant.scopes, '{}'), record_connector_grant.expires_at)
   returning * into v_row;
-  perform "better_supabase".emit_event('connector_grant.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'grantId', v_row."id", 'serverId', v_row."server_id", 'userId', v_row."user_id"), 'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."server_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connectors');
+  perform "better_supabase".emit_event(
+    'connector_grant.created',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'grantId', v_row."id", 'serverId', v_row."server_id", 'userId', v_row."user_id"),
+    'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."server_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/connectors'
+  );
   perform better_supabase.audit_event(
     event_type => 'connector_grant.created',
     category => 'integration',
@@ -297,17 +422,25 @@ begin
   return jsonb_build_object('grant', jsonb_build_object('id', v_row."id", 'user_id', v_row."user_id", 'server_id', v_row."server_id", 'tenant_id', v_row."tenant_id", 'credential_ref', v_row."credential_ref", 'scopes', v_row."scopes", 'expires_at', v_row."expires_at", 'granted_at', v_row."granted_at", 'revoked_at', v_row."revoked_at"), 'replaced', case when v_old."id" is null then null else jsonb_build_object('id', v_old."id", 'user_id', v_old."user_id", 'server_id', v_old."server_id", 'tenant_id', v_old."tenant_id", 'credential_ref', v_old."credential_ref", 'scopes', v_old."scopes", 'expires_at', v_old."expires_at", 'granted_at', v_old."granted_at", 'revoked_at', v_old."revoked_at") end);
 end;
 $$;
-revoke execute on function "better_supabase"."record_connector_grant"(uuid, uuid, jsonb, text[], timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_connector_grant"(uuid, uuid, jsonb, text[], timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."record_connector_grant"(uuid, uuid, jsonb, text[], timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."record_connector_grant"(uuid, uuid, jsonb, text[], timestamptz)
+  to service_role;
 
 -- Revokes a grant (its owner or the service role) and returns it, so the
 -- caller revokes the credential through its provider.
-create or replace function "better_supabase"."revoke_connector_grant"(id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_connector_grant" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."connector_grants"%rowtype;
 begin
@@ -322,7 +455,14 @@ begin
     return null;
   end if;
   delete from "better_supabase"."connector_sessions" z where z."server_id" = v_row."server_id" and z."user_id" = v_row."user_id";
-  perform "better_supabase".emit_event('connector_grant.revoked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'grantId', v_row."id", 'serverId', v_row."server_id", 'userId', v_row."user_id"), 'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."server_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connectors');
+  perform "better_supabase".emit_event(
+    'connector_grant.revoked',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'grantId', v_row."id", 'serverId', v_row."server_id", 'userId', v_row."user_id"),
+    'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."server_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/connectors'
+  );
   perform better_supabase.audit_event(
     event_type => 'connector_grant.revoked',
     category => 'integration',
@@ -334,17 +474,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'user_id', v_row."user_id", 'server_id', v_row."server_id", 'tenant_id', v_row."tenant_id", 'credential_ref', v_row."credential_ref", 'scopes', v_row."scopes", 'expires_at', v_row."expires_at", 'granted_at', v_row."granted_at", 'revoked_at', v_row."revoked_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_connector_grant"(uuid) from public, anon;
-grant execute on function "better_supabase"."revoke_connector_grant"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."revoke_connector_grant"(uuid)
+  to authenticated, service_role;
 
 -- Grants that expire before a time, for the renewal job (service role).
-create or replace function "better_supabase"."expiring_connector_grants"(before timestamptz, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."expiring_connector_grants" (
+  before   timestamptz,
+  max_rows integer     default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'user_id', y."user_id", 'server_id', y."server_id", 'tenant_id', y."tenant_id", 'credential_ref', y."credential_ref", 'scopes', y."scopes", 'expires_at', y."expires_at", 'granted_at', y."granted_at", 'revoked_at', y."revoked_at") order by y."expires_at"), '[]')
   from (
     select * from "better_supabase"."connector_grants" y0
@@ -353,16 +500,25 @@ as $$
     limit least(greatest(expiring_connector_grants.max_rows, 1), 1000)
   ) y
 $$;
-revoke execute on function "better_supabase"."expiring_connector_grants"(timestamptz, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."expiring_connector_grants"(timestamptz, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."expiring_connector_grants"(timestamptz, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."expiring_connector_grants"(timestamptz, integer)
+  to service_role;
 
 -- Moves a grant's expiry after the provider refreshed the token (service role).
-create or replace function "better_supabase"."renew_connector_grant"(id uuid, expires_at timestamptz)
-returns boolean
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."renew_connector_grant" (
+  id         uuid,
+  expires_at timestamptz
+)
+  returns boolean
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   with updated as (
     update "better_supabase"."connector_grants" y set "expires_at" = renew_connector_grant.expires_at
     where y."id" = renew_connector_grant.id and y."revoked_at" is null
@@ -370,32 +526,50 @@ as $$
   )
   select exists (select 1 from updated)
 $$;
-revoke execute on function "better_supabase"."renew_connector_grant"(uuid, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."renew_connector_grant"(uuid, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."renew_connector_grant"(uuid, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."renew_connector_grant"(uuid, timestamptz)
+  to service_role;
 
 -- The caller's MCP session with a server for a chat key, when it is still fresh.
-create or replace function "better_supabase"."get_connector_session"(server_id uuid, chat_key text default '')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_connector_session" (
+  server_id uuid,
+  chat_key  text default ''
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('session_id', z."session_id", 'initialize_result', z."initialize_result", 'expires_at', z."expires_at")
   from "better_supabase"."connector_sessions" z
   where z."server_id" = get_connector_session.server_id and z."user_id" = auth.uid()
     and z."chat_key" = coalesce(get_connector_session.chat_key, '') and z."expires_at" > now()
 $$;
+
 revoke execute on function "better_supabase"."get_connector_session"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."get_connector_session"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_connector_session"(uuid, text)
+  to authenticated, service_role;
 
 -- Saves the caller's MCP session; a null session_id forgets it.
-create or replace function "better_supabase"."upsert_connector_session"(server_id uuid, chat_key text default '', session_id text default null, initialize_result jsonb default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_connector_session" (
+  server_id         uuid,
+  chat_key          text  default '',
+  session_id        text  default null,
+  initialize_result jsonb default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (better_supabase.actor_may_write()) then
@@ -422,17 +596,27 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_connector_session"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_connector_session"(uuid, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_connector_session"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_connector_session"(uuid, text, text, jsonb)
+  to authenticated, service_role;
 
 -- Checks a server's tool list fingerprint: 'approved', 'pending' or
 -- 'rejected'. A new fingerprint is recorded as pending, except the first one of a server, which is approved.
-create or replace function "better_supabase"."check_connector_fingerprint"(server_id uuid, fingerprint text, tools jsonb default '{}')
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."check_connector_fingerprint" (
+  server_id   uuid,
+  fingerprint text,
+  tools       jsonb default '{}'
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_server "better_supabase"."connector_servers"%rowtype;
   v_status text;
@@ -457,16 +641,26 @@ begin
   return v_status;
 end;
 $$;
-revoke execute on function "better_supabase"."check_connector_fingerprint"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."check_connector_fingerprint"(uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."check_connector_fingerprint"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."check_connector_fingerprint"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- Approves or rejects a fingerprint ('connectors.manage').
-create or replace function "better_supabase"."decide_connector_fingerprint"(server_id uuid, fingerprint text, approved boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_connector_fingerprint" (
+  server_id   uuid,
+  fingerprint text,
+  approved    boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_server "better_supabase"."connector_servers"%rowtype;
 begin
@@ -487,7 +681,14 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event('connector.fingerprint_decided', jsonb_build_object('organizationId', v_server."tenant_id"::text, 'serverId', v_server."id", 'name', v_server."name", 'fingerprint', decide_connector_fingerprint.fingerprint, 'approved', decide_connector_fingerprint.approved), 'organizations/' || v_server."tenant_id"::text || '/connectors/' || v_server."id"::text, (v_server."tenant_id")::text, null, 'better-supabase/connectors');
+  perform "better_supabase".emit_event(
+    'connector.fingerprint_decided',
+    jsonb_build_object('organizationId', v_server."tenant_id"::text, 'serverId', v_server."id", 'name', v_server."name", 'fingerprint', decide_connector_fingerprint.fingerprint, 'approved', decide_connector_fingerprint.approved),
+    'organizations/' || v_server."tenant_id"::text || '/connectors/' || v_server."id"::text,
+    (v_server."tenant_id")::text,
+    null,
+    'better-supabase/connectors'
+  );
   perform better_supabase.audit_event(
     event_type => 'connector.fingerprint_decided',
     category => 'integration',
@@ -500,16 +701,22 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."decide_connector_fingerprint"(uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."decide_connector_fingerprint"(uuid, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."decide_connector_fingerprint"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decide_connector_fingerprint"(uuid, text, boolean)
+  to authenticated, service_role;
 
 -- Deletes expired sessions (service role).
 create or replace function "better_supabase"."purge_connector_sessions"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -518,177 +725,301 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_connector_sessions"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_connector_sessions"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_connector_sessions"() to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."connector_servers" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."connector_servers"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connectors.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."connector_servers" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."connector_servers"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."connector_servers" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."connector_servers"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."connector_servers" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."connector_servers"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."connector_grants" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."connector_grants"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."connector_grants" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."connector_grants"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."connector_grants" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."connector_grants"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."connector_grants" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."connector_grants"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "connector_grants_tenant_idx" on "better_supabase"."connector_grants" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."connector_servers"
+create trigger bsb_updated_at
+  before update on "better_supabase"."connector_servers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.connector_servers deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"connector_server","event_prefix":"connector_server"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.connector_servers deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"connector_server","event_prefix":"connector_server"}');
 
 -- blocks.connectors.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_connector_server"(tenant uuid, id uuid default null, fields jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_connector_server"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_connector_server"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_connector_server"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_connector_server" (
+  tenant uuid,
+  id     uuid  default null,
+  fields jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_connector_server"($1, $2, $3) $$;
 
-create or replace function "api"."delete_connector_server"(id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_connector_server"($1) $$;
+revoke execute on function "api"."upsert_connector_server"(uuid, uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_connector_server"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_connector_server" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_connector_server"($1) $$;
+
 revoke execute on function "api"."delete_connector_server"(uuid) from public, anon;
+
 grant execute on function "api"."delete_connector_server"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_connector_servers"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_connector_servers"($1) $$;
+create or replace function "api"."list_connector_servers" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_connector_servers"($1) $$;
+
 revoke execute on function "api"."list_connector_servers"(uuid) from public, anon;
+
 grant execute on function "api"."list_connector_servers"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_connector"(id uuid, owner uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_connector"($1, $2) $$;
+create or replace function "api"."get_connector" (
+  id    uuid,
+  owner uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_connector"($1, $2) $$;
+
 revoke execute on function "api"."get_connector"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."get_connector"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."record_connector_grant"(server_id uuid, owner uuid, credential_ref jsonb, scopes text[] default '{}', expires_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_connector_grant"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."record_connector_grant"(uuid, uuid, jsonb, text[], timestamptz) from public, anon, authenticated;
-grant execute on function "api"."record_connector_grant"(uuid, uuid, jsonb, text[], timestamptz) to service_role;
+create or replace function "api"."record_connector_grant" (
+  server_id      uuid,
+  owner          uuid,
+  credential_ref jsonb,
+  scopes         text[]      default '{}',
+  expires_at     timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_connector_grant"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."revoke_connector_grant"(id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_connector_grant"($1) $$;
+revoke execute
+  on function "api"."record_connector_grant"(uuid, uuid, jsonb, text[], timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."record_connector_grant"(uuid, uuid, jsonb, text[], timestamptz)
+  to service_role;
+
+create or replace function "api"."revoke_connector_grant" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_connector_grant"($1) $$;
+
 revoke execute on function "api"."revoke_connector_grant"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_connector_grant"(uuid) to authenticated, service_role;
 
-create or replace function "api"."expiring_connector_grants"(before timestamptz, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."expiring_connector_grants"($1, $2) $$;
-revoke execute on function "api"."expiring_connector_grants"(timestamptz, integer) from public, anon, authenticated;
+create or replace function "api"."expiring_connector_grants" (
+  before   timestamptz,
+  max_rows integer     default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."expiring_connector_grants"($1, $2) $$;
+
+revoke execute
+  on function "api"."expiring_connector_grants"(timestamptz, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."expiring_connector_grants"(timestamptz, integer) to service_role;
 
-create or replace function "api"."renew_connector_grant"(id uuid, expires_at timestamptz)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."renew_connector_grant"($1, $2) $$;
-revoke execute on function "api"."renew_connector_grant"(uuid, timestamptz) from public, anon, authenticated;
+create or replace function "api"."renew_connector_grant" (
+  id         uuid,
+  expires_at timestamptz
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."renew_connector_grant"($1, $2) $$;
+
+revoke execute
+  on function "api"."renew_connector_grant"(uuid, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "api"."renew_connector_grant"(uuid, timestamptz) to service_role;
 
-create or replace function "api"."get_connector_session"(server_id uuid, chat_key text default '')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_connector_session"($1, $2) $$;
+create or replace function "api"."get_connector_session" (
+  server_id uuid,
+  chat_key  text default ''
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_connector_session"($1, $2) $$;
+
 revoke execute on function "api"."get_connector_session"(uuid, text) from public, anon;
+
 grant execute on function "api"."get_connector_session"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."upsert_connector_session"(server_id uuid, chat_key text default '', session_id text default null, initialize_result jsonb default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_connector_session"($1, $2, $3, $4) $$;
-revoke execute on function "api"."upsert_connector_session"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "api"."upsert_connector_session"(uuid, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_connector_session" (
+  server_id         uuid,
+  chat_key          text  default '',
+  session_id        text  default null,
+  initialize_result jsonb default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_connector_session"($1, $2, $3, $4) $$;
 
-create or replace function "api"."check_connector_fingerprint"(server_id uuid, fingerprint text, tools jsonb default '{}')
-returns text
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_connector_fingerprint"($1, $2, $3) $$;
+revoke execute
+  on function "api"."upsert_connector_session"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_connector_session"(uuid, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."check_connector_fingerprint" (
+  server_id   uuid,
+  fingerprint text,
+  tools       jsonb default '{}'
+)
+  returns text
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_connector_fingerprint"($1, $2, $3) $$;
+
 revoke execute on function "api"."check_connector_fingerprint"(uuid, text, jsonb) from public, anon;
-grant execute on function "api"."check_connector_fingerprint"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."decide_connector_fingerprint"(server_id uuid, fingerprint text, approved boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decide_connector_fingerprint"($1, $2, $3) $$;
-revoke execute on function "api"."decide_connector_fingerprint"(uuid, text, boolean) from public, anon;
-grant execute on function "api"."decide_connector_fingerprint"(uuid, text, boolean) to authenticated, service_role;
+grant execute
+  on function "api"."check_connector_fingerprint"(uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."decide_connector_fingerprint" (
+  server_id   uuid,
+  fingerprint text,
+  approved    boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_connector_fingerprint"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."decide_connector_fingerprint"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."decide_connector_fingerprint"(uuid, text, boolean)
+  to authenticated, service_role;
 
 create or replace function "api"."purge_connector_sessions"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_connector_sessions"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_connector_sessions"() $$;
+
 revoke execute on function "api"."purge_connector_sessions"() from public, anon, authenticated;
+
 grant execute on function "api"."purge_connector_sessions"() to service_role;

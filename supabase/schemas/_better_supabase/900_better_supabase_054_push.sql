@@ -1,6 +1,6 @@
 -- better-supabase module: push
 -- @bsb-block push@3 managed
--- @bsb-hash sha256:1da3b7c20b1435a0b8c1b34c32f2953d1cff5a8be3f9c7741dcec687727af103
+-- @bsb-hash sha256:d4e094ab6ced8b415e323e72c73e42be0856cbed89bbf8834ca14e9071b9c89c
 -- The push tokens of each user's devices (Expo, FCM, APNs or Web Push) with RLS, behind register_push_device and unregister_push_device for the user and push_tokens_for and prune_push_tokens for the service role. With notifications, push_tickets keeps Expo's tickets per delivery for the receipt check. better-supabase/blocks/push registers Expo devices and sends through the Expo Push API.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,42 +11,57 @@
 -- tokens with push_tokens_for and drops the ones the provider rejects with
 -- prune_push_tokens, both service role only.
 create table "better_supabase"."push_devices" (
-  "id" uuid primary key default gen_random_uuid(),
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "token" text not null unique constraint bsb_push_devices_token_check check (length("token") >= 1 and length("token") <= 4096),
-  "platform" text not null constraint bsb_push_devices_platform_check check ("platform" in ('ios', 'android', 'web')),
-  "provider" text not null default 'expo' constraint bsb_push_devices_provider_check check ("provider" in ('expo', 'fcm', 'apns', 'webpush')),
-  "device_name" text constraint bsb_push_devices_device_name_check check (length("device_name") <= 200),
-  "app_version" text constraint bsb_push_devices_app_version_check check (length("app_version") <= 50),
-  "created_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "user_id"      uuid        not null references auth.users (id) on delete cascade,
+  "token"        text        not null unique constraint bsb_push_devices_token_check
+    check (length("token") >= 1 and length("token") <= 4096),
+  "platform"     text        not null constraint bsb_push_devices_platform_check
+    check ("platform" in ('ios', 'android', 'web')),
+  "provider"     text        not null default 'expo' constraint bsb_push_devices_provider_check
+    check ("provider" in ('expo', 'fcm', 'apns', 'webpush')),
+  "device_name"  text        constraint bsb_push_devices_device_name_check
+    check (length("device_name") <= 200),
+  "app_version"  text        constraint bsb_push_devices_app_version_check
+    check (length("app_version") <= 50),
+  "created_at"   timestamptz not null default now(),
   "last_seen_at" timestamptz not null default now()
 );
+
 create index push_devices_user_idx on "better_supabase"."push_devices" ("user_id");
-alter table "better_supabase"."push_devices" enable row level security;
+
+alter table "better_supabase"."push_devices"
+  enable row level security;
+
 revoke all on "better_supabase"."push_devices" from public, anon, authenticated;
+
 grant select, delete on "better_supabase"."push_devices" to authenticated;
+
 grant all on "better_supabase"."push_devices" to service_role;
+
 create policy bsb_push_devices_own_read on "better_supabase"."push_devices"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
+
 create policy bsb_push_devices_own_delete on "better_supabase"."push_devices"
-  for delete to authenticated
+  for delete
+  to authenticated
   using (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
 
 -- Registers the caller's device, or refreshes it; returns the device id.
 
-create or replace function "better_supabase"."register_push_device"(
-  token text,
-  platform text,
-  provider text default 'expo',
+create or replace function "better_supabase"."register_push_device" (
+  token       text,
+  platform    text,
+  provider    text default 'expo',
   device_name text default null,
   app_version text default null
 )
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_user uuid := auth.uid();
@@ -86,7 +101,14 @@ begin
     "last_seen_at" = now()
   returning x."id", (x.xmax = 0) into v_id, v_new;
   if v_new then
-    perform "better_supabase".emit_event('push.device_registered', jsonb_build_object('deviceId', v_id::text, 'userId', v_user::text, 'platform', register_push_device.platform, 'provider', register_push_device.provider), 'push-devices/' || v_id::text, null, null, 'better-supabase/push');
+    perform "better_supabase".emit_event(
+    'push.device_registered',
+    jsonb_build_object('deviceId', v_id::text, 'userId', v_user::text, 'platform', register_push_device.platform, 'provider', register_push_device.provider),
+    'push-devices/' || v_id::text,
+    null,
+    null,
+    'better-supabase/push'
+  );
   perform better_supabase.audit_event(
     event_type => 'push.device_registered',
     category => 'security',
@@ -101,12 +123,14 @@ $$;
 
 -- Removes the caller's device with token, e.g. on sign-out; false when the
 -- caller had none.
-create or replace function "better_supabase"."unregister_push_device"(token text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unregister_push_device" (
+  token text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_user uuid := auth.uid();
@@ -125,7 +149,14 @@ begin
   if v_id is null then
     return false;
   end if;
-  perform "better_supabase".emit_event('push.device_unregistered', jsonb_build_object('deviceId', v_id::text, 'userId', v_user::text), 'push-devices/' || v_id::text, null, null, 'better-supabase/push');
+  perform "better_supabase".emit_event(
+    'push.device_unregistered',
+    jsonb_build_object('deviceId', v_id::text, 'userId', v_user::text),
+    'push-devices/' || v_id::text,
+    null,
+    null,
+    'better-supabase/push'
+  );
   perform better_supabase.audit_event(
     event_type => 'push.device_unregistered',
     category => 'security',
@@ -138,13 +169,15 @@ end;
 $$;
 
 -- [{ userId, token, platform, provider }] for every device of users.
-create or replace function "better_supabase"."push_tokens_for"(users uuid[])
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."push_tokens_for" (
+  users uuid[]
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role reads push tokens' using errcode = '42501', hint = 'PUSH_FORBIDDEN';
@@ -166,12 +199,14 @@ end;
 $$;
 
 -- Deletes the devices with tokens the provider rejected; returns how many.
-create or replace function "better_supabase"."prune_push_tokens"(tokens text[])
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."prune_push_tokens" (
+  tokens text[]
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -187,42 +222,70 @@ begin
 end;
 $$;
 
-revoke execute on function "better_supabase"."register_push_device"(text, text, text, text, text) from public, anon;
+revoke execute
+  on function "better_supabase"."register_push_device"(text, text, text, text, text)
+  from public, anon;
+
 revoke execute on function "better_supabase"."unregister_push_device"(text) from public, anon;
-revoke execute on function "better_supabase"."push_tokens_for"(uuid[]) from public, anon, authenticated;
-revoke execute on function "better_supabase"."prune_push_tokens"(text[]) from public, anon, authenticated;
-grant execute on function "better_supabase"."register_push_device"(text, text, text, text, text) to authenticated, service_role;
-grant execute on function "better_supabase"."unregister_push_device"(text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."push_tokens_for"(uuid[])
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."prune_push_tokens"(text[])
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."register_push_device"(text, text, text, text, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."unregister_push_device"(text)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."push_tokens_for"(uuid[]) to service_role;
+
 grant execute on function "better_supabase"."prune_push_tokens"(text[]) to service_role;
 
 -- One row per delivery and device: the Expo ticket id, or the error Expo
 -- answered. A retried delivery skips the devices that already have a ticket.
 create table "better_supabase"."push_tickets" (
-  "id" uuid primary key default gen_random_uuid(),
-  "delivery_id" uuid not null references "better_supabase"."notification_deliveries" ("id") on delete cascade,
-  "token" text not null,
-  "ticket_id" text,
-  "status" text not null default 'pending' constraint bsb_push_tickets_status_check check ("status" in ('pending', 'ok', 'error')),
-  "error" text,
-  "created_at" timestamptz not null default now(),
-  "checked_at" timestamptz,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "delivery_id" uuid        not null references "better_supabase"."notification_deliveries" ("id")
+    on delete cascade,
+  "token"       text        not null,
+  "ticket_id"   text,
+  "status"      text        not null default 'pending' constraint bsb_push_tickets_status_check
+    check ("status" in ('pending', 'ok', 'error')),
+  "error"       text,
+  "created_at"  timestamptz not null default now(),
+  "checked_at"  timestamptz,
   unique ("delivery_id", "token")
 );
-create index push_tickets_unchecked_idx on "better_supabase"."push_tickets" ("created_at") where "checked_at" is null and "ticket_id" is not null;
-alter table "better_supabase"."push_tickets" enable row level security;
+
+create index push_tickets_unchecked_idx on "better_supabase"."push_tickets" ("created_at")
+  where "checked_at" is null and "ticket_id" is not null;
+
+alter table "better_supabase"."push_tickets"
+  enable row level security;
+
 revoke all on "better_supabase"."push_tickets" from public, anon, authenticated;
+
 grant all on "better_supabase"."push_tickets" to service_role;
 
 -- Stores the tickets of one delivery: [{ token, id } | { token, error }].
 -- A ticket with an id replaces an earlier error for the same device and is
 -- never replaced itself.
-create or replace function "better_supabase"."record_push_tickets"(delivery uuid, tickets jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_push_tickets" (
+  delivery uuid,
+  tickets  jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -252,13 +315,15 @@ end;
 $$;
 
 -- [{ token, id, error }] already stored for a delivery, in insert order.
-create or replace function "better_supabase"."push_tickets_for"(delivery uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."push_tickets_for" (
+  delivery uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role reads push tickets' using errcode = '42501', hint = 'PUSH_FORBIDDEN';
@@ -277,13 +342,16 @@ $$;
 
 -- [{ id, token, deliveryId }] for tickets older than older_than whose
 -- receipt nobody read yet, oldest first.
-create or replace function "better_supabase"."unchecked_push_tickets"(max_items integer default 1000, older_than interval default '15 minutes')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unchecked_push_tickets" (
+  max_items  integer  default 1000,
+  older_than interval default '15 minutes'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role reads push tickets' using errcode = '42501', hint = 'PUSH_FORBIDDEN';
@@ -314,12 +382,14 @@ $$;
 -- first time, as record_delivery_event returns them. Postgres can't change
 -- a return type in place, so the integer version is dropped first.
 
-create or replace function "better_supabase"."complete_push_receipts"(receipts jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_push_receipts" (
+  receipts jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
   v_events jsonb := '[]'::jsonb;
@@ -364,90 +434,153 @@ begin
   return jsonb_build_object('updated', v_count, 'events', v_events);
 end;
 $$;
-revoke execute on function "better_supabase"."record_push_tickets"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_push_tickets"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."record_push_tickets"(uuid, jsonb) to service_role;
-revoke execute on function "better_supabase"."push_tickets_for"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."push_tickets_for"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."push_tickets_for"(uuid) to service_role;
-revoke execute on function "better_supabase"."unchecked_push_tickets"(integer, interval) from public, anon, authenticated;
-grant execute on function "better_supabase"."unchecked_push_tickets"(integer, interval) to service_role;
-revoke execute on function "better_supabase"."complete_push_receipts"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."unchecked_push_tickets"(integer, interval)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."unchecked_push_tickets"(integer, interval)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."complete_push_receipts"(jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."complete_push_receipts"(jsonb) to service_role;
 
 -- blocks.push.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."register_push_device"(token text, platform text, provider text default 'expo', device_name text default null, app_version text default null)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."register_push_device"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."register_push_device"(text, text, text, text, text) from public, anon;
-grant execute on function "api"."register_push_device"(text, text, text, text, text) to authenticated, service_role;
+create or replace function "api"."register_push_device" (
+  token       text,
+  platform    text,
+  provider    text default 'expo',
+  device_name text default null,
+  app_version text default null
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."register_push_device"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."unregister_push_device"(token text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unregister_push_device"($1) $$;
+revoke execute
+  on function "api"."register_push_device"(text, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."register_push_device"(text, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."unregister_push_device" (
+  token text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unregister_push_device"($1) $$;
+
 revoke execute on function "api"."unregister_push_device"(text) from public, anon;
+
 grant execute on function "api"."unregister_push_device"(text) to authenticated, service_role;
 
-create or replace function "api"."push_tokens_for"(users uuid[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."push_tokens_for"($1) $$;
+create or replace function "api"."push_tokens_for" (
+  users uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."push_tokens_for"($1) $$;
+
 revoke execute on function "api"."push_tokens_for"(uuid[]) from public, anon, authenticated;
+
 grant execute on function "api"."push_tokens_for"(uuid[]) to service_role;
 
-create or replace function "api"."prune_push_tokens"(tokens text[])
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."prune_push_tokens"($1) $$;
+create or replace function "api"."prune_push_tokens" (
+  tokens text[]
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."prune_push_tokens"($1) $$;
+
 revoke execute on function "api"."prune_push_tokens"(text[]) from public, anon, authenticated;
+
 grant execute on function "api"."prune_push_tokens"(text[]) to service_role;
 
-create or replace function "api"."record_push_tickets"(delivery uuid, tickets jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_push_tickets"($1, $2) $$;
+create or replace function "api"."record_push_tickets" (
+  delivery uuid,
+  tickets  jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_push_tickets"($1, $2) $$;
+
 revoke execute on function "api"."record_push_tickets"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."record_push_tickets"(uuid, jsonb) to service_role;
 
-create or replace function "api"."push_tickets_for"(delivery uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."push_tickets_for"($1) $$;
+create or replace function "api"."push_tickets_for" (
+  delivery uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."push_tickets_for"($1) $$;
+
 revoke execute on function "api"."push_tickets_for"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."push_tickets_for"(uuid) to service_role;
 
-create or replace function "api"."unchecked_push_tickets"(max_items integer default 1000, older_than interval default '15 minutes')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unchecked_push_tickets"($1, $2) $$;
-revoke execute on function "api"."unchecked_push_tickets"(integer, interval) from public, anon, authenticated;
+create or replace function "api"."unchecked_push_tickets" (
+  max_items  integer  default 1000,
+  older_than interval default '15 minutes'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unchecked_push_tickets"($1, $2) $$;
+
+revoke execute
+  on function "api"."unchecked_push_tickets"(integer, interval)
+  from public, anon, authenticated;
+
 grant execute on function "api"."unchecked_push_tickets"(integer, interval) to service_role;
 
-create or replace function "api"."complete_push_receipts"(receipts jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_push_receipts"($1) $$;
+create or replace function "api"."complete_push_receipts" (
+  receipts jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_push_receipts"($1) $$;
+
 revoke execute on function "api"."complete_push_receipts"(jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."complete_push_receipts"(jsonb) to service_role;

@@ -73,6 +73,7 @@ export type {
   ResolvedSeedConfig,
   SqlBlockDefaults,
   SqlConfig,
+  SqlFileLayout,
   SqlWorkflow,
   TopicTriggerConfig,
   TopicTriggerLookupConfig,

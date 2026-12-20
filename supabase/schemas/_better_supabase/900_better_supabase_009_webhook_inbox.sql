@@ -1,67 +1,84 @@
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:88d607de4730650c427bef7fcfdbbaa287baa7916daf66770e54bb6ac7f06d58
+-- @bsb-hash sha256:e8cd2cb1740c8fc8253663de2ee11a770c3c2d10f7016676e46fa9581963976c
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table better_supabase.webhook_inbox (
-  id bigint generated always as identity primary key,
-  source text not null,
-  message_id text not null,
-  event_type text,
-  payload jsonb not null,
-  headers jsonb not null default '{}',
-  status text not null default 'pending'
-    constraint bsb_webhook_inbox_status_check check (status in ('pending', 'processing', 'processed', 'dead')),
-  attempts integer not null default 0,
-  max_attempts integer not null default 8,
-  available_at timestamptz not null default now(),
-  locked_by text,
+  id              bigint      generated always as identity primary key,
+  source          text        not null,
+  message_id      text        not null,
+  event_type      text,
+  payload         jsonb       not null,
+  headers         jsonb       not null default '{}',
+  status          text        not null default 'pending'
+    constraint bsb_webhook_inbox_status_check
+      check (status in ('pending', 'processing', 'processed', 'dead')),
+  attempts        integer     not null default 0,
+  max_attempts    integer     not null default 8,
+  available_at    timestamptz not null default now(),
+  locked_by       text,
   lock_expires_at timestamptz,
-  last_error text,
-  received_at timestamptz not null default now(),
-  processed_at timestamptz
+  last_error      text,
+  received_at     timestamptz not null default now(),
+  processed_at    timestamptz
 );
+
 -- The tenant a message belongs to (a per-tenant integration), and progress a
 -- handler saved mid-processing (checkpoint_webhook), such as a provider cursor.
-alter table better_supabase.webhook_inbox add column tenant text;
-alter table better_supabase.webhook_inbox add column checkpoint jsonb not null default '{}';
+alter table better_supabase.webhook_inbox
+  add column tenant text;
+
+alter table better_supabase.webhook_inbox
+  add column checkpoint jsonb not null default '{}';
+
 -- Message ids are unique per source and tenant: two tenants of one provider
 -- can send the same id. A null tenant counts as one tenant.
 alter table better_supabase.webhook_inbox
   add constraint webhook_inbox_source_tenant_message_id_key
   unique nulls not distinct (source, tenant, message_id);
+
 create index webhook_inbox_ready_idx
-  on better_supabase.webhook_inbox (source, available_at, id) where status in ('pending', 'processing');
+  on better_supabase.webhook_inbox (source, available_at, id)
+  where status in ('pending', 'processing');
+
 create index webhook_inbox_tenant_idx
-  on better_supabase.webhook_inbox (tenant, received_at) where tenant is not null;
+  on better_supabase.webhook_inbox (tenant, received_at)
+  where tenant is not null;
+
 -- purge_webhooks: processed messages by processed_at, dead ones by received_at.
 create index webhook_inbox_processed_idx
-  on better_supabase.webhook_inbox (processed_at) where status = 'processed';
-create index webhook_inbox_dead_idx
-  on better_supabase.webhook_inbox (received_at) where status = 'dead';
+  on better_supabase.webhook_inbox (processed_at)
+  where status = 'processed';
 
-alter table better_supabase.webhook_inbox enable row level security;
+create index webhook_inbox_dead_idx
+  on better_supabase.webhook_inbox (received_at)
+  where status = 'dead';
+
+alter table better_supabase.webhook_inbox
+  enable row level security;
+
 revoke all on better_supabase.webhook_inbox from public, anon, authenticated;
+
 grant all on better_supabase.webhook_inbox to service_role;
 
 -- { id, duplicate }: duplicate = true when the source and tenant saw the
 -- message id before (the sender retried). max_attempts is the source's
 -- limit, 8 when null. fields: the extra columns of a new message.
-create or replace function better_supabase.receive_webhook(
-  source text,
-  message_id text,
-  event_type text,
-  payload jsonb,
-  headers jsonb default '{}',
-  tenant text default null,
+create or replace function better_supabase.receive_webhook (
+  source       text,
+  message_id   text,
+  event_type   text,
+  payload      jsonb,
+  headers      jsonb   default '{}',
+  tenant       text    default null,
   max_attempts integer default null
 )
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   inbox_id bigint;
@@ -82,11 +99,11 @@ end;
 $$;
 
 create or replace function better_supabase.webhook_inbox_has_work()
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$
+  returns boolean
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select exists (
     select 1 from better_supabase.webhook_inbox c
     where (c.status = 'pending' and c.available_at <= now())
@@ -97,16 +114,16 @@ $$;
 -- The claimed messages, a jsonb array. A message whose lease ran out on its
 -- last attempt lost its worker (fail_webhook marks it dead otherwise), so the
 -- claim marks it dead.
-create or replace function better_supabase.claim_webhooks(
+create or replace function better_supabase.claim_webhooks (
   source text,
   worker text,
-  batch integer default 10,
-  lease interval default '5 minutes'
+  batch  integer  default 10,
+  lease  interval default '5 minutes'
 )
-returns jsonb
-language sql
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  set search_path = ''
+  as $$
   update better_supabase.webhook_inbox d
   set status = 'dead', last_error = 'The lease ran out on the last attempt', locked_by = null, lock_expires_at = null
   where d.source = claim_webhooks.source and d.status = 'processing'
@@ -136,11 +153,15 @@ $$;
 -- so a call that lost its lease (and the claim that took the message over,
 -- even under the same worker name) can't complete, fail or extend it.
 -- Without attempt, the worker name alone decides.
-create or replace function better_supabase.complete_webhook(inbox_id bigint, worker text, attempt integer default null)
-returns boolean
-language sql
-set search_path = ''
-as $$
+create or replace function better_supabase.complete_webhook (
+  inbox_id bigint,
+  worker   text,
+  attempt  integer default null
+)
+  returns boolean
+  language sql
+  set search_path = ''
+  as $$
   with done as (
     update better_supabase.webhook_inbox
     set status = 'processed', processed_at = now(), locked_by = null, lock_expires_at = null, last_error = null
@@ -151,18 +172,18 @@ as $$
   select exists (select 1 from done)
 $$;
 
-create or replace function better_supabase.fail_webhook(
-  inbox_id bigint,
-  worker text,
-  error text,
-  retry_in interval default null,
-  attempt integer default null,
-  permanent boolean default false
+create or replace function better_supabase.fail_webhook (
+  inbox_id  bigint,
+  worker    text,
+  error     text,
+  retry_in  interval default null,
+  attempt   integer  default null,
+  permanent boolean  default false
 )
-returns text
-language sql
-set search_path = ''
-as $$
+  returns text
+  language sql
+  set search_path = ''
+  as $$
   update better_supabase.webhook_inbox
   set status = case when permanent or attempts >= max_attempts then 'dead' else 'pending' end,
       available_at = now() + coalesce(retry_in, least(interval '1 hour', interval '1 second' * power(2, attempts))),
@@ -176,16 +197,16 @@ $$;
 
 -- Renews the lease of a message the worker still holds for lease more, and
 -- returns the lease in seconds; no row when the lease was lost.
-create or replace function better_supabase.extend_webhook(
+create or replace function better_supabase.extend_webhook (
   inbox_id bigint,
-  worker text,
-  attempt integer,
-  lease interval default '5 minutes'
+  worker   text,
+  attempt  integer,
+  lease    interval default '5 minutes'
 )
-returns double precision
-language sql
-set search_path = ''
-as $$
+  returns double precision
+  language sql
+  set search_path = ''
+  as $$
   update better_supabase.webhook_inbox
   set lock_expires_at = now() + lease
   where id = inbox_id and locked_by = worker and status = 'processing'
@@ -195,11 +216,16 @@ $$;
 
 -- Saves progress for a message the worker still holds, merged into its
 -- checkpoint, so a retry resumes there. False when the lease was lost.
-create or replace function better_supabase.checkpoint_webhook(inbox_id bigint, worker text, fields jsonb, attempt integer default null)
-returns boolean
-language sql
-set search_path = ''
-as $$
+create or replace function better_supabase.checkpoint_webhook (
+  inbox_id bigint,
+  worker   text,
+  fields   jsonb,
+  attempt  integer default null
+)
+  returns boolean
+  language sql
+  set search_path = ''
+  as $$
   with saved as (
     update better_supabase.webhook_inbox
     set checkpoint = checkpoint || coalesce(fields, '{}')
@@ -212,17 +238,17 @@ $$;
 
 -- A tenant's messages, newest first, optionally of one source or status, as
 -- a jsonb array.
-create or replace function better_supabase.list_webhooks(
+create or replace function better_supabase.list_webhooks (
   for_tenant text,
-  for_source text default null,
-  for_status text default null,
-  max_rows integer default 100
+  for_source text    default null,
+  for_status text    default null,
+  max_rows   integer default 100
 )
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(x.message order by x.n), '[]'::jsonb)
   from (
     select jsonb_build_object('id', w.id, 'source', w.source, 'message_id', w.message_id, 'event_type', w.event_type, 'payload', w.payload, 'headers', w.headers, 'status', w.status, 'attempts', w.attempts, 'max_attempts', w.max_attempts, 'available_at', w.available_at, 'locked_by', w.locked_by, 'lock_expires_at', w.lock_expires_at, 'last_error', w.last_error, 'received_at', w.received_at, 'processed_at', w.processed_at, 'tenant', w.tenant, 'checkpoint', w.checkpoint) as message, row_number() over (order by w.received_at desc, w.id desc) as n
@@ -241,16 +267,16 @@ $$;
 -- that retries a purged message id gets it stored again, so keep older_than
 -- above the sender's retry window.
 -- Nightly with pg_cron: select cron.schedule('purge-webhooks', '30 3 * * *', 'select better_supabase.purge_webhooks()');
-create or replace function better_supabase.purge_webhooks(
-  older_than interval default '30 days',
-  include_dead boolean default false,
-  batch integer default 10000,
-  for_tenant text default null
+create or replace function better_supabase.purge_webhooks (
+  older_than   interval default '30 days',
+  include_dead boolean  default false,
+  batch        integer  default 10000,
+  for_tenant   text     default null
 )
-returns integer
-language plpgsql
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_purged integer;
 begin
@@ -277,10 +303,10 @@ $$;
 
 -- Wakes listenForWork (better-supabase/postgres) on channel better_supabase_work.
 create or replace function better_supabase.webhook_inbox_notify()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if exists (select 1 from new_rows) then
     perform pg_catalog.pg_notify('better_supabase_work', '{"kind":"inbox"}');
@@ -288,114 +314,245 @@ begin
   return null;
 end;
 $$;
+
 revoke all on function better_supabase.webhook_inbox_notify() from public;
+
 create or replace trigger bsb_notify_work
   after insert on better_supabase.webhook_inbox
   referencing new table as new_rows
-  for each statement execute function better_supabase.webhook_inbox_notify();
+  for each statement
+  execute function better_supabase.webhook_inbox_notify();
 
-revoke execute on function better_supabase.receive_webhook(text, text, text, jsonb, jsonb, text, integer) from public, anon, authenticated;
-grant execute on function better_supabase.receive_webhook(text, text, text, jsonb, jsonb, text, integer) to service_role;
-revoke execute on function better_supabase.claim_webhooks(text, text, integer, interval) from public, anon, authenticated;
-grant execute on function better_supabase.claim_webhooks(text, text, integer, interval) to service_role;
+revoke execute
+  on function better_supabase.receive_webhook(text, text, text, jsonb, jsonb, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.receive_webhook(text, text, text, jsonb, jsonb, text, integer)
+  to service_role;
+
+revoke execute
+  on function better_supabase.claim_webhooks(text, text, integer, interval)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.claim_webhooks(text, text, integer, interval)
+  to service_role;
+
 revoke execute on function better_supabase.webhook_inbox_has_work() from public, anon, authenticated;
+
 grant execute on function better_supabase.webhook_inbox_has_work() to service_role;
-revoke execute on function better_supabase.complete_webhook(bigint, text, integer) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.complete_webhook(bigint, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.complete_webhook(bigint, text, integer) to service_role;
-revoke execute on function better_supabase.fail_webhook(bigint, text, text, interval, integer, boolean) from public, anon, authenticated;
-grant execute on function better_supabase.fail_webhook(bigint, text, text, interval, integer, boolean) to service_role;
-revoke execute on function better_supabase.extend_webhook(bigint, text, integer, interval) from public, anon, authenticated;
-grant execute on function better_supabase.extend_webhook(bigint, text, integer, interval) to service_role;
-revoke execute on function better_supabase.checkpoint_webhook(bigint, text, jsonb, integer) from public, anon, authenticated;
-grant execute on function better_supabase.checkpoint_webhook(bigint, text, jsonb, integer) to service_role;
-revoke execute on function better_supabase.list_webhooks(text, text, text, integer) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.fail_webhook(bigint, text, text, interval, integer, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.fail_webhook(bigint, text, text, interval, integer, boolean)
+  to service_role;
+
+revoke execute
+  on function better_supabase.extend_webhook(bigint, text, integer, interval)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.extend_webhook(bigint, text, integer, interval)
+  to service_role;
+
+revoke execute
+  on function better_supabase.checkpoint_webhook(bigint, text, jsonb, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.checkpoint_webhook(bigint, text, jsonb, integer)
+  to service_role;
+
+revoke execute
+  on function better_supabase.list_webhooks(text, text, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.list_webhooks(text, text, text, integer) to service_role;
-revoke execute on function better_supabase.purge_webhooks(interval, boolean, integer, text) from public, anon, authenticated;
-grant execute on function better_supabase.purge_webhooks(interval, boolean, integer, text) to service_role;
+
+revoke execute
+  on function better_supabase.purge_webhooks(interval, boolean, integer, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.purge_webhooks(interval, boolean, integer, text)
+  to service_role;
 
 -- blocks.webhook-inbox.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."receive_webhook"(source text, message_id text, event_type text, payload jsonb, headers jsonb default '{}', tenant text default null, max_attempts integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."receive_webhook"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."receive_webhook"(text, text, text, jsonb, jsonb, text, integer) from public, anon, authenticated;
-grant execute on function "api"."receive_webhook"(text, text, text, jsonb, jsonb, text, integer) to service_role;
+create or replace function "api"."receive_webhook" (
+  source       text,
+  message_id   text,
+  event_type   text,
+  payload      jsonb,
+  headers      jsonb   default '{}',
+  tenant       text    default null,
+  max_attempts integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."receive_webhook"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."claim_webhooks"(source text, worker text, batch integer default 10, lease interval default '5 minutes')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_webhooks"($1, $2, $3, $4) $$;
-revoke execute on function "api"."claim_webhooks"(text, text, integer, interval) from public, anon, authenticated;
+revoke execute
+  on function "api"."receive_webhook"(text, text, text, jsonb, jsonb, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."receive_webhook"(text, text, text, jsonb, jsonb, text, integer)
+  to service_role;
+
+create or replace function "api"."claim_webhooks" (
+  source text,
+  worker text,
+  batch  integer  default 10,
+  lease  interval default '5 minutes'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_webhooks"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."claim_webhooks"(text, text, integer, interval)
+  from public, anon, authenticated;
+
 grant execute on function "api"."claim_webhooks"(text, text, integer, interval) to service_role;
 
 create or replace function "api"."webhook_inbox_has_work"()
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."webhook_inbox_has_work"() $$;
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."webhook_inbox_has_work"() $$;
+
 revoke execute on function "api"."webhook_inbox_has_work"() from public, anon, authenticated;
+
 grant execute on function "api"."webhook_inbox_has_work"() to service_role;
 
-create or replace function "api"."complete_webhook"(inbox_id bigint, worker text, attempt integer default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_webhook"($1, $2, $3) $$;
-revoke execute on function "api"."complete_webhook"(bigint, text, integer) from public, anon, authenticated;
+create or replace function "api"."complete_webhook" (
+  inbox_id bigint,
+  worker   text,
+  attempt  integer default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_webhook"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."complete_webhook"(bigint, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."complete_webhook"(bigint, text, integer) to service_role;
 
-create or replace function "api"."fail_webhook"(inbox_id bigint, worker text, error text, retry_in interval default null, attempt integer default null, permanent boolean default false)
-returns text
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."fail_webhook"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."fail_webhook"(bigint, text, text, interval, integer, boolean) from public, anon, authenticated;
-grant execute on function "api"."fail_webhook"(bigint, text, text, interval, integer, boolean) to service_role;
+create or replace function "api"."fail_webhook" (
+  inbox_id  bigint,
+  worker    text,
+  error     text,
+  retry_in  interval default null,
+  attempt   integer  default null,
+  permanent boolean  default false
+)
+  returns text
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."fail_webhook"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."extend_webhook"(inbox_id bigint, worker text, attempt integer, lease interval default '5 minutes')
-returns double precision
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."extend_webhook"($1, $2, $3, $4) $$;
-revoke execute on function "api"."extend_webhook"(bigint, text, integer, interval) from public, anon, authenticated;
+revoke execute
+  on function "api"."fail_webhook"(bigint, text, text, interval, integer, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."fail_webhook"(bigint, text, text, interval, integer, boolean)
+  to service_role;
+
+create or replace function "api"."extend_webhook" (
+  inbox_id bigint,
+  worker   text,
+  attempt  integer,
+  lease    interval default '5 minutes'
+)
+  returns double precision
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."extend_webhook"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."extend_webhook"(bigint, text, integer, interval)
+  from public, anon, authenticated;
+
 grant execute on function "api"."extend_webhook"(bigint, text, integer, interval) to service_role;
 
-create or replace function "api"."checkpoint_webhook"(inbox_id bigint, worker text, fields jsonb, attempt integer default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."checkpoint_webhook"($1, $2, $3, $4) $$;
-revoke execute on function "api"."checkpoint_webhook"(bigint, text, jsonb, integer) from public, anon, authenticated;
+create or replace function "api"."checkpoint_webhook" (
+  inbox_id bigint,
+  worker   text,
+  fields   jsonb,
+  attempt  integer default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."checkpoint_webhook"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."checkpoint_webhook"(bigint, text, jsonb, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."checkpoint_webhook"(bigint, text, jsonb, integer) to service_role;
 
-create or replace function "api"."list_webhooks"(for_tenant text, for_source text default null, for_status text default null, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_webhooks"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_webhooks"(text, text, text, integer) from public, anon, authenticated;
+create or replace function "api"."list_webhooks" (
+  for_tenant text,
+  for_source text    default null,
+  for_status text    default null,
+  max_rows   integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_webhooks"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."list_webhooks"(text, text, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."list_webhooks"(text, text, text, integer) to service_role;
 
-create or replace function "api"."purge_webhooks"(older_than interval default '30 days', include_dead boolean default false, batch integer default 10000, for_tenant text default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_webhooks"($1, $2, $3, $4) $$;
-revoke execute on function "api"."purge_webhooks"(interval, boolean, integer, text) from public, anon, authenticated;
+create or replace function "api"."purge_webhooks" (
+  older_than   interval default '30 days',
+  include_dead boolean  default false,
+  batch        integer  default 10000,
+  for_tenant   text     default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_webhooks"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."purge_webhooks"(interval, boolean, integer, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."purge_webhooks"(interval, boolean, integer, text) to service_role;

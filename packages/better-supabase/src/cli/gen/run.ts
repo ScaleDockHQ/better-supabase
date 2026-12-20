@@ -1,32 +1,35 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { dirname, resolve, sep } from "node:path";
+import { dirname, resolve } from "node:path";
 
-import type { ResolvedConfig } from "../../config/index.ts";
-import type { BlockSqlFile } from "../../sql/index.ts";
-import type { SnapshotSource } from "../commands/snapshot.ts";
 import type {
-  FileChange,
-  FilePlan,
-  PlannedFile,
-  Removal,
-} from "../core/files.ts";
+  GeneratorSourceKind,
+  ResolvedConfig,
+} from "../../config/index.ts";
+import type { BlockSqlFile } from "../../sql/index.ts";
+import type { StagedTaskOutcome } from "../commands/gen-stage.ts";
+import type { SnapshotSource } from "../commands/snapshot.ts";
+import type { FileChange, PlannedFile, Removal } from "../core/files.ts";
 import type { CommandResult } from "../core/io.ts";
 import type { CliEnv } from "../env.ts";
 import type { Snapshot } from "../introspect/types.ts";
 import type { Paint } from "../style.ts";
 import type { LeftoverOptions, ManifestEntry } from "./manifest.ts";
 
-import { moduleLayout, renderBlocks, sameBlockFile } from "../../sql/index.ts";
+import {
+  moduleLayout,
+  renderBlocks,
+  resolveBlocks,
+  sameBlockFile,
+} from "../../sql/index.ts";
 import { providerLabel, unsafeKey } from "../authorization.ts";
-import { getSnapshot } from "../commands/snapshot.ts";
+import { commitStagedTasks } from "../commands/gen-stage.ts";
+import { getSnapshot, snapshotFile } from "../commands/snapshot.ts";
 import { checkConfigSql } from "../config-sql.ts";
 import { schemaStampPath } from "../content-mapper.ts";
 import {
-  applyPlan,
   changedFiles,
   changeLines,
-  ExclusiveClash,
   hasConflicts,
   withStagedFiles,
 } from "../core/files.ts";
@@ -47,6 +50,7 @@ import {
   sameModuleMigration,
   writesMigrations,
 } from "../sql/module-migration.ts";
+import { plain } from "../style.ts";
 import { VERSION } from "../version.ts";
 import {
   ENTITY_PAGE_INDEXES_SUFFIX,
@@ -58,7 +62,6 @@ import {
   leftoverFiles,
   leftoverRemovals,
   manifestPath,
-  writeManifest,
 } from "./manifest.ts";
 import { generationNotices } from "./notices.ts";
 import {
@@ -67,8 +70,6 @@ import {
 } from "./permission-catalog.ts";
 import { render } from "./render.ts";
 import { checkInstalledModules } from "./rendered-check.ts";
-
-const MIGRATION_ATTEMPTS = 5;
 
 export interface GenOptions extends SnapshotSource {
   readonly config: ResolvedConfig;
@@ -87,6 +88,8 @@ export interface GenOptions extends SnapshotSource {
   readonly configFile?: string;
   /** Pre-loaded snapshot (tests, watch mode). */
   readonly snapshot?: Snapshot;
+  /** How the snapshot was obtained, for `GeneratorInput.provenance`. */
+  readonly source?: GeneratorSourceKind;
   /**
    * Writes only the generated files (`gen --metadata --out`): no read-set SQL
    * module, and the project manifest is neither read nor written.
@@ -98,24 +101,21 @@ export interface GenOptions extends SnapshotSource {
    * staged outputs without requiring them on disk.
    */
   readonly staged?: Map<string, string>;
+  /**
+   * Skips rendering the `read-sets` SQL module inside `types` when the `sql`
+   * task is running in the same atomic `gen` commit and will render it.
+   */
+  readonly skipReadSets?: boolean;
 }
 
-/** Common ancestor directory containing every path in `dirs`. */
-function commonAncestor(dirs: readonly string[]): string {
-  const resolved = dirs.map((dir) => resolve(dir));
-  let ancestor = resolved[0] ?? resolve(".");
-
-  for (const dir of resolved.slice(1)) {
-    while (
-      dir !== ancestor &&
-      !dir.startsWith(`${ancestor}${sep}`) &&
-      dirname(ancestor) !== ancestor
-    ) {
-      ancestor = dirname(ancestor);
-    }
-  }
-
-  return ancestor;
+/** Whether `sql` (`upgrade`) owns the `read-sets` SQL module for `config`. */
+export function sqlOwnsReadSets(config: ResolvedConfig): boolean {
+  return (
+    config.blockNames.length > 0 &&
+    resolveBlocks(config.blockNames, {}).some(
+      (module) => module.name === "read-sets",
+    )
+  );
 }
 
 /** The `read-sets` SQL module file for `config.readSets`, if any are configured. */
@@ -237,26 +237,38 @@ async function planMigrations(
   return { files, unchanged };
 }
 
-export async function runGen(options: GenOptions): Promise<CommandResult> {
+export async function stageGen(
+  options: GenOptions,
+): Promise<StagedTaskOutcome> {
   const { config } = options;
   const refused = refuseRowConditionedBuckets(config);
 
   if (refused) {
-    return refused;
+    return { kind: "done", result: refused };
   }
 
   const badSql = await checkConfigSql(config);
 
   if (badSql) {
-    return badSql;
+    return { kind: "done", result: badSql };
   }
 
   const snapshot =
     options.snapshot ?? (await getSnapshot(config, options.env, options));
 
+  const source: GeneratorSourceKind =
+    options.source ??
+    (snapshot.extras.fromMetadata
+      ? "metadata"
+      : options.snapshot === undefined &&
+          snapshotFile(config, options) === undefined
+        ? "live"
+        : "snapshot");
+
   const { files, warnings, notices, typesModule } = await render(
     config,
     snapshot,
+    { source },
   );
 
   const badModule = options.isolated
@@ -264,7 +276,7 @@ export async function runGen(options: GenOptions): Promise<CommandResult> {
     : await checkInstalledModules(config);
 
   if (badModule) {
-    return badModule;
+    return { kind: "done", result: badModule };
   }
 
   // Expose rendered files in memory so read-set modules and downstream pipeline
@@ -279,9 +291,12 @@ export async function runGen(options: GenOptions): Promise<CommandResult> {
   // the manifest never lists: a later run must not remove it.
   const migrations = !options.isolated && (await writesMigrations(config));
 
-  const readSets = options.isolated
-    ? undefined
-    : await withStagedFiles(initialStaged, () => readSetFile(config));
+  const readSets =
+    options.isolated || options.skipReadSets === true
+      ? undefined
+      : await withStagedFiles(initialStaged, () => readSetFile(config));
+
+  const readSetsOwner = sqlOwnsReadSets(config) ? "sql" : "types";
 
   if (readSets && !migrations) {
     initialStaged.set(resolve(config.root, readSets.path), readSets.contents);
@@ -293,16 +308,22 @@ export async function runGen(options: GenOptions): Promise<CommandResult> {
     }
   }
 
-  const managedFiles = [
-    ...files,
-    ...(readSets && !migrations ? [readSets] : []),
+  const manifestEntries: ManifestEntry[] = [
+    ...files.map((file) => ({
+      path: manifestPath(config.root, file.path),
+      hash: contentHash(file.contents),
+      task: "types",
+    })),
+    ...(readSets && !migrations
+      ? [
+          {
+            path: manifestPath(config.root, readSets.path),
+            hash: contentHash(readSets.contents),
+            task: readSetsOwner,
+          },
+        ]
+      : []),
   ];
-
-  const manifestEntries: ManifestEntry[] = managedFiles.map((file) => ({
-    path: manifestPath(config.root, file.path),
-    hash: contentHash(file.contents),
-    task: "types",
-  }));
 
   const generated = manifestEntries.map((entry) => entry.path);
 
@@ -433,30 +454,32 @@ export async function runGen(options: GenOptions): Promise<CommandResult> {
       ];
 
       return {
-        code: 1,
-        output: `${diffs.join("\n\n")}${notice}`,
-        error: `Generated files are out of date:\n${lines.join("\n")}\nRun \`better-supabase gen\`.`,
-        errorCode: "check_failed",
-        data: { upToDate: false, stale, leftovers, warnings },
+        kind: "done",
+        result: {
+          code: 1,
+          output: `${diffs.join("\n\n")}${notice}`,
+          error: `Generated files are out of date:\n${lines.join("\n")}\nRun \`better-supabase gen\`.`,
+          errorCode: "check_failed",
+          data: { upToDate: false, stale, leftovers, warnings },
+        },
       };
     }
 
     return {
-      code: 0,
-      output: `Generated files are up to date (${generated.length}).${notice}`,
-      data: { upToDate: true, stale: [], leftovers: [], warnings },
+      kind: "done",
+      result: {
+        code: 0,
+        output: `Generated files are up to date (${generated.length}).${notice}`,
+        data: { upToDate: true, stale: [], leftovers: [], warnings },
+      },
     };
   }
-
-  const flags = { "dry-run": options.dryRun, force: options.force };
 
   const removals = await leftoverRemovals(
     config.root,
     generated,
     leftoverOptions,
   );
-
-  const planRoot = commonAncestor(allowedRoots);
 
   const basePlannedFiles: PlannedFile[] = [
     ...files.map((file) => ({
@@ -470,7 +493,7 @@ export async function runGen(options: GenOptions): Promise<CommandResult> {
             path: resolve(config.root, readSets.path),
             contents: readSets.contents,
             same: sameBlockFile,
-            owner: "types",
+            owner: readSetsOwner,
           },
         ]
       : []),
@@ -478,92 +501,122 @@ export async function runGen(options: GenOptions): Promise<CommandResult> {
 
   const resolvedRemovals: Removal[] = removals.map((entry) =>
     typeof entry === "string"
-      ? resolve(config.root, entry)
-      : { ...entry, path: resolve(config.root, entry.path) },
+      ? { path: resolve(config.root, entry), owner: "types" }
+      : { ...entry, path: resolve(config.root, entry.path), owner: "types" },
   );
 
-  let applied: Awaited<ReturnType<typeof applyPlan>> | undefined;
-  let unchangedMigrations: readonly FileChange[] = [];
-
-  for (let attempt = 1; ; attempt += 1) {
-    const plannedMigrations = await planMigrations(config, managedMigrations);
-    unchangedMigrations = plannedMigrations.unchanged;
-
-    const unifiedPlan: FilePlan = {
-      root: planRoot,
-      base: config.root,
-      regenerate: "better-supabase gen",
-      owner: "types",
-      staged: initialStaged,
-      files: [...basePlannedFiles, ...plannedMigrations.files],
-      remove: resolvedRemovals,
-    };
-
-    try {
-      applied = await applyPlan(unifiedPlan, flags, options.paint);
-      break;
-    } catch (error) {
-      if (!(error instanceof ExclusiveClash) || attempt >= MIGRATION_ATTEMPTS) {
-        throw error;
-      }
-    }
-  }
-
-  const changes: FileChange[] = [...applied.changes, ...unchangedMigrations];
-
-  const summaryPlan = { ...applied, changes };
-
-  if (options.staged !== undefined) {
-    for (const [path, contents] of applied.staged) {
-      options.staged.set(path, contents);
-    }
-  }
-
-  const written = changedFiles(summaryPlan);
-  const conflicted = hasConflicts(summaryPlan);
-
-  if (!options.isolated && options.dryRun !== true && !conflicted) {
-    await writeManifest(config.root, manifestEntries, new Set(["types"]));
-  }
-
-  if (typesModule !== undefined && options.dryRun !== true && !conflicted) {
-    const configText = options.configFile
-      ? await readFile(options.configFile, "utf-8").catch(() => undefined)
-      : undefined;
-
-    const key = await typesModuleKey(config, configText, snapshot);
-
-    if (await storeTypesModule(config.root, config.output, key, typesModule)) {
-      await writeAtomic(schemaStampPath(config.root, config.output), key).catch(
-        () => undefined,
-      );
-    }
-  }
+  let plannedMigrations = await planMigrations(config, managedMigrations);
 
   const tables = snapshot.extras.tables.filter((table) =>
     config.schemas.includes(table.schema),
   ).length;
 
-  const lines = changeLines(summaryPlan).filter(
-    (line) => !line.startsWith("Unchanged "),
+  return {
+    kind: "plan",
+    plan: {
+      task: "types",
+      allowedRoots,
+      files: [...basePlannedFiles, ...plannedMigrations.files],
+      remove: resolvedRemovals,
+      manifestEntries,
+      staged: initialStaged,
+      ...(options.isolated === true ? { isolated: true } : {}),
+      ...(managedMigrations.length === 0
+        ? {}
+        : {
+            replanMigrations: async (): Promise<readonly PlannedFile[]> => {
+              plannedMigrations = await planMigrations(
+                config,
+                managedMigrations,
+              );
+
+              return [...basePlannedFiles, ...plannedMigrations.files];
+            },
+          }),
+      ...(typesModule === undefined
+        ? {}
+        : {
+            afterCommit: async (): Promise<void> => {
+              const configText = options.configFile
+                ? await readFile(options.configFile, "utf-8").catch(
+                    () => undefined,
+                  )
+                : undefined;
+
+              const key = await typesModuleKey(config, configText, snapshot);
+
+              if (
+                await storeTypesModule(
+                  config.root,
+                  config.output,
+                  key,
+                  typesModule,
+                )
+              ) {
+                await writeAtomic(
+                  schemaStampPath(config.root, config.output),
+                  key,
+                ).catch(() => undefined);
+              }
+            },
+          }),
+      finalize: (applied) => {
+        const changes: FileChange[] = [
+          ...applied.changes,
+          ...plannedMigrations.unchanged,
+        ];
+
+        const summaryPlan = { ...applied, changes };
+
+        if (options.staged !== undefined) {
+          for (const [path, contents] of applied.staged) {
+            options.staged.set(path, contents);
+          }
+        }
+
+        const written = changedFiles(summaryPlan);
+        const conflicted = hasConflicts(summaryPlan);
+
+        const lines = changeLines(summaryPlan).filter(
+          (line) => !line.startsWith("Unchanged "),
+        );
+
+        const conflict = conflicted
+          ? {
+              code: 1,
+              errorCode: "file_conflict" as const,
+              error:
+                "Some generated files were written by hand, so gen left them alone. Pass --force to overwrite them.",
+            }
+          : { code: 0 };
+
+        return {
+          ...conflict,
+          output: `${
+            lines.length === 0
+              ? `No changes (${tables} tables).`
+              : `${lines.join("\n")}\n${options.dryRun === true ? "Would generate" : "Generated"} ${tables} tables.`
+          }${notice}`,
+          data: { tables, written, files: changes, warnings },
+        };
+      },
+    },
+  };
+}
+
+export async function runGen(options: GenOptions): Promise<CommandResult> {
+  const outcome = await stageGen(options);
+
+  if (outcome.kind === "done") {
+    return outcome.result;
+  }
+
+  const [committed] = await commitStagedTasks(
+    options.config,
+    [outcome.plan],
+    { check: options.check, "dry-run": options.dryRun, force: options.force },
+    options.paint ?? plain,
   );
 
-  const conflict = conflicted
-    ? {
-        code: 1,
-        errorCode: "file_conflict" as const,
-        error:
-          "Some generated files were written by hand, so gen left them alone. Pass --force to overwrite them.",
-      }
-    : { code: 0 };
-
-  return {
-    ...conflict,
-    output: `${
-      lines.length === 0
-        ? `No changes (${tables} tables).`
-        : `${lines.join("\n")}\n${options.dryRun === true ? "Would generate" : "Generated"} ${tables} tables.`
-    }${notice}`,
-    data: { tables, written, files: changes, warnings },
-  };
+  return committed!.result;
 }

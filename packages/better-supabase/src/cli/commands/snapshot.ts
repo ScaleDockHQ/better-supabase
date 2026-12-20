@@ -143,7 +143,14 @@ export async function openSource(
   }
 
   if (!config.source.dbUrl && config.source.lite !== false) {
-    const toml = await readSupabaseConfig(config.root);
+    const ref =
+      source.projectRef ??
+      (source.dbUrl ? undefined : config.source.projectRef);
+
+    const toml = await readSupabaseConfig(
+      config.root,
+      ref ? { projectRef: ref } : {},
+    );
 
     const driver =
       liteDriverOf(toml) ??
@@ -188,8 +195,14 @@ export async function getSnapshot(
     return getSnapshotFile(resolve(config.root, path), path);
   }
 
+  const ref =
+    source.projectRef ??
+    (source.dbUrl || config.source.dbUrl
+      ? undefined
+      : config.source.projectRef);
+
   const [tomlRead, opened] = await Promise.allSettled([
-    readSupabaseConfig(config.root),
+    readSupabaseConfig(config.root, ref ? { projectRef: ref } : {}),
     shared ? shared() : openSource(config, env, source, open),
   ]);
 

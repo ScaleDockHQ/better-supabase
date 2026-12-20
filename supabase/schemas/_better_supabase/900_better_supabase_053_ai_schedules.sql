@@ -1,6 +1,6 @@
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:ce36e1d4ca01ead0f8868638a20f268de3def1b11940cf2bc3d9a217aa2dd1e5
+-- @bsb-hash sha256:8d05a272db649e8d002916675f211969a7584a5a010777faf4c1daadbfa0ad8a
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,59 +9,100 @@
 -- application from cron and timezone; a null next_run_at on an enabled task
 -- means it waits for the scheduler to compute it.
 create table "better_supabase"."ai_scheduled_tasks" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "chat_id" uuid,
-  "agent_id" uuid references "better_supabase"."agents" ("id") on delete set null,
-  "title" text not null constraint bsb_ai_scheduled_tasks_title_check check (length("title") >= 1 and length("title") <= 200),
-  "prompt" text not null constraint bsb_ai_scheduled_tasks_prompt_check check (length("prompt") >= 1 and length("prompt") <= 20000),
-  "cron" text not null constraint bsb_ai_scheduled_tasks_cron_check check (length("cron") >= 1 and length("cron") <= 200),
-  "timezone" text not null default 'UTC' constraint bsb_ai_scheduled_tasks_timezone_check check (length("timezone") >= 1 and length("timezone") <= 64),
-  "enabled" boolean not null default true,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "user_id"     uuid        not null references auth.users (id) on delete cascade,
+  "chat_id"     uuid,
+  "agent_id"    uuid        references "better_supabase"."agents" ("id") on delete set null,
+  "title"       text        not null constraint bsb_ai_scheduled_tasks_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "prompt"      text        not null constraint bsb_ai_scheduled_tasks_prompt_check
+    check (length("prompt") >= 1 and length("prompt") <= 20000),
+  "cron"        text        not null constraint bsb_ai_scheduled_tasks_cron_check
+    check (length("cron") >= 1 and length("cron") <= 200),
+  "timezone"    text        not null default 'UTC' constraint bsb_ai_scheduled_tasks_timezone_check
+    check (length("timezone") >= 1 and length("timezone") <= 64),
+  "enabled"     boolean     not null default true,
   "next_run_at" timestamptz,
   "last_run_at" timestamptz,
-  "source" text not null default 'ai-schedules' constraint bsb_ai_scheduled_tasks_source_check check (length("source") >= 1 and length("source") <= 64),
-  "external_id" text constraint bsb_ai_scheduled_tasks_external_id_check check (length("external_id") >= 1 and length("external_id") <= 200),
-  "delegation" jsonb,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "source"      text        not null default 'ai-schedules'
+    constraint bsb_ai_scheduled_tasks_source_check
+    check (length("source") >= 1 and length("source") <= 64),
+  "external_id" text        constraint bsb_ai_scheduled_tasks_external_id_check
+    check (length("external_id") >= 1 and length("external_id") <= 200),
+  "delegation"  jsonb,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now()
 );
-create index ai_scheduled_tasks_due_idx on "better_supabase"."ai_scheduled_tasks" ("next_run_at") where "enabled";
-create index ai_scheduled_tasks_user_idx on "better_supabase"."ai_scheduled_tasks" ("user_id", "tenant_id");
+
+create index ai_scheduled_tasks_due_idx on "better_supabase"."ai_scheduled_tasks" ("next_run_at")
+  where "enabled";
+
+create index ai_scheduled_tasks_user_idx
+  on "better_supabase"."ai_scheduled_tasks" ("user_id", "tenant_id");
+
 create index ai_scheduled_tasks_agent_idx on "better_supabase"."ai_scheduled_tasks" ("agent_id");
-create unique index ai_scheduled_tasks_external_idx on "better_supabase"."ai_scheduled_tasks" ("tenant_id", "source", "external_id") where "external_id" is not null;
-alter table "better_supabase"."ai_scheduled_tasks" enable row level security;
+
+create unique index ai_scheduled_tasks_external_idx
+  on "better_supabase"."ai_scheduled_tasks" ("tenant_id", "source", "external_id")
+  where "external_id" is not null;
+
+alter table "better_supabase"."ai_scheduled_tasks"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_scheduled_tasks" from public, anon, authenticated;
+
 grant select on "better_supabase"."ai_scheduled_tasks" to authenticated;
+
 grant all on "better_supabase"."ai_scheduled_tasks" to service_role;
+
 create policy bsb_ai_scheduled_tasks_read on "better_supabase"."ai_scheduled_tasks"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_schedules.manage'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('ai_schedules.manage'))));
 
 create table "better_supabase"."ai_task_runs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "task_id" uuid not null references "better_supabase"."ai_scheduled_tasks" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "status" text not null default 'queued' constraint bsb_ai_task_runs_status_check check ("status" in ('queued', 'running', 'completed', 'failed')),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "task_id"      uuid        not null references "better_supabase"."ai_scheduled_tasks" ("id")
+    on delete cascade,
+  "tenant_id"    uuid        not null,
+  "user_id"      uuid        not null references auth.users (id) on delete cascade,
+  "status"       text        not null default 'queued' constraint bsb_ai_task_runs_status_check
+    check ("status" in ('queued', 'running', 'completed', 'failed')),
   "scheduled_at" timestamptz not null,
-  "chat_id" uuid,
-  "error" text constraint bsb_ai_task_runs_error_check check (length("error") <= 4000),
-  "started_at" timestamptz,
-  "finished_at" timestamptz,
-  "created_at" timestamptz not null default now()
+  "chat_id"      uuid,
+  "error"        text        constraint bsb_ai_task_runs_error_check
+    check (length("error") <= 4000),
+  "started_at"   timestamptz,
+  "finished_at"  timestamptz,
+  "created_at"   timestamptz not null default now()
 );
-create index ai_task_runs_task_idx on "better_supabase"."ai_task_runs" ("task_id", "created_at" desc);
+
+create index ai_task_runs_task_idx
+  on "better_supabase"."ai_task_runs" ("task_id", "created_at" desc);
+
 create index ai_task_runs_user_idx on "better_supabase"."ai_task_runs" ("user_id");
-create index ai_task_runs_open_idx on "better_supabase"."ai_task_runs" ("status", "started_at") where "status" in ('queued', 'running');
-alter table "better_supabase"."ai_task_runs" enable row level security;
+
+create index ai_task_runs_open_idx on "better_supabase"."ai_task_runs" ("status", "started_at")
+  where "status" in ('queued', 'running');
+
+alter table "better_supabase"."ai_task_runs"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_task_runs" from public, anon, authenticated;
+
 grant select on "better_supabase"."ai_task_runs" to authenticated;
+
 grant all on "better_supabase"."ai_task_runs" to service_role;
+
 create policy bsb_ai_task_runs_read on "better_supabase"."ai_task_runs"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_schedules.manage'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('ai_schedules.manage'))));
 
 -- Creates (id null) or changes a task. Only the service role sets
 -- next_run_at; for anyone else a new task, or a changed cron or timezone,
@@ -71,12 +112,17 @@ create policy bsb_ai_task_runs_read on "better_supabase"."ai_task_runs"
 -- agent of the tenant that user owns or that is published. An agent or OAuth
 -- client acting for the user stores its delegation on the task, so each run
 -- is narrowed to it; the user's own edit keeps what was stored.
-create or replace function "better_supabase"."upsert_ai_task"(tenant uuid, id uuid default null, fields jsonb default '{}', next_run_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_ai_task" (
+  tenant      uuid,
+  id          uuid        default null,
+  fields      jsonb       default '{}',
+  next_run_at timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_ai_task.id;
   v_row "better_supabase"."ai_scheduled_tasks"%rowtype;
@@ -147,15 +193,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'user_id', v_row."user_id", 'chat_id', v_row."chat_id", 'agent_id', v_row."agent_id", 'title', v_row."title", 'prompt', v_row."prompt", 'cron', v_row."cron", 'timezone', v_row."timezone", 'enabled', v_row."enabled", 'next_run_at', v_row."next_run_at", 'last_run_at', v_row."last_run_at", 'source', v_row."source", 'external_id', v_row."external_id", 'delegation', v_row."delegation", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_ai_task"(uuid, uuid, jsonb, timestamptz) from public, anon;
-grant execute on function "better_supabase"."upsert_ai_task"(uuid, uuid, jsonb, timestamptz) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_ai_task"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_ai_task"(uuid, uuid, jsonb, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_ai_task"(uuid, uuid, jsonb, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_ai_task" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := delete_ai_task.id;
   v_row "better_supabase"."ai_scheduled_tasks"%rowtype;
@@ -171,38 +225,50 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_ai_task"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_ai_task"(uuid) to authenticated, service_role;
 
 -- The caller's tasks in a tenant (or every task, for 'ai_schedules.manage').
-create or replace function "better_supabase"."list_ai_tasks"(tenant uuid, mine boolean default true)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_tasks" (
+  tenant uuid,
+  mine   boolean default true
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'user_id', x."user_id", 'chat_id', x."chat_id", 'agent_id', x."agent_id", 'title', x."title", 'prompt', x."prompt", 'cron', x."cron", 'timezone', x."timezone", 'enabled', x."enabled", 'next_run_at', x."next_run_at", 'last_run_at', x."last_run_at", 'source', x."source", 'external_id', x."external_id", 'delegation', x."delegation", 'created_at', x."created_at", 'updated_at', x."updated_at") || jsonb_build_object('last_run', (
     select jsonb_build_object('id', y."id", 'task_id', y."task_id", 'tenant_id', y."tenant_id", 'user_id', y."user_id", 'status', y."status", 'scheduled_at', y."scheduled_at", 'chat_id', y."chat_id", 'error', y."error", 'started_at', y."started_at", 'finished_at', y."finished_at", 'created_at', y."created_at") from "better_supabase"."ai_task_runs" y where y."task_id" = x."id" order by y."created_at" desc limit 1
   )) order by x."created_at" desc), '[]')
   from "better_supabase"."ai_scheduled_tasks" x
   where x."tenant_id" = list_ai_tasks.tenant and (not list_ai_tasks.mine or x."user_id" = auth.uid())
 $$;
+
 revoke execute on function "better_supabase"."list_ai_tasks"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_ai_tasks"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_ai_tasks"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The caller's tasks in a tenant as a keyset page (ADR 1077), newest first.
 -- filters is { all (true reads every task of the tenant that the caller can
 -- read), enabled (a value or a list), search (title, prompt), sort (createdAt,
 -- title, nextRunAt), direction, facet, count, limit, after, paged,
 -- total, totalCap }.
-create or replace function "better_supabase"."page_ai_tasks"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_ai_tasks" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_ai_tasks.filters, '{}'::jsonb);
@@ -234,7 +300,21 @@ begin
       from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     )
@@ -251,7 +331,21 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -279,7 +373,21 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -302,9 +410,29 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -325,7 +453,21 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -348,9 +490,29 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -371,7 +533,21 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -394,9 +570,29 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."title") <= (v_after ->> 0)::text
+          and (
+            (lower(x."title") < (v_after ->> 0)::text)
+            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -417,7 +613,21 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) asc, x."id" asc
@@ -440,9 +650,29 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -456,7 +686,21 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'enabled' is not null
+        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enabled') = 'array'
+          and jsonb_array_length(v_filters -> 'enabled') = 0
+        )
+      )
+      or x."enabled"::text = any((case
+        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
+        else array[v_filters ->> 'enabled']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -466,51 +710,68 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_ai_tasks"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_ai_tasks"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_ai_tasks"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One task the caller can read, with its last run, or null.
-create or replace function "better_supabase"."get_ai_task"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_ai_task" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'user_id', x."user_id", 'chat_id', x."chat_id", 'agent_id', x."agent_id", 'title', x."title", 'prompt', x."prompt", 'cron', x."cron", 'timezone', x."timezone", 'enabled', x."enabled", 'next_run_at', x."next_run_at", 'last_run_at', x."last_run_at", 'source', x."source", 'external_id', x."external_id", 'delegation', x."delegation", 'created_at', x."created_at", 'updated_at', x."updated_at") || jsonb_build_object('last_run', (
     select jsonb_build_object('id', y."id", 'task_id', y."task_id", 'tenant_id', y."tenant_id", 'user_id', y."user_id", 'status', y."status", 'scheduled_at', y."scheduled_at", 'chat_id', y."chat_id", 'error', y."error", 'started_at', y."started_at", 'finished_at', y."finished_at", 'created_at', y."created_at") from "better_supabase"."ai_task_runs" y where y."task_id" = x."id" order by y."created_at" desc limit 1
   ))
   from "better_supabase"."ai_scheduled_tasks" x where x."id" = get_ai_task.id
 $$;
+
 revoke execute on function "better_supabase"."get_ai_task"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_ai_task"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_ai_task_runs"(task_id uuid, max_rows integer default 20)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_task_runs" (
+  task_id  uuid,
+  max_rows integer default 20
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'task_id', y."task_id", 'tenant_id', y."tenant_id", 'user_id', y."user_id", 'status', y."status", 'scheduled_at', y."scheduled_at", 'chat_id', y."chat_id", 'error', y."error", 'started_at', y."started_at", 'finished_at', y."finished_at", 'created_at', y."created_at") order by y."created_at" desc), '[]')
   from (
     select * from "better_supabase"."ai_task_runs" y0 where y0."task_id" = list_ai_task_runs.task_id
     order by y0."created_at" desc limit least(greatest(list_ai_task_runs.max_rows, 1), 200)
   ) y
 $$;
+
 revoke execute on function "better_supabase"."list_ai_task_runs"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_ai_task_runs"(uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_ai_task_runs"(uuid, integer)
+  to authenticated, service_role;
 
 -- Claims due tasks (service role): queues a run for each, clears its
 -- next_run_at until the scheduler sets the next one, fails runs that ran, or
 -- waited in the queue, longer than 30 minutes, and returns the runs and
 -- the enabled tasks that need a next_run_at.
-create or replace function "better_supabase"."claim_due_ai_tasks"(batch integer default 50)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_due_ai_tasks" (
+  batch integer default 50
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_task "better_supabase"."ai_scheduled_tasks"%rowtype;
   v_run "better_supabase"."ai_task_runs"%rowtype;
@@ -541,16 +802,22 @@ begin
   return jsonb_build_object('runs', v_runs, 'unscheduled', v_unscheduled);
 end;
 $$;
-revoke execute on function "better_supabase"."claim_due_ai_tasks"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."claim_due_ai_tasks"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."claim_due_ai_tasks"(integer) to service_role;
 
 -- Sets next_run_at for tasks: items is { "items": [{ "id", "next_run_at" }] } (service role).
-create or replace function "better_supabase"."schedule_ai_tasks"(items jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."schedule_ai_tasks" (
+  items jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_items jsonb := case when jsonb_typeof(schedule_ai_tasks.items) = 'object' then schedule_ai_tasks.items -> 'items' else schedule_ai_tasks.items end;
   v_count integer;
@@ -562,17 +829,23 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."schedule_ai_tasks"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."schedule_ai_tasks"(jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."schedule_ai_tasks"(jsonb) to service_role;
 
 -- Moves a queued run to running and returns it with its task, or null when
 -- another worker took it (service role).
-create or replace function "better_supabase"."start_ai_task_run"(id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_ai_task_run" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_run "better_supabase"."ai_task_runs"%rowtype;
   v_task "better_supabase"."ai_scheduled_tasks"%rowtype;
@@ -587,16 +860,25 @@ begin
   return jsonb_build_object('id', v_run."id", 'task_id', v_run."task_id", 'tenant_id', v_run."tenant_id", 'user_id', v_run."user_id", 'status', v_run."status", 'scheduled_at', v_run."scheduled_at", 'chat_id', v_run."chat_id", 'error', v_run."error", 'started_at', v_run."started_at", 'finished_at', v_run."finished_at", 'created_at', v_run."created_at") || jsonb_build_object('task', jsonb_build_object('id', v_task."id", 'tenant_id', v_task."tenant_id", 'user_id', v_task."user_id", 'chat_id', v_task."chat_id", 'agent_id', v_task."agent_id", 'title', v_task."title", 'prompt', v_task."prompt", 'cron', v_task."cron", 'timezone', v_task."timezone", 'enabled', v_task."enabled", 'next_run_at', v_task."next_run_at", 'last_run_at', v_task."last_run_at", 'source', v_task."source", 'external_id', v_task."external_id", 'delegation', v_task."delegation", 'created_at', v_task."created_at", 'updated_at', v_task."updated_at"));
 end;
 $$;
-revoke execute on function "better_supabase"."start_ai_task_run"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."start_ai_task_run"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."start_ai_task_run"(uuid) to service_role;
 
 -- Finishes a running run (service role); chat_id records the chat it wrote to.
-create or replace function "better_supabase"."finish_ai_task_run"(id uuid, succeeded boolean, error text default null, chat_id uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."finish_ai_task_run" (
+  id        uuid,
+  succeeded boolean,
+  error     text    default null,
+  chat_id   uuid    default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_task uuid;
 begin
@@ -616,19 +898,32 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."finish_ai_task_run"(uuid, boolean, text, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."finish_ai_task_run"(uuid, boolean, text, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."finish_ai_task_run"(uuid, boolean, text, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."finish_ai_task_run"(uuid, boolean, text, uuid)
+  to service_role;
 
 -- Stores a task another scheduler runs (service role), such as an eve
 -- schedule: the row is keyed by (tenant, source, external_id), claim_due_ai_tasks
 -- never claims it, and the other scheduler reports its occurrences with
 -- record_ai_task_run. source may not be 'ai-schedules'.
-create or replace function "better_supabase"."mirror_ai_task"(tenant uuid, user_id uuid, source text, external_id text, fields jsonb default '{}', next_run_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mirror_ai_task" (
+  tenant      uuid,
+  user_id     uuid,
+  source      text,
+  external_id text,
+  fields      jsonb       default '{}',
+  next_run_at timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ai_scheduled_tasks"%rowtype;
 begin
@@ -662,16 +957,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'user_id', v_row."user_id", 'chat_id', v_row."chat_id", 'agent_id', v_row."agent_id", 'title', v_row."title", 'prompt', v_row."prompt", 'cron', v_row."cron", 'timezone', v_row."timezone", 'enabled', v_row."enabled", 'next_run_at', v_row."next_run_at", 'last_run_at', v_row."last_run_at", 'source', v_row."source", 'external_id', v_row."external_id", 'delegation', v_row."delegation", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."mirror_ai_task"(uuid, uuid, text, text, jsonb, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."mirror_ai_task"(uuid, uuid, text, text, jsonb, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."mirror_ai_task"(uuid, uuid, text, text, jsonb, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."mirror_ai_task"(uuid, uuid, text, text, jsonb, timestamptz)
+  to service_role;
 
 -- Removes a mirrored task and its runs (service role).
-create or replace function "better_supabase"."delete_mirrored_ai_task"(tenant uuid, source text, external_id text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_mirrored_ai_task" (
+  tenant      uuid,
+  source      text,
+  external_id text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   delete from "better_supabase"."ai_scheduled_tasks" x
   where x."tenant_id" = delete_mirrored_ai_task.tenant and x."source" = delete_mirrored_ai_task.source
@@ -679,18 +984,32 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_mirrored_ai_task"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."delete_mirrored_ai_task"(uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."delete_mirrored_ai_task"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."delete_mirrored_ai_task"(uuid, text, text)
+  to service_role;
 
 -- Records one occurrence of a mirrored task (service role): one run per
 -- scheduled_for, created on first sight and updated after. status is queued,
 -- running, completed or failed. Returns null when the task is unknown.
-create or replace function "better_supabase"."record_ai_task_run"(tenant uuid, source text, external_id text, scheduled_for timestamptz, status text, error text default null, chat_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_ai_task_run" (
+  tenant        uuid,
+  source        text,
+  external_id   text,
+  scheduled_for timestamptz,
+  status        text,
+  error         text        default null,
+  chat_id       uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_task "better_supabase"."ai_scheduled_tasks"%rowtype;
   v_run "better_supabase"."ai_task_runs"%rowtype;
@@ -718,178 +1037,312 @@ begin
   return jsonb_build_object('id', v_run."id", 'task_id', v_run."task_id", 'tenant_id', v_run."tenant_id", 'user_id', v_run."user_id", 'status', v_run."status", 'scheduled_at', v_run."scheduled_at", 'chat_id', v_run."chat_id", 'error', v_run."error", 'started_at', v_run."started_at", 'finished_at', v_run."finished_at", 'created_at', v_run."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_ai_task_run"(uuid, text, text, timestamptz, text, text, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_ai_task_run"(uuid, text, text, timestamptz, text, text, uuid) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_ai_task_run"(uuid, text, text, timestamptz, text, text, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."record_ai_task_run"(uuid, text, text, timestamptz, text, text, uuid)
+  to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."ai_scheduled_tasks" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."ai_scheduled_tasks"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_schedules.manage'))))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('ai_schedules.manage'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_scheduled_tasks" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_scheduled_tasks"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_scheduled_tasks" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_scheduled_tasks"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_scheduled_tasks" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_scheduled_tasks"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ai_task_runs" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ai_task_runs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_schedules.manage'))))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('ai_schedules.manage'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_task_runs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_task_runs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_task_runs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_task_runs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_task_runs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_task_runs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "ai_scheduled_tasks_tenant_idx" on "better_supabase"."ai_scheduled_tasks" ("tenant_id");
+
 create index "ai_task_runs_tenant_idx" on "better_supabase"."ai_task_runs" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."ai_scheduled_tasks"
+create trigger bsb_updated_at
+  before update on "better_supabase"."ai_scheduled_tasks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_scheduled_tasks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_scheduled_task","event_prefix":"ai_scheduled_task"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.ai_scheduled_tasks deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_scheduled_task","event_prefix":"ai_scheduled_task"}');
 
 -- blocks.ai-schedules.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_ai_task"(tenant uuid, id uuid default null, fields jsonb default '{}', next_run_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_ai_task"($1, $2, $3, $4) $$;
-revoke execute on function "api"."upsert_ai_task"(uuid, uuid, jsonb, timestamptz) from public, anon;
-grant execute on function "api"."upsert_ai_task"(uuid, uuid, jsonb, timestamptz) to authenticated, service_role;
+create or replace function "api"."upsert_ai_task" (
+  tenant      uuid,
+  id          uuid        default null,
+  fields      jsonb       default '{}',
+  next_run_at timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_ai_task"($1, $2, $3, $4) $$;
 
-create or replace function "api"."delete_ai_task"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_ai_task"($1) $$;
+revoke execute on function "api"."upsert_ai_task"(uuid, uuid, jsonb, timestamptz) from public, anon;
+
+grant execute
+  on function "api"."upsert_ai_task"(uuid, uuid, jsonb, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_ai_task" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_ai_task"($1) $$;
+
 revoke execute on function "api"."delete_ai_task"(uuid) from public, anon;
+
 grant execute on function "api"."delete_ai_task"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_ai_tasks"(tenant uuid, mine boolean default true)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_tasks"($1, $2) $$;
+create or replace function "api"."list_ai_tasks" (
+  tenant uuid,
+  mine   boolean default true
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_tasks"($1, $2) $$;
+
 revoke execute on function "api"."list_ai_tasks"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."list_ai_tasks"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."page_ai_tasks"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_ai_tasks"($1, $2) $$;
+create or replace function "api"."page_ai_tasks" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_ai_tasks"($1, $2) $$;
+
 revoke execute on function "api"."page_ai_tasks"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_ai_tasks"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_ai_task"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_ai_task"($1) $$;
+create or replace function "api"."get_ai_task" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_ai_task"($1) $$;
+
 revoke execute on function "api"."get_ai_task"(uuid) from public, anon;
+
 grant execute on function "api"."get_ai_task"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_ai_task_runs"(task_id uuid, max_rows integer default 20)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_task_runs"($1, $2) $$;
+create or replace function "api"."list_ai_task_runs" (
+  task_id  uuid,
+  max_rows integer default 20
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_task_runs"($1, $2) $$;
+
 revoke execute on function "api"."list_ai_task_runs"(uuid, integer) from public, anon;
+
 grant execute on function "api"."list_ai_task_runs"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."claim_due_ai_tasks"(batch integer default 50)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_due_ai_tasks"($1) $$;
+create or replace function "api"."claim_due_ai_tasks" (
+  batch integer default 50
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_due_ai_tasks"($1) $$;
+
 revoke execute on function "api"."claim_due_ai_tasks"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."claim_due_ai_tasks"(integer) to service_role;
 
-create or replace function "api"."schedule_ai_tasks"(items jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."schedule_ai_tasks"($1) $$;
+create or replace function "api"."schedule_ai_tasks" (
+  items jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."schedule_ai_tasks"($1) $$;
+
 revoke execute on function "api"."schedule_ai_tasks"(jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."schedule_ai_tasks"(jsonb) to service_role;
 
-create or replace function "api"."start_ai_task_run"(id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_ai_task_run"($1) $$;
+create or replace function "api"."start_ai_task_run" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_ai_task_run"($1) $$;
+
 revoke execute on function "api"."start_ai_task_run"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."start_ai_task_run"(uuid) to service_role;
 
-create or replace function "api"."finish_ai_task_run"(id uuid, succeeded boolean, error text default null, chat_id uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."finish_ai_task_run"($1, $2, $3, $4) $$;
-revoke execute on function "api"."finish_ai_task_run"(uuid, boolean, text, uuid) from public, anon, authenticated;
+create or replace function "api"."finish_ai_task_run" (
+  id        uuid,
+  succeeded boolean,
+  error     text    default null,
+  chat_id   uuid    default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."finish_ai_task_run"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."finish_ai_task_run"(uuid, boolean, text, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."finish_ai_task_run"(uuid, boolean, text, uuid) to service_role;
 
-create or replace function "api"."mirror_ai_task"(tenant uuid, user_id uuid, source text, external_id text, fields jsonb default '{}', next_run_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mirror_ai_task"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."mirror_ai_task"(uuid, uuid, text, text, jsonb, timestamptz) from public, anon, authenticated;
-grant execute on function "api"."mirror_ai_task"(uuid, uuid, text, text, jsonb, timestamptz) to service_role;
+create or replace function "api"."mirror_ai_task" (
+  tenant      uuid,
+  user_id     uuid,
+  source      text,
+  external_id text,
+  fields      jsonb       default '{}',
+  next_run_at timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mirror_ai_task"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."delete_mirrored_ai_task"(tenant uuid, source text, external_id text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_mirrored_ai_task"($1, $2, $3) $$;
-revoke execute on function "api"."delete_mirrored_ai_task"(uuid, text, text) from public, anon, authenticated;
+revoke execute
+  on function "api"."mirror_ai_task"(uuid, uuid, text, text, jsonb, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."mirror_ai_task"(uuid, uuid, text, text, jsonb, timestamptz)
+  to service_role;
+
+create or replace function "api"."delete_mirrored_ai_task" (
+  tenant      uuid,
+  source      text,
+  external_id text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_mirrored_ai_task"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."delete_mirrored_ai_task"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."delete_mirrored_ai_task"(uuid, text, text) to service_role;
 
-create or replace function "api"."record_ai_task_run"(tenant uuid, source text, external_id text, scheduled_for timestamptz, status text, error text default null, chat_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_ai_task_run"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."record_ai_task_run"(uuid, text, text, timestamptz, text, text, uuid) from public, anon, authenticated;
-grant execute on function "api"."record_ai_task_run"(uuid, text, text, timestamptz, text, text, uuid) to service_role;
+create or replace function "api"."record_ai_task_run" (
+  tenant        uuid,
+  source        text,
+  external_id   text,
+  scheduled_for timestamptz,
+  status        text,
+  error         text        default null,
+  chat_id       uuid        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_ai_task_run"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."record_ai_task_run"(uuid, text, text, timestamptz, text, text, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."record_ai_task_run"(uuid, text, text, timestamptz, text, text, uuid)
+  to service_role;

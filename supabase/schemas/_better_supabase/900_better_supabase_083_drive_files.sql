@@ -1,38 +1,51 @@
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
--- @bsb-hash sha256:d77554a7b53c2744e4ebfdeb9ddeeea621311a92da2d8a9d25ae409fb0c7403b
+-- @bsb-hash sha256:854acd6b413c0df34d382b7dc7c4a86123ae55c493e1726563b545fa1b2351af
 -- The part of the drive module that needs attachments, versions, trash and share-links: file uploads and revisions with an optional usage quota, extracted text, storage policies, the bin, starred and recent items, folder share links and the purge event. Installed with drive.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-alter table "better_supabase"."drive_nodes" add constraint bsb_drive_nodes_attachment foreign key ("attachment_id") references "better_supabase"."attachments" ("id") on delete set null;
-alter table "better_supabase"."drive_nodes" add constraint bsb_drive_nodes_effective_version foreign key ("effective_version_id") references "better_supabase"."versions" ("id") on delete set null;
+alter table "better_supabase"."drive_nodes"
+  add constraint bsb_drive_nodes_attachment foreign key ("attachment_id")
+    references "better_supabase"."attachments" ("id") on delete set null;
+
+alter table "better_supabase"."drive_nodes"
+  add constraint bsb_drive_nodes_effective_version foreign key ("effective_version_id")
+    references "better_supabase"."versions" ("id") on delete set null;
 
 -- Whether the caller reaches attachment, stored bytes of node: always for a
 -- file outside document control and for the write role; otherwise only the
 -- effective version's.
-create or replace function "better_supabase"."drive_document_readable"(node uuid, attachment uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_document_readable" (
+  node       uuid,
+  attachment uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce((
     select x."document_status" is null or "better_supabase"."drive_can"(x."id", 'editor')
       or coalesce(drive_document_readable.attachment = (select (r."content" ->> 'attachmentId')::uuid from "better_supabase"."versions" r where r."id" = x."effective_version_id"), false)
     from "better_supabase"."drive_nodes" x where x."id" = drive_document_readable.node
   ), true)
 $$;
-revoke execute on function "better_supabase"."drive_document_readable"(uuid, uuid) from public, anon, authenticated;
 
-create or replace function "better_supabase"."drive_node_json"(node "better_supabase"."drive_nodes")
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."drive_document_readable"(uuid, uuid)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."drive_node_json" (
+  node "better_supabase"."drive_nodes"
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', ($1)."id", 'organizationId', ($1)."tenant_id", 'driveId', null, 'parentId', ($1)."parent_id", 'kind', ($1)."kind", 'name', ($1)."name", 'rank', ($1)."rank", 'source', ($1)."source", 'externalId', ($1)."external_id", 'externalMetadata', ($1)."external_metadata", 'legalHoldUntil', ($1)."legal_hold_expires_at", 'lockedBy', case when ($1)."lock_expires_at" > now() then ($1)."locked_by" end, 'lockedUntil', case when ($1)."lock_expires_at" > now() then ($1)."lock_expires_at" end, 'lockNote', case when ($1)."lock_expires_at" > now() then ($1)."lock_note" end, 'downloadBlocked', ($1)."download_blocked", 'previewPages', ($1)."preview_pages", 'createdBy', ($1)."created_by", 'createdAt', ($1)."created_at", 'updatedAt', ($1)."updated_at", 'deletedAt', ($1)."archived_at", 'attachmentId', ($1)."attachment_id", 'file', (select jsonb_build_object('mimeType', fa."mime_type", 'size', fa."size", 'status', fa."status", 'uploadedAt', fa."uploaded_at") from "better_supabase"."attachments" fa where fa."id" = ($1)."attachment_id"), 'labels', (select coalesce(jsonb_agg(jsonb_build_object('id', lt."id", 'name', lt."name", 'color', lt."color") order by lt."rank" collate "C", lt."name", lt."id"), '[]'::jsonb)
       from "better_supabase"."taggings" lg join "better_supabase"."tags" lt on lt."id" = lg."tag_id"
       where lg."subject_type" = 'drive_node' and lg."subject_id" = ($1)."id"::text), 'approval', (select jsonb_build_object('id', lr."id", 'status', lr."status", 'createdAt', lr."created_at", 'decidedAt', lr."decided_at")
@@ -41,21 +54,31 @@ as $$
         and lr."payload" ->> 'attachmentId' = ($1)."attachment_id"::text
       order by lr."created_at" desc, lr."id" limit 1), 'document', case when ($1)."document_status" is null then null else jsonb_build_object('number', ($1)."document_number", 'type', ($1)."document_type", 'status', ($1)."document_status", 'ownerId', ($1)."document_owner_id", 'effectiveVersionId', ($1)."effective_version_id", 'effectiveVersion', (select r."number" from "better_supabase"."versions" r where r."id" = ($1)."effective_version_id"), 'effectiveAttachmentId', (select (r."content" ->> 'attachmentId')::uuid from "better_supabase"."versions" r where r."id" = ($1)."effective_version_id"), 'effectiveFrom', ($1)."effective_at", 'reviewIntervalMonths', ($1)."review_interval_months", 'nextReviewOn', ($1)."next_review_on", 'reviewDue', coalesce(($1)."document_status" = 'effective' and ($1)."next_review_on" <= current_date, false), 'effectiveOnly', not "better_supabase"."drive_can"(($1)."id", 'editor')) end)
 $$;
-revoke execute on function "better_supabase"."drive_node_json"("better_supabase"."drive_nodes") from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_node_json"("better_supabase"."drive_nodes")
+  from public, anon, authenticated;
 
 -- Before a node is deleted for good, its stored objects go into
 -- drive_node.purged for the app to remove through Storage; after, its
 -- grants, attachments, revisions and starred state go too.
 create or replace function "better_supabase"."drive_node_purging"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_objects jsonb := (select coalesce(jsonb_agg(jsonb_build_object('bucket', pa."bucket", 'path', pa."object_path")), '[]'::jsonb) from "better_supabase"."attachments" pa where pa."subject_type" = 'drive_node' and pa."subject_id" = old."id"::text and pa."uploaded_at" is not null);
 begin
-  perform "better_supabase".emit_event('drive_node.purged', jsonb_build_object('organizationId', old."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', old."id"::text, 'objects', v_objects), 'drive-nodes/' || old."id"::text, (old."tenant_id")::text, null, 'better-supabase/drive-files');
+  perform "better_supabase".emit_event(
+    'drive_node.purged',
+    jsonb_build_object('organizationId', old."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', old."id"::text, 'objects', v_objects),
+    'drive-nodes/' || old."id"::text,
+    (old."tenant_id")::text,
+    null,
+    'better-supabase/drive-files'
+  );
   perform better_supabase.audit_event(
     event_type => 'drive_node.purged',
     category => 'data',
@@ -69,16 +92,18 @@ begin
   return old;
 end;
 $$;
+
 create trigger "bsb_drive_node_purging"
   before delete on "better_supabase"."drive_nodes"
-  for each row execute function "better_supabase"."drive_node_purging"();
+  for each row
+  execute function "better_supabase"."drive_node_purging"();
 
 create or replace function "better_supabase"."drive_node_purged"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   delete from "better_supabase"."attachments" pa where pa."subject_type" = 'drive_node' and pa."subject_id" = old."id"::text;
   delete from "better_supabase"."drive_grants" pg where pg."node_id" = old."id";
@@ -88,9 +113,11 @@ begin
   return null;
 end;
 $$;
+
 create trigger "bsb_drive_node_purged"
   after delete on "better_supabase"."drive_nodes"
-  for each row execute function "better_supabase"."drive_node_purged"();
+  for each row
+  execute function "better_supabase"."drive_node_purged"();
 
 -- A new file and its pending attachment: upload to the attachment's
 -- object_path, then call drive_commit. With conflict 'replace', a file of
@@ -98,12 +125,21 @@ create trigger "bsb_drive_node_purged"
 -- A caller with only options.uploadRole (contributor) on the folder gets
 -- { id, attachment } and no node: the file takes a free name, and
 -- they can't read it once committed.
-create or replace function "better_supabase"."drive_create_file"(tenant uuid, parent uuid, name text, mime_type text, size bigint, conflict text default null, fields jsonb default null, drive uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_create_file" (
+  tenant    uuid,
+  parent    uuid,
+  name      text,
+  mime_type text,
+  size      bigint,
+  conflict  text   default null,
+  fields    jsonb  default null,
+  drive     uuid   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_name text := "better_supabase"."drive_clean_name"(drive_create_file.name);
@@ -137,16 +173,28 @@ begin
     "better_supabase"."create_attachment"(v_node."tenant_id", v_node."name", drive_create_file.mime_type, drive_create_file.size, 'drive_node', v_node."id"::text));
 end;
 $$;
-revoke execute on function "better_supabase"."drive_create_file"(uuid, uuid, text, text, bigint, text, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_create_file"(uuid, uuid, text, text, bigint, text, jsonb, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."drive_create_file"(uuid, uuid, text, text, bigint, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."drive_create_file"(uuid, uuid, text, text, bigint, text, jsonb, uuid)
+  to authenticated, service_role;
 
 -- A pending attachment for a new revision of a file.
-create or replace function "better_supabase"."drive_upload_revision"(node uuid, mime_type text, size bigint)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_upload_revision" (
+  node      uuid,
+  mime_type text,
+  size      bigint
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -176,16 +224,25 @@ begin
   return jsonb_build_object('node', "better_supabase"."drive_node_json"(v_node), 'attachment', v_attachment);
 end;
 $$;
-revoke execute on function "better_supabase"."drive_upload_revision"(uuid, text, bigint) from public, anon;
-grant execute on function "better_supabase"."drive_upload_revision"(uuid, text, bigint) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_upload_revision"(uuid, text, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_upload_revision"(uuid, text, bigint)
+  to authenticated, service_role;
 
 -- Confirms the upload and makes it the file's content, saved as a revision through the versions module.
-create or replace function "better_supabase"."drive_commit"(node uuid, attachment uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_commit" (
+  node       uuid,
+  attachment uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -229,21 +286,29 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_commit"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_commit"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_commit"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Whether the caller may run action (select, insert, update or delete) on
 -- the object at path: files of a node need the node's grants, and reading an
 -- original needs drive_can_download. Previews under _previews/ need read
 -- access, and only the service role writes them. Objects of other subjects pass, so
 -- the attachments policies decide.
-create or replace function "better_supabase"."drive_object_allowed"(bucket text, path text, action text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_object_allowed" (
+  bucket text,
+  path   text,
+  action text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select case when drive_object_allowed.path like '_previews/%' then
     drive_object_allowed.action = 'select'
       and split_part(drive_object_allowed.path, '/', 3) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
@@ -259,16 +324,26 @@ as $$
     where f."bucket" = drive_object_allowed.bucket and f."object_path" = drive_object_allowed.path
   ), true) end
 $$;
-revoke execute on function "better_supabase"."drive_object_allowed"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."drive_object_allowed"(text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."drive_attachment_allowed"(subject_type text, subject_id text, write boolean)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."drive_object_allowed"(text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_object_allowed"(text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."drive_attachment_allowed" (
+  subject_type text,
+  subject_id   text,
+  write        boolean
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select case
     when drive_attachment_allowed.subject_type is distinct from 'drive_node' then true
     when drive_attachment_allowed.subject_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then false
@@ -276,45 +351,89 @@ as $$
     else "better_supabase"."drive_can"(drive_attachment_allowed.subject_id::uuid, 'viewer')
   end
 $$;
-revoke execute on function "better_supabase"."drive_attachment_allowed"(text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."drive_attachment_allowed"(text, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_attachment_allowed"(text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_attachment_allowed"(text, text, boolean)
+  to authenticated, service_role;
 
 -- Restrictive policies: the attachments policies still apply, and a node's
 -- files also need its grants.
-create policy bsb_drive_attachments_read on "better_supabase"."attachments" as restrictive
-  for select to authenticated
+create policy bsb_drive_attachments_read on "better_supabase"."attachments"
+  as restrictive
+  for select
+  to authenticated
   using ("better_supabase"."drive_attachment_allowed"("subject_type", "subject_id", false));
-create policy bsb_drive_attachments_insert on "better_supabase"."attachments" as restrictive
-  for insert to authenticated
-  with check (("better_supabase"."drive_attachment_allowed"("subject_type", "subject_id", true)) and (select better_supabase.actor_may_write()));
-create policy bsb_drive_attachments_delete on "better_supabase"."attachments" as restrictive
-  for delete to authenticated
-  using (("better_supabase"."drive_attachment_allowed"("subject_type", "subject_id", true)) and (select better_supabase.actor_may_write()));
-create policy bsb_drive_objects_read on storage.objects as restrictive
-  for select to authenticated
+
+create policy bsb_drive_attachments_insert on "better_supabase"."attachments"
+  as restrictive
+  for insert
+  to authenticated
+  with
+    check
+    (("better_supabase"."drive_attachment_allowed"("subject_type", "subject_id", true)) and (select
+    better_supabase.actor_may_write()));
+
+create policy bsb_drive_attachments_delete on "better_supabase"."attachments"
+  as restrictive
+  for delete
+  to authenticated
+  using
+    (("better_supabase"."drive_attachment_allowed"("subject_type", "subject_id", true)) and (select
+    better_supabase.actor_may_write()));
+
+create policy bsb_drive_objects_read on storage.objects
+  as restrictive
+  for select
+  to authenticated
   using ("better_supabase"."drive_object_allowed"(bucket_id, name, 'select'));
+
 create policy bsb_drive_previews_read on storage.objects
-  for select to authenticated
-  using (name like '_previews/%' and "better_supabase"."drive_object_allowed"(bucket_id, name, 'select'));
-create policy bsb_drive_objects_insert on storage.objects as restrictive
-  for insert to authenticated
-  with check (("better_supabase"."drive_object_allowed"(bucket_id, name, 'insert')) and (select better_supabase.actor_may_write()));
-create policy bsb_drive_objects_update on storage.objects as restrictive
-  for update to authenticated
-  using (("better_supabase"."drive_object_allowed"(bucket_id, name, 'update')) and (select better_supabase.actor_may_write()));
-create policy bsb_drive_objects_delete on storage.objects as restrictive
-  for delete to authenticated
-  using (("better_supabase"."drive_object_allowed"(bucket_id, name, 'delete')) and (select better_supabase.actor_may_write()));
+  for select
+  to authenticated
+  using
+    (name like '_previews/%' and "better_supabase"."drive_object_allowed"(bucket_id, name,
+    'select'));
+
+create policy bsb_drive_objects_insert on storage.objects
+  as restrictive
+  for insert
+  to authenticated
+  with
+    check
+    (("better_supabase"."drive_object_allowed"(bucket_id, name, 'insert')) and (select
+    better_supabase.actor_may_write()));
+
+create policy bsb_drive_objects_update on storage.objects
+  as restrictive
+  for update
+  to authenticated
+  using
+    (("better_supabase"."drive_object_allowed"(bucket_id, name, 'update')) and (select
+    better_supabase.actor_may_write()));
+
+create policy bsb_drive_objects_delete on storage.objects
+  as restrictive
+  for delete
+  to authenticated
+  using
+    (("better_supabase"."drive_object_allowed"(bucket_id, name, 'delete')) and (select
+    better_supabase.actor_may_write()));
 
 -- Attachments of nodes that are not the current content and not a saved
 -- revision, older than a day so an upload in flight stays. Deletes their
 -- records and returns the objects for the app to remove through Storage.
-create or replace function "better_supabase"."drive_prune"(max_objects integer default 100)
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_prune" (
+  max_objects integer default 100
+)
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   with orphans as (
     select f."id" as id from "better_supabase"."attachments" f
     where f."subject_type" = 'drive_node'
@@ -333,18 +452,22 @@ as $$
   )
   select coalesce(jsonb_agg(jsonb_build_object('bucket', r.bucket, 'path', r.path)) filter (where r.uploaded_at is not null), '[]'::jsonb) from removed r
 $$;
+
 revoke execute on function "better_supabase"."drive_prune"(integer) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."drive_prune"(integer) to service_role;
 
 -- The rendered pages of a file's current content: { attachmentId, bucket,
 -- pages, prefix, paths }, with no pages until the preview renderer has run.
-create or replace function "better_supabase"."drive_preview_json"(node "better_supabase"."drive_nodes")
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_preview_json" (
+  node "better_supabase"."drive_nodes"
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select case when ($1)."attachment_id" is null then null else jsonb_build_object(
     'attachmentId', ($1)."attachment_id",
     'bucket', (select f."bucket" from "better_supabase"."attachments" f where f."id" = ($1)."attachment_id"),
@@ -356,17 +479,22 @@ as $$
     ), '[]'::jsonb)
   ) end
 $$;
-revoke execute on function "better_supabase"."drive_preview_json"("better_supabase"."drive_nodes") from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_preview_json"("better_supabase"."drive_nodes")
+  from public, anon, authenticated;
 
 -- A file's previews for a reader. Previews need read access only, so a
 -- download block leaves them visible.
-create or replace function "better_supabase"."drive_previews"(node uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_previews" (
+  node uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -381,18 +509,24 @@ begin
   return "better_supabase"."drive_preview_json"(v_node);
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_previews"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_previews"(uuid) to authenticated, service_role;
 
 -- Service role: records how many pages the renderer stored for attachment
 -- under _previews/<tenant>/<node>/<attachment>/<page>. A file whose content
 -- changed since keeps no previews, so stale pages never show.
-create or replace function "better_supabase"."drive_set_previews"(node uuid, attachment uuid, pages integer)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_set_previews" (
+  node       uuid,
+  attachment uuid,
+  pages      integer
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -413,20 +547,29 @@ begin
   return "better_supabase"."drive_preview_json"(v_node);
 end;
 $$;
-revoke execute on function "better_supabase"."drive_set_previews"(uuid, uuid, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."drive_set_previews"(uuid, uuid, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."drive_set_previews"(uuid, uuid, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."drive_set_previews"(uuid, uuid, integer)
+  to service_role;
 
 -- The current content of a file for a text extractor: its node, the stored
 -- object and the attachment's scan status, found by node or by the attachment
 -- that is a file's content. Null for a folder, a file without content, a node
 -- in the bin or an attachment of another record.
-create or replace function "better_supabase"."drive_text_source"(node uuid default null, attachment uuid default null)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_text_source" (
+  node       uuid default null,
+  attachment uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('nodeId', s."id", 'organizationId', s."tenant_id", 'name', s."name",
     'attachmentId', f."id", 'bucket', f."bucket", 'path', f."object_path", 'mimeType', f."mime_type",
     'size', f."size", 'status', f."status")
@@ -437,19 +580,28 @@ as $$
     and s."kind" = 'file' and s."archived_at" is null
     and f."uploaded_at" is not null
 $$;
-revoke execute on function "better_supabase"."drive_text_source"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_text_source"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."drive_text_source"(uuid, uuid) to service_role;
 
 -- Stores the text extracted from attachment, the file's content, cut to
 -- 1048576 bytes. Null content forgets the file's text. Returns false when
 -- attachment is no longer the file's content, so a slow extraction of an
 -- older revision never replaces a newer one.
-create or replace function "better_supabase"."drive_set_text"(node uuid, attachment uuid, content text, extractor text default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_set_text" (
+  node       uuid,
+  attachment uuid,
+  content    text,
+  extractor  text default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -479,16 +631,22 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_set_text"(uuid, uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_set_text"(uuid, uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."drive_set_text"(uuid, uuid, text, text) to service_role;
 
-create or replace function "better_supabase"."drive_revisions"(node uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_revisions" (
+  node uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -510,16 +668,21 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_revisions"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_revisions"(uuid) to authenticated, service_role;
 
 -- Makes an earlier revision the content again, recorded as a new revision.
-create or replace function "better_supabase"."drive_restore_revision"(node uuid, version uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_restore_revision" (
+  node    uuid,
+  version uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -560,16 +723,22 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_restore_revision"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_restore_revision"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_restore_revision"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Moves a node and everything under it to the bin in one trash batch.
-create or replace function "better_supabase"."drive_trash"(node uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_trash" (
+  node uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -612,17 +781,22 @@ begin
   return jsonb_build_object('id', v_id, 'batchId', v_batch, 'count', v_count);
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_trash"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_trash"(uuid) to authenticated, service_role;
 
 -- Restores a bin entry. A name taken in the meantime follows conflict; a
 -- parent still in the bin has to be restored first.
-create or replace function "better_supabase"."drive_restore"(item uuid, conflict text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_restore" (
+  item     uuid,
+  conflict text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_root "better_supabase"."trash_items"%rowtype;
@@ -664,18 +838,27 @@ begin
   return jsonb_build_object('id', v_root."id", 'batchId', v_root."batch_id", 'count', v_count, 'node', "better_supabase"."drive_node_json"(v_node));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_restore"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."drive_restore"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_restore"(uuid, text)
+  to authenticated, service_role;
 
 -- The bin: entries the caller may restore, newest first.
 
-create or replace function "better_supabase"."drive_bin"(tenant uuid, page_size integer default 50, before timestamptz default null, before_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_bin" (
+  tenant    uuid,
+  page_size integer     default 50,
+  before    timestamptz default null,
+  before_id uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', drive_bin.tenant, 'drive.read'), false)) then
@@ -704,16 +887,24 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."drive_bin"(uuid, integer, timestamptz, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_bin"(uuid, integer, timestamptz, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_bin"(uuid, integer, timestamptz, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_bin"(uuid, integer, timestamptz, uuid)
+  to authenticated, service_role;
 
 -- Deletes a bin entry for good (the share role, and the delete key when set).
-create or replace function "better_supabase"."drive_purge"(item uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_purge" (
+  item uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_root "better_supabase"."trash_items"%rowtype;
@@ -730,15 +921,20 @@ begin
   return "better_supabase"."trash_purge_batch"(v_root."batch_id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_purge"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_purge"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."drive_star"(node uuid, starred boolean default true)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_star" (
+  node    uuid,
+  starred boolean default true
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (better_supabase.actor_may_write()) then
@@ -754,15 +950,21 @@ begin
   return drive_star.starred;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_star"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."drive_star"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."drive_open"(node uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."drive_star"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_star"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."drive_open" (
+  node uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -781,17 +983,23 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_open"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_open"(uuid) to authenticated, service_role;
 
 -- The caller's starred nodes (recent false) or recently opened ones (true).
-create or replace function "better_supabase"."drive_marked"(tenant uuid, recent boolean default false, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_marked" (
+  tenant    uuid,
+  recent    boolean default false,
+  page_size integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(t.node order by t.marked_at desc), '[]'::jsonb) from (
     select ("better_supabase"."drive_node_json"(x) || jsonb_build_object('role', "better_supabase"."drive_role"((x)."id"), 'readOnly', (coalesce((x)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((x)."id"), 'downloadable', "better_supabase"."drive_can_download"((x)."id"))) || jsonb_build_object('starredAt', s."starred_at", 'openedAt', s."last_opened_at") as node,
       case when drive_marked.recent then s."last_opened_at" else s."starred_at" end as marked_at
@@ -805,21 +1013,30 @@ as $$
     limit least(greatest(coalesce(drive_marked.page_size, 50), 1), 200)
   ) t
 $$;
-revoke execute on function "better_supabase"."drive_marked"(uuid, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."drive_marked"(uuid, boolean, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_marked"(uuid, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_marked"(uuid, boolean, integer)
+  to authenticated, service_role;
 
 -- What a share link on a node opens: the node and, for a folder, its
 -- children. node picks an item under the linked folder. For a file, object
 -- carries the original for the server to sign a download URL with, unless the
 -- link's download_allowed is false or a download block covers the file; previews
 -- carries the rendered pages either way. An upload link opens nothing.
-create or replace function "better_supabase"."drive_link"(token text, node uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_link" (
+  token text,
+  node  uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_link_id uuid;
@@ -873,17 +1090,26 @@ begin
   );
 end;
 $$;
+
 revoke all on function "better_supabase"."drive_link"(text, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."drive_link"(text, uuid) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_link"(text, uuid)
+  to anon, authenticated, service_role;
 
 -- Files from people outside the organization: an upload share link on a
 -- folder. Needs owner on the folder, as any share link does.
-create or replace function "better_supabase"."drive_request_files"(folder uuid, expires_at timestamptz default null, max_uses integer default null, password text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_request_files" (
+  folder     uuid,
+  expires_at timestamptz default null,
+  max_uses   integer     default null,
+  password   text        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -897,20 +1123,32 @@ begin
     expires_at => drive_request_files.expires_at, max_uses => drive_request_files.max_uses, password => drive_request_files.password);
 end;
 $$;
-revoke execute on function "better_supabase"."drive_request_files"(uuid, timestamptz, integer, text) from public, anon;
-grant execute on function "better_supabase"."drive_request_files"(uuid, timestamptz, integer, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_request_files"(uuid, timestamptz, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_request_files"(uuid, timestamptz, integer, text)
+  to authenticated, service_role;
 
 -- One file through an upload link, for the server to upload with the
 -- service role and commit: { nodeId, bucket, path, attachment }. The file
 -- has no creator and source 'request', and each call counts one use of the
 -- link, at most 20 per 1 hour per link unless a drive_link_upload rule says otherwise. A link
 -- with a password returns { passwordRequired: true } until the call passes it.
-create or replace function "better_supabase"."drive_link_upload"(token text, name text, mime_type text, size bigint, password text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_link_upload" (
+  token     text,
+  name      text,
+  mime_type text,
+  size      bigint,
+  password  text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_link jsonb := "better_supabase"."resolve_share_link"(drive_link_upload.token, drive_link_upload.password);
@@ -961,17 +1199,27 @@ begin
   return jsonb_build_object('nodeId', v_node."id", 'bucket', v_attachment ->> 'bucket', 'path', v_attachment ->> 'object_path', 'attachment', v_attachment);
 end;
 $$;
-revoke all on function "better_supabase"."drive_link_upload"(text, text, text, bigint, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."drive_link_upload"(text, text, text, bigint, text) to anon, authenticated, service_role;
+
+revoke all
+  on function "better_supabase"."drive_link_upload"(text, text, text, bigint, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."drive_link_upload"(text, text, text, bigint, text)
+  to anon, authenticated, service_role;
 
 -- Puts a tenant tag on a node as a label, or takes it off (applied false),
 -- for an editor of the node; tags' own permission and kind checks apply.
-create or replace function "better_supabase"."drive_label"(node uuid, tag uuid, applied boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_label" (
+  node    uuid,
+  tag     uuid,
+  applied boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -992,17 +1240,25 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_label"(uuid, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."drive_label"(uuid, uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_label"(uuid, uuid, boolean)
+  to authenticated, service_role;
 
 -- The nodes in a tenant that carry a label and the caller can read.
-create or replace function "better_supabase"."drive_labeled"(tenant uuid, tag uuid, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_labeled" (
+  tenant    uuid,
+  tag       uuid,
+  page_size integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(t.node order by t.ord), '[]'::jsonb) from (
     select ("better_supabase"."drive_node_json"(x) || jsonb_build_object('role', "better_supabase"."drive_role"((x)."id"), 'readOnly', (coalesce((x)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((x)."id"), 'downloadable', "better_supabase"."drive_can_download"((x)."id"))) as node, row_number() over (order by (x."kind" = 'folder') desc, x."rank", lower(x."name"), x."id") as ord
     from "better_supabase"."drive_nodes" x
@@ -1013,18 +1269,26 @@ as $$
     limit least(greatest(coalesce(drive_labeled.page_size, 50), 1), 200)
   ) t
 $$;
+
 revoke execute on function "better_supabase"."drive_labeled"(uuid, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."drive_labeled"(uuid, uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_labeled"(uuid, uuid, integer)
+  to authenticated, service_role;
 
 -- Asks for approval of one stored version of a file: attachment, or the
 -- current one. The request follows those bytes, so a later upload doesn't
 -- inherit it and restoring the version brings it back.
-create or replace function "better_supabase"."drive_request_approval"(node uuid, attachment uuid default null, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_request_approval" (
+  node       uuid,
+  attachment uuid default null,
+  reason     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1058,18 +1322,26 @@ begin
     || jsonb_build_object('attachmentId', v_file."id", 'revision', v_revision, 'current', v_file."id" = v_node."attachment_id");
 end;
 $$;
-revoke execute on function "better_supabase"."drive_request_approval"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."drive_request_approval"(uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_request_approval"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_request_approval"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- A file's approval requests, newest first, each with the version it is for
 -- and whether that version is the current one. Approvals' read rules apply.
-create or replace function "better_supabase"."drive_approvals"(node uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_approvals" (
+  node uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1089,17 +1361,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_approvals"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_approvals"(uuid) to authenticated, service_role;
 
 -- Puts a file under document control, or changes its type, owner or review
 -- interval: a new document gets the next number and starts as a draft.
-create or replace function "better_supabase"."drive_document_save"(node uuid, document_type text, owner_id uuid default null, review_interval_months integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_document_save" (
+  node                   uuid,
+  document_type          text,
+  owner_id               uuid    default null,
+  review_interval_months integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1163,7 +1442,14 @@ begin
     perform "better_supabase"."transition"('drive_node', v_node."id"::text, 'draft', null);
     select * into v_node from "better_supabase"."drive_nodes" x where x."id" = v_node."id";
   end if;
-  perform "better_supabase".emit_event('drive_node.document_updated', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'documentType', v_node."document_type", 'ownerId', v_node."document_owner_id"), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
+  perform "better_supabase".emit_event(
+    'drive_node.document_updated',
+    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'documentType', v_node."document_type", 'ownerId', v_node."document_owner_id"),
+    'drive-nodes/' || v_node."id"::text,
+    (v_node."tenant_id")::text,
+    null,
+    'better-supabase/drive-files'
+  );
   perform better_supabase.audit_event(
     event_type => 'drive_node.document_updated',
     category => 'data',
@@ -1177,19 +1463,29 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
-revoke execute on function "better_supabase"."drive_document_save"(uuid, text, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."drive_document_save"(uuid, text, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_document_save"(uuid, text, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_document_save"(uuid, text, uuid, integer)
+  to authenticated, service_role;
 
 -- Sends a draft or an effective document's attachment (the current one by
 -- default) for release through an approval request with action release. A
 -- draft moves to in_review; an effective document stays effective, so its
 -- readers keep the released version until the new one is approved.
-create or replace function "better_supabase"."drive_document_submit"(node uuid, attachment uuid default null, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_document_submit" (
+  node       uuid,
+  attachment uuid default null,
+  reason     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1238,7 +1534,14 @@ begin
   v_request := "better_supabase"."request_approval"(v_node."tenant_id", 'drive_node', v_node."id"::text, 'release',
     drive_document_submit.reason, jsonb_build_object('attachmentId', v_file."id", 'revision', v_revision, 'name', v_file."name"));
   select * into v_node from "better_supabase"."drive_nodes" x where x."id" = v_node."id";
-  perform "better_supabase".emit_event('drive_node.submitted', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'attachmentId', v_file."id", 'requestId', v_request ->> 'id'), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
+  perform "better_supabase".emit_event(
+    'drive_node.submitted',
+    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'attachmentId', v_file."id", 'requestId', v_request ->> 'id'),
+    'drive-nodes/' || v_node."id"::text,
+    (v_node."tenant_id")::text,
+    null,
+    'better-supabase/drive-files'
+  );
   perform better_supabase.audit_event(
     event_type => 'drive_node.submitted',
     category => 'data',
@@ -1252,20 +1555,29 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
-revoke execute on function "better_supabase"."drive_document_submit"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."drive_document_submit"(uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_document_submit"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_document_submit"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Makes attachment the document's effective version: its version is frozen
 -- and labelled effective, the previous one is labelled superseded, and the
 -- next review falls review_interval_months later (options.control.reviewMonths
 -- by default). The service role calls it, and so does an approved release
 -- request through drive_document_decided.
-create or replace function "better_supabase"."drive_document_release"(node uuid, attachment uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_document_release" (
+  node       uuid,
+  attachment uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1319,7 +1631,14 @@ begin
     perform "better_supabase"."transition"('drive_node', v_node."id"::text, 'effective', 'released');
   end if;
   select * into v_node from "better_supabase"."drive_nodes" x where x."id" = v_node."id";
-  perform "better_supabase".emit_event('drive_node.released', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'versionId', v_version, 'attachmentId', v_file."id"), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
+  perform "better_supabase".emit_event(
+    'drive_node.released',
+    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'versionId', v_version, 'attachmentId', v_file."id"),
+    'drive-nodes/' || v_node."id"::text,
+    (v_node."tenant_id")::text,
+    null,
+    'better-supabase/drive-files'
+  );
   perform better_supabase.audit_event(
     event_type => 'drive_node.released',
     category => 'data',
@@ -1333,18 +1652,25 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
-revoke execute on function "better_supabase"."drive_document_release"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_document_release"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."drive_document_release"(uuid, uuid) to service_role;
 
 -- Runs when approvals decides a release request: an approval releases the
 -- attachment it names, a rejection sends a document in review back to draft
 -- and leaves an effective one as it is. Other actions on the file pass.
-create or replace function "better_supabase"."drive_document_decided"(request uuid, approved boolean)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_document_decided" (
+  request  uuid,
+  approved boolean
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1366,16 +1692,22 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_document_decided"(uuid, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_document_decided"(uuid, boolean)
+  from public, anon, authenticated;
 
 -- Withdraws an effective document: it stays readable as obsolete and can't
 -- be submitted again. Needs options.control.releaseRole on the file.
-create or replace function "better_supabase"."drive_document_obsolete"(node uuid, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_document_obsolete" (
+  node   uuid,
+  reason text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1399,7 +1731,14 @@ begin
   end if;
   perform "better_supabase"."transition"('drive_node', v_node."id"::text, 'obsolete', drive_document_obsolete.reason);
   select * into v_node from "better_supabase"."drive_nodes" x where x."id" = v_node."id";
-  perform "better_supabase".emit_event('drive_node.obsoleted', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'reason', drive_document_obsolete.reason), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
+  perform "better_supabase".emit_event(
+    'drive_node.obsoleted',
+    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'reason', drive_document_obsolete.reason),
+    'drive-nodes/' || v_node."id"::text,
+    (v_node."tenant_id")::text,
+    null,
+    'better-supabase/drive-files'
+  );
   perform better_supabase.audit_event(
     event_type => 'drive_node.obsoleted',
     category => 'data',
@@ -1413,18 +1752,26 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_document_obsolete"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."drive_document_obsolete"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_document_obsolete"(uuid, text)
+  to authenticated, service_role;
 
 -- Records a periodic review of an effective document by its owner or a
 -- writer. unchanged moves the next review on by the interval; revise leaves
 -- the document effective until a new version is submitted and released.
-create or replace function "better_supabase"."drive_document_review"(node uuid, outcome text, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_document_review" (
+  node    uuid,
+  outcome text,
+  note    text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1451,7 +1798,14 @@ begin
     where x."id" = v_node."id"
     returning * into v_node;
   end if;
-  perform "better_supabase".emit_event('drive_node.reviewed', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'outcome', drive_document_review.outcome, 'note', drive_document_review.note, 'nextReviewOn', v_node."next_review_on"), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
+  perform "better_supabase".emit_event(
+    'drive_node.reviewed',
+    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'outcome', drive_document_review.outcome, 'note', drive_document_review.note, 'nextReviewOn', v_node."next_review_on"),
+    'drive-nodes/' || v_node."id"::text,
+    (v_node."tenant_id")::text,
+    null,
+    'better-supabase/drive-files'
+  );
   perform better_supabase.audit_event(
     event_type => 'drive_node.reviewed',
     category => 'data',
@@ -1465,8 +1819,14 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
-revoke execute on function "better_supabase"."drive_document_review"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."drive_document_review"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_document_review"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_document_review"(uuid, text, text)
+  to authenticated, service_role;
 
 -- A keyset page of the document register, by number (ADR 1077): the controlled
 -- files of an organization the caller reads. filters is { type, status,
@@ -1474,13 +1834,16 @@ grant execute on function "better_supabase"."drive_document_review"(uuid, text, 
 -- effective documents whose review date has come), search (number or name),
 -- sort (number, name, nextReviewOn), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_drive_documents"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_drive_documents" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_drive_documents.filters, '{}'::jsonb);
@@ -1514,10 +1877,66 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."document_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."document_status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."document_owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'review' is not null
+        and jsonb_typeof(v_filters -> 'review') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'review') = 'array'
+          and jsonb_array_length(v_filters -> 'review') = 0
+        )
+      )
+      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
+        when jsonb_typeof(v_filters -> 'review') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'review'))
+        else array[v_filters ->> 'review']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -1537,10 +1956,66 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."document_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."document_status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."document_owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'review' is not null
+        and jsonb_typeof(v_filters -> 'review') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'review') = 'array'
+          and jsonb_array_length(v_filters -> 'review') = 0
+        )
+      )
+      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
+        when jsonb_typeof(v_filters -> 'review') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'review'))
+        else array[v_filters ->> 'review']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -1569,10 +2044,66 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."document_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."document_status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."document_owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'review' is not null
+        and jsonb_typeof(v_filters -> 'review') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'review') = 'array'
+          and jsonb_array_length(v_filters -> 'review') = 0
+        )
+      )
+      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
+        when jsonb_typeof(v_filters -> 'review') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'review'))
+        else array[v_filters ->> 'review']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."document_number", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -1596,13 +2127,75 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."document_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."document_status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."document_owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'review' is not null
+        and jsonb_typeof(v_filters -> 'review') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'review') = 'array'
+          and jsonb_array_length(v_filters -> 'review') = 0
+        )
+      )
+      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
+        when jsonb_typeof(v_filters -> 'review') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'review'))
+        else array[v_filters ->> 'review']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."document_number" <= (v_after ->> 0)::text and ((x."document_number" < (v_after ->> 0)::text) or (x."document_number" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."document_number" <= (v_after ->> 0)::text
+          and (
+            (x."document_number" < (v_after ->> 0)::text)
+            or (x."document_number" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."document_number" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1623,10 +2216,66 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."document_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."document_status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."document_owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'review' is not null
+        and jsonb_typeof(v_filters -> 'review') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'review') = 'array'
+          and jsonb_array_length(v_filters -> 'review') = 0
+        )
+      )
+      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
+        when jsonb_typeof(v_filters -> 'review') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'review'))
+        else array[v_filters ->> 'review']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."document_number", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -1650,13 +2299,75 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."document_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."document_status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."document_owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'review' is not null
+        and jsonb_typeof(v_filters -> 'review') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'review') = 'array'
+          and jsonb_array_length(v_filters -> 'review') = 0
+        )
+      )
+      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
+        when jsonb_typeof(v_filters -> 'review') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'review'))
+        else array[v_filters ->> 'review']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."document_number" <= (v_after ->> 0)::text and ((x."document_number" < (v_after ->> 0)::text) or (x."document_number" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."document_number" <= (v_after ->> 0)::text
+          and (
+            (x."document_number" < (v_after ->> 0)::text)
+            or (x."document_number" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."document_number" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1677,10 +2388,66 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."document_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."document_status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."document_owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'review' is not null
+        and jsonb_typeof(v_filters -> 'review') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'review') = 'array'
+          and jsonb_array_length(v_filters -> 'review') = 0
+        )
+      )
+      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
+        when jsonb_typeof(v_filters -> 'review') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'review'))
+        else array[v_filters ->> 'review']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -1704,13 +2471,75 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."document_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."document_status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."document_owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'review' is not null
+        and jsonb_typeof(v_filters -> 'review') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'review') = 'array'
+          and jsonb_array_length(v_filters -> 'review') = 0
+        )
+      )
+      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
+        when jsonb_typeof(v_filters -> 'review') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'review'))
+        else array[v_filters ->> 'review']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1731,10 +2560,66 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."document_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."document_status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."document_owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'review' is not null
+        and jsonb_typeof(v_filters -> 'review') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'review') = 'array'
+          and jsonb_array_length(v_filters -> 'review') = 0
+        )
+      )
+      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
+        when jsonb_typeof(v_filters -> 'review') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'review'))
+        else array[v_filters ->> 'review']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (coalesce(x."next_review_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
@@ -1758,13 +2643,75 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."document_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."document_status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."document_owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'review' is not null
+        and jsonb_typeof(v_filters -> 'review') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'review') = 'array'
+          and jsonb_array_length(v_filters -> 'review') = 0
+        )
+      )
+      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
+        when jsonb_typeof(v_filters -> 'review') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'review'))
+        else array[v_filters ->> 'review']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (coalesce(x."next_review_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."next_review_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."next_review_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."next_review_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."next_review_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."next_review_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."next_review_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1780,10 +2727,66 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."document_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."document_status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."document_owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'review' is not null
+        and jsonb_typeof(v_filters -> 'review') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'review') = 'array'
+          and jsonb_array_length(v_filters -> 'review') = 0
+        )
+      )
+      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
+        when jsonb_typeof(v_filters -> 'review') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'review'))
+        else array[v_filters ->> 'review']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -1794,19 +2797,26 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_drive_documents"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_drive_documents"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_drive_documents"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The document register of an organization: its controlled files the caller
 -- reads, by number. filters takes type, status, ownerId, reviewDue (true for
 -- effective documents whose review date has come) and search (number or name).
-create or replace function "better_supabase"."drive_documents"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_documents" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if jsonb_typeof(coalesce(drive_documents.filters, '{}'::jsonb)) <> 'object' then
@@ -1828,18 +2838,22 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_documents"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."drive_documents"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_documents"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Reports each effective document whose review date has come once per date:
 -- a drive_node.review_requested event and, with notifications, a notification
 -- to its owner. Run it daily from a job.
 create or replace function "better_supabase"."notify_due_drive_reviews"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
   v_count integer := 0;
@@ -1851,7 +2865,14 @@ begin
       and x."review_notified_for" is distinct from x."next_review_on" and x."archived_at" is null
     for update skip locked
   loop
-    perform "better_supabase".emit_event('drive_node.review_requested', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'ownerId', v_node."document_owner_id", 'nextReviewOn', v_node."next_review_on"), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
+    perform "better_supabase".emit_event(
+    'drive_node.review_requested',
+    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'ownerId', v_node."document_owner_id", 'nextReviewOn', v_node."next_review_on"),
+    'drive-nodes/' || v_node."id"::text,
+    (v_node."tenant_id")::text,
+    null,
+    'better-supabase/drive-files'
+  );
     if v_node."document_owner_id" is not null then
       if better_supabase.import_run() is null then
         v_claims := current_setting('request.jwt.claims', true);
@@ -1876,30 +2897,43 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."notify_due_drive_reviews"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notify_due_drive_reviews"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."notify_due_drive_reviews"() to service_role;
 
 -- The retention policy kind of a label: drive_label_ and the name in lower
 -- case, every run of other characters as one underscore.
-create or replace function "better_supabase"."drive_retention_kind"(label text)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_retention_kind" (
+  label text
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select 'drive_label_' || left(coalesce(nullif(btrim(regexp_replace(lower(drive_retention_kind.label), '[^a-z0-9]+', '_', 'g'), '_'), ''), 'label'), 50)
 $$;
+
 revoke execute on function "better_supabase"."drive_retention_kind"(text) from public, anon;
-grant execute on function "better_supabase"."drive_retention_kind"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_retention_kind"(text)
+  to authenticated, service_role;
 
 -- Moves the nodes whose label policy has run out into the bin, oldest first.
 -- A node under a hold or a check-out is skipped. Returns how many it binned.
-create or replace function "better_supabase"."drive_retention_sweep"(tenant uuid default null, batch_size integer default 100)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_retention_sweep" (
+  tenant     uuid    default null,
+  batch_size integer default 100
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node uuid;
@@ -1933,19 +2967,28 @@ begin
   return v_binned;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_retention_sweep"(uuid, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_retention_sweep"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."drive_retention_sweep"(uuid, integer) to service_role;
 
 -- The nodes that changed after a cursor, oldest first, that the caller can
 -- read. Changes from the last five seconds wait, so a transaction that
 -- commits late isn't skipped.
-create or replace function "better_supabase"."drive_changes"(tenant uuid, after text default null, page_size integer default 200, drive uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_changes" (
+  tenant    uuid,
+  after     text    default null,
+  page_size integer default 200,
+  drive     uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_at timestamptz;
@@ -1990,15 +3033,21 @@ begin
   return jsonb_build_object('changes', v_items, 'cursor', v_cursor, 'more', v_more);
 end;
 $$;
-revoke execute on function "better_supabase"."drive_changes"(uuid, text, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_changes"(uuid, text, integer, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_changes"(uuid, text, integer, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_changes"(uuid, text, integer, uuid)
+  to authenticated, service_role;
 
 create or replace function "better_supabase"."drive_guest_sharing"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."subject_type" = 'drive_node'
     and ("better_supabase"."drive_sharing"(new."tenant_id") ->> 'guests')::boolean is false then
@@ -2007,358 +3056,605 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_guest_sharing"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_guest_sharing"()
+  from public, anon, authenticated;
+
 create trigger "bsb_drive_guest_sharing"
   before insert or update of "subject_type", "subject_id" on "better_supabase"."guest_grants"
-  for each row execute function "better_supabase"."drive_guest_sharing"();
+  for each row
+  execute function "better_supabase"."drive_guest_sharing"();
 
 -- blocks.drive-files.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."drive_create_file"(tenant uuid, parent uuid, name text, mime_type text, size bigint, conflict text default null, fields jsonb default null, drive uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_create_file"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."drive_create_file"(uuid, uuid, text, text, bigint, text, jsonb, uuid) from public, anon;
-grant execute on function "api"."drive_create_file"(uuid, uuid, text, text, bigint, text, jsonb, uuid) to authenticated, service_role;
+create or replace function "api"."drive_create_file" (
+  tenant    uuid,
+  parent    uuid,
+  name      text,
+  mime_type text,
+  size      bigint,
+  conflict  text   default null,
+  fields    jsonb  default null,
+  drive     uuid   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_create_file"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."drive_upload_revision"(node uuid, mime_type text, size bigint)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_upload_revision"($1, $2, $3) $$;
+revoke execute
+  on function "api"."drive_create_file"(uuid, uuid, text, text, bigint, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."drive_create_file"(uuid, uuid, text, text, bigint, text, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_upload_revision" (
+  node      uuid,
+  mime_type text,
+  size      bigint
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_upload_revision"($1, $2, $3) $$;
+
 revoke execute on function "api"."drive_upload_revision"(uuid, text, bigint) from public, anon;
-grant execute on function "api"."drive_upload_revision"(uuid, text, bigint) to authenticated, service_role;
 
-create or replace function "api"."drive_commit"(node uuid, attachment uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_commit"($1, $2) $$;
+grant execute
+  on function "api"."drive_upload_revision"(uuid, text, bigint)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_commit" (
+  node       uuid,
+  attachment uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_commit"($1, $2) $$;
+
 revoke execute on function "api"."drive_commit"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."drive_commit"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_object_allowed"(bucket text, path text, action text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_object_allowed"($1, $2, $3) $$;
+create or replace function "api"."drive_object_allowed" (
+  bucket text,
+  path   text,
+  action text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_object_allowed"($1, $2, $3) $$;
+
 revoke execute on function "api"."drive_object_allowed"(text, text, text) from public, anon;
-grant execute on function "api"."drive_object_allowed"(text, text, text) to authenticated, service_role;
 
-create or replace function "api"."drive_attachment_allowed"(subject_type text, subject_id text, write boolean)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_attachment_allowed"($1, $2, $3) $$;
+grant execute
+  on function "api"."drive_object_allowed"(text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_attachment_allowed" (
+  subject_type text,
+  subject_id   text,
+  write        boolean
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_attachment_allowed"($1, $2, $3) $$;
+
 revoke execute on function "api"."drive_attachment_allowed"(text, text, boolean) from public, anon;
-grant execute on function "api"."drive_attachment_allowed"(text, text, boolean) to authenticated, service_role;
 
-create or replace function "api"."drive_prune"(max_objects integer default 100)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_prune"($1) $$;
+grant execute
+  on function "api"."drive_attachment_allowed"(text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_prune" (
+  max_objects integer default 100
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_prune"($1) $$;
+
 revoke execute on function "api"."drive_prune"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."drive_prune"(integer) to service_role;
 
-create or replace function "api"."drive_previews"(node uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_previews"($1) $$;
+create or replace function "api"."drive_previews" (
+  node uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_previews"($1) $$;
+
 revoke execute on function "api"."drive_previews"(uuid) from public, anon;
+
 grant execute on function "api"."drive_previews"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_set_previews"(node uuid, attachment uuid, pages integer)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_set_previews"($1, $2, $3) $$;
-revoke execute on function "api"."drive_set_previews"(uuid, uuid, integer) from public, anon, authenticated;
+create or replace function "api"."drive_set_previews" (
+  node       uuid,
+  attachment uuid,
+  pages      integer
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_set_previews"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."drive_set_previews"(uuid, uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."drive_set_previews"(uuid, uuid, integer) to service_role;
 
-create or replace function "api"."drive_text_source"(node uuid default null, attachment uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_text_source"($1, $2) $$;
+create or replace function "api"."drive_text_source" (
+  node       uuid default null,
+  attachment uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_text_source"($1, $2) $$;
+
 revoke execute on function "api"."drive_text_source"(uuid, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."drive_text_source"(uuid, uuid) to service_role;
 
-create or replace function "api"."drive_set_text"(node uuid, attachment uuid, content text, extractor text default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_set_text"($1, $2, $3, $4) $$;
-revoke execute on function "api"."drive_set_text"(uuid, uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."drive_set_text" (
+  node       uuid,
+  attachment uuid,
+  content    text,
+  extractor  text default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_set_text"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."drive_set_text"(uuid, uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."drive_set_text"(uuid, uuid, text, text) to service_role;
 
-create or replace function "api"."drive_revisions"(node uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_revisions"($1) $$;
+create or replace function "api"."drive_revisions" (
+  node uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_revisions"($1) $$;
+
 revoke execute on function "api"."drive_revisions"(uuid) from public, anon;
+
 grant execute on function "api"."drive_revisions"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_restore_revision"(node uuid, version uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_restore_revision"($1, $2) $$;
+create or replace function "api"."drive_restore_revision" (
+  node    uuid,
+  version uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_restore_revision"($1, $2) $$;
+
 revoke execute on function "api"."drive_restore_revision"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."drive_restore_revision"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_trash"(node uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_trash"($1) $$;
+create or replace function "api"."drive_trash" (
+  node uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_trash"($1) $$;
+
 revoke execute on function "api"."drive_trash"(uuid) from public, anon;
+
 grant execute on function "api"."drive_trash"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_restore"(item uuid, conflict text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_restore"($1, $2) $$;
+create or replace function "api"."drive_restore" (
+  item     uuid,
+  conflict text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_restore"($1, $2) $$;
+
 revoke execute on function "api"."drive_restore"(uuid, text) from public, anon;
+
 grant execute on function "api"."drive_restore"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."drive_bin"(tenant uuid, page_size integer default 50, before timestamptz default null, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_bin"($1, $2, $3, $4) $$;
-revoke execute on function "api"."drive_bin"(uuid, integer, timestamptz, uuid) from public, anon;
-grant execute on function "api"."drive_bin"(uuid, integer, timestamptz, uuid) to authenticated, service_role;
+create or replace function "api"."drive_bin" (
+  tenant    uuid,
+  page_size integer     default 50,
+  before    timestamptz default null,
+  before_id uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_bin"($1, $2, $3, $4) $$;
 
-create or replace function "api"."drive_purge"(item uuid)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_purge"($1) $$;
+revoke execute on function "api"."drive_bin"(uuid, integer, timestamptz, uuid) from public, anon;
+
+grant execute
+  on function "api"."drive_bin"(uuid, integer, timestamptz, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_purge" (
+  item uuid
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_purge"($1) $$;
+
 revoke execute on function "api"."drive_purge"(uuid) from public, anon;
+
 grant execute on function "api"."drive_purge"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_star"(node uuid, starred boolean default true)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_star"($1, $2) $$;
+create or replace function "api"."drive_star" (
+  node    uuid,
+  starred boolean default true
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_star"($1, $2) $$;
+
 revoke execute on function "api"."drive_star"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."drive_star"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."drive_open"(node uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_open"($1) $$;
+create or replace function "api"."drive_open" (
+  node uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_open"($1) $$;
+
 revoke execute on function "api"."drive_open"(uuid) from public, anon;
+
 grant execute on function "api"."drive_open"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_marked"(tenant uuid, recent boolean default false, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_marked"($1, $2, $3) $$;
-revoke execute on function "api"."drive_marked"(uuid, boolean, integer) from public, anon;
-grant execute on function "api"."drive_marked"(uuid, boolean, integer) to authenticated, service_role;
+create or replace function "api"."drive_marked" (
+  tenant    uuid,
+  recent    boolean default false,
+  page_size integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_marked"($1, $2, $3) $$;
 
-create or replace function "api"."drive_link"(token text, node uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_link"($1, $2) $$;
+revoke execute on function "api"."drive_marked"(uuid, boolean, integer) from public, anon;
+
+grant execute
+  on function "api"."drive_marked"(uuid, boolean, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_link" (
+  token text,
+  node  uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_link"($1, $2) $$;
+
 revoke execute on function "api"."drive_link"(text, uuid) from public;
+
 grant execute on function "api"."drive_link"(text, uuid) to anon, authenticated, service_role;
 
-create or replace function "api"."drive_request_files"(folder uuid, expires_at timestamptz default null, max_uses integer default null, password text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_request_files"($1, $2, $3, $4) $$;
-revoke execute on function "api"."drive_request_files"(uuid, timestamptz, integer, text) from public, anon;
-grant execute on function "api"."drive_request_files"(uuid, timestamptz, integer, text) to authenticated, service_role;
+create or replace function "api"."drive_request_files" (
+  folder     uuid,
+  expires_at timestamptz default null,
+  max_uses   integer     default null,
+  password   text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_request_files"($1, $2, $3, $4) $$;
 
-create or replace function "api"."drive_link_upload"(token text, name text, mime_type text, size bigint, password text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_link_upload"($1, $2, $3, $4, $5) $$;
+revoke execute
+  on function "api"."drive_request_files"(uuid, timestamptz, integer, text)
+  from public, anon;
+
+grant execute
+  on function "api"."drive_request_files"(uuid, timestamptz, integer, text)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_link_upload" (
+  token     text,
+  name      text,
+  mime_type text,
+  size      bigint,
+  password  text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_link_upload"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."drive_link_upload"(text, text, text, bigint, text) from public;
-grant execute on function "api"."drive_link_upload"(text, text, text, bigint, text) to anon, authenticated, service_role;
 
-create or replace function "api"."drive_label"(node uuid, tag uuid, applied boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_label"($1, $2, $3) $$;
+grant execute
+  on function "api"."drive_link_upload"(text, text, text, bigint, text)
+  to anon, authenticated, service_role;
+
+create or replace function "api"."drive_label" (
+  node    uuid,
+  tag     uuid,
+  applied boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_label"($1, $2, $3) $$;
+
 revoke execute on function "api"."drive_label"(uuid, uuid, boolean) from public, anon;
+
 grant execute on function "api"."drive_label"(uuid, uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."drive_labeled"(tenant uuid, tag uuid, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_labeled"($1, $2, $3) $$;
+create or replace function "api"."drive_labeled" (
+  tenant    uuid,
+  tag       uuid,
+  page_size integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_labeled"($1, $2, $3) $$;
+
 revoke execute on function "api"."drive_labeled"(uuid, uuid, integer) from public, anon;
+
 grant execute on function "api"."drive_labeled"(uuid, uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."drive_request_approval"(node uuid, attachment uuid default null, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_request_approval"($1, $2, $3) $$;
-revoke execute on function "api"."drive_request_approval"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."drive_request_approval"(uuid, uuid, text) to authenticated, service_role;
+create or replace function "api"."drive_request_approval" (
+  node       uuid,
+  attachment uuid default null,
+  reason     text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_request_approval"($1, $2, $3) $$;
 
-create or replace function "api"."drive_approvals"(node uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_approvals"($1) $$;
+revoke execute on function "api"."drive_request_approval"(uuid, uuid, text) from public, anon;
+
+grant execute
+  on function "api"."drive_request_approval"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_approvals" (
+  node uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_approvals"($1) $$;
+
 revoke execute on function "api"."drive_approvals"(uuid) from public, anon;
+
 grant execute on function "api"."drive_approvals"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_document_save"(node uuid, document_type text, owner_id uuid default null, review_interval_months integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_document_save"($1, $2, $3, $4) $$;
+create or replace function "api"."drive_document_save" (
+  node                   uuid,
+  document_type          text,
+  owner_id               uuid    default null,
+  review_interval_months integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_document_save"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."drive_document_save"(uuid, text, uuid, integer) from public, anon;
-grant execute on function "api"."drive_document_save"(uuid, text, uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."drive_document_submit"(node uuid, attachment uuid default null, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_document_submit"($1, $2, $3) $$;
+grant execute
+  on function "api"."drive_document_save"(uuid, text, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_document_submit" (
+  node       uuid,
+  attachment uuid default null,
+  reason     text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_document_submit"($1, $2, $3) $$;
+
 revoke execute on function "api"."drive_document_submit"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."drive_document_submit"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."drive_document_release"(node uuid, attachment uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_document_release"($1, $2) $$;
-revoke execute on function "api"."drive_document_release"(uuid, uuid) from public, anon, authenticated;
+grant execute
+  on function "api"."drive_document_submit"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_document_release" (
+  node       uuid,
+  attachment uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_document_release"($1, $2) $$;
+
+revoke execute
+  on function "api"."drive_document_release"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."drive_document_release"(uuid, uuid) to service_role;
 
-create or replace function "api"."drive_document_obsolete"(node uuid, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_document_obsolete"($1, $2) $$;
+create or replace function "api"."drive_document_obsolete" (
+  node   uuid,
+  reason text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_document_obsolete"($1, $2) $$;
+
 revoke execute on function "api"."drive_document_obsolete"(uuid, text) from public, anon;
+
 grant execute on function "api"."drive_document_obsolete"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."drive_document_review"(node uuid, outcome text, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_document_review"($1, $2, $3) $$;
-revoke execute on function "api"."drive_document_review"(uuid, text, text) from public, anon;
-grant execute on function "api"."drive_document_review"(uuid, text, text) to authenticated, service_role;
+create or replace function "api"."drive_document_review" (
+  node    uuid,
+  outcome text,
+  note    text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_document_review"($1, $2, $3) $$;
 
-create or replace function "api"."page_drive_documents"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_drive_documents"($1, $2) $$;
+revoke execute on function "api"."drive_document_review"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "api"."drive_document_review"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."page_drive_documents" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_drive_documents"($1, $2) $$;
+
 revoke execute on function "api"."page_drive_documents"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_drive_documents"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."drive_documents"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_documents"($1, $2) $$;
+create or replace function "api"."drive_documents" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_documents"($1, $2) $$;
+
 revoke execute on function "api"."drive_documents"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."drive_documents"(uuid, jsonb) to authenticated, service_role;
 
 create or replace function "api"."notify_due_drive_reviews"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notify_due_drive_reviews"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notify_due_drive_reviews"() $$;
+
 revoke execute on function "api"."notify_due_drive_reviews"() from public, anon, authenticated;
+
 grant execute on function "api"."notify_due_drive_reviews"() to service_role;
 
-create or replace function "api"."drive_retention_kind"(label text)
-returns text
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_retention_kind"($1) $$;
+create or replace function "api"."drive_retention_kind" (
+  label text
+)
+  returns text
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_retention_kind"($1) $$;
+
 revoke execute on function "api"."drive_retention_kind"(text) from public, anon;
+
 grant execute on function "api"."drive_retention_kind"(text) to authenticated, service_role;
 
-create or replace function "api"."drive_retention_sweep"(tenant uuid default null, batch_size integer default 100)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_retention_sweep"($1, $2) $$;
-revoke execute on function "api"."drive_retention_sweep"(uuid, integer) from public, anon, authenticated;
+create or replace function "api"."drive_retention_sweep" (
+  tenant     uuid    default null,
+  batch_size integer default 100
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_retention_sweep"($1, $2) $$;
+
+revoke execute
+  on function "api"."drive_retention_sweep"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."drive_retention_sweep"(uuid, integer) to service_role;
 
-create or replace function "api"."drive_changes"(tenant uuid, after text default null, page_size integer default 200, drive uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_changes"($1, $2, $3, $4) $$;
+create or replace function "api"."drive_changes" (
+  tenant    uuid,
+  after     text    default null,
+  page_size integer default 200,
+  drive     uuid    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_changes"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."drive_changes"(uuid, text, integer, uuid) from public, anon;
-grant execute on function "api"."drive_changes"(uuid, text, integer, uuid) to authenticated, service_role;
+
+grant execute
+  on function "api"."drive_changes"(uuid, text, integer, uuid)
+  to authenticated, service_role;

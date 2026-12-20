@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:838c20081834ccd091c214cf809af6080de6fb556bbf2881269efe7598f46ec9
+-- @bsb-hash sha256:e6c4ca29fcfcc7b5fdf9d6adafaffd516d095a06158fec1aefb10bdadeb89383
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -448,10 +448,66 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'direction' then (x."direction")::text end) as v
       from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -467,10 +523,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -495,12 +607,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -518,10 +692,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -541,12 +771,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -564,10 +856,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -587,12 +935,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer and ((coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer) or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer
+          and (
+            (coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer)
+            or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."duration_seconds", 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -610,10 +1020,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (coalesce(x."duration_seconds", 0), x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by coalesce(x."duration_seconds", 0) desc, x."id" desc
@@ -628,10 +1094,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -724,7 +1246,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:967add4bb12ab3ef50beb94e48d8cb4f8260a09e995d14d4ae6728fa283f210c
+-- @bsb-hash sha256:28cb5d6f5238e1944b51b510227c6d7d18ebddee0e8b5f0948d6d51fcfe6628c
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -834,7 +1356,14 @@ begin
     values (upsert_phone_number.tenant, number ->> 'e164', nullif(trim(number ->> 'label'), ''), number ->> 'provider', nullif(number ->> 'providerRef', ''), nullif(number ->> 'forwardTo', ''),
       coalesce(number ->> 'recordingMode', 'off'), coalesce(number ->> 'status', 'active'))
     returning * into v_row;
-    perform "better_supabase".emit_event('phone_number.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'e164', v_row."e164", 'label', v_row."label", 'provider', v_row."provider", 'recordingMode', v_row."recording_mode", 'status', v_row."status"), 'phone-numbers/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/telephony');
+    perform "better_supabase".emit_event(
+    'phone_number.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'e164', v_row."e164", 'label', v_row."label", 'provider', v_row."provider", 'recordingMode', v_row."recording_mode", 'status', v_row."status"),
+    'phone-numbers/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/telephony'
+  );
   perform better_supabase.audit_event(
     event_type => 'phone_number.created',
     category => 'data',
@@ -856,7 +1385,14 @@ begin
       "updated_at" = now()
     where x."id" = v_old."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('phone_number.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'e164', v_row."e164", 'label', v_row."label", 'provider', v_row."provider", 'recordingMode', v_row."recording_mode", 'status', v_row."status"), 'phone-numbers/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/telephony');
+    perform "better_supabase".emit_event(
+    'phone_number.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'e164', v_row."e164", 'label', v_row."label", 'provider', v_row."provider", 'recordingMode', v_row."recording_mode", 'status', v_row."status"),
+    'phone-numbers/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/telephony'
+  );
   perform better_supabase.audit_event(
     event_type => 'phone_number.updated',
     category => 'data',
@@ -902,7 +1438,14 @@ begin
     raise exception 'You need telephony.manage to remove a phone number' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   delete from "better_supabase"."phone_numbers" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('phone_number.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'e164', v_row."e164", 'label', v_row."label", 'provider', v_row."provider", 'recordingMode', v_row."recording_mode", 'status', v_row."status"), 'phone-numbers/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/telephony');
+  perform "better_supabase".emit_event(
+    'phone_number.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'e164', v_row."e164", 'label', v_row."label", 'provider', v_row."provider", 'recordingMode', v_row."recording_mode", 'status', v_row."status"),
+    'phone-numbers/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/telephony'
+  );
   perform better_supabase.audit_event(
     event_type => 'phone_number.deleted',
     category => 'data',
@@ -1026,7 +1569,14 @@ begin
     values (v_tenant, v_direction, v_status, v_from, v_to, v_number."id", v_subject_type, v_subject_id, call_upsert.user_id,
       v_started, v_answered, v_ended, v_duration, v_path, v_consent, call ->> 'transcript', call ->> 'summary', v_provider, v_call_id)
     returning * into v_row;
-    perform "better_supabase".emit_event('call.started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'durationSeconds', v_row."duration_seconds", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'calls/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/telephony');
+    perform "better_supabase".emit_event(
+    'call.started',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'durationSeconds', v_row."duration_seconds", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'calls/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/telephony'
+  );
   else
     update "better_supabase"."calls" x set
       "status" = v_status, "number_id" = coalesce(v_number."id", x."number_id"),
@@ -1039,14 +1589,35 @@ begin
     where x."id" = v_old."id"
     returning * into v_row;
     if v_old."subject_id" is null and v_row."subject_id" is not null then
-      perform "better_supabase".emit_event('call.linked', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'durationSeconds', v_row."duration_seconds", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'calls/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'call.linked:' || v_row."id"::text || ':' || coalesce(v_row."subject_id", ''), 'better-supabase/telephony');
+      perform "better_supabase".emit_event(
+    'call.linked',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'durationSeconds', v_row."duration_seconds", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'calls/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    'call.linked:' || v_row."id"::text || ':' || coalesce(v_row."subject_id", ''),
+    'better-supabase/telephony'
+  );
     end if;
   end if;
   if v_row."status" in ('completed', 'missed', 'busy', 'failed', 'voicemail', 'cancelled') and (v_old."id" is null or v_old."status" not in ('completed', 'missed', 'busy', 'failed', 'voicemail', 'cancelled')) then
     if v_row."status" = 'completed' then
-      perform "better_supabase".emit_event('call.completed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'durationSeconds', v_row."duration_seconds", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'calls/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'call.completed:' || v_row."id"::text || ':' || coalesce(v_row."subject_id", ''), 'better-supabase/telephony');
+      perform "better_supabase".emit_event(
+    'call.completed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'durationSeconds', v_row."duration_seconds", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'calls/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    'call.completed:' || v_row."id"::text || ':' || coalesce(v_row."subject_id", ''),
+    'better-supabase/telephony'
+  );
     elsif v_row."status" in ('missed', 'voicemail') then
-      perform "better_supabase".emit_event('call.missed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'durationSeconds', v_row."duration_seconds", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'calls/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'call.missed:' || v_row."id"::text || ':' || coalesce(v_row."subject_id", ''), 'better-supabase/telephony');
+      perform "better_supabase".emit_event(
+    'call.missed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'durationSeconds', v_row."duration_seconds", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'calls/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    'call.missed:' || v_row."id"::text || ':' || coalesce(v_row."subject_id", ''),
+    'better-supabase/telephony'
+  );
     end if;
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'numberId', v_row."number_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'answeredAt', v_row."answered_at", 'endedAt', v_row."ended_at", 'durationSeconds', v_row."duration_seconds", 'recordingPath', v_row."recording_path", 'recordingConsent', v_row."recording_consent", 'transcript', v_row."transcript", 'summary', v_row."summary", 'provider', v_row."provider", 'providerCallId', v_row."provider_call_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -1130,7 +1701,14 @@ begin
   where x."id" = v_old."id"
   returning * into v_row;
   if v_row."subject_id" is not null and v_row."subject_id" is distinct from v_old."subject_id" then
-    perform "better_supabase".emit_event('call.linked', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'durationSeconds', v_row."duration_seconds", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'calls/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'call.linked:' || v_row."id"::text || ':' || coalesce(v_row."subject_id", ''), 'better-supabase/telephony');
+    perform "better_supabase".emit_event(
+    'call.linked',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'durationSeconds', v_row."duration_seconds", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'calls/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    'call.linked:' || v_row."id"::text || ':' || coalesce(v_row."subject_id", ''),
+    'better-supabase/telephony'
+  );
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'direction', v_row."direction", 'status', v_row."status", 'fromNumber', v_row."from_number", 'toNumber', v_row."to_number", 'numberId', v_row."number_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'startedAt', v_row."started_at", 'answeredAt', v_row."answered_at", 'endedAt', v_row."ended_at", 'durationSeconds', v_row."duration_seconds", 'recordingPath', v_row."recording_path", 'recordingConsent', v_row."recording_consent", 'transcript', v_row."transcript", 'summary', v_row."summary", 'provider', v_row."provider", 'providerCallId', v_row."provider_call_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception when check_violation then
@@ -1198,10 +1776,66 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'direction' then (x."direction")::text end) as v
       from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1217,10 +1851,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1245,12 +1935,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1268,10 +2020,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -1291,12 +2099,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1314,10 +2184,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -1337,12 +2263,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer and ((coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer) or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer
+          and (
+            (coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer)
+            or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."duration_seconds", 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1360,10 +2348,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (coalesce(x."duration_seconds", 0), x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by coalesce(x."duration_seconds", 0) desc, x."id" desc
@@ -1378,10 +2422,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1478,7 +2578,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:b1909f36527d88beac51d7fb3e6dea13d83271dda32b1604177c53bd627a828c
+-- @bsb-hash sha256:498fb92cce12117575565e4ee2773b4cd19ed030f50740c3cc2ea0bb023a18a6
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1930,10 +3030,66 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'direction' then (x."direction")::text end) as v
       from "app_private"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1949,10 +3105,66 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1977,12 +3189,74 @@ begin
     from (
       select * from "app_private"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2000,10 +3274,66 @@ begin
     from (
       select * from "app_private"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -2023,12 +3353,74 @@ begin
     from (
       select * from "app_private"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2046,10 +3438,66 @@ begin
     from (
       select * from "app_private"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -2069,12 +3517,74 @@ begin
     from (
       select * from "app_private"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer and ((coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer) or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer
+          and (
+            (coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer)
+            or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."duration_seconds", 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2092,10 +3602,66 @@ begin
     from (
       select * from "app_private"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (coalesce(x."duration_seconds", 0), x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by coalesce(x."duration_seconds", 0) desc, x."id" desc
@@ -2110,10 +3676,66 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2206,7 +3828,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:409012edfa2ff75c45b8a11643f8b8a47383879ea94166c756fac504498d4804
+-- @bsb-hash sha256:f218e3f8fc4b4ef12a0b5dc51679f0f2d6d3e39417e9081c45d79a3f2055ac98
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2653,10 +4275,66 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'direction' then (x."direction")::text end) as v
       from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2672,10 +4350,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2700,12 +4434,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2723,10 +4519,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -2746,12 +4598,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2769,10 +4683,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -2792,12 +4762,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer and ((coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer) or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer
+          and (
+            (coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer)
+            or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."duration_seconds", 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2815,10 +4847,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (coalesce(x."duration_seconds", 0), x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by coalesce(x."duration_seconds", 0) desc, x."id" desc
@@ -2833,10 +4921,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3018,7 +5162,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:77b71ca4837c4fe7cd0553431813c2c1129ae5cffd12b1ee9ba7c4a0c00195cc
+-- @bsb-hash sha256:a253320347b8b4b2be6aec1d3a0ed51e4c1c6a9773b87d723b0031acd96a1df2
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3460,10 +5604,66 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'direction' then (x."direction")::text end) as v
       from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3479,10 +5679,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3507,12 +5763,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3530,10 +5848,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -3553,12 +5927,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3576,10 +6012,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -3599,12 +6091,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer and ((coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer) or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer
+          and (
+            (coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer)
+            or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."duration_seconds", 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3622,10 +6176,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (coalesce(x."duration_seconds", 0), x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by coalesce(x."duration_seconds", 0) desc, x."id" desc
@@ -3640,10 +6250,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calls" x
       where x."tenant_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3736,7 +6402,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:35ff39d0adbf96317f804ed0eaa0a5ecddbc8e7735982bce67f8d661954e9154
+-- @bsb-hash sha256:e8ceb0f1bc389bd7a0975060eb9b9375bd8cef3f3891a2fd735d0aefd6a9628f
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4183,10 +6849,66 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'direction' then (x."direction")::text end) as v
       from "better_supabase"."calls" x
       where x."org_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4202,10 +6924,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calls" x
       where x."org_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4230,12 +7008,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."org_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4253,10 +7093,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."org_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -4276,12 +7172,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."org_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."started_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."started_at" > (v_after ->> 0)::timestamptz)
+            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4299,10 +7257,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."org_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -4322,12 +7336,74 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."org_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
-        and (v_after is null or (coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer and ((coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer) or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."duration_seconds", 0) >= (v_after ->> 0)::integer
+          and (
+            (coalesce(x."duration_seconds", 0) > (v_after ->> 0)::integer)
+            or (coalesce(x."duration_seconds", 0) = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."duration_seconds", 0) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4345,10 +7421,66 @@ begin
     from (
       select * from "better_supabase"."calls" x
       where x."org_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (coalesce(x."duration_seconds", 0), x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by coalesce(x."duration_seconds", 0) desc, x."id" desc
@@ -4363,10 +7495,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calls" x
       where x."org_id" = page_calls.tenant
-        and (not (v_filters -> 'callDirection' is not null and jsonb_typeof(v_filters -> 'callDirection') <> 'null' and not (jsonb_typeof(v_filters -> 'callDirection') = 'array' and jsonb_array_length(v_filters -> 'callDirection') = 0)) or (x."direction")::text = any((case when jsonb_typeof(v_filters -> 'callDirection') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'callDirection')) else array[v_filters ->> 'callDirection'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'callDirection' is not null
+        and jsonb_typeof(v_filters -> 'callDirection') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'callDirection') = 'array'
+          and jsonb_array_length(v_filters -> 'callDirection') = 0
+        )
+      )
+      or (x."direction")::text = any((case
+        when jsonb_typeof(v_filters -> 'callDirection') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'callDirection'))
+        else array[v_filters ->> 'callDirection']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
         and (v_search is null or x."from_number" ilike v_search or x."to_number" ilike v_search or x."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;

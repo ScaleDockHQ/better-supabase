@@ -1,6 +1,6 @@
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:4ab66301bf38f26e9c5b63859971373b7ba92b7710ff19c75e6158d9bbe24847
+-- @bsb-hash sha256:03ed63c94dcb134bab5be6f5267a47e6e254068315dfe46b7b78298b1594656c
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,128 +9,209 @@
 -- a decision. Status moves draft, submitted, approved or denied, then closed.
 
 create table "better_supabase"."warranty_claims" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "title" text not null constraint bsb_warranty_claims_title_check check (char_length("title") >= 1 and char_length("title") <= 200),
-  "supplier_id" uuid,
-  "manufacturer" text,
-  "asset_id" uuid,
-  "amount" bigint not null constraint bsb_warranty_claims_amount_check check ("amount" >= 0),
-  "currency" text not null constraint bsb_warranty_claims_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "status" text not null default 'draft' constraint bsb_warranty_claims_status_check check ("status" in ('draft', 'submitted', 'approved', 'denied', 'closed')),
-  "decision" text,
-  "decided_at" timestamptz,
-  "decided_by" uuid,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "title"           text        not null constraint bsb_warranty_claims_title_check
+    check (char_length("title") >= 1 and char_length("title") <= 200),
+  "supplier_id"     uuid,
+  "manufacturer"    text,
+  "asset_id"        uuid,
+  "amount"          bigint      not null constraint bsb_warranty_claims_amount_check
+    check ("amount" >= 0),
+  "currency"        text        not null constraint bsb_warranty_claims_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "status"          text        not null default 'draft' constraint bsb_warranty_claims_status_check
+    check ("status" in ('draft', 'submitted', 'approved', 'denied', 'closed')),
+  "decision"        text,
+  "decided_at"      timestamptz,
+  "decided_by"      uuid,
   -- The supplier's return or RMA number.
-  "reference" text constraint bsb_warranty_claims_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "reference" text constraint bsb_warranty_claims_reference_check
+    check
+    ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
   -- The record the claim came from, such as the work order that replaced the part.
-  "source_type" text constraint bsb_warranty_claims_source_type_check check ("source_type" is null or "source_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "source_id" text,
+  "source_type" text constraint bsb_warranty_claims_source_type_check
+    check ("source_type" is null or "source_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "source_id"       text,
   -- What the supplier agreed to pay, at most amount, and what it paid so far.
-  "approved_amount" bigint constraint bsb_warranty_claims_check check ("approved_amount" is null or "approved_amount" >= 0 and "approved_amount" <= "amount"),
-  "received_amount" bigint not null default 0 constraint bsb_warranty_claims_received_amount_check check ("received_amount" >= 0),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "approved_amount" bigint constraint bsb_warranty_claims_check
+    check ("approved_amount" is null or "approved_amount" >= 0 and "approved_amount" <= "amount"),
+  "received_amount" bigint      not null default 0
+    constraint bsb_warranty_claims_received_amount_check check ("received_amount" >= 0),
+  "created_by"      uuid,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   -- A claim names the supplier, the manufacturer, or both.
-  constraint bsb_warranty_claims_check1 check ("supplier_id" is not null or nullif(btrim("manufacturer"), '') is not null),
+  constraint bsb_warranty_claims_check1 check ("supplier_id" is
+    not null or nullif(btrim("manufacturer"), '') is not null),
   constraint bsb_warranty_claims_check2 check (("source_type" is null) = ("source_id" is null)),
   constraint bsb_warranty_claims_check3 check ("received_amount" <= coalesce("approved_amount", 0)),
   unique ("tenant_id", "id")
 );
-create index "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id") where "asset_id" is not null;
-create index "bsb_warranty_claims_status_idx" on "better_supabase"."warranty_claims" ("tenant_id", "status");
-create index "bsb_warranty_claims_source_idx" on "better_supabase"."warranty_claims" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
-alter table "better_supabase"."warranty_claims" enable row level security;
+
+create index "bsb_warranty_claims_asset_idx"
+  on "better_supabase"."warranty_claims" ("tenant_id", "asset_id")
+  where "asset_id" is not null;
+
+create index "bsb_warranty_claims_status_idx"
+  on "better_supabase"."warranty_claims" ("tenant_id", "status");
+
+create index "bsb_warranty_claims_source_idx"
+  on "better_supabase"."warranty_claims" ("tenant_id", "source_type", "source_id")
+  where "source_id" is not null;
+
+alter table "better_supabase"."warranty_claims"
+  enable row level security;
+
 revoke all on "better_supabase"."warranty_claims" from public, anon, authenticated;
+
 grant select on "better_supabase"."warranty_claims" to authenticated;
+
 grant all on "better_supabase"."warranty_claims" to service_role;
+
 create policy bsb_warranty_claims_read on "better_supabase"."warranty_claims"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
 -- One item a claim asks for: a part (with the serial of the part replaced),
 -- labour or another cost, in the claim's currency.
 create table "better_supabase"."warranty_claim_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "claim_id" uuid not null,
-  "position" integer not null default 0,
-  "kind" text not null constraint bsb_warranty_claim_lines_kind_check check ("kind" in ('part', 'labour', 'other')),
-  "description" text not null constraint bsb_warranty_claim_lines_description_check check (char_length("description") >= 1 and char_length("description") <= 500),
-  "quantity" numeric not null default 1 constraint bsb_warranty_claim_lines_quantity_check check ("quantity" > 0),
-  "amount" bigint not null constraint bsb_warranty_claim_lines_amount_check check ("amount" >= 0),
-  "serial" text constraint bsb_warranty_claim_lines_serial_check check ("serial" is null or char_length("serial") >= 1 and char_length("serial") <= 120),
+  "id"             uuid    primary key default gen_random_uuid(),
+  "tenant_id"      uuid    not null,
+  "claim_id"       uuid    not null,
+  "position"       integer not null default 0,
+  "kind"           text    not null constraint bsb_warranty_claim_lines_kind_check
+    check ("kind" in ('part', 'labour', 'other')),
+  "description"    text    not null constraint bsb_warranty_claim_lines_description_check
+    check (char_length("description") >= 1 and char_length("description") <= 500),
+  "quantity"       numeric not null default 1 constraint bsb_warranty_claim_lines_quantity_check
+    check ("quantity" > 0),
+  "amount"         bigint  not null constraint bsb_warranty_claim_lines_amount_check
+    check ("amount" >= 0),
+  "serial"         text    constraint bsb_warranty_claim_lines_serial_check
+    check ("serial" is null or char_length("serial") >= 1 and char_length("serial") <= 120),
   -- A labour line names the manufacturer's labour-time code and the minutes it allows.
-  "labour_code" text constraint bsb_warranty_claim_lines_labour_code_check check ("labour_code" is null or char_length("labour_code") >= 1 and char_length("labour_code") <= 40),
-  "labour_minutes" integer constraint bsb_warranty_claim_lines_labour_minutes_check check ("labour_minutes" is null or "labour_minutes" >= 0),
-  constraint bsb_warranty_claim_lines_check check ("kind" = 'labour' or ("labour_code" is null and "labour_minutes" is null)),
-  foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
+  "labour_code" text constraint bsb_warranty_claim_lines_labour_code_check
+    check
+    ("labour_code" is null or char_length("labour_code") >= 1 and char_length("labour_code") <= 40),
+  "labour_minutes" integer constraint bsb_warranty_claim_lines_labour_minutes_check
+    check ("labour_minutes" is null or "labour_minutes" >= 0),
+  constraint bsb_warranty_claim_lines_check
+    check ("kind" = 'labour' or ("labour_code" is null and "labour_minutes" is null)),
+  foreign key ("tenant_id", "claim_id")
+    references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
 );
-create index "bsb_warranty_claims_lines_claim_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position");
-create index "bsb_warranty_claims_lines_serial_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "serial") where "serial" is not null;
-alter table "better_supabase"."warranty_claim_lines" enable row level security;
+
+create index "bsb_warranty_claims_lines_claim_idx"
+  on "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position");
+
+create index "bsb_warranty_claims_lines_serial_idx"
+  on "better_supabase"."warranty_claim_lines" ("tenant_id", "serial")
+  where "serial" is not null;
+
+alter table "better_supabase"."warranty_claim_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."warranty_claim_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."warranty_claim_lines" to authenticated;
+
 grant all on "better_supabase"."warranty_claim_lines" to service_role;
+
 create policy bsb_warranty_claims_lines_read on "better_supabase"."warranty_claim_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
 -- What the manufacturer reported back on a submitted claim.
 create table "better_supabase"."warranty_claim_feedback" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "claim_id" uuid not null,
-  "status" text not null constraint bsb_warranty_claim_feedback_status_check check ("status" in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid')),
-  "message" text constraint bsb_warranty_claim_feedback_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 2000),
-  "reference" text constraint bsb_warranty_claim_feedback_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "claim_id"    uuid        not null,
+  "status"      text        not null constraint bsb_warranty_claim_feedback_status_check
+    check
+    ("status" in ('received', 'in_review', 'more_information', 'accepted', 'rejected', 'paid')),
+  "message"     text        constraint bsb_warranty_claim_feedback_message_check
+    check ("message" is null or char_length("message") >= 1 and char_length("message") <= 2000),
+  "reference"   text        constraint bsb_warranty_claim_feedback_reference_check
+    check
+    ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
   "recorded_by" uuid,
-  "created_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
+  "created_at"  timestamptz not null default now(),
+  foreign key ("tenant_id", "claim_id")
+    references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
 );
-create index "bsb_warranty_claims_feedback_claim_idx" on "better_supabase"."warranty_claim_feedback" ("tenant_id", "claim_id", "created_at");
-alter table "better_supabase"."warranty_claim_feedback" enable row level security;
+
+create index "bsb_warranty_claims_feedback_claim_idx"
+  on "better_supabase"."warranty_claim_feedback" ("tenant_id", "claim_id", "created_at");
+
+alter table "better_supabase"."warranty_claim_feedback"
+  enable row level security;
+
 revoke all on "better_supabase"."warranty_claim_feedback" from public, anon, authenticated;
+
 grant select on "better_supabase"."warranty_claim_feedback" to authenticated;
+
 grant all on "better_supabase"."warranty_claim_feedback" to service_role;
+
 create policy bsb_warranty_claims_feedback_read on "better_supabase"."warranty_claim_feedback"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
 -- An amount the manufacturer paid, credited back onto the record the claim
 -- came from, such as the work order that carried the repair.
 create table "better_supabase"."warranty_claim_credits" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "claim_id" uuid not null,
-  "source_type" text not null constraint bsb_warranty_claim_credits_source_type_check check ("source_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "source_id" text not null,
-  "amount" bigint not null constraint bsb_warranty_claim_credits_amount_check check ("amount" > 0),
-  "currency" text not null constraint bsb_warranty_claim_credits_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "note" text constraint bsb_warranty_claim_credits_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 500),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "claim_id") references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "claim_id"    uuid        not null,
+  "source_type" text        not null constraint bsb_warranty_claim_credits_source_type_check
+    check ("source_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "source_id"   text        not null,
+  "amount"      bigint      not null constraint bsb_warranty_claim_credits_amount_check
+    check ("amount" > 0),
+  "currency"    text        not null constraint bsb_warranty_claim_credits_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "note"        text        constraint bsb_warranty_claim_credits_note_check
+    check ("note" is null or char_length("note") >= 1 and char_length("note") <= 500),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
+  foreign key ("tenant_id", "claim_id")
+    references "better_supabase"."warranty_claims" ("tenant_id", "id") on delete cascade
 );
-create index "bsb_warranty_claims_credits_claim_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "claim_id");
-create index "bsb_warranty_claims_credits_source_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "source_type", "source_id");
-alter table "better_supabase"."warranty_claim_credits" enable row level security;
+
+create index "bsb_warranty_claims_credits_claim_idx"
+  on "better_supabase"."warranty_claim_credits" ("tenant_id", "claim_id");
+
+create index "bsb_warranty_claims_credits_source_idx"
+  on "better_supabase"."warranty_claim_credits" ("tenant_id", "source_type", "source_id");
+
+alter table "better_supabase"."warranty_claim_credits"
+  enable row level security;
+
 revoke all on "better_supabase"."warranty_claim_credits" from public, anon, authenticated;
+
 grant select on "better_supabase"."warranty_claim_credits" to authenticated;
+
 grant all on "better_supabase"."warranty_claim_credits" to service_role;
+
 create policy bsb_warranty_claims_credits_read on "better_supabase"."warranty_claim_credits"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
 -- A draft claim for an asset, covered for amount in currency's minor units.
 -- supplierId or manufacturer is required. Needs warranty.write.
-create or replace function "better_supabase"."create_warranty_claim"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_warranty_claim" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."warranty_claims";
@@ -216,7 +297,14 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   end if;
-  perform "better_supabase".emit_event('warranty_claim.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status"), 'warranty-claims/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/warranty');
+  perform "better_supabase".emit_event(
+    'warranty_claim.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status"),
+    'warranty-claims/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/warranty'
+  );
   return jsonb_build_object(
     'id', v_row."id",
     'organizationId', v_row."tenant_id",
@@ -246,16 +334,22 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_warranty_claim"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_warranty_claim"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_warranty_claim"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- draft -> submitted. Needs warranty.write.
-create or replace function "better_supabase"."submit_warranty_claim"(claim_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."submit_warranty_claim" (
+  claim_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."warranty_claims";
@@ -276,7 +370,14 @@ begin
   update "better_supabase"."warranty_claims" x set "status" = 'submitted', "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('warranty_claim.submitted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status"), 'warranty-claims/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/warranty');
+  perform "better_supabase".emit_event(
+    'warranty_claim.submitted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status"),
+    'warranty-claims/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/warranty'
+  );
   return jsonb_build_object(
     'id', v_row."id",
     'organizationId', v_row."tenant_id",
@@ -306,18 +407,27 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."submit_warranty_claim"(uuid) from public, anon;
-grant execute on function "better_supabase"."submit_warranty_claim"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."submit_warranty_claim"(uuid)
+  to authenticated, service_role;
 
 -- submitted -> approved or denied, then either -> closed.
 -- Approving or denying stores the decision. Needs warranty.decide.
 -- The state machine allows the same edges when it is installed.
-create or replace function "better_supabase"."decide_warranty_claim"(claim_id uuid, next_status text, decision text, approved_amount bigint default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_warranty_claim" (
+  claim_id        uuid,
+  next_status     text,
+  decision        text,
+  approved_amount bigint default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."warranty_claims";
@@ -365,9 +475,23 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if v_row."status" = 'closed' then
-    perform "better_supabase".emit_event('warranty_claim.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status"), 'warranty-claims/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/warranty');
+    perform "better_supabase".emit_event(
+    'warranty_claim.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status"),
+    'warranty-claims/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/warranty'
+  );
   else
-    perform "better_supabase".emit_event('warranty_claim.decided', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status", 'decision', v_row."decision"), 'warranty-claims/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/warranty');
+    perform "better_supabase".emit_event(
+    'warranty_claim.decided',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status", 'decision', v_row."decision"),
+    'warranty-claims/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/warranty'
+  );
   end if;
   return jsonb_build_object(
     'id', v_row."id",
@@ -398,17 +522,26 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."decide_warranty_claim"(uuid, text, text, bigint) from public, anon;
-grant execute on function "better_supabase"."decide_warranty_claim"(uuid, text, text, bigint) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."decide_warranty_claim"(uuid, text, text, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decide_warranty_claim"(uuid, text, text, bigint)
+  to authenticated, service_role;
 
 -- Replaces a draft claim's lines; amount becomes their total. Needs
 -- warranty.write.
-create or replace function "better_supabase"."set_warranty_claim_lines"(claim_id uuid, lines jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_warranty_claim_lines" (
+  claim_id uuid,
+  lines    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."warranty_claims";
@@ -473,17 +606,26 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."set_warranty_claim_lines"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_warranty_claim_lines"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_warranty_claim_lines"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_warranty_claim_lines"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Books an amount the supplier paid or credited on an approved claim. The
 -- total received can't pass the approved amount. Needs warranty.decide.
-create or replace function "better_supabase"."record_warranty_claim_receipt"(claim_id uuid, amount bigint)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_warranty_claim_receipt" (
+  claim_id uuid,
+  amount   bigint
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."warranty_claims";
@@ -510,7 +652,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('warranty_claim.received', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status", 'amount', record_warranty_claim_receipt.amount::text, 'receivedAmount', v_row."received_amount"::text), 'warranty-claims/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/warranty');
+  perform "better_supabase".emit_event(
+    'warranty_claim.received',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status", 'amount', record_warranty_claim_receipt.amount::text, 'receivedAmount', v_row."received_amount"::text),
+    'warranty-claims/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/warranty'
+  );
   return jsonb_build_object(
     'id', v_row."id",
     'organizationId', v_row."tenant_id",
@@ -540,19 +689,29 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) from public, anon;
-grant execute on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_warranty_claim_receipt"(uuid, bigint)
+  to authenticated, service_role;
 
 -- Files what the manufacturer reported back on a submitted claim: status is
 -- one of received, in_review, more_information, accepted, rejected, paid. A reference, such as
 -- the manufacturer's claim number, replaces the claim's. Needs warranty.decide.
-create or replace function "better_supabase"."record_warranty_feedback"(claim_id uuid, status text, message text default null, reference text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_warranty_feedback" (
+  claim_id  uuid,
+  status    text,
+  message   text default null,
+  reference text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."warranty_claims";
@@ -584,7 +743,14 @@ begin
   exception when check_violation then
     raise exception 'a message is 1 to 2000 characters and a reference 1 to 120' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
-  perform "better_supabase".emit_event('warranty_claim.feedback_added', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status", 'feedbackStatus', record_warranty_feedback.status), 'warranty-claims/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/warranty');
+  perform "better_supabase".emit_event(
+    'warranty_claim.feedback_added',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status", 'feedbackStatus', record_warranty_feedback.status),
+    'warranty-claims/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/warranty'
+  );
   return jsonb_build_object(
     'id', v_row."id",
     'organizationId', v_row."tenant_id",
@@ -614,18 +780,28 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_warranty_feedback"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Books an amount back onto the record the claim came from, such as its work
 -- order. The claim needs a source, and the credits can't pass what the
 -- manufacturer paid. Needs warranty.decide.
-create or replace function "better_supabase"."credit_warranty_claim"(claim_id uuid, amount bigint, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_warranty_claim" (
+  claim_id uuid,
+  amount   bigint,
+  note     text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."warranty_claims";
@@ -654,7 +830,14 @@ begin
   exception when check_violation then
     raise exception 'a note is 1 to 500 characters' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end;
-  perform "better_supabase".emit_event('warranty_claim.credited', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status", 'amount', credit_warranty_claim.amount::text, 'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text, 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"), 'warranty-claims/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/warranty');
+  perform "better_supabase".emit_event(
+    'warranty_claim.credited',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'title', v_row."title", 'assetId', v_row."asset_id", 'status', v_row."status", 'amount', credit_warranty_claim.amount::text, 'creditedAmount', coalesce((select sum(k."amount") from "better_supabase"."warranty_claim_credits" k where k."claim_id" = v_row."id"), 0)::text, 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"),
+    'warranty-claims/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/warranty'
+  );
   return jsonb_build_object(
     'id', v_row."id",
     'organizationId', v_row."tenant_id",
@@ -684,18 +867,28 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) from public, anon;
-grant execute on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."credit_warranty_claim"(uuid, bigint, text)
+  to authenticated, service_role;
 
 -- The credits booked back onto one record, such as a work order, oldest
 -- first. Needs warranty.read.
-create or replace function "better_supabase"."list_warranty_credits"(tenant uuid, source_type text, source_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_warranty_credits" (
+  tenant      uuid,
+  source_type text,
+  source_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_warranty_credits.tenant is not null and coalesce(better_supabase.can('tenant', list_warranty_credits.tenant, 'warranty.read'), false))) then
@@ -708,18 +901,25 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."list_warranty_credits"(uuid, text, text) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."list_warranty_credits"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_warranty_credits"(uuid, text, text)
+  to authenticated, service_role;
 
 -- A claim by id. Needs warranty.read.
-create or replace function "better_supabase"."get_warranty_claim"(claim_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_warranty_claim" (
+  claim_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."warranty_claims";
@@ -757,20 +957,27 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_warranty_claim"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_warranty_claim"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_warranty_claim"(uuid)
+  to authenticated, service_role;
 
 -- Claims of an organization, newest first. filters is { status, assetId (each a
 -- value or a list of them), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap } (ADR 0749).
 -- Needs warranty.read.
-create or replace function "better_supabase"."list_warranty_claims"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_warranty_claims" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_warranty_claims.filters, '{}'::jsonb);
@@ -816,9 +1023,51 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."warranty_claims" x
       where x."tenant_id" = list_warranty_claims.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
       limit v_total_cap + 1
     )
@@ -834,9 +1083,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."warranty_claims" x
       where x."tenant_id" = list_warranty_claims.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -887,9 +1178,51 @@ begin
     from (
       select * from "better_supabase"."warranty_claims" x
       where x."tenant_id" = list_warranty_claims.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -935,11 +1268,59 @@ begin
     from (
       select * from "better_supabase"."warranty_claims" x
       where x."tenant_id" = list_warranty_claims.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -983,9 +1364,51 @@ begin
     from (
       select * from "better_supabase"."warranty_claims" x
       where x."tenant_id" = list_warranty_claims.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1031,11 +1454,59 @@ begin
     from (
       select * from "better_supabase"."warranty_claims" x
       where x."tenant_id" = list_warranty_claims.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1079,9 +1550,51 @@ begin
     from (
       select * from "better_supabase"."warranty_claims" x
       where x."tenant_id" = list_warranty_claims.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
@@ -1127,11 +1640,59 @@ begin
     from (
       select * from "better_supabase"."warranty_claims" x
       where x."tenant_id" = list_warranty_claims.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
-        and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."amount" <= (v_after ->> 0)::bigint
+          and (
+            (x."amount" < (v_after ->> 0)::bigint)
+            or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."amount" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1144,9 +1705,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."warranty_claims" x
       where x."tenant_id" = list_warranty_claims.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
-        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'assetId' is not null
+        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'assetId') = 'array'
+          and jsonb_array_length(v_filters -> 'assetId') = 0
+        )
+      )
+      or x."asset_id" = any((case
+        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
+        else array[v_filters ->> 'assetId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'sourceId' is not null
+        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'sourceId') = 'array'
+          and jsonb_array_length(v_filters -> 'sourceId') = 0
+        )
+      )
+      or (x."source_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
+        else array[v_filters ->> 'sourceId']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1156,9 +1759,12 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."list_warranty_claims"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_warranty_claims"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."list_warranty_claims"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_warranty_claims"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- B12: warranty claim lines approved amount, coverage decision link, invoice_warranty_claim
 alter table "better_supabase"."warranty_claim_lines"
@@ -1170,14 +1776,14 @@ alter table "better_supabase"."warranty_claim_lines"
 alter table "better_supabase"."warranty_claims"
   add column supplier_invoice_id uuid;
 
-create or replace function "better_supabase"."invoice_warranty_claim"(
+create or replace function "better_supabase"."invoice_warranty_claim" (
   claim uuid
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   _row "better_supabase"."warranty_claims"%rowtype;
   _approved numeric;
@@ -1202,186 +1808,324 @@ begin
   );
 end;
 $$;
-create trigger bsb_transition_warranty_claim before insert or update of "status" on "better_supabase"."warranty_claims"
-for each row execute function better_supabase.bsb_transition_warranty_claim();
-create trigger bsb_insert_status_warranty_claim before insert on "better_supabase"."warranty_claims"
-for each row execute function better_supabase.bsb_insert_status_warranty_claim();
+
+create trigger bsb_transition_warranty_claim
+  before insert or update of "status" on "better_supabase"."warranty_claims"
+  for each row
+  execute function better_supabase.bsb_transition_warranty_claim();
+
+create trigger bsb_insert_status_warranty_claim
+  before insert on "better_supabase"."warranty_claims"
+  for each row
+  execute function better_supabase.bsb_insert_status_warranty_claim();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."warranty_claims" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claims"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claims" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claims"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."warranty_claims" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claims"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_lines" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_lines" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_lines" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_feedback" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_feedback" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_feedback" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_feedback" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_credits" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_credits" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_credits" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_credits" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."warranty_claims"
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_lines"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_lines"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_lines"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_feedback"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_feedback"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_feedback"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_feedback"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."warranty_claim_credits"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claim_credits"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_credits"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_credits"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."warranty_claims"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_warranty_claim_index"
   after insert or delete on "better_supabase"."warranty_claims"
-  for each row execute function "better_supabase"."search_index_row"('warranty_claim', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('warranty_claim', 'id');
+
 create trigger "bsb_search_warranty_claim_index_u"
-  after update of "id", "tenant_id", "title", "manufacturer", "decision" on "better_supabase"."warranty_claims"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."manufacturer" is distinct from new."manufacturer" or old."decision" is distinct from new."decision")
+  after update of "id",
+    "tenant_id", "title", "manufacturer", "decision" on "better_supabase"."warranty_claims"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."manufacturer" is distinct from
+    new."manufacturer" or old."decision" is distinct from new."decision")
   execute function "better_supabase"."search_index_row"('warranty_claim', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.warranty_claims deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"warranty_claim","event_prefix":"warranty_claim"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.warranty_claims deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"warranty_claim","event_prefix":"warranty_claim"}');
 
 -- blocks.warranty.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_warranty_claim"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_warranty_claim"($1, $2) $$;
+create or replace function "api"."create_warranty_claim" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_warranty_claim"($1, $2) $$;
+
 revoke execute on function "api"."create_warranty_claim"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_warranty_claim"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."submit_warranty_claim"(claim_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."submit_warranty_claim"($1) $$;
+create or replace function "api"."submit_warranty_claim" (
+  claim_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."submit_warranty_claim"($1) $$;
+
 revoke execute on function "api"."submit_warranty_claim"(uuid) from public, anon;
+
 grant execute on function "api"."submit_warranty_claim"(uuid) to authenticated, service_role;
 
-create or replace function "api"."decide_warranty_claim"(claim_id uuid, next_status text, decision text, approved_amount bigint default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decide_warranty_claim"($1, $2, $3, $4) $$;
+create or replace function "api"."decide_warranty_claim" (
+  claim_id        uuid,
+  next_status     text,
+  decision        text,
+  approved_amount bigint default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_warranty_claim"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."decide_warranty_claim"(uuid, text, text, bigint) from public, anon;
-grant execute on function "api"."decide_warranty_claim"(uuid, text, text, bigint) to authenticated, service_role;
 
-create or replace function "api"."set_warranty_claim_lines"(claim_id uuid, lines jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_warranty_claim_lines"($1, $2) $$;
+grant execute
+  on function "api"."decide_warranty_claim"(uuid, text, text, bigint)
+  to authenticated, service_role;
+
+create or replace function "api"."set_warranty_claim_lines" (
+  claim_id uuid,
+  lines    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_warranty_claim_lines"($1, $2) $$;
+
 revoke execute on function "api"."set_warranty_claim_lines"(uuid, jsonb) from public, anon;
-grant execute on function "api"."set_warranty_claim_lines"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."record_warranty_claim_receipt"(claim_id uuid, amount bigint)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_warranty_claim_receipt"($1, $2) $$;
+grant execute
+  on function "api"."set_warranty_claim_lines"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."record_warranty_claim_receipt" (
+  claim_id uuid,
+  amount   bigint
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_warranty_claim_receipt"($1, $2) $$;
+
 revoke execute on function "api"."record_warranty_claim_receipt"(uuid, bigint) from public, anon;
-grant execute on function "api"."record_warranty_claim_receipt"(uuid, bigint) to authenticated, service_role;
 
-create or replace function "api"."record_warranty_feedback"(claim_id uuid, status text, message text default null, reference text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_warranty_feedback"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_warranty_feedback"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."record_warranty_feedback"(uuid, text, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."record_warranty_claim_receipt"(uuid, bigint)
+  to authenticated, service_role;
 
-create or replace function "api"."credit_warranty_claim"(claim_id uuid, amount bigint, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."credit_warranty_claim"($1, $2, $3) $$;
+create or replace function "api"."record_warranty_feedback" (
+  claim_id  uuid,
+  status    text,
+  message   text default null,
+  reference text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_warranty_feedback"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."record_warranty_feedback"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."record_warranty_feedback"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."credit_warranty_claim" (
+  claim_id uuid,
+  amount   bigint,
+  note     text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."credit_warranty_claim"($1, $2, $3) $$;
+
 revoke execute on function "api"."credit_warranty_claim"(uuid, bigint, text) from public, anon;
-grant execute on function "api"."credit_warranty_claim"(uuid, bigint, text) to authenticated, service_role;
 
-create or replace function "api"."list_warranty_credits"(tenant uuid, source_type text, source_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_warranty_credits"($1, $2, $3) $$;
+grant execute
+  on function "api"."credit_warranty_claim"(uuid, bigint, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_warranty_credits" (
+  tenant      uuid,
+  source_type text,
+  source_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_warranty_credits"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_warranty_credits"(uuid, text, text) from public, anon;
-grant execute on function "api"."list_warranty_credits"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."get_warranty_claim"(claim_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_warranty_claim"($1) $$;
+grant execute
+  on function "api"."list_warranty_credits"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_warranty_claim" (
+  claim_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_warranty_claim"($1) $$;
+
 revoke execute on function "api"."get_warranty_claim"(uuid) from public, anon;
+
 grant execute on function "api"."get_warranty_claim"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_warranty_claims"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_warranty_claims"($1, $2) $$;
+create or replace function "api"."list_warranty_claims" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_warranty_claims"($1, $2) $$;
+
 revoke execute on function "api"."list_warranty_claims"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_warranty_claims"(uuid, jsonb) to authenticated, service_role;

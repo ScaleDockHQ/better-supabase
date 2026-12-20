@@ -658,7 +658,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block vercel-marketplace@4 managed
--- @bsb-hash sha256:d2250e1df74f380d0a3e1f9ef5b7c257959eefdc9cf79dc5f7c90890a12e15d9
+-- @bsb-hash sha256:b44922248e31bf7743437c800f0398006c5e3cd7c1c10579d12f2194a0a70734
 -- Vercel Marketplace provider state: installations per configuration id, provisioned resources with their tenant and secret handles, access tokens sealed in Vault, plans, invoices kept by event time and meter reports sent to Vercel per period. Only the service role calls it; createVercelMarketplace() in better-supabase/blocks/vercel-marketplace serves the Partner API, verifies webhooks, exchanges SSO codes and reports usage.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -803,7 +803,14 @@ begin
     "removed_at" = case when "better_supabase"."marketplace_installations"."status" = 'removed' then null else "better_supabase"."marketplace_installations"."removed_at" end
   returning * into v_row;
   if v_inserted then
-    perform "better_supabase".emit_event('marketplace_installation.created', jsonb_build_object('installationId', v_row."id", 'configurationId', v_row."configuration_id", 'teamId', v_row."team_id"), 'marketplace-installations/' || v_row."id", null, null, 'better-supabase/vercel-marketplace');
+    perform "better_supabase".emit_event(
+    'marketplace_installation.created',
+    jsonb_build_object('installationId', v_row."id", 'configurationId', v_row."configuration_id", 'teamId', v_row."team_id"),
+    'marketplace-installations/' || v_row."id",
+    null,
+    null,
+    'better-supabase/vercel-marketplace'
+  );
   perform better_supabase.audit_event(
     event_type => 'marketplace_installation.created',
     category => 'configuration',
@@ -812,7 +819,14 @@ begin
     metadata => jsonb_build_object('installationId', v_row."id", 'configurationId', v_row."configuration_id", 'teamId', v_row."team_id")
   );
   else
-    perform "better_supabase".emit_event('marketplace_installation.updated', jsonb_build_object('installationId', v_row."id", 'configurationId', v_row."configuration_id", 'teamId', v_row."team_id"), 'marketplace-installations/' || v_row."id", null, null, 'better-supabase/vercel-marketplace');
+    perform "better_supabase".emit_event(
+    'marketplace_installation.updated',
+    jsonb_build_object('installationId', v_row."id", 'configurationId', v_row."configuration_id", 'teamId', v_row."team_id"),
+    'marketplace-installations/' || v_row."id",
+    null,
+    null,
+    'better-supabase/vercel-marketplace'
+  );
   perform better_supabase.audit_event(
     event_type => 'marketplace_installation.updated',
     category => 'configuration',
@@ -867,7 +881,14 @@ begin
     returning * into v_row;
   end if;
   update "better_supabase"."marketplace_resources" y set "status" = 'deleted' where y."installation_id" = v_row."id" and y."status" <> 'deleted';
-  perform "better_supabase".emit_event('marketplace_installation.deleted', jsonb_build_object('installationId', v_row."id", 'configurationId', v_row."configuration_id", 'teamId', v_row."team_id"), 'marketplace-installations/' || v_row."id", null, null, 'better-supabase/vercel-marketplace');
+  perform "better_supabase".emit_event(
+    'marketplace_installation.deleted',
+    jsonb_build_object('installationId', v_row."id", 'configurationId', v_row."configuration_id", 'teamId', v_row."team_id"),
+    'marketplace-installations/' || v_row."id",
+    null,
+    null,
+    'better-supabase/vercel-marketplace'
+  );
   perform better_supabase.audit_event(
     event_type => 'marketplace_installation.deleted',
     category => 'configuration',
@@ -971,7 +992,14 @@ begin
   if v_row."id" is null then
     select y.* into v_row from "better_supabase"."marketplace_invoices" y where y."installation_id" = v_installation and y."external_id" = record_marketplace_invoice.external_id;
   elsif v_before is distinct from v_row."state" then
-    perform "better_supabase".emit_event('marketplace_invoice.status_changed', jsonb_build_object('installationId', v_installation, 'invoiceId', v_row."id", 'externalId', v_row."external_id", 'state', v_row."state"), 'marketplace-invoices/' || v_row."id", null, null, 'better-supabase/vercel-marketplace');
+    perform "better_supabase".emit_event(
+    'marketplace_invoice.status_changed',
+    jsonb_build_object('installationId', v_installation, 'invoiceId', v_row."id", 'externalId', v_row."external_id", 'state', v_row."state"),
+    'marketplace-invoices/' || v_row."id",
+    null,
+    null,
+    'better-supabase/vercel-marketplace'
+  );
   perform better_supabase.audit_event(
     event_type => 'marketplace_invoice.status_changed',
     category => 'billing',

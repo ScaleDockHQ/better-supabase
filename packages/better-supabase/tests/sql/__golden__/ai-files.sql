@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@4 managed
--- @bsb-hash sha256:56d817f4b43bc7f3441ab6922718fe3e7da18d62e57e9610f332edc5d2a98574
+-- @bsb-hash sha256:3faddb7ce3dc7817fc338bda9b9aaa4336e26942e0678806e10744894dacb2b7
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -307,7 +307,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId' when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId'
+          when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'chatId is a uuid' using errcode = '22023', hint = 'AI_FILE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -322,9 +332,51 @@ begin
       from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     )
@@ -341,9 +393,51 @@ begin
       select 1 from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -369,9 +463,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -392,11 +528,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -415,9 +599,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -438,11 +664,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -461,9 +735,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (lower(x."filename"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."filename") asc, x."id" asc
@@ -484,11 +800,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (lower(x."filename") <= (v_after ->> 0)::text and ((lower(x."filename") < (v_after ->> 0)::text) or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."filename") <= (v_after ->> 0)::text
+          and (
+            (lower(x."filename") < (v_after ->> 0)::text)
+            or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."filename") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -507,9 +871,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."byte_size", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."byte_size" asc, x."id" asc
@@ -530,11 +936,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."byte_size" <= (v_after ->> 0)::bigint and ((x."byte_size" < (v_after ->> 0)::bigint) or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."byte_size" <= (v_after ->> 0)::bigint
+          and (
+            (x."byte_size" < (v_after ->> 0)::bigint)
+            or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."byte_size" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -548,9 +1002,51 @@ begin
       select 1 from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1045,7 +1541,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@4 managed
--- @bsb-hash sha256:3bd937fbaafa472c81356c180bc1321cd896745ee36c0682dd83a4ef7bc6a87a
+-- @bsb-hash sha256:ce201b6ddcf652481158bf89b0792461f0ad48519b55df1ab2c39debf669f364
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1351,7 +1847,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId' when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId'
+          when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'chatId is a uuid' using errcode = '22023', hint = 'AI_FILE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -1366,9 +1872,51 @@ begin
       from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1385,9 +1933,51 @@ begin
       select 1 from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1413,9 +2003,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1436,11 +2068,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1459,9 +2139,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1482,11 +2204,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1505,9 +2275,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (lower(x."filename"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."filename") asc, x."id" asc
@@ -1528,11 +2340,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (lower(x."filename") <= (v_after ->> 0)::text and ((lower(x."filename") < (v_after ->> 0)::text) or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."filename") <= (v_after ->> 0)::text
+          and (
+            (lower(x."filename") < (v_after ->> 0)::text)
+            or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."filename") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1551,9 +2411,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."byte_size", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."byte_size" asc, x."id" asc
@@ -1574,11 +2476,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."byte_size" <= (v_after ->> 0)::bigint and ((x."byte_size" < (v_after ->> 0)::bigint) or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."byte_size" <= (v_after ->> 0)::bigint
+          and (
+            (x."byte_size" < (v_after ->> 0)::bigint)
+            or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."byte_size" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1592,9 +2542,51 @@ begin
       select 1 from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2093,7 +3085,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@4 managed
--- @bsb-hash sha256:89ad76d5d5a2eeb93d0fa2e774734d5f86ca7930b78b32a564ef3ea33455ff7a
+-- @bsb-hash sha256:7c3aa67776e03eed31cc7fec8829aa495bc1ea76e0d194b7760a772abbda5427
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2404,7 +3396,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId' when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId'
+          when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'chatId is a uuid' using errcode = '22023', hint = 'AI_FILE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -2419,9 +3421,51 @@ begin
       from "app_private"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2438,9 +3482,51 @@ begin
       select 1 from "app_private"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2466,9 +3552,51 @@ begin
       select * from "app_private"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2489,11 +3617,59 @@ begin
       select * from "app_private"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2512,9 +3688,51 @@ begin
       select * from "app_private"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2535,11 +3753,59 @@ begin
       select * from "app_private"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2558,9 +3824,51 @@ begin
       select * from "app_private"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (lower(x."filename"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."filename") asc, x."id" asc
@@ -2581,11 +3889,59 @@ begin
       select * from "app_private"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (lower(x."filename") <= (v_after ->> 0)::text and ((lower(x."filename") < (v_after ->> 0)::text) or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."filename") <= (v_after ->> 0)::text
+          and (
+            (lower(x."filename") < (v_after ->> 0)::text)
+            or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."filename") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2604,9 +3960,51 @@ begin
       select * from "app_private"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."byte_size", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."byte_size" asc, x."id" asc
@@ -2627,11 +4025,59 @@ begin
       select * from "app_private"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."byte_size" <= (v_after ->> 0)::bigint and ((x."byte_size" < (v_after ->> 0)::bigint) or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."byte_size" <= (v_after ->> 0)::bigint
+          and (
+            (x."byte_size" < (v_after ->> 0)::bigint)
+            or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."byte_size" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2645,9 +4091,51 @@ begin
       select 1 from "app_private"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3142,7 +4630,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@4 managed
--- @bsb-hash sha256:0b14b2e068c6b00a7a88d2e5d3f3218320bce6b4ea275c65b96610f8f29385ef
+-- @bsb-hash sha256:1ae4604a6918d08af79c0c71332b362aa78a13d93d5ef2a3187fee6fd5510305
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3448,7 +4936,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId' when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId'
+          when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'chatId is a uuid' using errcode = '22023', hint = 'AI_FILE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -3463,9 +4961,51 @@ begin
       from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3482,9 +5022,51 @@ begin
       select 1 from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3510,9 +5092,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3533,11 +5157,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3556,9 +5228,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3579,11 +5293,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3602,9 +5364,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (lower(x."filename"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."filename") asc, x."id" asc
@@ -3625,11 +5429,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (lower(x."filename") <= (v_after ->> 0)::text and ((lower(x."filename") < (v_after ->> 0)::text) or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."filename") <= (v_after ->> 0)::text
+          and (
+            (lower(x."filename") < (v_after ->> 0)::text)
+            or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."filename") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3648,9 +5500,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."byte_size", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."byte_size" asc, x."id" asc
@@ -3671,11 +5565,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."byte_size" <= (v_after ->> 0)::bigint and ((x."byte_size" < (v_after ->> 0)::bigint) or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."byte_size" <= (v_after ->> 0)::bigint
+          and (
+            (x."byte_size" < (v_after ->> 0)::bigint)
+            or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."byte_size" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3689,9 +5631,51 @@ begin
       select 1 from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4400,7 +6384,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@4 managed
--- @bsb-hash sha256:785b47424b420174cc62c8bce8f0f42ab2b439b60bfa850bf1a7554b9b1b2be1
+-- @bsb-hash sha256:acd74e13129591853325a80ea3085d80a21afa6490c3d849ec12bd425f388ee4
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4701,7 +6685,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId' when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId'
+          when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'chatId is a uuid' using errcode = '22023', hint = 'AI_FILE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -4716,9 +6710,51 @@ begin
       from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4735,9 +6771,51 @@ begin
       select 1 from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4763,9 +6841,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4786,11 +6906,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4809,9 +6977,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4832,11 +7042,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4855,9 +7113,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (lower(x."filename"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."filename") asc, x."id" asc
@@ -4878,11 +7178,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (lower(x."filename") <= (v_after ->> 0)::text and ((lower(x."filename") < (v_after ->> 0)::text) or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."filename") <= (v_after ->> 0)::text
+          and (
+            (lower(x."filename") < (v_after ->> 0)::text)
+            or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."filename") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4901,9 +7249,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."byte_size", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."byte_size" asc, x."id" asc
@@ -4924,11 +7314,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."byte_size" <= (v_after ->> 0)::bigint and ((x."byte_size" < (v_after ->> 0)::bigint) or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."byte_size" <= (v_after ->> 0)::bigint
+          and (
+            (x."byte_size" < (v_after ->> 0)::bigint)
+            or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."byte_size" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4942,9 +7380,51 @@ begin
       select 1 from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5439,7 +7919,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@4 managed
--- @bsb-hash sha256:376d4c7df56e09733da2c35266a8d4027444c4cf87ec8b09d836cf3d69a6fe4b
+-- @bsb-hash sha256:6e244a74084ec1ffba78b956fcae0d49052e7a934bad939a7b9f8c10b198c293
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5745,7 +8225,17 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId' when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId'
+          when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'chatId is a uuid' using errcode = '22023', hint = 'AI_FILE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -5760,9 +8250,51 @@ begin
       from "better_supabase"."ai_files" x
       where x."org_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5779,9 +8311,51 @@ begin
       select 1 from "better_supabase"."ai_files" x
       where x."org_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5807,9 +8381,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."org_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5830,11 +8446,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."org_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5853,9 +8517,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."org_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5876,11 +8582,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."org_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5899,9 +8653,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."org_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (lower(x."filename"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."filename") asc, x."id" asc
@@ -5922,11 +8718,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."org_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (lower(x."filename") <= (v_after ->> 0)::text and ((lower(x."filename") < (v_after ->> 0)::text) or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."filename") <= (v_after ->> 0)::text
+          and (
+            (lower(x."filename") < (v_after ->> 0)::text)
+            or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."filename") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5945,9 +8789,51 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."org_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."byte_size", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."byte_size" asc, x."id" asc
@@ -5968,11 +8854,59 @@ begin
       select * from "better_supabase"."ai_files" x
       where x."org_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
-        and (v_after is null or (x."byte_size" <= (v_after ->> 0)::bigint and ((x."byte_size" < (v_after ->> 0)::bigint) or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."byte_size" <= (v_after ->> 0)::bigint
+          and (
+            (x."byte_size" < (v_after ->> 0)::bigint)
+            or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."byte_size" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5986,9 +8920,51 @@ begin
       select 1 from "better_supabase"."ai_files" x
       where x."org_id" = page_ai_files.tenant
         and (v_chat is null or x."chat_id" = v_chat::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or x."source"::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
-        and (not (v_filters -> 'mediaType' is not null and jsonb_typeof(v_filters -> 'mediaType') <> 'null' and not (jsonb_typeof(v_filters -> 'mediaType') = 'array' and jsonb_array_length(v_filters -> 'mediaType') = 0)) or (x."media_type")::text = any((case when jsonb_typeof(v_filters -> 'mediaType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'mediaType')) else array[v_filters ->> 'mediaType'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'source' is not null
+        and jsonb_typeof(v_filters -> 'source') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'source') = 'array'
+          and jsonb_array_length(v_filters -> 'source') = 0
+        )
+      )
+      or x."source"::text = any((case
+        when jsonb_typeof(v_filters -> 'source') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'source'))
+        else array[v_filters ->> 'source']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'mediaType' is not null
+        and jsonb_typeof(v_filters -> 'mediaType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'mediaType') = 'array'
+          and jsonb_array_length(v_filters -> 'mediaType') = 0
+        )
+      )
+      or (x."media_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'mediaType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'mediaType'))
+        else array[v_filters ->> 'mediaType']
+      end)::text[])
+    )
         and (v_search is null or x."filename" ilike v_search)
       limit v_total_cap + 1
     ) c;

@@ -1,6 +1,6 @@
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
--- @bsb-hash sha256:5bb6d0ea261eaa216eff17f9084f539f6d44e46585a59dd9ad3a2debbcaca1cb
+-- @bsb-hash sha256:50cc2aed5395c7e7d35b7750ba57766d4a6a2d1248a55f73923821b0841b032e
 -- The part of the drive module that needs attachments, versions, trash and share-links: file uploads and revisions with an optional usage quota, extracted text, storage policies, the bin, starred and recent items, folder share links and the purge event. Installed with drive.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,15 +9,22 @@
 -- drive_node.purged for the app to remove through Storage; after, its
 -- grants, attachments and starred state go too.
 create or replace function "better_supabase"."drive_node_purging"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_objects jsonb := '[]'::jsonb;
 begin
-  perform "better_supabase".emit_event('drive_node.purged', jsonb_build_object('organizationId', old."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', old."id"::text, 'objects', v_objects), 'drive-nodes/' || old."id"::text, (old."organization_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'drive_node.purged',
+    jsonb_build_object('organizationId', old."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', old."id"::text, 'objects', v_objects),
+    'drive-nodes/' || old."id"::text,
+    (old."organization_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'drive_node.purged',
     category => 'data',
@@ -31,32 +38,39 @@ begin
   return old;
 end;
 $$;
+
 create trigger "bsb_drive_node_purging"
   before delete on "large_app"."file_node"
-  for each row execute function "better_supabase"."drive_node_purging"();
+  for each row
+  execute function "better_supabase"."drive_node_purging"();
 
 create or replace function "better_supabase"."drive_node_purged"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   delete from "large_app"."file_node_grant" pg where pg."file_node_id" = old."id";
   delete from "large_app"."subject_user_state" ps where ps."subject_type" = 'drive_node' and ps."subject_id" = old."id"::text;
   return null;
 end;
 $$;
+
 create trigger "bsb_drive_node_purged"
   after delete on "large_app"."file_node"
-  for each row execute function "better_supabase"."drive_node_purged"();
+  for each row
+  execute function "better_supabase"."drive_node_purged"();
 
-create or replace function "better_supabase"."drive_star"(node uuid, starred boolean default true)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_star" (
+  node    uuid,
+  starred boolean default true
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (large_app.authz_actor_may_write()) then
@@ -72,15 +86,21 @@ begin
   return drive_star.starred;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_star"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."drive_star"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."drive_open"(node uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."drive_star"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_star"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."drive_open" (
+  node uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "large_app"."file_node"%rowtype;
@@ -99,17 +119,23 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (false or false), 'held', "better_supabase"."drive_node_held"((v_node)."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_open"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_open"(uuid) to authenticated, service_role;
 
 -- The caller's starred nodes (recent false) or recently opened ones (true).
-create or replace function "better_supabase"."drive_marked"(tenant uuid, recent boolean default false, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_marked" (
+  tenant    uuid,
+  recent    boolean default false,
+  page_size integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(t.node order by t.marked_at desc), '[]'::jsonb) from (
     select ("better_supabase"."drive_node_json"(x) || jsonb_build_object('role', "better_supabase"."drive_role"((x)."id"), 'readOnly', (false or false), 'held', "better_supabase"."drive_node_held"((x)."id"))) || jsonb_build_object('starredAt', s."starred_at", 'openedAt', s."last_opened_at") as node,
       case when drive_marked.recent then s."last_opened_at" else s."starred_at" end as marked_at
@@ -123,20 +149,29 @@ as $$
     limit least(greatest(coalesce(drive_marked.page_size, 50), 1), 200)
   ) t
 $$;
-revoke execute on function "better_supabase"."drive_marked"(uuid, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."drive_marked"(uuid, boolean, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_marked"(uuid, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_marked"(uuid, boolean, integer)
+  to authenticated, service_role;
 
 -- What a share link on a node opens: the node and, for a folder, its
 -- children. node picks an item under the linked folder. For a file, object
 -- carries the original for the server to sign a download URL with, unless the
 -- link's download_allowed is false or a download block covers the file. An upload link opens nothing.
-create or replace function "better_supabase"."drive_link"(token text, node uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_link" (
+  token text,
+  node  uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_link_id uuid;
@@ -187,19 +222,28 @@ begin
   );
 end;
 $$;
+
 revoke all on function "better_supabase"."drive_link"(text, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."drive_link"(text, uuid) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_link"(text, uuid)
+  to anon, authenticated, service_role;
 
 -- The nodes that changed after a cursor, oldest first, that the caller can
 -- read. Changes from the last five seconds wait, so a transaction that
 -- commits late isn't skipped.
-create or replace function "better_supabase"."drive_changes"(tenant uuid, after text default null, page_size integer default 200, drive uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_changes" (
+  tenant    uuid,
+  after     text    default null,
+  page_size integer default 200,
+  drive     uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_at timestamptz;
@@ -242,5 +286,11 @@ begin
   return jsonb_build_object('changes', v_items, 'cursor', v_cursor, 'more', v_more);
 end;
 $$;
-revoke execute on function "better_supabase"."drive_changes"(uuid, text, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_changes"(uuid, text, integer, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_changes"(uuid, text, integer, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_changes"(uuid, text, integer, uuid)
+  to authenticated, service_role;

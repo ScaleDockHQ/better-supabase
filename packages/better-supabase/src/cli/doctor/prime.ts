@@ -7,6 +7,7 @@ import {
   primeStatements,
 } from "../schema-reader/index.ts";
 import { primeSchemaFacts } from "../sql-facts.ts";
+import { tomlGet } from "../supabase-config.ts";
 import { adoptionContext, appTablesOf } from "./app-tables.ts";
 import { hookTokenFiles } from "./hooks.ts";
 import { taggedBlocks } from "./tagged-blocks.ts";
@@ -19,10 +20,16 @@ import { taggedBlocks } from "./tagged-blocks.ts";
 export async function primeDoctorFacts(
   context: DoctorContext,
 ): Promise<readonly SchemaReadError[]> {
+  const major = context.configToml
+    ? tomlGet(context.configToml.document, ["db", "major_version"])
+    : undefined;
+
+  const readerOpts = typeof major === "number" ? { majorVersion: major } : {};
+
   const unread = await primeSchemaFacts(
     context.sqlFiles ?? [],
     context.config.root,
-    { lenient: true },
+    { lenient: true, ...readerOpts },
   );
 
   // The rules that read calls and names in SQL bodies read code tokens. BS629
@@ -34,6 +41,7 @@ export async function primeDoctorFacts(
       ),
       ...hookTokenFiles(context),
     ].map((file) => file.text),
+    readerOpts,
   );
 
   // BS330 asks about the blocks with the app's mapping tags applied, so the
@@ -44,6 +52,7 @@ export async function primeDoctorFacts(
       blocks,
       appTablesOf(context),
       adoptionContext(context).subjects,
+      readerOpts,
     );
   }
 
@@ -54,6 +63,7 @@ export async function primeDoctorFacts(
       ...(context.dataFiles ?? []),
       ...(context.functionFiles ?? []),
     ].map((file) => file.text),
+    readerOpts,
   );
 
   return unread;

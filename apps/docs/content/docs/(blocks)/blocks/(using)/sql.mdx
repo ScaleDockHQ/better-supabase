@@ -130,6 +130,34 @@ the migration. It needs `[experimental.pgdelta] enabled = true` in
 the Supabase config (`config.toml`, `config.json` or `config.jsonc`);
 `better-supabase init`, `add` and `upgrade` add it to an existing config under this workflow.
 
+### SQL layout and conversion
+
+Under `pg-delta`, `database.sql.layout` chooses how module SQL files are laid
+out on disk:
+
+| Layout       | File structure                                                     | Default for                   |
+| ------------ | ------------------------------------------------------------------ | ----------------------------- |
+| `structured` | Block and schema directories, keeping grants and policies per file | New `pg-delta` projects       |
+| `flat`       | Ordered numbered files (`900_better_supabase_*.sql`)               | Existing projects and `migra` |
+
+Generated SQL is formatted consistently using the configured Postgres grammar
+(`db.major_version` in your Supabase config, defaulting to 17) while preserving
+routine bodies, string literals, comments and statement terminators.
+
+To move an existing `pg-delta` project between layouts, preview first and then
+apply the conversion:
+
+```bash
+better-supabase upgrade --layout structured --dry-run
+better-supabase upgrade --layout structured
+```
+
+The preview lists owned source paths, target paths, grants, indexes and
+dependencies. Conversion refuses path collisions and hand-edited files, and
+replaces only confirmed owned paths in one atomic commit together with
+`.better-supabase/gen-manifest.json`. The `migrations` workflow always keeps
+ordered migration files.
+
 ### migra (Declarative Schemas 1.0)
 
 The tables your earlier migrations create count as yours, as they do under

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:dc154105ac2d7d46cf3de679520012c5c0015cc346b168f2299250419aee9045
+-- @bsb-hash sha256:f857fa3068444e833121c063f0b6a605173783f1e01c8e0b526afbedf34ee971
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -257,9 +257,51 @@ begin
       from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -276,9 +318,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -317,9 +401,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -353,11 +479,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -389,9 +563,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -425,11 +641,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -461,9 +725,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -497,11 +803,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -533,9 +887,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -569,11 +965,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -587,9 +1031,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1127,7 +1613,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:6aabb8f11f513a30790abe98cd1f14bc9237901d1eef53e3716e86734b76e0e1
+-- @bsb-hash sha256:a2f57671ca4d08e4331f226b6370b4eaf58619839295b505fc513a378dac6c39
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1305,9 +1791,23 @@ begin
     returning "rank" into v_rank;
   end if;
   if v_inserted then
-    perform "better_supabase".emit_event('saved_view.created', jsonb_build_object('organizationId', upsert_view.tenant, 'id', v_id, 'kind', upsert_view.kind, 'name', upsert_view.name), 'saved-views/' || v_id::text, (upsert_view.tenant)::text, null, 'better-supabase/saved-views');
+    perform "better_supabase".emit_event(
+    'saved_view.created',
+    jsonb_build_object('organizationId', upsert_view.tenant, 'id', v_id, 'kind', upsert_view.kind, 'name', upsert_view.name),
+    'saved-views/' || v_id::text,
+    (upsert_view.tenant)::text,
+    null,
+    'better-supabase/saved-views'
+  );
   else
-    perform "better_supabase".emit_event('saved_view.updated', jsonb_build_object('organizationId', upsert_view.tenant, 'id', v_id, 'kind', upsert_view.kind, 'name', upsert_view.name), 'saved-views/' || v_id::text, (upsert_view.tenant)::text, null, 'better-supabase/saved-views');
+    perform "better_supabase".emit_event(
+    'saved_view.updated',
+    jsonb_build_object('organizationId', upsert_view.tenant, 'id', v_id, 'kind', upsert_view.kind, 'name', upsert_view.name),
+    'saved-views/' || v_id::text,
+    (upsert_view.tenant)::text,
+    null,
+    'better-supabase/saved-views'
+  );
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_view_save"(uuid)');
@@ -1394,9 +1894,51 @@ begin
       from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1413,9 +1955,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1454,9 +2038,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -1490,11 +2116,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1526,9 +2200,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -1562,11 +2278,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1598,9 +2362,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1634,11 +2440,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1670,9 +2524,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -1706,11 +2602,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1724,9 +2668,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1870,7 +2856,14 @@ begin
     raise exception 'not allowed to change this view' using errcode = '42501', hint = 'SAVED_VIEW_FORBIDDEN';
   end if;
   delete from "better_supabase"."saved_views" where "id" = delete_view.view_id;
-  perform "better_supabase".emit_event('saved_view.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', delete_view.view_id), 'saved-views/' || delete_view.view_id::text, (v_row."tenant_id")::text, null, 'better-supabase/saved-views');
+  perform "better_supabase".emit_event(
+    'saved_view.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', delete_view.view_id),
+    'saved-views/' || delete_view.view_id::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/saved-views'
+  );
   return true;
 end;
 $$;
@@ -2056,7 +3049,14 @@ begin
     "published_at" = now()
   where "id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('saved_view.published', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'toolName', v_row."tool_name", 'version', v_row."published_version"), 'saved-views/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/saved-views');
+  perform "better_supabase".emit_event(
+    'saved_view.published',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'toolName', v_row."tool_name", 'version', v_row."published_version"),
+    'saved-views/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/saved-views'
+  );
   perform better_supabase.audit_event(
     event_type => 'saved_view.published',
     category => 'data',
@@ -2112,7 +3112,14 @@ begin
     return false;
   end if;
   update "better_supabase"."saved_views" set "published" = false where "id" = v_row."id";
-  perform "better_supabase".emit_event('saved_view.unpublished', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'toolName', v_row."tool_name", 'version', v_row."published_version"), 'saved-views/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/saved-views');
+  perform "better_supabase".emit_event(
+    'saved_view.unpublished',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'toolName', v_row."tool_name", 'version', v_row."published_version"),
+    'saved-views/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/saved-views'
+  );
   perform better_supabase.audit_event(
     event_type => 'saved_view.unpublished',
     category => 'data',
@@ -2296,7 +3303,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:cddabbae516059f0af1712072dcba18512f6b24c3195f560493110032238b5e6
+-- @bsb-hash sha256:4e563dc1175c265eb07791ad7652a55737b0934915418d0ac7ecd0ee205550f7
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2557,9 +3564,51 @@ begin
       from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "app_private"."saved_views" v
   left join "app_private"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2576,9 +3625,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "app_private"."saved_views" v
   left join "app_private"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2617,9 +3708,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "app_private"."saved_views" v
   left join "app_private"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -2653,11 +3786,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "app_private"."saved_views" v
   left join "app_private"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2689,9 +3870,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "app_private"."saved_views" v
   left join "app_private"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -2725,11 +3948,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "app_private"."saved_views" v
   left join "app_private"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2761,9 +4032,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "app_private"."saved_views" v
   left join "app_private"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -2797,11 +4110,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "app_private"."saved_views" v
   left join "app_private"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2833,9 +4194,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "app_private"."saved_views" v
   left join "app_private"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -2869,11 +4272,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "app_private"."saved_views" v
   left join "app_private"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2887,9 +4338,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "app_private"."saved_views" v
   left join "app_private"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3427,7 +4920,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:017eccf76413ba74576b0dd80fc51f2aa44fe90265d6e31dbe1ccc3fe6fd5d03
+-- @bsb-hash sha256:d56461322f740ddd3c766ee814ae00b16f9f777c62cd5fc002a589aa20d724b7
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3683,9 +5176,51 @@ begin
       from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3702,9 +5237,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3743,9 +5320,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -3779,11 +5398,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3815,9 +5482,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -3851,11 +5560,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3887,9 +5644,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -3923,11 +5722,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3959,9 +5806,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -3995,11 +5884,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4013,9 +5950,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4688,7 +6667,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:7a85c6a4937c9da84453a05fd1b5d9203807a4aa7314a1bf07a6302afd1c0b06
+-- @bsb-hash sha256:40411c13ef7a04bb03fa12f42e531eb5adf70685873745631f042342f43965be
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4939,9 +6918,51 @@ begin
       from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4958,9 +6979,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4999,9 +7062,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -5035,11 +7140,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5071,9 +7224,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -5107,11 +7302,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5143,9 +7386,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -5179,11 +7464,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5215,9 +7548,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -5251,11 +7626,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5269,9 +7692,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."tenant_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5809,7 +8274,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:b6250f4b4c9895ed748363a321a639ab60bf964b8331a5c1bddcad016d792710
+-- @bsb-hash sha256:da3cbf84a6919a3b2a09af6ede2e393a56e478a841a6b1d5e05fd8202aadef4f
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6065,9 +8530,51 @@ begin
       from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."org_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -6084,9 +8591,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."org_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6125,9 +8674,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."org_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -6161,11 +8752,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."org_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6197,9 +8836,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."org_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -6233,11 +8914,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."org_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rank" collate "C" <= (v_after ->> 0)::text
+          and (
+            (x."rank" collate "C" < (v_after ->> 0)::text)
+            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6269,9 +8998,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."org_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -6305,11 +9076,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."org_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6341,9 +9160,51 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."org_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -6377,11 +9238,59 @@ begin
       select * from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."org_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6395,9 +9304,51 @@ begin
       select 1 from (select v.*, jsonb_build_object('isDefault', coalesce(p."is_default", false), 'hidden', coalesce(p."hidden", false), 'pinned', coalesce(p."pinned", false)) as bsb_preference from "better_supabase"."saved_views" v
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
       where x."org_id" = page_saved_views.tenant
-        and (not (v_filters -> 'list' is not null and jsonb_typeof(v_filters -> 'list') <> 'null' and not (jsonb_typeof(v_filters -> 'list') = 'array' and jsonb_array_length(v_filters -> 'list') = 0)) or (x."list")::text = any((case when jsonb_typeof(v_filters -> 'list') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'list')) else array[v_filters ->> 'list'] end)::text[]))
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'list' is not null
+        and jsonb_typeof(v_filters -> 'list') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'list') = 'array'
+          and jsonb_array_length(v_filters -> 'list') = 0
+        )
+      )
+      or (x."list")::text = any((case
+        when jsonb_typeof(v_filters -> 'list') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'list'))
+        else array[v_filters ->> 'list']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;

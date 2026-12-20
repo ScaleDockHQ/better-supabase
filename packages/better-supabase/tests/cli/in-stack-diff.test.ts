@@ -190,7 +190,9 @@ describe("inStackDiff", () => {
       },
     };
 
-    const pool = (name: string) => ({
+    const pool = (name: string, url: string) => ({
+      name,
+      url,
       end: () => {
         events.push(`end ${name}`);
 
@@ -261,7 +263,7 @@ describe("inStackDiff", () => {
             });
       },
       planSchemaFiles: (
-        _target: unknown,
+        target: { name?: string; url?: string },
         _shadow: unknown,
         files: { name: string }[],
         planOptions: {
@@ -294,24 +296,32 @@ describe("inStackDiff", () => {
           return Promise.reject(error);
         }
 
+        const isReplayTarget =
+          typeof target.url === "string"
+            ? target.url !== STACK_URL && !target.url.includes("drift")
+            : events.includes("prove");
+
         return Promise.resolve({
           plan: {
             renameCandidates: options.candidates ?? [],
-            actions: [
-              {
-                sql: "create table a ()",
-                verb: "create",
-                dataLoss: "none",
-                subject: { kind: "table", schema: "app", name: "a" },
-              },
-              {
-                sql: "drop table b;",
-                verb: "drop",
-                dataLoss: options.destructive === true ? "destructive" : "none",
-                subject: { kind: "table", schema: "app", name: "b" },
-              },
-              ...(options.platform === true ? PLATFORM_ACTIONS : []),
-            ],
+            actions: isReplayTarget
+              ? []
+              : [
+                  {
+                    sql: "create table a ()",
+                    verb: "create",
+                    dataLoss: "none",
+                    subject: { kind: "table", schema: "app", name: "a" },
+                  },
+                  {
+                    sql: "drop table b;",
+                    verb: "drop",
+                    dataLoss:
+                      options.destructive === true ? "destructive" : "none",
+                    subject: { kind: "table", schema: "app", name: "b" },
+                  },
+                  ...(options.platform === true ? PLATFORM_ACTIONS : []),
+                ],
           },
           loadDiagnostics: options.loadDiagnostics ?? [],
           targetDiagnostics: [],
@@ -320,6 +330,34 @@ describe("inStackDiff", () => {
           profile: { proveOptions: {} },
           extract: () => Promise.resolve({ factBase: {} }),
         });
+      },
+      renderPlanFiles: (
+        plan: { actions: readonly { sql: string }[] },
+        _opts: { allowDrops: boolean },
+      ) => {
+        if (plan.actions.length === 0) {
+          return { changes: false, files: [] };
+        }
+
+        const body = plan.actions
+          .map((action) => {
+            const sql = action.sql.trim();
+
+            return sql.endsWith(";") ? sql : `${sql};`;
+          })
+          .join("\n\n");
+
+        return {
+          changes: true,
+          files: [
+            {
+              suffix: null,
+              contents: `${body}\n`,
+              transactional: true,
+              actionCount: plan.actions.length,
+            },
+          ],
+        };
       },
     };
 
@@ -340,7 +378,7 @@ describe("inStackDiff", () => {
         // SAFETY: the fake pool only needs end().
         openPool: (url) =>
           Promise.resolve(
-            pool(url.includes("shadow") ? "shadow" : "target") as never,
+            pool(url.includes("shadow") ? "shadow" : "target", url) as never,
           ),
       },
     };
@@ -521,7 +559,119 @@ describe("inStackDiff", () => {
 
     expect(events).toContain("prove");
     expect(result.proof).toEqual({ status: "proved" });
-    expect(cleaned).toEqual(["clone"]);
+    expect(cleaned).toEqual(["clone", "clone"]);
+  });
+
+  it("refuses to render or return proved when renderPlanFiles is unavailable", async () => {
+    const { base } = harness();
+    const originalLoadDelta = base.loadDelta!;
+
+    await expect(
+      inStackDiff({
+        ...base,
+        prove: true,
+        loadDelta: async () => {
+          const delta = await originalLoadDelta();
+          const withoutRenderer = { ...delta };
+          delete (withoutRenderer as { renderPlanFiles?: unknown })
+            .renderPlanFiles;
+
+          return withoutRenderer;
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: "failed",
+      message: expect.stringContaining("renderPlanFiles is unavailable"),
+    });
+  });
+
+  it("distinguishes invalid_routine_body from routine_body_not_validated by code and preserves diagnostics across cache hits", async () => {
+    const loadDiagnostics = [
+      {
+        code: "invalid_routine_body",
+        severity: "warning" as const,
+        message: "column missing_col does not exist in routine foo()",
+        context: { file: "supabase/schemas/foo.sql", line: 12 },
+      },
+      {
+        code: "routine_body_not_validated",
+        severity: "warning" as const,
+        message: "routine bar() body could not be validated",
+        context: { file: "supabase/schemas/bar.sql", line: 4 },
+      },
+    ];
+
+    const planCache = {
+      store: createPlanStore(join(root, "cache-routine"), "1.0.0"),
+      tools: "pg-delta@1:pg-topo@1",
+    };
+
+    const first = harness({ loadDiagnostics });
+
+    const fresh = await inStackDiff({
+      ...first.base,
+      planCache,
+      fingerprint: () => Promise.resolve("fp-routine-diag"),
+    });
+
+    expect(fresh.cache).toBe("miss");
+    expect(fresh.warnings).toEqual([
+      {
+        code: "invalid_routine_body",
+        severity: "warning",
+        message: "column missing_col does not exist in routine foo()",
+        file: "supabase/schemas/foo.sql",
+        line: 12,
+        routineState: "invalid",
+      },
+      {
+        code: "routine_body_not_validated",
+        severity: "warning",
+        message: "routine bar() body could not be validated",
+        file: "supabase/schemas/bar.sql",
+        line: 4,
+        routineState: "unvalidated",
+      },
+    ]);
+
+    const second = harness({ loadDiagnostics });
+
+    const cached = await inStackDiff({
+      ...second.base,
+      planCache: {
+        store: createPlanStore(join(root, "cache-routine"), "1.0.0"),
+        tools: "pg-delta@1:pg-topo@1",
+      },
+      fingerprint: () => Promise.resolve("fp-routine-diag"),
+    });
+
+    expect(cached.cache).toBe("hit");
+    expect(cached.warnings).toEqual(fresh.warnings);
+    expect(cached.diagnostics).toEqual(fresh.diagnostics);
+  });
+
+  it("blocks publication when pg-delta reports data_statement diagnostics", async () => {
+    const { base } = harness({
+      loadDiagnostics: [
+        {
+          code: "data_statement",
+          severity: "warning",
+          message: "managed user table public.items contains rows",
+          context: { file: "supabase/schemas/items.sql" },
+        },
+      ],
+    });
+
+    const result = await inStackDiff(base);
+
+    expect(result.schemaDml).toEqual([
+      {
+        file: "supabase/schemas/items.sql",
+        stmt: "managed user table public.items contains rows",
+      },
+    ]);
+    expect(result.sql).toBe("");
+    expect(result.files).toEqual([]);
   });
 
   it("replays rendered migration files and handles replay clone errors, apply failures, and residual drift", async () => {

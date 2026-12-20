@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:838f4941f3068103f31e25298d861c44d5e32cb2bd5ce602564a3b839823dbaa
+-- @bsb-hash sha256:2fcb5bf4643f221f7ed77b88034f1d26a11708d328cd60e166c1b1dd8e133ad1
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1694,9 +1694,58 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'active' then (x."active"::text)::text end) as v
       from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1712,9 +1761,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1739,9 +1837,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -1761,11 +1908,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1783,9 +1985,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -1805,11 +2056,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1827,9 +2133,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1849,11 +2204,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1866,9 +2276,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2847,8 +3306,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -2866,8 +3353,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -2894,12 +3409,47 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2917,8 +3467,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -2940,12 +3518,47 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2963,8 +3576,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -2986,12 +3627,46 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3009,8 +3684,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -3027,8 +3730,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -5987,7 +6718,12 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>posted' then 'post'
+        when 'posted>reversed' then 'reverse'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -6883,7 +7619,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:136c9ee1555283010b4dc2d2463b2f75d1f99f749a4291d9657ca83a0f59ba96
+-- @bsb-hash sha256:f1c0a5560b5e58e5b61c5f1ca040b437e3b7e8e4de357f1cf8e6b8cf1435c39b
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8486,7 +9222,14 @@ begin
   where y."id" = v_row."id"
   returning * into v_row;
   if coalesce(archive_accounting_account.archived, true) and v_was is null then
-    perform "better_supabase".emit_event('accounting_account.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'name', v_row."name"), 'accounting-accounts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/accounting');
+    perform "better_supabase".emit_event(
+    'accounting_account.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'name', v_row."name"),
+    'accounting-accounts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_account.archived',
     category => 'data',
@@ -8498,7 +9241,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'name', v_row."name")
   );
   elsif not coalesce(archive_accounting_account.archived, true) and v_was is not null then
-    perform "better_supabase".emit_event('accounting_account.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'name', v_row."name"), 'accounting-accounts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/accounting');
+    perform "better_supabase".emit_event(
+    'accounting_account.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'name', v_row."name"),
+    'accounting-accounts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_account.restored',
     category => 'data',
@@ -8614,9 +9364,58 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'active' then (x."active"::text)::text end) as v
       from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -8632,9 +9431,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8659,9 +9507,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -8681,11 +9578,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8703,9 +9655,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -8725,11 +9726,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8747,9 +9803,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -8769,11 +9874,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8786,9 +9946,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9343,7 +10552,14 @@ begin
     "period_id" = v_period."id", "posted_at" = now(), "posted_by" = auth.uid(), "updated_at" = now()
   where y."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('accounting_entry.posted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'journalId', v_row."journal_id", 'number', v_row."number", 'entryDate', v_row."entry_date", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'reversesId', v_row."reverses_id", 'total', v_total::text), 'accounting-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/accounting');
+  perform "better_supabase".emit_event(
+    'accounting_entry.posted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'journalId', v_row."journal_id", 'number', v_row."number", 'entryDate', v_row."entry_date", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'reversesId', v_row."reverses_id", 'total', v_total::text),
+    'accounting-entries/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_entry.posted',
     category => 'data',
@@ -9621,7 +10837,14 @@ begin
   v_reversal := "better_supabase"."accounting_post"(v_reversal."id");
   update "better_supabase"."accounting_entries" y set "status" = 'reversed', "updated_at" = now() where y."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('accounting_entry.reversed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'journalId', v_row."journal_id", 'number', v_row."number", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'reversalId', v_reversal."id"), 'accounting-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/accounting');
+  perform "better_supabase".emit_event(
+    'accounting_entry.reversed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'journalId', v_row."journal_id", 'number', v_row."number", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'reversalId', v_reversal."id"),
+    'accounting-entries/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_entry.reversed',
     category => 'data',
@@ -9789,8 +11012,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -9808,8 +11059,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -9836,12 +11115,47 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -9859,8 +11173,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -9882,12 +11224,47 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -9905,8 +11282,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -9928,12 +11333,46 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -9951,8 +11390,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -9969,8 +11436,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -10280,7 +11775,14 @@ begin
     v_row := "better_supabase"."accounting_post"(v_row."id");
     update "better_supabase"."accounting_entries" y set "status" = 'reversed', "updated_at" = now() where y."id" = v_original."id"
     returning * into v_original;
-    perform "better_supabase".emit_event('accounting_entry.reversed', jsonb_build_object('organizationId', v_original."tenant_id", 'id', v_original."id", 'journalId', v_original."journal_id", 'number', v_original."number", 'sourceType', v_original."source_type", 'sourceId', v_original."source_id", 'reversalId', v_row."id"), 'accounting-entries/' || v_original."id"::text, (v_original."tenant_id")::text, null, 'better-supabase/accounting');
+    perform "better_supabase".emit_event(
+    'accounting_entry.reversed',
+    jsonb_build_object('organizationId', v_original."tenant_id", 'id', v_original."id", 'journalId', v_original."journal_id", 'number', v_original."number", 'sourceType', v_original."source_type", 'sourceId', v_original."source_id", 'reversalId', v_row."id"),
+    'accounting-entries/' || v_original."id"::text,
+    (v_original."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_entry.reversed',
     category => 'data',
@@ -10514,7 +12016,14 @@ begin
   update "better_supabase"."accounting_periods" y set "status" = 'closed', "closed_at" = now(), "closed_by" = auth.uid()
     where y."id" = v_period."id"
     returning * into v_period;
-    perform "better_supabase".emit_event('accounting_period.closed', jsonb_build_object('organizationId', v_period."tenant_id", 'id', v_period."id", 'fiscalYear', v_period."fiscal_year", 'number', v_period."number", 'startsOn', v_period."starts_on", 'endsOn', v_period."ends_on"), 'accounting-periods/' || v_period."id"::text, (v_period."tenant_id")::text, null, 'better-supabase/accounting');
+    perform "better_supabase".emit_event(
+    'accounting_period.closed',
+    jsonb_build_object('organizationId', v_period."tenant_id", 'id', v_period."id", 'fiscalYear', v_period."fiscal_year", 'number', v_period."number", 'startsOn', v_period."starts_on", 'endsOn', v_period."ends_on"),
+    'accounting-periods/' || v_period."id"::text,
+    (v_period."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_period.closed',
     category => 'data',
@@ -10599,7 +12108,14 @@ begin
   update "better_supabase"."accounting_periods" y set "status" = 'open', "closed_at" = null, "closed_by" = null
   where y."id" = v_period."id"
   returning * into v_period;
-  perform "better_supabase".emit_event('accounting_period.reopened', jsonb_build_object('organizationId', v_period."tenant_id", 'id', v_period."id", 'fiscalYear', v_period."fiscal_year", 'number', v_period."number", 'startsOn', v_period."starts_on", 'endsOn', v_period."ends_on", 'reason', trim(reopen_accounting_period.reason)), 'accounting-periods/' || v_period."id"::text, (v_period."tenant_id")::text, null, 'better-supabase/accounting');
+  perform "better_supabase".emit_event(
+    'accounting_period.reopened',
+    jsonb_build_object('organizationId', v_period."tenant_id", 'id', v_period."id", 'fiscalYear', v_period."fiscal_year", 'number', v_period."number", 'startsOn', v_period."starts_on", 'endsOn', v_period."ends_on", 'reason', trim(reopen_accounting_period.reason)),
+    'accounting-periods/' || v_period."id"::text,
+    (v_period."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_period.reopened',
     category => 'data',
@@ -10652,7 +12168,14 @@ begin
   update "better_supabase"."accounting_periods" y set "status" = 'locked', "locked_at" = now(), "locked_by" = auth.uid()
   where y."id" = v_period."id"
   returning * into v_period;
-  perform "better_supabase".emit_event('accounting_period.locked', jsonb_build_object('organizationId', v_period."tenant_id", 'id', v_period."id", 'fiscalYear', v_period."fiscal_year", 'number', v_period."number", 'startsOn', v_period."starts_on", 'endsOn', v_period."ends_on"), 'accounting-periods/' || v_period."id"::text, (v_period."tenant_id")::text, null, 'better-supabase/accounting');
+  perform "better_supabase".emit_event(
+    'accounting_period.locked',
+    jsonb_build_object('organizationId', v_period."tenant_id", 'id', v_period."id", 'fiscalYear', v_period."fiscal_year", 'number', v_period."number", 'startsOn', v_period."starts_on", 'endsOn', v_period."ends_on"),
+    'accounting-periods/' || v_period."id"::text,
+    (v_period."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_period.locked',
     category => 'data',
@@ -10703,7 +12226,14 @@ begin
   update "better_supabase"."accounting_periods" y set "status" = 'closed', "locked_at" = null, "locked_by" = null
   where y."id" = v_period."id"
   returning * into v_period;
-  perform "better_supabase".emit_event('accounting_period.unlocked', jsonb_build_object('organizationId', v_period."tenant_id", 'id', v_period."id", 'fiscalYear', v_period."fiscal_year", 'number', v_period."number", 'startsOn', v_period."starts_on", 'endsOn', v_period."ends_on", 'reason', trim(unlock_accounting_period.reason)), 'accounting-periods/' || v_period."id"::text, (v_period."tenant_id")::text, null, 'better-supabase/accounting');
+  perform "better_supabase".emit_event(
+    'accounting_period.unlocked',
+    jsonb_build_object('organizationId', v_period."tenant_id", 'id', v_period."id", 'fiscalYear', v_period."fiscal_year", 'number', v_period."number", 'startsOn', v_period."starts_on", 'endsOn', v_period."ends_on", 'reason', trim(unlock_accounting_period.reason)),
+    'accounting-periods/' || v_period."id"::text,
+    (v_period."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_period.unlocked',
     category => 'data',
@@ -10852,7 +12382,14 @@ begin
     update "better_supabase"."accounting_periods" y set "status" = 'closed', "closed_at" = now(), "closed_by" = auth.uid()
     where y."id" = v_period."id"
     returning * into v_period;
-    perform "better_supabase".emit_event('accounting_period.closed', jsonb_build_object('organizationId', v_period."tenant_id", 'id', v_period."id", 'fiscalYear', v_period."fiscal_year", 'number', v_period."number", 'startsOn', v_period."starts_on", 'endsOn', v_period."ends_on"), 'accounting-periods/' || v_period."id"::text, (v_period."tenant_id")::text, null, 'better-supabase/accounting');
+    perform "better_supabase".emit_event(
+    'accounting_period.closed',
+    jsonb_build_object('organizationId', v_period."tenant_id", 'id', v_period."id", 'fiscalYear', v_period."fiscal_year", 'number', v_period."number", 'startsOn', v_period."starts_on", 'endsOn', v_period."ends_on"),
+    'accounting-periods/' || v_period."id"::text,
+    (v_period."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_period.closed',
     category => 'data',
@@ -10865,7 +12402,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_period."tenant_id", 'id', v_period."id", 'fiscalYear', v_period."fiscal_year", 'number', v_period."number", 'startsOn', v_period."starts_on", 'endsOn', v_period."ends_on")
   );
   end loop;
-  perform "better_supabase".emit_event('fiscal_year.closed', jsonb_build_object('organizationId', close_fiscal_year.tenant, 'fiscalYear', close_fiscal_year.fiscal_year, 'closingEntryId', v_closing), 'fiscal-years/' || close_fiscal_year.tenant::text || '/' || close_fiscal_year.fiscal_year::text, (close_fiscal_year.tenant)::text, null, 'better-supabase/accounting');
+  perform "better_supabase".emit_event(
+    'fiscal_year.closed',
+    jsonb_build_object('organizationId', close_fiscal_year.tenant, 'fiscalYear', close_fiscal_year.fiscal_year, 'closingEntryId', v_closing),
+    'fiscal-years/' || close_fiscal_year.tenant::text || '/' || close_fiscal_year.fiscal_year::text,
+    (close_fiscal_year.tenant)::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'fiscal_year.closed',
     category => 'data',
@@ -11984,7 +13528,14 @@ begin
     end loop;
   end if;
   if v_created then
-    perform "better_supabase".emit_event('accounting_budget.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'fiscalYear', v_row."fiscal_year", 'status', v_row."status"), 'accounting-budgets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/accounting');
+    perform "better_supabase".emit_event(
+    'accounting_budget.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'fiscalYear', v_row."fiscal_year", 'status', v_row."status"),
+    'accounting-budgets/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_budget.created',
     category => 'data',
@@ -11996,7 +13547,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'fiscalYear', v_row."fiscal_year", 'status', v_row."status")
   );
   else
-    perform "better_supabase".emit_event('accounting_budget.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'fiscalYear', v_row."fiscal_year", 'status', v_row."status"), 'accounting-budgets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/accounting');
+    perform "better_supabase".emit_event(
+    'accounting_budget.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'fiscalYear', v_row."fiscal_year", 'status', v_row."status"),
+    'accounting-budgets/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_budget.updated',
     category => 'data',
@@ -12733,7 +14291,14 @@ begin
   insert into "better_supabase"."accounting_interentity_links" ("id", "tenant_id", "from_entity", "to_entity", "from_entry_id", "to_entry_id", "amount", "currency", "created_by")
   values (v_link, post_interentity.tenant, v_from."code", v_to."code", v_first."id", v_second."id", post_interentity.amount, v_currency, auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('accounting_interentity.posted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'fromEntity', v_row."from_entity", 'toEntity', v_row."to_entity", 'fromEntryId', v_row."from_entry_id", 'toEntryId', v_row."to_entry_id", 'amount', v_row."amount"::text, 'currency', v_row."currency"), 'accounting-interentities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/accounting');
+  perform "better_supabase".emit_event(
+    'accounting_interentity.posted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'fromEntity', v_row."from_entity", 'toEntity', v_row."to_entity", 'fromEntryId', v_row."from_entry_id", 'toEntryId', v_row."to_entry_id", 'amount', v_row."amount"::text, 'currency', v_row."currency"),
+    'accounting-interentities/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   perform better_supabase.audit_event(
     event_type => 'accounting_interentity.posted',
     category => 'data',
@@ -13102,7 +14667,12 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>posted' then 'post'
+        when 'posted>reversed' then 'reverse'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -13134,7 +14704,28 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('accounting_entry.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'accounting_entry', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'accounting-entries/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/accounting');
+  perform "better_supabase".emit_event(
+    'accounting_entry.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'accounting_entry',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'draft>posted' then 'post'
+        when 'posted>reversed' then 'reverse'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'accounting-entries/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/accounting'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'accounting_entry', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
@@ -14032,7 +15623,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:1b893d25f72f496dd42bc132dd8c1835ed7b983b3e6e37cbe6d5e541c759f2cc
+-- @bsb-hash sha256:9258d874a244f196b873e9510cdfac68129106338b595d5f6729b96942191721
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15730,9 +17321,58 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'active' then (x."active"::text)::text end) as v
       from "app_private"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -15748,9 +17388,58 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -15775,9 +17464,58 @@ begin
     from (
       select * from "app_private"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -15797,11 +17535,66 @@ begin
     from (
       select * from "app_private"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -15819,9 +17612,58 @@ begin
     from (
       select * from "app_private"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -15841,11 +17683,66 @@ begin
     from (
       select * from "app_private"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -15863,9 +17760,58 @@ begin
     from (
       select * from "app_private"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -15885,11 +17831,66 @@ begin
     from (
       select * from "app_private"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -15902,9 +17903,58 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -16883,8 +18933,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "app_private"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -16902,8 +18980,36 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -16930,12 +19036,47 @@ begin
     from (
       select * from "app_private"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -16953,8 +19094,36 @@ begin
     from (
       select * from "app_private"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -16976,12 +19145,47 @@ begin
     from (
       select * from "app_private"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -16999,8 +19203,36 @@ begin
     from (
       select * from "app_private"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -17022,12 +19254,46 @@ begin
     from (
       select * from "app_private"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -17045,8 +19311,36 @@ begin
     from (
       select * from "app_private"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -17063,8 +19357,36 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -20023,7 +22345,12 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>posted' then 'post'
+        when 'posted>reversed' then 'reverse'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -20919,7 +23246,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:3a19853158956fe4617d5bcf234701403d53e19da8095512cf5a89ca34cd39f8
+-- @bsb-hash sha256:1bc7ca694cbf1da1196f58f6f4092d1cb65afe5ef6c7276a1a21b0b77529a762
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22612,9 +24939,58 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'active' then (x."active"::text)::text end) as v
       from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -22630,9 +25006,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -22657,9 +25082,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -22679,11 +25153,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -22701,9 +25230,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -22723,11 +25301,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -22745,9 +25378,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -22767,11 +25449,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -22784,9 +25521,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -23765,8 +26551,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -23784,8 +26598,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -23812,12 +26654,47 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -23835,8 +26712,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -23858,12 +26763,47 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -23881,8 +26821,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -23904,12 +26872,46 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -23927,8 +26929,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -23945,8 +26975,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -26905,7 +29963,12 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>posted' then 'post'
+        when 'posted>reversed' then 'reverse'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -28699,7 +31762,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:d4e9d03166347cd15f9b98feedc70b042666ed05fa4a0f022c8b8e3f7d24b077
+-- @bsb-hash sha256:95952e1c8942e25460078a2c9a5f94af642c1519fd0b31b503974cc4f6f2899a
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -30323,9 +33386,58 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'active' then (x."active"::text)::text end) as v
       from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -30341,9 +33453,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -30368,9 +33529,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -30390,11 +33600,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -30412,9 +33677,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -30434,11 +33748,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -30456,9 +33825,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -30478,11 +33896,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -30495,9 +33968,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_accounts" x
       where x."tenant_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -31476,8 +34998,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -31495,8 +35045,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -31523,12 +35101,47 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -31546,8 +35159,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -31569,12 +35210,47 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -31592,8 +35268,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -31615,12 +35319,46 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -31638,8 +35376,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -31656,8 +35422,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_entries" x
       where x."tenant_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -35447,7 +39241,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:fff7cc89618e803de3b8958e0895f3a2df7bae7851231c354fa0b1b9ea64daa3
+-- @bsb-hash sha256:25a52d94dd0cca34392ed05b3de084cd59794bd3389f799cc279e0167999c805
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -37140,9 +40934,58 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'active' then (x."active"::text)::text end) as v
       from "better_supabase"."accounting_accounts" x
       where x."org_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -37158,9 +41001,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_accounts" x
       where x."org_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -37185,9 +41077,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."org_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -37207,11 +41148,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."org_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -37229,9 +41225,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."org_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
@@ -37251,11 +41296,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."org_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."code" <= (v_after ->> 0)::text
+          and (
+            (x."code" < (v_after ->> 0)::text)
+            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -37273,9 +41373,58 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."org_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -37295,11 +41444,66 @@ begin
     from (
       select * from "better_supabase"."accounting_accounts" x
       where x."org_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -37312,9 +41516,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_accounts" x
       where x."org_id" = page_accounting_accounts.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or (x."type")::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'active' is not null
+        and jsonb_typeof(v_filters -> 'active') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'active') = 'array'
+          and jsonb_array_length(v_filters -> 'active') = 0
+        )
+      )
+      or x."active"::text = any((case
+        when jsonb_typeof(v_filters -> 'active') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'active'))
+        else array[v_filters ->> 'active']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -38293,8 +42546,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."accounting_entries" x
       where x."org_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -38312,8 +42593,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_entries" x
       where x."org_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -38340,12 +42649,47 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."org_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -38363,8 +42707,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."org_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -38386,12 +42758,47 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."org_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."entry_date" >= (v_after ->> 0)::date
+          and (
+            (x."entry_date" > (v_after ->> 0)::date)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -38409,8 +42816,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."org_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -38432,12 +42867,46 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."org_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -38455,8 +42924,36 @@ begin
     from (
       select * from "better_supabase"."accounting_entries" x
       where x."org_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -38473,8 +42970,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."accounting_entries" x
       where x."org_id" = page_accounting_entries.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'journalId' is not null and jsonb_typeof(v_filters -> 'journalId') <> 'null' and not (jsonb_typeof(v_filters -> 'journalId') = 'array' and jsonb_array_length(v_filters -> 'journalId') = 0)) or x."journal_id"::text = any((case when jsonb_typeof(v_filters -> 'journalId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'journalId')) else array[v_filters ->> 'journalId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'journalId' is not null
+        and jsonb_typeof(v_filters -> 'journalId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'journalId') = 'array'
+          and jsonb_array_length(v_filters -> 'journalId') = 0
+        )
+      )
+      or x."journal_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'journalId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'journalId'))
+        else array[v_filters ->> 'journalId']
+      end)::text[])
+    )
         and (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, '') is null or x."entry_date" >= (nullif(case when jsonb_typeof(v_filters -> 'since') = 'array' then v_filters #>> '{since,0}' else v_filters ->> 'since' end, ''))::date)
         and (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, '') is null or x."entry_date" <= (nullif(case when jsonb_typeof(v_filters -> 'until') = 'array' then v_filters #>> '{until,0}' else v_filters ->> 'until' end, ''))::date)
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
@@ -41433,7 +45958,12 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>posted' then 'post'
+        when 'posted>reversed' then 'reverse'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;

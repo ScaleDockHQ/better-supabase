@@ -1,6 +1,6 @@
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:35f4d72ce1280c4f40136ff3073c63cd91e7c397250c4563cf1737243682be06
+-- @bsb-hash sha256:b0c2a631337ca155d5dda5116c491fceb85436d5e5a35fb6190280dc22b38c3e
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,85 +10,132 @@
 -- missed, with a second check for high-risk medication.
 
 create table "better_supabase"."medications" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_medications_name_check check (length("name") >= 1 and length("name") <= 300),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "name"        text        not null constraint bsb_medications_name_check
+    check (length("name") >= 1 and length("name") <= 300),
   -- The catalog the code is from; custom is the organization's own entry.
-  "code_system" text not null default 'custom' constraint bsb_medications_code_system_check check ("code_system" in ('gtin', 'hpk', 'atc', 'rxnorm', 'custom')),
-  "code" text constraint bsb_medications_code_check check ("code" is null or length("code") >= 1 and length("code") <= 100),
-  "form" text constraint bsb_medications_form_check check ("form" is null or length("form") <= 100),
-  "strength" text constraint bsb_medications_strength_check check ("strength" is null or length("strength") <= 100),
-  "unit" text not null constraint bsb_medications_unit_check check (length("unit") >= 1 and length("unit") <= 50),
+  "code_system" text not null default 'custom' constraint bsb_medications_code_system_check
+    check ("code_system" in ('gtin', 'hpk', 'atc', 'rxnorm', 'custom')),
+  "code"        text        constraint bsb_medications_code_check
+    check ("code" is null or length("code") >= 1 and length("code") <= 100),
+  "form"        text        constraint bsb_medications_form_check
+    check ("form" is null or length("form") <= 100),
+  "strength"    text        constraint bsb_medications_strength_check
+    check ("strength" is null or length("strength") <= 100),
+  "unit"        text        not null constraint bsb_medications_unit_check
+    check (length("unit") >= 1 and length("unit") <= 50),
   -- A dose of a high-risk medication needs a second member to check it.
   "high_risk" boolean not null default false,
   "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "id")
 );
+
 create index "medications_tenant_idx" on "better_supabase"."medications" ("tenant_id", "name");
-create unique index "medications_code_idx" on "better_supabase"."medications" ("tenant_id", "code_system", "code") where "code" is not null;
-alter table "better_supabase"."medications" enable row level security;
+
+create unique index "medications_code_idx"
+  on "better_supabase"."medications" ("tenant_id", "code_system", "code")
+  where "code" is not null;
+
+alter table "better_supabase"."medications"
+  enable row level security;
+
 revoke all on "better_supabase"."medications" from public, anon, authenticated;
+
 grant select on "better_supabase"."medications" to authenticated;
+
 grant all on "better_supabase"."medications" to service_role;
 
 create table "better_supabase"."medication_orders" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"                    uuid        primary key default gen_random_uuid(),
+  "tenant_id"             uuid        not null,
   -- The record the order is for, a type in config.recordTypes.
   "subject_type" text not null,
-  "subject_id" text not null,
-  "medication_id" uuid not null,
-  "dose" numeric not null constraint bsb_medication_orders_dose_check check ("dose" > 0),
-  "dose_unit" text not null constraint bsb_medication_orders_dose_unit_check check (length("dose_unit") >= 1 and length("dose_unit") <= 50),
-  "route" text constraint bsb_medication_orders_route_check check ("route" is null or length("route") <= 100),
+  "subject_id"            text        not null,
+  "medication_id"         uuid        not null,
+  "dose"                  numeric     not null constraint bsb_medication_orders_dose_check
+    check ("dose" > 0),
+  "dose_unit"             text        not null constraint bsb_medication_orders_dose_unit_check
+    check (length("dose_unit") >= 1 and length("dose_unit") <= 50),
+  "route"                 text        constraint bsb_medication_orders_route_check
+    check ("route" is null or length("route") <= 100),
   -- {times: ["08:00"]} or {everyHours: 8, startTime: "06:00"}, with optional
   -- ISO weekdays; null for an order given only as needed.
   "schedule" jsonb,
-  "as_needed" boolean not null default false,
-  "as_needed_reason" text constraint bsb_medication_orders_as_needed_reason_check check ("as_needed_reason" is null or length("as_needed_reason") <= 500),
+  "as_needed"             boolean     not null default false,
+  "as_needed_reason"      text        constraint bsb_medication_orders_as_needed_reason_check
+    check ("as_needed_reason" is null or length("as_needed_reason") <= 500),
   -- The most of the dose unit given in any 24 hours, for an as-needed order.
-  "max_per_day" numeric constraint bsb_medication_orders_max_per_day_check check ("max_per_day" is null or "max_per_day" > 0),
-  "starts_on" date not null,
-  "ends_on" date,
-  "prescriber" text constraint bsb_medication_orders_prescriber_check check ("prescriber" is null or length("prescriber") <= 300),
-  "source" text not null default 'prescriber' constraint bsb_medication_orders_source_check check ("source" in ('prescriber', 'pharmacy', 'import')),
+  "max_per_day" numeric constraint bsb_medication_orders_max_per_day_check
+    check ("max_per_day" is null or "max_per_day" > 0),
+  "starts_on"             date        not null,
+  "ends_on"               date,
+  "prescriber"            text        constraint bsb_medication_orders_prescriber_check
+    check ("prescriber" is null or length("prescriber") <= 300),
+  "source"                text        not null default 'prescriber'
+    constraint bsb_medication_orders_source_check
+    check ("source" in ('prescriber', 'pharmacy', 'import')),
   -- The order's id in the pharmacy or prescribing system it was imported from.
-  "external_id" text constraint bsb_medication_orders_external_id_check check ("external_id" is null or length("external_id") <= 200),
-  "requires_double_check" boolean not null default false,
-  "status" text not null default 'active' constraint bsb_medication_orders_status_check check ("status" in ('active', 'paused', 'stopped')),
-  "stopped_reason" text constraint bsb_medication_orders_stopped_reason_check check ("stopped_reason" is null or length("stopped_reason") <= 1000),
-  "signature_id" uuid,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "external_id" text constraint bsb_medication_orders_external_id_check
+    check ("external_id" is null or length("external_id") <= 200),
+  "requires_double_check" boolean     not null default false,
+  "status"                text        not null default 'active'
+    constraint bsb_medication_orders_status_check
+    check ("status" in ('active', 'paused', 'stopped')),
+  "stopped_reason"        text        constraint bsb_medication_orders_stopped_reason_check
+    check ("stopped_reason" is null or length("stopped_reason") <= 1000),
+  "signature_id"          uuid,
+  "created_by"            uuid,
+  "created_at"            timestamptz not null default now(),
+  "updated_at"            timestamptz not null default now(),
   constraint bsb_medication_orders_check check ("ends_on" is null or "ends_on" >= "starts_on"),
   constraint bsb_medication_orders_check1 check ("as_needed" or "schedule" is not null),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "medication_id") references "better_supabase"."medications" ("tenant_id", "id") on delete no action
+  foreign key ("tenant_id", "medication_id")
+    references "better_supabase"."medications" ("tenant_id", "id") on delete no action
 );
-create index "medication_orders_item_idx" on "better_supabase"."medication_orders" ("tenant_id", "medication_id");
-create index "medication_orders_subject_idx" on "better_supabase"."medication_orders" ("subject_type", "subject_id");
-create index "medication_orders_status_idx" on "better_supabase"."medication_orders" ("tenant_id", "status");
-create unique index "medication_orders_external_idx" on "better_supabase"."medication_orders" ("tenant_id", "external_id") where "external_id" is not null;
-alter table "better_supabase"."medication_orders" enable row level security;
+
+create index "medication_orders_item_idx"
+  on "better_supabase"."medication_orders" ("tenant_id", "medication_id");
+
+create index "medication_orders_subject_idx"
+  on "better_supabase"."medication_orders" ("subject_type", "subject_id");
+
+create index "medication_orders_status_idx"
+  on "better_supabase"."medication_orders" ("tenant_id", "status");
+
+create unique index "medication_orders_external_idx"
+  on "better_supabase"."medication_orders" ("tenant_id", "external_id")
+  where "external_id" is not null;
+
+alter table "better_supabase"."medication_orders"
+  enable row level security;
+
 revoke all on "better_supabase"."medication_orders" from public, anon, authenticated;
+
 grant select on "better_supabase"."medication_orders" to authenticated;
+
 grant all on "better_supabase"."medication_orders" to service_role;
+
 -- Whether the caller may read the subject a row of medications names, apart from
 -- the permission of the types in the gate (ADR 1232): the subject row has to be
 -- visible to them (its own policies apply), with the record grants and team
 -- check of the types that have them. plpgsql, so a statement plans only the
 -- branch of the type it reads and a table a later module creates binds late.
-create or replace function "better_supabase"."medications_subject_readable"(subject_type text, subject_id text, tenant uuid)
-returns boolean
-language plpgsql
-stable
-security invoker
-cost 1000
-set search_path = ''
-as $$
+create or replace function "better_supabase"."medications_subject_readable" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  cost 1000
+  set search_path = ''
+  as $$
 begin
   case medications_subject_readable.subject_type
     when 'message' then return coalesce(exists (select 1 from "better_supabase"."messages" s where s."id" = (medications_subject_readable.subject_id)::uuid and s."tenant_id" = medications_subject_readable.tenant), false);
@@ -141,63 +188,252 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."medications_subject_readable"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."medications_subject_readable"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."medications_subject_readable"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."medications_subject_readable"(text, text, uuid)
+  to authenticated, service_role;
+
 create policy bsb_medication_orders_read on "better_supabase"."medication_orders"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and case "better_supabase"."medication_orders"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id") and ("better_supabase"."medication_orders"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."medication_orders"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."tenant_id" = "better_supabase"."medication_orders"."tenant_id" and (("better_supabase"."medication_orders"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."medication_orders"."subject_id")))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."id" = "better_supabase"."medication_orders"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id")
-    else (coalesce("better_supabase"."medication_orders"."subject_type" = any(array['message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'expense_report', 'expense_line', 'donation_fund', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'form', 'tax_code', 'incident', 'content_entry', 'document', 'application']), false) = false or ("better_supabase"."medication_orders"."tenant_id", "better_supabase"."medication_orders"."subject_type") in (select t.tenant, g.type from better_supabase.tenant_ids_with('messages.read') as t(tenant) cross join unnest(array['message', 'conversation', 'channel']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join unnest(array['company', 'person']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join unnest(array['deal']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('courses.read') as t(tenant) cross join unnest(array['course']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('posts.read') as t(tenant) cross join unnest(array['post']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join unnest(array['activity']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join unnest(array['quote']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('employees.read') as t(tenant) cross join unnest(array['employee']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join unnest(array['ledger_account']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join unnest(array['invoice']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join unnest(array['product', 'product_variant']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join unnest(array['order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join unnest(array['calendar_event']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join unnest(array['booking']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('assets.read') as t(tenant) cross join unnest(array['asset', 'asset_location']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('leases.read') as t(tenant) cross join unnest(array['lease']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('expenses.read') as t(tenant) cross join unnest(array['expense_report', 'expense_line']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('donations.read') as t(tenant) cross join unnest(array['donation_fund']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('dispatch.read') as t(tenant) cross join unnest(array['work_order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('shipments.read') as t(tenant) cross join unnest(array['shipment']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('contracts.read') as t(tenant) cross join unnest(array['contract']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('compliance.read') as t(tenant) cross join unnest(array['control', 'compliance_policy']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('qualifications.read') as t(tenant) cross join unnest(array['qualification_type']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('risks.read') as t(tenant) cross join unnest(array['risk']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join unnest(array['case']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join unnest(array['form']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tax.read') as t(tenant) cross join unnest(array['tax_code']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('incidents.read') as t(tenant) cross join unnest(array['incident']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('content.read') as t(tenant) cross join unnest(array['content_entry']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join unnest(array['document']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join unnest(array['application']) as g(type))) and "better_supabase"."medications_subject_readable"("better_supabase"."medication_orders"."subject_type", "better_supabase"."medication_orders"."subject_id", "better_supabase"."medication_orders"."tenant_id")
-  end) or (("tenant_id")::text, ("subject_type")::text, ("subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g));
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and case
+    "better_supabase"."medication_orders"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."medication_orders"."tenant_id") and
+      ("better_supabase"."medication_orders"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('customers.read'))) or
+      "better_supabase"."is_subject_member"('customer',
+      "better_supabase"."medication_orders"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."medication_orders"."tenant_id" and
+      (("better_supabase"."medication_orders"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or
+      "better_supabase"."is_subject_member"('drive_node',
+      "better_supabase"."medication_orders"."subject_id")))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."id" =
+      "better_supabase"."medication_orders"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."medication_orders"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."medication_orders"."tenant_id")
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."medication_orders"."tenant_id")
+    else
+      (coalesce("better_supabase"."medication_orders"."subject_type" = any(array['message',
+      'conversation',
+      'channel',
+      'company',
+      'person',
+      'deal',
+      'course',
+      'post',
+      'activity',
+      'quote',
+      'work_item',
+      'work_project',
+      'employee',
+      'ledger_account',
+      'invoice',
+      'product',
+      'product_variant',
+      'order',
+      'calendar_event',
+      'booking',
+      'asset',
+      'asset_location',
+      'lease',
+      'expense_report',
+      'expense_line',
+      'donation_fund',
+      'work_order',
+      'shipment',
+      'contract',
+      'control',
+      'compliance_policy',
+      'qualification_type',
+      'risk',
+      'case',
+      'form',
+      'tax_code',
+      'incident',
+      'content_entry',
+      'document',
+      'application']),
+      false) = false or
+      ("better_supabase"."medication_orders"."tenant_id",
+      "better_supabase"."medication_orders"."subject_type") in
+      (select t.tenant, g.type from better_supabase.tenant_ids_with('messages.read') as t(tenant)
+      cross join unnest(array['message', 'conversation', 'channel']) as g(type) union all select
+      t.tenant,
+      g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join
+      unnest(array['company', 'person']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join
+      unnest(array['deal']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('courses.read') as t(tenant) cross join
+      unnest(array['course']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('posts.read') as t(tenant) cross join
+      unnest(array['post']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join
+      unnest(array['activity']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join
+      unnest(array['quote']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join
+      unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('employees.read') as t(tenant) cross join
+      unnest(array['employee']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join
+      unnest(array['ledger_account']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join
+      unnest(array['invoice']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join
+      unnest(array['product', 'product_variant']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join
+      unnest(array['order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join
+      unnest(array['calendar_event']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join
+      unnest(array['booking']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('assets.read') as t(tenant) cross join
+      unnest(array['asset', 'asset_location']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('leases.read') as t(tenant) cross join
+      unnest(array['lease']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('expenses.read') as t(tenant) cross join
+      unnest(array['expense_report', 'expense_line']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('donations.read') as t(tenant) cross join
+      unnest(array['donation_fund']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('dispatch.read') as t(tenant) cross join
+      unnest(array['work_order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('shipments.read') as t(tenant) cross join
+      unnest(array['shipment']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('contracts.read') as t(tenant) cross join
+      unnest(array['contract']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('compliance.read') as t(tenant) cross join
+      unnest(array['control', 'compliance_policy']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('qualifications.read') as t(tenant) cross join
+      unnest(array['qualification_type']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('risks.read') as t(tenant) cross join
+      unnest(array['risk']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join
+      unnest(array['case']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join
+      unnest(array['form']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tax.read') as t(tenant) cross join
+      unnest(array['tax_code']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('incidents.read') as t(tenant) cross join
+      unnest(array['incident']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('content.read') as t(tenant) cross join
+      unnest(array['content_entry']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join
+      unnest(array['document']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join
+      unnest(array['application']) as g(type))) and
+      "better_supabase"."medications_subject_readable"("better_supabase"."medication_orders"."subject_type", "better_supabase"."medication_orders"."subject_id", "better_supabase"."medication_orders"."tenant_id")
+  end) or (("tenant_id")::text, ("subject_type")::text, ("subject_id"::text)::text) in
+    (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g));
+
 create policy bsb_medications_read on "better_supabase"."medications"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read')))) or exists (select 1 from "better_supabase"."medication_orders" x where x."tenant_id" = "better_supabase"."medications"."tenant_id" and x."medication_id" = "better_supabase"."medications"."id" and (("tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)));
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read')))) or
+    exists (select 1 from "better_supabase"."medication_orders" x
+    where x."tenant_id" = "better_supabase"."medications"."tenant_id" and x."medication_id" =
+    "better_supabase"."medications"."id" and
+    (("tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in
+    (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)));
 
 create table "better_supabase"."medication_administrations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "order_id" uuid not null,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "order_id"        uuid        not null,
   -- The planned time; null for an as-needed dose.
   "scheduled_at" timestamptz,
   "administered_at" timestamptz,
-  "status" text not null default 'planned' constraint bsb_medication_administrations_status_check check ("status" in ('planned', 'given', 'refused', 'skipped', 'missed')),
-  "dose" numeric constraint bsb_medication_administrations_dose_check check ("dose" is null or "dose" > 0),
-  "performer_id" uuid,
+  "status"          text        not null default 'planned'
+    constraint bsb_medication_administrations_status_check
+    check ("status" in ('planned', 'given', 'refused', 'skipped', 'missed')),
+  "dose"            numeric     constraint bsb_medication_administrations_dose_check
+    check ("dose" is null or "dose" > 0),
+  "performer_id"    uuid,
   -- The second member who checked a high-risk dose.
   "checked_by" uuid,
-  "reason" text constraint bsb_medication_administrations_reason_check check ("reason" is null or length("reason") <= 1000),
-  "note" text constraint bsb_medication_administrations_note_check check ("note" is null or length("note") <= 2000),
-  "signature_id" uuid,
-  constraint bsb_medication_administrations_check check ("checked_by" is null or "checked_by" is distinct from "performer_id"),
+  "reason"          text        constraint bsb_medication_administrations_reason_check
+    check ("reason" is null or length("reason") <= 1000),
+  "note"            text        constraint bsb_medication_administrations_note_check
+    check ("note" is null or length("note") <= 2000),
+  "signature_id"    uuid,
+  constraint bsb_medication_administrations_check
+    check ("checked_by" is null or "checked_by" is distinct from "performer_id"),
   unique ("order_id", "scheduled_at"),
-  foreign key ("tenant_id", "order_id") references "better_supabase"."medication_orders" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "order_id")
+    references "better_supabase"."medication_orders" ("tenant_id", "id") on delete cascade
 );
-create index "medication_administrations_order_idx" on "better_supabase"."medication_administrations" ("tenant_id", "order_id");
-create index "medication_administrations_planned_idx" on "better_supabase"."medication_administrations" ("scheduled_at") where "status" = 'planned';
-create index "medication_administrations_given_idx" on "better_supabase"."medication_administrations" ("order_id", "administered_at") where "status" = 'given';
-alter table "better_supabase"."medication_administrations" enable row level security;
+
+create index "medication_administrations_order_idx"
+  on "better_supabase"."medication_administrations" ("tenant_id", "order_id");
+
+create index "medication_administrations_planned_idx"
+  on "better_supabase"."medication_administrations" ("scheduled_at")
+  where "status" = 'planned';
+
+create index "medication_administrations_given_idx"
+  on "better_supabase"."medication_administrations" ("order_id", "administered_at")
+  where "status" = 'given';
+
+alter table "better_supabase"."medication_administrations"
+  enable row level security;
+
 revoke all on "better_supabase"."medication_administrations" from public, anon, authenticated;
+
 grant select on "better_supabase"."medication_administrations" to authenticated;
+
 grant all on "better_supabase"."medication_administrations" to service_role;
+
 create policy bsb_medication_administrations_read on "better_supabase"."medication_administrations"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false))) or exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and ((x."tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)));
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and
+    exists (select 1 from "better_supabase"."medication_orders" x
+    where x."id" = "order_id" and
+    coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false))) or
+    exists (select 1 from "better_supabase"."medication_orders" x
+    where x."id" = "order_id" and
+    ((x."tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in
+    (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)));
 
 -- Adds a medication to the organization's catalog, or changes one
 -- (medication_id). A code from a catalog other than custom is unique in the
 -- organization.
 
-create or replace function "better_supabase"."upsert_medication"(tenant uuid, name text, unit text, code_system text default 'custom', code text default null, form text default null, strength text default null, high_risk boolean default false, medication_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_medication" (
+  tenant        uuid,
+  name          text,
+  unit          text,
+  code_system   text    default 'custom',
+  code          text    default null,
+  form          text    default null,
+  strength      text    default null,
+  high_risk     boolean default false,
+  medication_id uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_medication "better_supabase"."medications"%rowtype;
@@ -271,16 +507,26 @@ begin
   return jsonb_build_object('id', v_medication."id", 'organizationId', v_medication."tenant_id", 'name', v_medication."name", 'codeSystem', v_medication."code_system", 'code', v_medication."code", 'form', v_medication."form", 'strength', v_medication."strength", 'unit', v_medication."unit", 'highRisk', v_medication."high_risk", 'archivedAt', v_medication."archived_at", 'createdAt', v_medication."created_at", 'updatedAt', v_medication."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_medication"(uuid, text, text, text, text, text, text, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_medication"(uuid, text, text, text, text, text, text, boolean, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_medication"(uuid, text, text, text, text, text, text, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_medication"(uuid, text, text, text, text, text, text, boolean, uuid)
+  to authenticated, service_role;
 
 -- Archives a medication: new orders can't use it; its orders stay.
-create or replace function "better_supabase"."archive_medication"(medication_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_medication" (
+  medication_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_medication "better_supabase"."medications"%rowtype;
@@ -304,7 +550,14 @@ begin
   update "better_supabase"."medications" x set "archived_at" = now(), "updated_at" = now()
   where x."id" = v_medication."id"
   returning x.* into v_medication;
-  perform "better_supabase".emit_event('medication.archived', jsonb_build_object('organizationId', v_medication."tenant_id", 'medicationId', v_medication."id", 'name', v_medication."name"), 'medications/' || v_medication."id"::text, (v_medication."tenant_id")::text, null, 'better-supabase/medications');
+  perform "better_supabase".emit_event(
+    'medication.archived',
+    jsonb_build_object('organizationId', v_medication."tenant_id", 'medicationId', v_medication."id", 'name', v_medication."name"),
+    'medications/' || v_medication."id"::text,
+    (v_medication."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication.archived',
     category => 'data',
@@ -317,16 +570,22 @@ begin
   return jsonb_build_object('id', v_medication."id", 'organizationId', v_medication."tenant_id", 'name', v_medication."name", 'codeSystem', v_medication."code_system", 'code', v_medication."code", 'form', v_medication."form", 'strength', v_medication."strength", 'unit', v_medication."unit", 'highRisk', v_medication."high_risk", 'archivedAt', v_medication."archived_at", 'createdAt', v_medication."created_at", 'updatedAt', v_medication."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_medication"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_medication"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_medication"(uuid)
+  to authenticated, service_role;
 
 -- Restores an archived medication: new orders can use it again.
-create or replace function "better_supabase"."restore_medication"(medication_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_medication" (
+  medication_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_medication "better_supabase"."medications"%rowtype;
@@ -350,7 +609,14 @@ begin
   update "better_supabase"."medications" x set "archived_at" = null, "updated_at" = now()
   where x."id" = v_medication."id"
   returning x.* into v_medication;
-  perform "better_supabase".emit_event('medication.restored', jsonb_build_object('organizationId', v_medication."tenant_id", 'medicationId', v_medication."id", 'name', v_medication."name"), 'medications/' || v_medication."id"::text, (v_medication."tenant_id")::text, null, 'better-supabase/medications');
+  perform "better_supabase".emit_event(
+    'medication.restored',
+    jsonb_build_object('organizationId', v_medication."tenant_id", 'medicationId', v_medication."id", 'name', v_medication."name"),
+    'medications/' || v_medication."id"::text,
+    (v_medication."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication.restored',
     category => 'data',
@@ -363,18 +629,25 @@ begin
   return jsonb_build_object('id', v_medication."id", 'organizationId', v_medication."tenant_id", 'name', v_medication."name", 'codeSystem', v_medication."code_system", 'code', v_medication."code", 'form', v_medication."form", 'strength', v_medication."strength", 'unit', v_medication."unit", 'highRisk', v_medication."high_risk", 'archivedAt', v_medication."archived_at", 'createdAt', v_medication."created_at", 'updatedAt', v_medication."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_medication"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_medication"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_medication"(uuid)
+  to authenticated, service_role;
 
 -- Stores an item picked from a MedicationCatalog (name, unit, codeSystem,
 -- code, form, strength, highRisk) in the organization's catalog. An item
 -- already there under its code is updated, so picking it twice is safe.
-create or replace function "better_supabase"."import_medication"(tenant uuid, item jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_medication" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_medication "better_supabase"."medications"%rowtype;
@@ -443,16 +716,24 @@ begin
   return jsonb_build_object('id', v_medication."id", 'organizationId', v_medication."tenant_id", 'name', v_medication."name", 'codeSystem', v_medication."code_system", 'code', v_medication."code", 'form', v_medication."form", 'strength', v_medication."strength", 'unit', v_medication."unit", 'highRisk', v_medication."high_risk", 'archivedAt', v_medication."archived_at", 'createdAt', v_medication."created_at", 'updatedAt', v_medication."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."import_medication"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."import_medication"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_medications"(tenant uuid, search text default null, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."import_medication"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."import_medication"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_medications" (
+  tenant           uuid,
+  search           text    default null,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'codeSystem', x."code_system", 'code', x."code", 'form', x."form", 'strength', x."strength", 'unit', x."unit", 'highRisk', x."high_risk", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name", x."id"), '[]'::jsonb)
   from "better_supabase"."medications" x
   where x."tenant_id" = list_medications.tenant
@@ -461,19 +742,31 @@ as $$
       or x."name" ilike '%' || trim(list_medications.search) || '%'
       or x."code" = trim(list_medications.search))
 $$;
-revoke execute on function "better_supabase"."list_medications"(uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."list_medications"(uuid, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_medications"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_medications"(uuid, text, boolean)
+  to authenticated, service_role;
 
 -- Prescribes a medication for a record. attrs holds dose, doseUnit (the
 -- medication's unit by default), route, schedule, asNeeded, asNeededReason,
 -- maxPerDay, startsOn (today by default), endsOn, prescriber,
 -- requiresDoubleCheck and fields, the extra columns by name.
-create or replace function "better_supabase"."prescribe_medication"(tenant uuid, subject_type text, subject_id text, medication_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."prescribe_medication" (
+  tenant        uuid,
+  subject_type  text,
+  subject_id    text,
+  medication_id uuid,
+  attrs         jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."medication_orders"%rowtype;
@@ -652,7 +945,14 @@ begin
   insert into "better_supabase"."medication_orders" ("tenant_id", "subject_type", "subject_id", "medication_id", "dose", "dose_unit", "route", "schedule", "as_needed", "as_needed_reason", "max_per_day", "starts_on", "ends_on", "prescriber", "source", "external_id", "requires_double_check", "created_by")
     values (prescribe_medication.tenant, prescribe_medication.subject_type, prescribe_medication.subject_id, v_medication."id", v_dose, v_unit, v_route, v_schedule, v_as_needed, v_as_needed_reason, v_max, v_starts, v_ends, v_prescriber, 'prescriber', null, v_double, (select auth.uid()))
     returning * into v_row;
-  perform "better_supabase".emit_event('medication_order.created', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
+  perform "better_supabase".emit_event(
+    'medication_order.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'medication-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication_order.created',
     category => 'data',
@@ -673,19 +973,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'medicationId', v_row."medication_id", 'dose', v_row."dose", 'doseUnit', v_row."dose_unit", 'route', v_row."route", 'schedule', v_row."schedule", 'asNeeded', v_row."as_needed", 'asNeededReason', v_row."as_needed_reason", 'maxPerDay', v_row."max_per_day", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'prescriber', v_row."prescriber", 'source', v_row."source", 'externalId', v_row."external_id", 'requiresDoubleCheck', v_row."requires_double_check", 'status', v_row."status", 'stoppedReason', v_row."stopped_reason", 'signatureId', v_row."signature_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."prescribe_medication"(uuid, text, text, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."prescribe_medication"(uuid, text, text, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."prescribe_medication"(uuid, text, text, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."prescribe_medication"(uuid, text, text, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Imports orders from a pharmacy or prescribing system. Each item has
 -- subjectType, subjectId, externalId, a medicationId or a catalog item under
 -- medication, and the order fields prescribe_medication takes. An item whose
 -- externalId was imported before is skipped, so the import can run again.
-create or replace function "better_supabase"."import_medication_orders"(tenant uuid, items jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_medication_orders" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."medication_orders"%rowtype;
@@ -920,7 +1229,14 @@ begin
     insert into "better_supabase"."medication_orders" ("tenant_id", "subject_type", "subject_id", "medication_id", "dose", "dose_unit", "route", "schedule", "as_needed", "as_needed_reason", "max_per_day", "starts_on", "ends_on", "prescriber", "source", "external_id", "requires_double_check", "created_by")
     values (import_medication_orders.tenant, v_item ->> 'subjectType', v_item ->> 'subjectId', v_medication."id", v_dose, v_unit, v_route, v_schedule, v_as_needed, v_as_needed_reason, v_max, v_starts, v_ends, v_prescriber, coalesce(nullif(v_item ->> 'source', ''), 'import'), v_external, v_double, (select auth.uid()))
     returning * into v_row;
-    perform "better_supabase".emit_event('medication_order.created', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
+    perform "better_supabase".emit_event(
+    'medication_order.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'medication-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication_order.created',
     category => 'data',
@@ -935,19 +1251,26 @@ begin
   return jsonb_build_object('created', v_created, 'skipped', v_skipped);
 end;
 $$;
-revoke execute on function "better_supabase"."import_medication_orders"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_medication_orders"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_medication_orders"(uuid, jsonb) to service_role;
 
 -- Changes an order's dose, unit, route, schedule, as-needed fields, dates,
 -- prescriber, double check or extra columns (fields); a key attrs leaves out
 -- keeps its value. The
 -- planned doses after now are removed for planning to make again.
-create or replace function "better_supabase"."update_medication_order"(order_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_medication_order" (
+  order_id uuid,
+  attrs    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."medication_orders"%rowtype;
@@ -1061,7 +1384,14 @@ begin
   where x."id" = v_row."id"
   returning x.* into v_row;
   delete from "better_supabase"."medication_administrations" x where x."order_id" = v_row."id" and x."status" = 'planned' and x."scheduled_at" > now();
-  perform "better_supabase".emit_event('medication_order.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
+  perform "better_supabase".emit_event(
+    'medication_order.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'medication-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication_order.updated',
     category => 'data',
@@ -1074,17 +1404,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'medicationId', v_row."medication_id", 'dose', v_row."dose", 'doseUnit', v_row."dose_unit", 'route', v_row."route", 'schedule', v_row."schedule", 'asNeeded', v_row."as_needed", 'asNeededReason', v_row."as_needed_reason", 'maxPerDay', v_row."max_per_day", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'prescriber', v_row."prescriber", 'source', v_row."source", 'externalId', v_row."external_id", 'requiresDoubleCheck', v_row."requires_double_check", 'status', v_row."status", 'stoppedReason', v_row."stopped_reason", 'signatureId', v_row."signature_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_medication_order"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_medication_order"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_medication_order"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_medication_order"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Approves an order with the caller's completed signature on it (subject type
 -- medication_order, the order's id). Needs the signatures module.
-create or replace function "better_supabase"."approve_medication_order"(order_id uuid, signature_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approve_medication_order" (
+  order_id     uuid,
+  signature_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."medication_orders"%rowtype;
@@ -1123,7 +1462,14 @@ begin
   update "better_supabase"."medication_orders" x set "signature_id" = approve_medication_order.signature_id, "updated_at" = now()
   where x."id" = v_row."id"
   returning x.* into v_row;
-  perform "better_supabase".emit_event('medication_order.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
+  perform "better_supabase".emit_event(
+    'medication_order.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'medication-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication_order.updated',
     category => 'data',
@@ -1136,17 +1482,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'medicationId', v_row."medication_id", 'dose', v_row."dose", 'doseUnit', v_row."dose_unit", 'route', v_row."route", 'schedule', v_row."schedule", 'asNeeded', v_row."as_needed", 'asNeededReason', v_row."as_needed_reason", 'maxPerDay', v_row."max_per_day", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'prescriber', v_row."prescriber", 'source', v_row."source", 'externalId', v_row."external_id", 'requiresDoubleCheck', v_row."requires_double_check", 'status', v_row."status", 'stoppedReason', v_row."stopped_reason", 'signatureId', v_row."signature_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."approve_medication_order"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."approve_medication_order"(uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."approve_medication_order"(uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."approve_medication_order"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Pauses an active order (paused true) or resumes a paused one. A paused
 -- order gets no planned doses; the ones after now are removed.
-create or replace function "better_supabase"."pause_medication_order"(order_id uuid, paused boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pause_medication_order" (
+  order_id uuid,
+  paused   boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."medication_orders"%rowtype;
@@ -1176,7 +1531,14 @@ begin
   returning x.* into v_row;
   if v_status = 'paused' then
     delete from "better_supabase"."medication_administrations" x where x."order_id" = v_row."id" and x."status" = 'planned' and x."scheduled_at" > now();
-    perform "better_supabase".emit_event('medication_order.paused', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
+    perform "better_supabase".emit_event(
+    'medication_order.paused',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'medication-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication_order.paused',
     category => 'data',
@@ -1187,7 +1549,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status")
   );
   else
-    perform "better_supabase".emit_event('medication_order.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
+    perform "better_supabase".emit_event(
+    'medication_order.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
+    'medication-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication_order.updated',
     category => 'data',
@@ -1201,17 +1570,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'medicationId', v_row."medication_id", 'dose', v_row."dose", 'doseUnit', v_row."dose_unit", 'route', v_row."route", 'schedule', v_row."schedule", 'asNeeded', v_row."as_needed", 'asNeededReason', v_row."as_needed_reason", 'maxPerDay', v_row."max_per_day", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'prescriber', v_row."prescriber", 'source', v_row."source", 'externalId', v_row."external_id", 'requiresDoubleCheck', v_row."requires_double_check", 'status', v_row."status", 'stoppedReason', v_row."stopped_reason", 'signatureId', v_row."signature_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."pause_medication_order"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."pause_medication_order"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."pause_medication_order"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."pause_medication_order"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Stops an order for good, with the reason. The planned doses after now are
 -- removed; the doses already recorded stay on the chart.
-create or replace function "better_supabase"."stop_medication_order"(order_id uuid, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stop_medication_order" (
+  order_id uuid,
+  reason   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."medication_orders"%rowtype;
@@ -1251,7 +1629,14 @@ begin
   where x."id" = v_row."id"
   returning x.* into v_row;
   delete from "better_supabase"."medication_administrations" x where x."order_id" = v_row."id" and x."status" = 'planned' and x."scheduled_at" > now();
-  perform "better_supabase".emit_event('medication_order.stopped', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'reason', v_reason), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
+  perform "better_supabase".emit_event(
+    'medication_order.stopped',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'reason', v_reason),
+    'medication-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication_order.stopped',
     category => 'data',
@@ -1272,16 +1657,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'medicationId', v_row."medication_id", 'dose', v_row."dose", 'doseUnit', v_row."dose_unit", 'route', v_row."route", 'schedule', v_row."schedule", 'asNeeded', v_row."as_needed", 'asNeededReason', v_row."as_needed_reason", 'maxPerDay', v_row."max_per_day", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'prescriber', v_row."prescriber", 'source', v_row."source", 'externalId', v_row."external_id", 'requiresDoubleCheck', v_row."requires_double_check", 'status', v_row."status", 'stoppedReason', v_row."stopped_reason", 'signatureId', v_row."signature_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."stop_medication_order"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."stop_medication_order"(uuid, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."medication_orders_of"(subject_type text, subject_id text, include_stopped boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."stop_medication_order"(uuid, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."stop_medication_order"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."medication_orders_of" (
+  subject_type    text,
+  subject_id      text,
+  include_stopped boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'medicationId', x."medication_id", 'dose', x."dose", 'doseUnit', x."dose_unit", 'route', x."route", 'schedule', x."schedule", 'asNeeded', x."as_needed", 'asNeededReason', x."as_needed_reason", 'maxPerDay', x."max_per_day", 'startsOn', x."starts_on", 'endsOn', x."ends_on", 'prescriber', x."prescriber", 'source', x."source", 'externalId', x."external_id", 'requiresDoubleCheck', x."requires_double_check", 'status', x."status", 'stoppedReason', x."stopped_reason", 'signatureId', x."signature_id", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('medication', jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'name', y."name", 'codeSystem', y."code_system", 'code', y."code", 'form', y."form", 'strength', y."strength", 'unit', y."unit", 'highRisk', y."high_risk", 'archivedAt', y."archived_at", 'createdAt', y."created_at", 'updatedAt', y."updated_at")) order by x."starts_on" desc, x."id"), '[]'::jsonb)
   from "better_supabase"."medication_orders" x
   join "better_supabase"."medications" y on y."tenant_id" = x."tenant_id" and y."id" = x."medication_id"
@@ -1289,19 +1682,28 @@ as $$
     and x."subject_id" = medication_orders_of.subject_id
     and (coalesce(medication_orders_of.include_stopped, false) or x."status" <> 'stopped')
 $$;
-revoke execute on function "better_supabase"."medication_orders_of"(text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."medication_orders_of"(text, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."medication_orders_of"(text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."medication_orders_of"(text, text, boolean)
+  to authenticated, service_role;
 
 -- Plans the doses of the organization's active scheduled orders from now
 -- until `until` (at most 31 days ahead), in the block's time zone. A dose
 -- already planned is kept, so the planner can run on a timer. Returns how many
 -- doses it planned.
-create or replace function "better_supabase"."plan_medication_administrations"(tenant uuid, until timestamptz)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."plan_medication_administrations" (
+  tenant uuid,
+  until  timestamptz
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_order "better_supabase"."medication_orders"%rowtype;
@@ -1355,19 +1757,33 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."plan_medication_administrations"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."plan_medication_administrations"(uuid, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."plan_medication_administrations"(uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."plan_medication_administrations"(uuid, timestamptz)
+  to authenticated, service_role;
 
 -- Records a planned or missed dose as given, refused or skipped. refused and
 -- skipped need a reason. A dose of a high-risk medication, or of an order that
 -- requires it, needs checked_by: another member who may administer.
 
-create or replace function "better_supabase"."record_medication_administration"(administration_id uuid, status text, dose numeric default null, reason text default null, checked_by uuid default null, note text default null, signature_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_medication_administration" (
+  administration_id uuid,
+  status            text,
+  dose              numeric default null,
+  reason            text    default null,
+  checked_by        uuid    default null,
+  note              text    default null,
+  signature_id      uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."medication_administrations"%rowtype;
@@ -1452,7 +1868,14 @@ begin
     "signature_id" = record_medication_administration.signature_id
   where x."id" = v_row."id"
   returning x.* into v_row;
-  perform "better_supabase".emit_event('medication_administration.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"), 'medication-orders/' || v_row."order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
+  perform "better_supabase".emit_event(
+    'medication_administration.recorded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"),
+    'medication-orders/' || v_row."order_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication_administration.recorded',
     category => 'data',
@@ -1473,18 +1896,34 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'orderId', v_row."order_id", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at", 'status', v_row."status", 'dose', v_row."dose", 'performerId', v_row."performer_id", 'checkedBy', v_row."checked_by", 'reason', v_row."reason", 'note', v_row."note", 'signatureId', v_row."signature_id");
 end;
 $$;
-revoke execute on function "better_supabase"."record_medication_administration"(uuid, text, numeric, text, uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."record_medication_administration"(uuid, text, numeric, text, uuid, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_medication_administration"(uuid, text, numeric, text, uuid, text,
+    uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."record_medication_administration"(uuid, text, numeric, text, uuid, text,
+    uuid)
+  to authenticated, service_role;
 
 -- Records a dose of an as-needed order, with the reason it was given. The
 -- doses given in the last 24 hours plus this one stay within max_per_day.
 
-create or replace function "better_supabase"."record_as_needed_administration"(order_id uuid, dose numeric default null, reason text default null, checked_by uuid default null, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_as_needed_administration" (
+  order_id   uuid,
+  dose       numeric default null,
+  reason     text    default null,
+  checked_by uuid    default null,
+  note       text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."medication_administrations"%rowtype;
@@ -1552,7 +1991,14 @@ begin
   insert into "better_supabase"."medication_administrations" ("tenant_id", "order_id", "administered_at", "status", "dose", "performer_id", "checked_by", "reason", "note")
   values (v_order."tenant_id", v_order."id", now(), 'given', v_dose, (select auth.uid()), record_as_needed_administration.checked_by, v_reason, nullif(trim(record_as_needed_administration.note), ''))
   returning * into v_row;
-  perform "better_supabase".emit_event('medication_administration.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"), 'medication-orders/' || v_row."order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
+  perform "better_supabase".emit_event(
+    'medication_administration.recorded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"),
+    'medication-orders/' || v_row."order_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication_administration.recorded',
     category => 'data',
@@ -1573,17 +2019,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'orderId', v_row."order_id", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at", 'status', v_row."status", 'dose', v_row."dose", 'performerId', v_row."performer_id", 'checkedBy', v_row."checked_by", 'reason', v_row."reason", 'note', v_row."note", 'signatureId', v_row."signature_id");
 end;
 $$;
-revoke execute on function "better_supabase"."record_as_needed_administration"(uuid, numeric, text, uuid, text) from public, anon;
-grant execute on function "better_supabase"."record_as_needed_administration"(uuid, numeric, text, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_as_needed_administration"(uuid, numeric, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_as_needed_administration"(uuid, numeric, text, uuid, text)
+  to authenticated, service_role;
 
 -- Marks the planned doses more than 60 minutes past their time as missed,
 -- and tells the members who manage medication. Run it on a timer.
 create or replace function "better_supabase"."mark_missed_medication_administrations"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."medication_administrations"%rowtype;
@@ -1598,7 +2050,14 @@ begin
     returning x.*
   loop
     select * into v_order from "better_supabase"."medication_orders" x where x."id" = v_row."order_id";
-    perform "better_supabase".emit_event('medication_administration.missed', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"), 'medication-orders/' || v_row."order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
+    perform "better_supabase".emit_event(
+    'medication_administration.missed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"),
+    'medication-orders/' || v_row."order_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/medications'
+  );
   perform better_supabase.audit_event(
     event_type => 'medication_administration.missed',
     category => 'data',
@@ -1647,19 +2106,30 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."mark_missed_medication_administrations"() from public, anon, authenticated;
-grant execute on function "better_supabase"."mark_missed_medication_administrations"() to service_role;
+
+revoke execute
+  on function "better_supabase"."mark_missed_medication_administrations"()
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."mark_missed_medication_administrations"()
+  to service_role;
 
 -- The orders of a record that run between since and until (today in the
 -- block's time zone by default), with their medication, and the doses
 -- planned or recorded in that range.
-create or replace function "better_supabase"."medication_chart"(subject_type text, subject_id text, since timestamptz default null, until timestamptz default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."medication_chart" (
+  subject_type text,
+  subject_id   text,
+  since        timestamptz default null,
+  until        timestamptz default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with bounds as (
     select
       coalesce(medication_chart.since, (date_trunc('day', now() at time zone 'UTC') at time zone 'UTC')) as since,
@@ -1689,17 +2159,27 @@ as $$
   )
   from bounds b
 $$;
-revoke execute on function "better_supabase"."medication_chart"(text, text, timestamptz, timestamptz) from public, anon;
-grant execute on function "better_supabase"."medication_chart"(text, text, timestamptz, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."medication_chart"(text, text, timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."medication_chart"(text, text, timestamptz, timestamptz)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."medications_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."medications_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -1710,234 +2190,456 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."medications_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."medications_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."medications_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."medications_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."medications" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."medications"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read')))) or exists (select 1 from "better_supabase"."medication_orders" x where x."tenant_id" = "better_supabase"."medications"."tenant_id" and x."medication_id" = "better_supabase"."medications"."id" and (("tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read')))) or
+      exists (select 1 from "better_supabase"."medication_orders" x
+      where x."tenant_id" = "better_supabase"."medications"."tenant_id" and x."medication_id" =
+      "better_supabase"."medications"."id" and
+      (("tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in
+      (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read')
+      g)))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."medications" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."medications"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."medications" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."medications"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."medications" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."medication_orders" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
-    or ((("tenant_id")::text, ("subject_type")::text, ("subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."medication_orders" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."medication_orders" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."medication_orders" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."medication_administrations" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
-    or (exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and ((x."tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."medication_administrations" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."medication_administrations" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."medication_administrations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."medications"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."medications"
+create policy bsb_tenant_scope_select on "better_supabase"."medication_orders"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
+    or
+      ((("tenant_id")::text, ("subject_type")::text, ("subject_id"::text)::text) in (select
+      g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."medication_orders"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."medication_orders"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."medication_orders"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."medication_administrations"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
+    or (exists (select 1 from "better_supabase"."medication_orders" x
+      where x."id" = "order_id" and
+      ((x."tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in
+      (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read')
+      g)))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."medication_administrations"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."medication_administrations"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."medication_administrations"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."medications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."medication_orders"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."medication_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.medications deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication","event_prefix":"medication","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.medication_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication_order","event_prefix":"medication_order"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.medication_administrations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication_administration","event_prefix":"medication_administration"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.medications deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication","event_prefix":"medication","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.medication_orders deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication_order","event_prefix":"medication_order"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.medication_administrations deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication_administration","event_prefix":"medication_administration"}');
 
 -- blocks.medications.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."upsert_medication"(tenant uuid, name text, unit text, code_system text default 'custom', code text default null, form text default null, strength text default null, high_risk boolean default false, medication_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_medication"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."upsert_medication"(uuid, text, text, text, text, text, text, boolean, uuid) from public, anon;
-grant execute on function "api"."upsert_medication"(uuid, text, text, text, text, text, text, boolean, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_medication" (
+  tenant        uuid,
+  name          text,
+  unit          text,
+  code_system   text    default 'custom',
+  code          text    default null,
+  form          text    default null,
+  strength      text    default null,
+  high_risk     boolean default false,
+  medication_id uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_medication"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."archive_medication"(medication_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_medication"($1) $$;
+revoke execute
+  on function "api"."upsert_medication"(uuid, text, text, text, text, text, text, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_medication"(uuid, text, text, text, text, text, text, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_medication" (
+  medication_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_medication"($1) $$;
+
 revoke execute on function "api"."archive_medication"(uuid) from public, anon;
+
 grant execute on function "api"."archive_medication"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_medication"(medication_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_medication"($1) $$;
+create or replace function "api"."restore_medication" (
+  medication_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_medication"($1) $$;
+
 revoke execute on function "api"."restore_medication"(uuid) from public, anon;
+
 grant execute on function "api"."restore_medication"(uuid) to authenticated, service_role;
 
-create or replace function "api"."import_medication"(tenant uuid, item jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_medication"($1, $2) $$;
+create or replace function "api"."import_medication" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_medication"($1, $2) $$;
+
 revoke execute on function "api"."import_medication"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."import_medication"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_medications"(tenant uuid, search text default null, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_medications"($1, $2, $3) $$;
+create or replace function "api"."list_medications" (
+  tenant           uuid,
+  search           text    default null,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_medications"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_medications"(uuid, text, boolean) from public, anon;
-grant execute on function "api"."list_medications"(uuid, text, boolean) to authenticated, service_role;
 
-create or replace function "api"."prescribe_medication"(tenant uuid, subject_type text, subject_id text, medication_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."prescribe_medication"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."prescribe_medication"(uuid, text, text, uuid, jsonb) from public, anon;
-grant execute on function "api"."prescribe_medication"(uuid, text, text, uuid, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."list_medications"(uuid, text, boolean)
+  to authenticated, service_role;
 
-create or replace function "api"."import_medication_orders"(tenant uuid, items jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_medication_orders"($1, $2) $$;
-revoke execute on function "api"."import_medication_orders"(uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."prescribe_medication" (
+  tenant        uuid,
+  subject_type  text,
+  subject_id    text,
+  medication_id uuid,
+  attrs         jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."prescribe_medication"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."prescribe_medication"(uuid, text, text, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."prescribe_medication"(uuid, text, text, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."import_medication_orders" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_medication_orders"($1, $2) $$;
+
+revoke execute
+  on function "api"."import_medication_orders"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_medication_orders"(uuid, jsonb) to service_role;
 
-create or replace function "api"."update_medication_order"(order_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_medication_order"($1, $2) $$;
+create or replace function "api"."update_medication_order" (
+  order_id uuid,
+  attrs    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_medication_order"($1, $2) $$;
+
 revoke execute on function "api"."update_medication_order"(uuid, jsonb) from public, anon;
-grant execute on function "api"."update_medication_order"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."approve_medication_order"(order_id uuid, signature_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."approve_medication_order"($1, $2) $$;
+grant execute
+  on function "api"."update_medication_order"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."approve_medication_order" (
+  order_id     uuid,
+  signature_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."approve_medication_order"($1, $2) $$;
+
 revoke execute on function "api"."approve_medication_order"(uuid, uuid) from public, anon;
-grant execute on function "api"."approve_medication_order"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."pause_medication_order"(order_id uuid, paused boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pause_medication_order"($1, $2) $$;
+grant execute
+  on function "api"."approve_medication_order"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."pause_medication_order" (
+  order_id uuid,
+  paused   boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pause_medication_order"($1, $2) $$;
+
 revoke execute on function "api"."pause_medication_order"(uuid, boolean) from public, anon;
-grant execute on function "api"."pause_medication_order"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."stop_medication_order"(order_id uuid, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stop_medication_order"($1, $2) $$;
+grant execute
+  on function "api"."pause_medication_order"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."stop_medication_order" (
+  order_id uuid,
+  reason   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stop_medication_order"($1, $2) $$;
+
 revoke execute on function "api"."stop_medication_order"(uuid, text) from public, anon;
+
 grant execute on function "api"."stop_medication_order"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."medication_orders_of"(subject_type text, subject_id text, include_stopped boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."medication_orders_of"($1, $2, $3) $$;
+create or replace function "api"."medication_orders_of" (
+  subject_type    text,
+  subject_id      text,
+  include_stopped boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."medication_orders_of"($1, $2, $3) $$;
+
 revoke execute on function "api"."medication_orders_of"(text, text, boolean) from public, anon;
-grant execute on function "api"."medication_orders_of"(text, text, boolean) to authenticated, service_role;
 
-create or replace function "api"."plan_medication_administrations"(tenant uuid, until timestamptz)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."plan_medication_administrations"($1, $2) $$;
-revoke execute on function "api"."plan_medication_administrations"(uuid, timestamptz) from public, anon;
-grant execute on function "api"."plan_medication_administrations"(uuid, timestamptz) to authenticated, service_role;
+grant execute
+  on function "api"."medication_orders_of"(text, text, boolean)
+  to authenticated, service_role;
 
-create or replace function "api"."record_medication_administration"(administration_id uuid, status text, dose numeric default null, reason text default null, checked_by uuid default null, note text default null, signature_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_medication_administration"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."record_medication_administration"(uuid, text, numeric, text, uuid, text, uuid) from public, anon;
-grant execute on function "api"."record_medication_administration"(uuid, text, numeric, text, uuid, text, uuid) to authenticated, service_role;
+create or replace function "api"."plan_medication_administrations" (
+  tenant uuid,
+  until  timestamptz
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."plan_medication_administrations"($1, $2) $$;
 
-create or replace function "api"."record_as_needed_administration"(order_id uuid, dose numeric default null, reason text default null, checked_by uuid default null, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_as_needed_administration"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."record_as_needed_administration"(uuid, numeric, text, uuid, text) from public, anon;
-grant execute on function "api"."record_as_needed_administration"(uuid, numeric, text, uuid, text) to authenticated, service_role;
+revoke execute
+  on function "api"."plan_medication_administrations"(uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."plan_medication_administrations"(uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."record_medication_administration" (
+  administration_id uuid,
+  status            text,
+  dose              numeric default null,
+  reason            text    default null,
+  checked_by        uuid    default null,
+  note              text    default null,
+  signature_id      uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_medication_administration"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."record_medication_administration"(uuid, text, numeric, text, uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."record_medication_administration"(uuid, text, numeric, text, uuid, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."record_as_needed_administration" (
+  order_id   uuid,
+  dose       numeric default null,
+  reason     text    default null,
+  checked_by uuid    default null,
+  note       text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_as_needed_administration"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."record_as_needed_administration"(uuid, numeric, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "api"."record_as_needed_administration"(uuid, numeric, text, uuid, text)
+  to authenticated, service_role;
 
 create or replace function "api"."mark_missed_medication_administrations"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_missed_medication_administrations"() $$;
-revoke execute on function "api"."mark_missed_medication_administrations"() from public, anon, authenticated;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_missed_medication_administrations"() $$;
+
+revoke execute
+  on function "api"."mark_missed_medication_administrations"()
+  from public, anon, authenticated;
+
 grant execute on function "api"."mark_missed_medication_administrations"() to service_role;
 
-create or replace function "api"."medication_chart"(subject_type text, subject_id text, since timestamptz default null, until timestamptz default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."medication_chart"($1, $2, $3, $4) $$;
-revoke execute on function "api"."medication_chart"(text, text, timestamptz, timestamptz) from public, anon;
-grant execute on function "api"."medication_chart"(text, text, timestamptz, timestamptz) to authenticated, service_role;
+create or replace function "api"."medication_chart" (
+  subject_type text,
+  subject_id   text,
+  since        timestamptz default null,
+  until        timestamptz default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."medication_chart"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."medication_chart"(text, text, timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."medication_chart"(text, text, timestamptz, timestamptz)
+  to authenticated, service_role;

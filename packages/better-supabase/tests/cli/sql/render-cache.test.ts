@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { rememberConfigImports } from "../../../src/cli/cache/config-imports.ts";
+import { formatRenderedSqlFile } from "../../../src/cli/sql/format.ts";
 import {
   cacheOf,
   clearRenderMemory,
@@ -32,10 +33,17 @@ const NAMES = ["organizations", "memberships"];
 const file = (): string =>
   join(root, "node_modules/.cache/better-supabase/render-blocks.json");
 
+const formattedFresh = async () =>
+  Promise.all(
+    renderBlocks(NAMES, {}).map(async (entry) =>
+      entry.kind === "schema" ? formatRenderedSqlFile(entry) : entry,
+    ),
+  );
+
 describe("renderBlocksCached", () => {
   it("returns the fresh output byte for byte, from memory and from disk", async () => {
     const config = resolveConfig({ blocks: {} }, root);
-    const fresh = renderBlocks(NAMES, {});
+    const fresh = await formattedFresh();
 
     expect(await renderBlocksCached(config, NAMES, {})).toStrictEqual(fresh);
     expect(renderStats).toMatchObject({ fresh: 1, memory: 0, disk: 0 });
@@ -80,7 +88,7 @@ describe("renderBlocksCached", () => {
     clearRenderMemory();
     const again = await renderBlocksCached(config, NAMES, {});
 
-    expect(again).toStrictEqual(renderBlocks(NAMES, {}));
+    expect(again).toStrictEqual(await formattedFresh());
     expect(renderStats.disk).toBe(0);
     expect(renderStats.fresh).toBe(2);
   });

@@ -1,27 +1,36 @@
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:7a912b76f102b7f8f21a9bbdb9f1592d26baad2502c2604e47c3f6cd5dc3e510
+-- @bsb-hash sha256:34fac7ae088dd5b154c43447230cf1b956fcd31896d4edee15825ed3c517828d
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- public.organizations is the app's table, and it has every column this block needs.
-create unique index if not exists organizations_slug_idx on "public"."organizations" (lower("slug"::text));
-alter table "public"."organizations" add column if not exists "updated_at" timestamptz not null default now();
+create unique index if not exists organizations_slug_idx
+  on "public"."organizations" (lower("slug"::text));
+
+alter table "public"."organizations"
+  add column if not exists "updated_at" timestamptz not null default now();
+
 -- public.organizations keeps updated_at current with its own trigger organizations_set_updated_at.
-alter table "public"."organizations" enable row level security;
+alter table "public"."organizations"
+  enable row level security;
+
 -- public.organizations: the app's policy organizations_member_select already allows what bsb_organizations_select would, so the block adds none.
 
 -- Why a slug can't be used, or null: 'invalid' (length and pattern from
 -- blocks.organizations.options), 'reserved' or 'taken'. except_organization skips the
 -- organization being renamed.
-create or replace function "better_supabase"."organization_slug_problem"(value text, except_organization uuid default null)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."organization_slug_problem" (
+  value               text,
+  except_organization uuid default null
+)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select case
     when value is null then null
     when length(value) < 2 or length(value) > 48 or value !~ '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$' then 'invalid'
@@ -33,18 +42,26 @@ as $$
     ) then 'taken'
   end
 $$;
-revoke execute on function "better_supabase"."organization_slug_problem"(text, uuid) from public, anon;
-grant execute on function "better_supabase"."organization_slug_problem"(text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."organization_slug_problem"(text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."organization_slug_problem"(text, uuid)
+  to authenticated, service_role;
 
 -- Creates an organization from attrs (its name, slug and the columns in
 -- blocks.organizations.options.attributes) and makes the caller its owner. The
 -- service role passes the owner as attrs.owner_id.
-create or replace function "better_supabase"."create_organization"(attrs jsonb)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_organization" (
+  attrs jsonb
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
@@ -96,7 +113,14 @@ begin
         using organization, owner;
     end if;
   end;
-  perform "better_supabase".emit_event('organization.created', jsonb_build_object('organizationId', organization::text, 'userId', owner, 'role', 'owner'), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
+  perform "better_supabase".emit_event(
+    'organization.created',
+    jsonb_build_object('organizationId', organization::text, 'userId', owner, 'role', 'owner'),
+    'organizations/' || organization::text,
+    (organization)::text,
+    null,
+    'better-supabase/organizations'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.created',
     category => 'configuration',
@@ -110,12 +134,15 @@ end;
 $$;
 
 -- Updates the name, slug and attribute columns present in attrs.
-create or replace function "better_supabase"."update_organization"(organization uuid, attrs jsonb)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_organization" (
+  organization uuid,
+  attrs        jsonb
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (better_supabase.actor_may_write()) then
@@ -163,7 +190,14 @@ begin
         using organization, attrs;
     end if;
   end;
-  perform "better_supabase".emit_event('organization.updated', jsonb_build_object('organizationId', organization::text, 'userId', auth.uid()), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
+  perform "better_supabase".emit_event(
+    'organization.updated',
+    jsonb_build_object('organizationId', organization::text, 'userId', auth.uid()),
+    'organizations/' || organization::text,
+    (organization)::text,
+    null,
+    'better-supabase/organizations'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.updated',
     category => 'configuration',
@@ -177,12 +211,14 @@ end;
 $$;
 
 -- Deletes an organization (blocks.organizations.options.deleteMode: hard, with its memberships).
-create or replace function "better_supabase"."delete_organization"(organization uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_organization" (
+  organization uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (better_supabase.actor_may_write()) then
@@ -196,7 +232,14 @@ begin
     return false;
   end if;
   delete from "public"."memberships" where "organization_id" = organization;
-  perform "better_supabase".emit_event('organization.deleted', jsonb_build_object('organizationId', organization::text, 'userId', auth.uid()), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
+  perform "better_supabase".emit_event(
+    'organization.deleted',
+    jsonb_build_object('organizationId', organization::text, 'userId', auth.uid()),
+    'organizations/' || organization::text,
+    (organization)::text,
+    null,
+    'better-supabase/organizations'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.deleted',
     category => 'configuration',
@@ -212,11 +255,11 @@ $$;
 -- Checked at commit, so one transaction can promote one owner and demote
 -- another. An organization may have several owners.
 create or replace function "better_supabase"."ensure_organization_owner"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   -- The row lock serializes concurrent demotions and leaves, so two
   -- transactions can't each remove a different last owner.
@@ -229,10 +272,16 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."ensure_organization_owner"() from public, anon, authenticated;
-create constraint trigger "bsb_organization_owner" after update of "role", "organization_id" or delete on "public"."memberships"
+
+revoke execute
+  on function "better_supabase"."ensure_organization_owner"()
+  from public, anon, authenticated;
+
+create constraint trigger "bsb_organization_owner"
+  after update of "role", "organization_id" or delete on "public"."memberships"
   deferrable initially deferred
-  for each row execute function "better_supabase"."ensure_organization_owner"();
+  for each row
+  execute function "better_supabase"."ensure_organization_owner"();
 
 -- No client inserts a membership, moves one to another user or tenant, grants
 -- a role above their own permissions (can_assign), demotes
@@ -242,13 +291,19 @@ create constraint trigger "bsb_organization_owner" after update of "role", "orga
 -- their own ceilings) pass.
 -- The checks, as the module's owner, so the client needs no rights on the
 -- roles tables. It only raises, so a direct call reveals nothing.
-create or replace function "better_supabase"."guard_membership_role"(target_tenant uuid, target_member uuid, target_role text, previous_tenant uuid, previous_role text)
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."guard_membership_role" (
+  target_tenant   uuid,
+  target_member   uuid,
+  target_role     text,
+  previous_tenant uuid,
+  previous_role   text
+)
+  returns void
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if target_member = auth.uid() then
     raise exception 'You cannot change your own role' using errcode = '42501', hint = 'ORGANIZATION_SELF_ROLE';
@@ -259,15 +314,21 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_membership_role"(uuid, uuid, text, uuid, text) from public, anon;
-grant execute on function "better_supabase"."guard_membership_role"(uuid, uuid, text, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."guard_membership_role"(uuid, uuid, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."guard_membership_role"(uuid, uuid, text, uuid, text)
+  to authenticated, service_role;
 
 -- Security invoker, so current_user is the role that wrote the row.
 create or replace function "better_supabase"."guard_membership"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if not (current_user in ('anon', 'authenticated')) then
     return new;
@@ -288,10 +349,17 @@ begin
   return new;
 end;
 $$;
-create trigger "bsb_organization_role_guard" before insert or update on "public"."memberships"
-  for each row execute function "better_supabase"."guard_membership"();
-comment on trigger "bsb_organization_role_guard" on "public"."memberships" is 'better-supabase:guards("organization_id", "user_id", "role")';
+
+create trigger "bsb_organization_role_guard"
+  before insert or update on "public"."memberships"
+  for each row
+  execute function "better_supabase"."guard_membership"();
+
+comment on trigger "bsb_organization_role_guard"
+  on "public"."memberships" is 'better-supabase:guards("organization_id", "user_id", "role")';
+
 revoke execute on function "better_supabase"."guard_membership"() from public, anon, authenticated;
+
 -- The identity checks run in the trigger above; the separate trigger is only
 -- for assignmentGuard "external".
 
@@ -299,12 +367,16 @@ revoke execute on function "better_supabase"."guard_membership"() from public, a
 -- Errors carry a code in the hint: ORGANIZATION_FORBIDDEN, ORGANIZATION_DISABLED, ORGANIZATION_NOT_MEMBER,
 -- ORGANIZATION_SELF, ORGANIZATION_SELF_ROLE, ORGANIZATION_ROLE_CEILING, ORGANIZATION_ROLE_UNKNOWN, ORGANIZATION_OWNER_REQUIRED,
 -- ORGANIZATION_ROLE_LAST.
-create or replace function "better_supabase"."update_member_role"(organization uuid, member uuid, role text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_member_role" (
+  organization uuid,
+  member       uuid,
+  role         text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   previous text;
@@ -346,7 +418,14 @@ begin
         using organization, member, 'role';
     end if;
   end;
-  perform "better_supabase".emit_event('organization.role_changed', jsonb_build_object('organizationId', organization::text, 'userId', member, 'role', role, 'previousRole', previous), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
+  perform "better_supabase".emit_event(
+    'organization.role_changed',
+    jsonb_build_object('organizationId', organization::text, 'userId', member, 'role', role, 'previousRole', previous),
+    'organizations/' || organization::text,
+    (organization)::text,
+    null,
+    'better-supabase/organizations'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.role_changed',
     category => 'membership',
@@ -359,12 +438,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."delete_member"(organization uuid, member uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_member" (
+  organization uuid,
+  member       uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   current_role_value text;
@@ -394,7 +476,14 @@ begin
         using organization, member, 'removed';
     end if;
   end;
-  perform "better_supabase".emit_event('organization.member_removed', jsonb_build_object('organizationId', organization::text, 'userId', member), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
+  perform "better_supabase".emit_event(
+    'organization.member_removed',
+    jsonb_build_object('organizationId', organization::text, 'userId', member),
+    'organizations/' || organization::text,
+    (organization)::text,
+    null,
+    'better-supabase/organizations'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.member_removed',
     category => 'membership',
@@ -407,12 +496,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."leave_organization"(organization uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_organization" (
+  organization uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   me uuid := auth.uid();
@@ -432,7 +523,14 @@ begin
         using organization, me, 'left';
     end if;
   end;
-  perform "better_supabase".emit_event('organization.member_left', jsonb_build_object('organizationId', organization::text, 'userId', me), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
+  perform "better_supabase".emit_event(
+    'organization.member_left',
+    jsonb_build_object('organizationId', organization::text, 'userId', me),
+    'organizations/' || organization::text,
+    (organization)::text,
+    null,
+    'better-supabase/organizations'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.member_left',
     category => 'membership',
@@ -455,13 +553,16 @@ $$;
 -- organization, the list names only that organization and the permission is
 -- needed only there, so HR of one organization can ask about it alone.
 
-create or replace function "better_supabase"."sole_owned_organizations"(member uuid default null, organization uuid default null)
-returns uuid[]
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sole_owned_organizations" (
+  member       uuid default null,
+  organization uuid default null
+)
+  returns uuid[]
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_member uuid := coalesce(member, auth.uid());
@@ -499,12 +600,16 @@ $$;
 
 -- Makes new_owner an owner in one transaction; a calling owner becomes
 -- former_role (blocks.organizations.options.formerOwnerRole).
-create or replace function "better_supabase"."transfer_ownership"(organization uuid, new_owner uuid, former_role text default 'admin')
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."transfer_ownership" (
+  organization uuid,
+  new_owner    uuid,
+  former_role  text default 'admin'
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   me uuid := auth.uid();
@@ -559,7 +664,14 @@ begin
         using organization, new_owner, 'owner';
     end if;
   end;
-  perform "better_supabase".emit_event('organization.ownership_transferred', jsonb_build_object('organizationId', organization::text, 'userId', new_owner, 'role', 'owner'), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
+  perform "better_supabase".emit_event(
+    'organization.ownership_transferred',
+    jsonb_build_object('organizationId', organization::text, 'userId', new_owner, 'role', 'owner'),
+    'organizations/' || organization::text,
+    (organization)::text,
+    null,
+    'better-supabase/organizations'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.ownership_transferred',
     category => 'membership',
@@ -575,12 +687,17 @@ $$;
 -- Makes new_owner the owner for the service role or platform staff
 -- (permissions.transferOwnershipPlatform), and gives every other owner
 -- former_role in the same transaction; the reason goes in the audit entry.
-create or replace function "better_supabase"."transfer_ownership_for"(organization uuid, new_owner uuid, reason text, former_role text default 'admin')
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."transfer_ownership_for" (
+  organization uuid,
+  new_owner    uuid,
+  reason       text,
+  former_role  text default 'admin'
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_previous uuid[];
@@ -642,7 +759,14 @@ begin
     end if;
   end;
   end loop;
-  perform "better_supabase".emit_event('organization.ownership_transferred', jsonb_build_object('organizationId', organization::text, 'userId', new_owner, 'role', 'owner', 'previousOwnerIds', to_jsonb(v_previous), 'reason', reason), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
+  perform "better_supabase".emit_event(
+    'organization.ownership_transferred',
+    jsonb_build_object('organizationId', organization::text, 'userId', new_owner, 'role', 'owner', 'previousOwnerIds', to_jsonb(v_previous), 'reason', reason),
+    'organizations/' || organization::text,
+    (organization)::text,
+    null,
+    'better-supabase/organizations'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.ownership_transferred',
     category => 'membership',
@@ -657,12 +781,14 @@ $$;
 
 -- Records that the caller opened the organization (the last_used_at column of
 -- memberships, when it has one), for "recent organizations" lists.
-create or replace function "better_supabase"."mark_used"(organization uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_used" (
+  organization uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (better_supabase.actor_may_write()) then
@@ -679,12 +805,16 @@ $$;
 -- once per distinct member in its own subtransaction, so every check and event
 -- of the single call still runs. Returns { succeeded: [id], failed: [{ id,
 -- code, message }] }; more than 500 members fail with BULK_TOO_MANY.
-create or replace function "better_supabase"."update_member_roles"(organization uuid, members uuid[], role text)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_member_roles" (
+  organization uuid,
+  members      uuid[],
+  role         text
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   one uuid;
@@ -710,12 +840,14 @@ end;
 $$;
 
 -- Makes organization the caller's active organization (blocks.permissions.activeTenant).
-create or replace function "better_supabase"."switch_organization"(organization uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."switch_organization" (
+  organization uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   me uuid := auth.uid();
@@ -733,22 +865,30 @@ begin
   set raw_app_meta_data = coalesce(raw_app_meta_data, '{}') || jsonb_build_object('tenant_id', organization::text)
   where id = me;
   update "public"."memberships" set "last_used_at" = now() where "organization_id" = organization and "user_id" = me;
-  perform "better_supabase".emit_event('organization.switched', jsonb_build_object('organizationId', organization::text, 'userId', me), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
+  perform "better_supabase".emit_event(
+    'organization.switched',
+    jsonb_build_object('organizationId', organization::text, 'userId', me),
+    'organizations/' || organization::text,
+    (organization)::text,
+    null,
+    'better-supabase/organizations'
+  );
   return jsonb_build_object('organization_id', organization, 'refresh', true);
 end;
 $$;
+
 create or replace function "better_supabase"."list_my_organizations"()
-returns table (
-  id uuid,
-  name text,
-  slug text,
-  role text
-)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    id   uuid,
+    name text,
+    slug text,
+    role text
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select o."id", o."name", o."slug", m."role"::text
   from "public"."memberships" m
   join "public"."organizations" o on o."id" = m."organization_id"
@@ -756,13 +896,19 @@ as $$
     and not better_supabase.tenant_disabled(o."id")
   order by o."name"
 $$;
-create or replace function "better_supabase"."list_members"(organization uuid)
-returns table (user_id uuid, role text)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+
+create or replace function "better_supabase"."list_members" (
+  organization uuid
+)
+  RETURNS TABLE (
+    user_id uuid,
+    role    text
+  )
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not coalesce(better_supabase.member_can((select auth.uid()), organization, 'members.read'), false) then
     raise exception 'Not allowed to list members' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
@@ -778,13 +924,16 @@ $$;
 -- The members of an organization as a keyset page, by role then user. filters
 -- is { role (a value or a list), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap } (ADR 0749, 1077).
-create or replace function "better_supabase"."page_organization_members"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_organization_members" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_organization_members.filters, '{}'::jsonb);
@@ -816,7 +965,21 @@ begin
       select (case v_facet when 'role' then (m."role"::text)::text end) as v
       from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or m."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -831,7 +994,21 @@ begin
     select count(*) into v_total from (
       select 1 from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or m."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -855,7 +1032,21 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or m."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_after is null or (m."role"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by m."role"::text asc, m."user_id" asc
       limit v_limit + 1
@@ -874,8 +1065,28 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
-        and (v_after is null or (m."role"::text <= (v_after ->> 0)::text and ((m."role"::text < (v_after ->> 0)::text) or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or m."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
+        and (v_after is null or (
+          m."role"::text <= (v_after ->> 0)::text
+          and (
+            (m."role"::text < (v_after ->> 0)::text)
+            or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by m."role"::text desc, m."user_id" asc
       limit v_limit + 1
     ) m
@@ -893,7 +1104,21 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or m."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_after is null or (m."role"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by m."role"::text asc, m."user_id" asc
       limit v_limit + 1
@@ -912,8 +1137,28 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
-        and (v_after is null or (m."role"::text <= (v_after ->> 0)::text and ((m."role"::text < (v_after ->> 0)::text) or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or m."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
+        and (v_after is null or (
+          m."role"::text <= (v_after ->> 0)::text
+          and (
+            (m."role"::text < (v_after ->> 0)::text)
+            or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by m."role"::text desc, m."user_id" asc
       limit v_limit + 1
     ) m
@@ -931,7 +1176,21 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or m."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_after is null or (m."user_id") > ((v_after ->> 0)::uuid))
       order by m."user_id" asc
       limit v_limit + 1
@@ -950,7 +1209,21 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or m."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_after is null or (m."user_id") < ((v_after ->> 0)::uuid))
       order by m."user_id" desc
       limit v_limit + 1
@@ -964,7 +1237,21 @@ begin
     select count(*) into v_total from (
       select 1 from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or m."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -974,18 +1261,20 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."list_organization_invitations"(organization uuid)
-returns table (
-  id uuid,
-  email text,
-  role text,
-  expires_at timestamptz
+create or replace function "better_supabase"."list_organization_invitations" (
+  organization uuid
 )
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    id         uuid,
+    email      text,
+    role       text,
+    expires_at timestamptz
+  )
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not coalesce(better_supabase.member_can((select auth.uid()), organization, 'members.invite'), false) then
     raise exception 'Not allowed to list invitations' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
@@ -1001,13 +1290,16 @@ $$;
 -- The open invitations of an organization as a keyset page, latest expiry
 -- first. filters is { role (a value or a list), search, sort, direction, facet,
 -- count, limit, after, paged, total, totalCap } (ADR 0749, 0923).
-create or replace function "better_supabase"."page_organization_invitations"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_organization_invitations" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_organization_invitations.filters, '{}'::jsonb);
@@ -1043,7 +1335,21 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or i."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_search is null or i."email" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1061,7 +1367,21 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or i."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_search is null or i."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1088,9 +1408,29 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or i."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_search is null or i."email" ilike v_search)
-        and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(i."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(i."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and i."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(i."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(i."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(i."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and i."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) asc, i."id" desc
       limit v_limit + 1
     ) i
@@ -1110,7 +1450,21 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or i."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz), i."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) desc, i."id" desc
@@ -1132,9 +1486,29 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or i."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_search is null or i."email" ilike v_search)
-        and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(i."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(i."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and i."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(i."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(i."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(i."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and i."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) asc, i."id" desc
       limit v_limit + 1
     ) i
@@ -1154,7 +1528,21 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or i."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz), i."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) desc, i."id" desc
@@ -1176,7 +1564,21 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or i."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (lower(i."email"), i."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(i."email") asc, i."id" asc
@@ -1198,9 +1600,29 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or i."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_search is null or i."email" ilike v_search)
-        and (v_after is null or (lower(i."email") <= (v_after ->> 0)::text and ((lower(i."email") < (v_after ->> 0)::text) or (lower(i."email") = (v_after ->> 0)::text and i."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(i."email") <= (v_after ->> 0)::text
+          and (
+            (lower(i."email") < (v_after ->> 0)::text)
+            or (lower(i."email") = (v_after ->> 0)::text and i."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(i."email") desc, i."id" asc
       limit v_limit + 1
     ) i
@@ -1215,7 +1637,21 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'role' is not null
+        and jsonb_typeof(v_filters -> 'role') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'role') = 'array'
+          and jsonb_array_length(v_filters -> 'role') = 0
+        )
+      )
+      or i."role"::text = any((case
+        when jsonb_typeof(v_filters -> 'role') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'role'))
+        else array[v_filters ->> 'role']
+      end)::text[])
+    )
         and (v_search is null or i."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1230,13 +1666,15 @@ $$;
 -- the listing functions, so the permissions to list members and invitations
 -- apply. Seats come from billing_status and are null when the caller may not
 -- read billing.
-create or replace function "better_supabase"."organization_overview"(organization uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."organization_overview" (
+  organization uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_org jsonb;
   v_seats integer;
@@ -1277,81 +1715,181 @@ end;
 $$;
 
 revoke execute on function "better_supabase"."create_organization"(jsonb) from public, anon;
-grant execute on function "better_supabase"."create_organization"(jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_organization"(jsonb)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."update_organization"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_organization"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_organization"(uuid, jsonb)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."delete_organization"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_organization"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."update_member_role"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."update_member_role"(uuid, uuid, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."update_member_roles"(uuid, uuid[], text) from public, anon;
-grant execute on function "better_supabase"."update_member_roles"(uuid, uuid[], text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_organization"(uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_member_role"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_member_role"(uuid, uuid, text)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_member_roles"(uuid, uuid[], text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_member_roles"(uuid, uuid[], text)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."delete_member"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."delete_member"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_member"(uuid, uuid)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."leave_organization"(uuid) from public, anon;
-grant execute on function "better_supabase"."leave_organization"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."sole_owned_organizations"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."sole_owned_organizations"(uuid, uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."transfer_ownership"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."transfer_ownership"(uuid, uuid, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."transfer_ownership_for"(uuid, uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."transfer_ownership_for"(uuid, uuid, text, text) to service_role;
+
+grant execute
+  on function "better_supabase"."leave_organization"(uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."sole_owned_organizations"(uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."sole_owned_organizations"(uuid, uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."transfer_ownership"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."transfer_ownership"(uuid, uuid, text)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."transfer_ownership_for"(uuid, uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."transfer_ownership_for"(uuid, uuid, text, text)
+  to service_role;
+
 revoke execute on function "better_supabase"."mark_used"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."mark_used"(uuid) to authenticated, service_role;
+
 revoke execute on function "better_supabase"."switch_organization"(uuid) from public, anon;
-grant execute on function "better_supabase"."switch_organization"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."switch_organization"(uuid)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."list_my_organizations"() from public, anon;
+
 grant execute on function "better_supabase"."list_my_organizations"() to authenticated, service_role;
+
 revoke execute on function "better_supabase"."list_members"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_members"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."page_organization_members"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_organization_members"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_organization_members"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_organization_members"(uuid, jsonb)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."organization_overview"(uuid) from public, anon;
-grant execute on function "better_supabase"."organization_overview"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."organization_overview"(uuid)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."list_organization_invitations"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_organization_invitations"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."page_organization_invitations"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_organization_invitations"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_organization_invitations"(uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_organization_invitations"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_organization_invitations"(uuid, jsonb)
+  to authenticated, service_role;
 
 create table "better_supabase"."organization_profiles" (
-  "tenant_id" uuid primary key,
-  "vat_id" text,
-  "registration_id" text,
+  "tenant_id"          uuid        primary key,
+  "vat_id"             text,
+  "registration_id"    text,
   "default_rate_minor" bigint,
-  "currency" text,
-  "updated_at" timestamptz not null default now()
+  "currency"           text,
+  "updated_at"         timestamptz not null default now()
 );
-alter table "better_supabase"."organization_profiles" add constraint "bsb_organization_profiles_currency"
+
+alter table "better_supabase"."organization_profiles"
+  add constraint "bsb_organization_profiles_currency"
   check ("currency" ~ '^[A-Z]{3}$');
-alter table "better_supabase"."organization_profiles" add constraint "bsb_organization_profiles_rate_currency"
+
+alter table "better_supabase"."organization_profiles"
+  add constraint "bsb_organization_profiles_rate_currency"
   check ("default_rate_minor" is null or "currency" is not null);
-alter table "better_supabase"."organization_profiles" enable row level security;
+
+alter table "better_supabase"."organization_profiles"
+  enable row level security;
+
 revoke all on "better_supabase"."organization_profiles" from public, anon, authenticated;
+
 grant select on "better_supabase"."organization_profiles" to authenticated;
+
 grant all on "better_supabase"."organization_profiles" to service_role;
+
 create policy bsb_organization_profiles_read on "better_supabase"."organization_profiles"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."organization_payment_accounts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "iban" text not null,
-  "bic" text,
-  "holder" text,
-  "label" text,
-  "is_primary" boolean not null default false,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "iban"       text        not null,
+  "bic"        text,
+  "holder"     text,
+  "label"      text,
+  "is_primary" boolean     not null default false,
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "iban")
 );
+
 create unique index organization_payment_accounts_primary_idx
-  on "better_supabase"."organization_payment_accounts" ("tenant_id") where "is_primary";
-alter table "better_supabase"."organization_payment_accounts" enable row level security;
+  on "better_supabase"."organization_payment_accounts" ("tenant_id")
+  where "is_primary";
+
+alter table "better_supabase"."organization_payment_accounts"
+  enable row level security;
+
 revoke all on "better_supabase"."organization_payment_accounts" from public, anon, authenticated;
+
 grant select on "better_supabase"."organization_payment_accounts" to authenticated;
+
 grant all on "better_supabase"."organization_payment_accounts" to service_role;
-create policy bsb_organization_payment_accounts_read on "better_supabase"."organization_payment_accounts"
-  for select to authenticated
+
+create policy bsb_organization_payment_accounts_read
+  on "better_supabase"."organization_payment_accounts"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The organization's VAT, registration, default rate, currency and payment
@@ -1360,12 +1898,16 @@ create policy bsb_organization_payment_accounts_read on "better_supabase"."organ
 -- currency. An IBAN matches on a repeat import. A missing value leaves the
 -- stored one, and the stored primary account stays unless an account says
 -- isPrimary. A VAT number that is only a country prefix is skipped.
-create or replace function "better_supabase"."import_organization_profile"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_organization_profile" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := import_organization_profile.item -> 'data';
   v_tenant uuid := (import_organization_profile.item ->> 'tenant')::uuid;
@@ -1459,239 +2001,377 @@ begin
   return jsonb_build_object('subjectId', v_tenant, 'updatedAt', coalesce(v_updated, now()), 'warnings', v_warnings);
 end;
 $$;
-revoke execute on function "better_supabase"."import_organization_profile"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_organization_profile"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."organization_profile_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."import_organization_profile"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_organization_profile"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "better_supabase"."organization_profile_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."organization_profiles" x where x."tenant_id" = better_supabase.try_column_type(organization_profile_updated_at.subject_id, (null::"better_supabase"."organization_profiles")."tenant_id")
 $$;
-revoke execute on function "better_supabase"."organization_profile_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."organization_profile_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."organization_profile_updated_at"(text) to service_role;
 
-create trigger bsb_updated_at before update on "better_supabase"."organization_profiles"
+create trigger bsb_updated_at
+  before update on "better_supabase"."organization_profiles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."organization_payment_accounts"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."organization_payment_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.organizations.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."organization_slug_problem"(value text, except_organization uuid default null)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."organization_slug_problem"($1, $2) $$;
-revoke execute on function "api"."organization_slug_problem"(text, uuid) from public, anon;
-grant execute on function "api"."organization_slug_problem"(text, uuid) to authenticated, service_role;
+create or replace function "api"."organization_slug_problem" (
+  value               text,
+  except_organization uuid default null
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."organization_slug_problem"($1, $2) $$;
 
-create or replace function "api"."create_organization"(attrs jsonb)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_organization"($1) $$;
+revoke execute on function "api"."organization_slug_problem"(text, uuid) from public, anon;
+
+grant execute
+  on function "api"."organization_slug_problem"(text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."create_organization" (
+  attrs jsonb
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_organization"($1) $$;
+
 revoke execute on function "api"."create_organization"(jsonb) from public, anon;
+
 grant execute on function "api"."create_organization"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_organization"(organization uuid, attrs jsonb)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_organization"($1, $2) $$;
+create or replace function "api"."update_organization" (
+  organization uuid,
+  attrs        jsonb
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_organization"($1, $2) $$;
+
 revoke execute on function "api"."update_organization"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_organization"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_organization"(organization uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_organization"($1) $$;
+create or replace function "api"."delete_organization" (
+  organization uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_organization"($1) $$;
+
 revoke execute on function "api"."delete_organization"(uuid) from public, anon;
+
 grant execute on function "api"."delete_organization"(uuid) to authenticated, service_role;
 
-create or replace function "api"."update_member_role"(organization uuid, member uuid, role text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_member_role"($1, $2, $3) $$;
+create or replace function "api"."update_member_role" (
+  organization uuid,
+  member       uuid,
+  role         text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_member_role"($1, $2, $3) $$;
+
 revoke execute on function "api"."update_member_role"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."update_member_role"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."update_member_roles"(organization uuid, members uuid[], role text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_member_roles"($1, $2, $3) $$;
+grant execute
+  on function "api"."update_member_role"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."update_member_roles" (
+  organization uuid,
+  members      uuid[],
+  role         text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_member_roles"($1, $2, $3) $$;
+
 revoke execute on function "api"."update_member_roles"(uuid, uuid[], text) from public, anon;
-grant execute on function "api"."update_member_roles"(uuid, uuid[], text) to authenticated, service_role;
 
-create or replace function "api"."delete_member"(organization uuid, member uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_member"($1, $2) $$;
+grant execute
+  on function "api"."update_member_roles"(uuid, uuid[], text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_member" (
+  organization uuid,
+  member       uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_member"($1, $2) $$;
+
 revoke execute on function "api"."delete_member"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."delete_member"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."leave_organization"(organization uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."leave_organization"($1) $$;
+create or replace function "api"."leave_organization" (
+  organization uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."leave_organization"($1) $$;
+
 revoke execute on function "api"."leave_organization"(uuid) from public, anon;
+
 grant execute on function "api"."leave_organization"(uuid) to authenticated, service_role;
 
-create or replace function "api"."sole_owned_organizations"(member uuid default null, organization uuid default null)
-returns uuid[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sole_owned_organizations"($1, $2) $$;
+create or replace function "api"."sole_owned_organizations" (
+  member       uuid default null,
+  organization uuid default null
+)
+  returns uuid[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sole_owned_organizations"($1, $2) $$;
+
 revoke execute on function "api"."sole_owned_organizations"(uuid, uuid) from public, anon;
-grant execute on function "api"."sole_owned_organizations"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."transfer_ownership"(organization uuid, new_owner uuid, former_role text default 'admin')
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."transfer_ownership"($1, $2, $3) $$;
+grant execute
+  on function "api"."sole_owned_organizations"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."transfer_ownership" (
+  organization uuid,
+  new_owner    uuid,
+  former_role  text default 'admin'
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."transfer_ownership"($1, $2, $3) $$;
+
 revoke execute on function "api"."transfer_ownership"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."transfer_ownership"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."transfer_ownership_for"(organization uuid, new_owner uuid, reason text, former_role text default 'admin')
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."transfer_ownership_for"($1, $2, $3, $4) $$;
-revoke execute on function "api"."transfer_ownership_for"(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute
+  on function "api"."transfer_ownership"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."transfer_ownership_for" (
+  organization uuid,
+  new_owner    uuid,
+  reason       text,
+  former_role  text default 'admin'
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."transfer_ownership_for"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."transfer_ownership_for"(uuid, uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."transfer_ownership_for"(uuid, uuid, text, text) to service_role;
 
-create or replace function "api"."mark_used"(organization uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_used"($1) $$;
+create or replace function "api"."mark_used" (
+  organization uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_used"($1) $$;
+
 revoke execute on function "api"."mark_used"(uuid) from public, anon;
+
 grant execute on function "api"."mark_used"(uuid) to authenticated, service_role;
 
-create or replace function "api"."switch_organization"(organization uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."switch_organization"($1) $$;
+create or replace function "api"."switch_organization" (
+  organization uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."switch_organization"($1) $$;
+
 revoke execute on function "api"."switch_organization"(uuid) from public, anon;
+
 grant execute on function "api"."switch_organization"(uuid) to authenticated, service_role;
 
 create or replace function "api"."list_my_organizations"()
-returns table (
-  id uuid,
-  name text,
-  slug text,
-  role text
-)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."list_my_organizations"() $$;
+  RETURNS TABLE (
+    id   uuid,
+    name text,
+    slug text,
+    role text
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."list_my_organizations"() $$;
+
 revoke execute on function "api"."list_my_organizations"() from public, anon;
+
 grant execute on function "api"."list_my_organizations"() to authenticated, service_role;
 
-create or replace function "api"."list_members"(organization uuid)
-returns table (user_id uuid, role text)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."list_members"($1) $$;
+create or replace function "api"."list_members" (
+  organization uuid
+)
+  RETURNS TABLE (
+    user_id uuid,
+    role    text
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."list_members"($1) $$;
+
 revoke execute on function "api"."list_members"(uuid) from public, anon;
+
 grant execute on function "api"."list_members"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_organization_members"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_organization_members"($1, $2) $$;
-revoke execute on function "api"."page_organization_members"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_organization_members"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."page_organization_members" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_organization_members"($1, $2) $$;
 
-create or replace function "api"."organization_overview"(organization uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."organization_overview"($1) $$;
+revoke execute on function "api"."page_organization_members"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."page_organization_members"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."organization_overview" (
+  organization uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."organization_overview"($1) $$;
+
 revoke execute on function "api"."organization_overview"(uuid) from public, anon;
+
 grant execute on function "api"."organization_overview"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_organization_invitations"(organization uuid)
-returns table (
-  id uuid,
-  email text,
-  role text,
-  expires_at timestamptz
+create or replace function "api"."list_organization_invitations" (
+  organization uuid
 )
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."list_organization_invitations"($1) $$;
+  RETURNS TABLE (
+    id         uuid,
+    email      text,
+    role       text,
+    expires_at timestamptz
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."list_organization_invitations"($1) $$;
+
 revoke execute on function "api"."list_organization_invitations"(uuid) from public, anon;
+
 grant execute on function "api"."list_organization_invitations"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_organization_invitations"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_organization_invitations"($1, $2) $$;
-revoke execute on function "api"."page_organization_invitations"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_organization_invitations"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."page_organization_invitations" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_organization_invitations"($1, $2) $$;
 
-create or replace function "api"."import_organization_profile"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_organization_profile"($1, $2, $3) $$;
-revoke execute on function "api"."import_organization_profile"(uuid, jsonb, text) from public, anon, authenticated;
+revoke execute on function "api"."page_organization_invitations"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."page_organization_invitations"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."import_organization_profile" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_organization_profile"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_organization_profile"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_organization_profile"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."organization_profile_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."organization_profile_updated_at"($1) $$;
-revoke execute on function "api"."organization_profile_updated_at"(text) from public, anon, authenticated;
+create or replace function "api"."organization_profile_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."organization_profile_updated_at"($1) $$;
+
+revoke execute
+  on function "api"."organization_profile_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."organization_profile_updated_at"(text) to service_role;

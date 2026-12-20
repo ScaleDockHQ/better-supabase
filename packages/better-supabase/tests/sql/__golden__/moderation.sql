@@ -1312,7 +1312,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@4 managed
--- @bsb-hash sha256:59918d077e6e27565b118623e77a3bf1b3fe860910874f440ecce702ab6db1df
+-- @bsb-hash sha256:b0bcd2b15373b95df3847e61fe34da6cc186d30ae1cd7b5b7faf9c87368b03bb
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1653,7 +1653,14 @@ begin
     insert into "better_supabase"."moderation_bans" ("tenant_id", "user_id", "reason", "banned_by")
     values (v_row."tenant_id", v_row."author_id", nullif(trim(moderation_apply.reason), ''), auth.uid())
     returning * into v_ban;
-    perform "better_supabase".emit_event('moderation_ban.created', jsonb_build_object('organizationId', v_ban."tenant_id", 'id', v_ban."id", 'userId', v_ban."user_id", 'expiresAt', v_ban."expires_at"), 'moderation-bans/' || v_ban."id"::text, (v_ban."tenant_id")::text, null, 'better-supabase/moderation');
+    perform "better_supabase".emit_event(
+    'moderation_ban.created',
+    jsonb_build_object('organizationId', v_ban."tenant_id", 'id', v_ban."id", 'userId', v_ban."user_id", 'expiresAt', v_ban."expires_at"),
+    'moderation-bans/' || v_ban."id"::text,
+    (v_ban."tenant_id")::text,
+    null,
+    'better-supabase/moderation'
+  );
   perform better_supabase.audit_event(
     event_type => 'moderation_ban.created',
     category => 'security',
@@ -1664,7 +1671,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_ban."tenant_id", 'id', v_ban."id", 'userId', v_ban."user_id", 'expiresAt', v_ban."expires_at")
   );
   end if;
-  perform "better_supabase".emit_event('moderation_item.decided', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'action', moderation_apply.action, 'status', v_status, 'previousStatus', v_old."status", 'automatic', moderation_apply.automatic), 'moderation-items/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/moderation');
+  perform "better_supabase".emit_event(
+    'moderation_item.decided',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'action', moderation_apply.action, 'status', v_status, 'previousStatus', v_old."status", 'automatic', moderation_apply.automatic),
+    'moderation-items/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/moderation'
+  );
   perform better_supabase.audit_event(
     event_type => 'moderation_item.decided',
     category => 'data',
@@ -1749,7 +1763,14 @@ begin
     "updated_at" = now()
   where x."id" = v_item."id"
   returning * into v_item;
-  perform "better_supabase".emit_event('moderation_report.created', jsonb_build_object('organizationId', v_item."tenant_id", 'id', v_report."id", 'itemId', v_item."id", 'subjectType', v_item."subject_type", 'subjectId', v_item."subject_id", 'reason', v_report."reason"), 'moderation-reports/' || v_report."id"::text, (v_item."tenant_id")::text, null, 'better-supabase/moderation');
+  perform "better_supabase".emit_event(
+    'moderation_report.created',
+    jsonb_build_object('organizationId', v_item."tenant_id", 'id', v_report."id", 'itemId', v_item."id", 'subjectType', v_item."subject_type", 'subjectId', v_item."subject_id", 'reason', v_report."reason"),
+    'moderation-reports/' || v_report."id"::text,
+    (v_item."tenant_id")::text,
+    null,
+    'better-supabase/moderation'
+  );
   if v_item."status" = 'visible' and v_item."open_reports" >= 3 then
     perform "better_supabase"."moderation_apply"(v_item."id", 'auto_hide', 'Hidden after 3 reports', true);
     v_auto := true;
@@ -1919,7 +1940,14 @@ begin
   on conflict ("tenant_id", "user_id") where "lifted_at" is null do update
     set "reason" = excluded."reason", "banned_by" = excluded."banned_by", "expires_at" = excluded."expires_at"
   returning * into v_row;
-  perform "better_supabase".emit_event('moderation_ban.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'expiresAt', v_row."expires_at"), 'moderation-bans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/moderation');
+  perform "better_supabase".emit_event(
+    'moderation_ban.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'expiresAt', v_row."expires_at"),
+    'moderation-bans/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/moderation'
+  );
   perform better_supabase.audit_event(
     event_type => 'moderation_ban.created',
     category => 'security',
@@ -1965,7 +1993,14 @@ begin
   update "better_supabase"."moderation_bans" x set "lifted_at" = now(), "lifted_by" = auth.uid()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('moderation_ban.lifted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'expiresAt', v_row."expires_at"), 'moderation-bans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/moderation');
+  perform "better_supabase".emit_event(
+    'moderation_ban.lifted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'expiresAt', v_row."expires_at"),
+    'moderation-bans/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/moderation'
+  );
   perform better_supabase.audit_event(
     event_type => 'moderation_ban.lifted',
     category => 'security',
@@ -2078,7 +2113,14 @@ begin
   insert into "better_supabase"."moderation_notices" ("tenant_id", "item_id", "subject_type", "subject_id", "explanation", "url", "notifier_name", "notifier_email", "notifier_id", "good_faith", "trusted")
   values (submit_notice.tenant, v_item, submit_notice.subject_type, submit_notice.subject_id, trim(submit_notice.explanation), nullif(trim(submit_notice.url), ''), nullif(trim(submit_notice.notifier_name), ''), lower(nullif(trim(submit_notice.notifier_email), '')), v_me, true, v_trusted)
   returning * into v_row;
-  perform "better_supabase".emit_event('moderation_notice.received', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'itemId', v_row."item_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'trusted', v_row."trusted"), 'moderation-notices/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/moderation');
+  perform "better_supabase".emit_event(
+    'moderation_notice.received',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'itemId', v_row."item_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'trusted', v_row."trusted"),
+    'moderation-notices/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/moderation'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'itemId', v_row."item_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'explanation', v_row."explanation", 'url', v_row."url", 'notifierName', v_row."notifier_name", 'notifierEmail', v_row."notifier_email", 'notifierId', v_row."notifier_id", 'goodFaith', v_row."good_faith", 'trusted', v_row."trusted", 'status', v_row."status", 'outcome', v_row."outcome", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'createdAt', v_row."created_at");
 end;
 $$;
@@ -2165,7 +2207,14 @@ begin
     "outcome" = nullif(trim(decide_notice.outcome), ''), "decided_by" = auth.uid(), "decided_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('moderation_notice.decided', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'itemId', v_row."item_id", 'status', v_row."status", 'decision', decide_notice.decision, 'notifierId', v_row."notifier_id"), 'moderation-notices/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/moderation');
+  perform "better_supabase".emit_event(
+    'moderation_notice.decided',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'itemId', v_row."item_id", 'status', v_row."status", 'decision', decide_notice.decision, 'notifierId', v_row."notifier_id"),
+    'moderation-notices/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/moderation'
+  );
   perform better_supabase.audit_event(
     event_type => 'moderation_notice.decided',
     category => 'data',
@@ -2265,7 +2314,14 @@ begin
     coalesce(issue_statement.redress, array['internal_complaint', 'out_of_court', 'judicial']),
     issue_statement.category, v_source, v_notice."id", v_scope, issue_statement.ends_at, auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('moderation_statement.issued', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'itemId', v_row."item_id", 'restriction', v_row."restriction", 'authorId', v_item."author_id"), 'moderation-statements/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/moderation');
+  perform "better_supabase".emit_event(
+    'moderation_statement.issued',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'itemId', v_row."item_id", 'restriction', v_row."restriction", 'authorId', v_item."author_id"),
+    'moderation-statements/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/moderation'
+  );
   perform better_supabase.audit_event(
     event_type => 'moderation_statement.issued',
     category => 'data',
@@ -2398,7 +2454,14 @@ begin
   exception when unique_violation then
     raise exception 'an appeal is open for this decision already' using errcode = '22023', hint = 'MODERATION_INVALID';
   end;
-  perform "better_supabase".emit_event('moderation_appeal.filed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'statementId', v_row."statement_id", 'noticeId', v_row."notice_id", 'appellantId', v_row."appellant_id"), 'moderation-appeals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/moderation');
+  perform "better_supabase".emit_event(
+    'moderation_appeal.filed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'statementId', v_row."statement_id", 'noticeId', v_row."notice_id", 'appellantId', v_row."appellant_id"),
+    'moderation-appeals/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/moderation'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'statementId', v_row."statement_id", 'noticeId', v_row."notice_id", 'appellantId', v_row."appellant_id", 'reasons', v_row."reasons", 'status', v_row."status", 'outcome', v_row."outcome", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'createdAt', v_row."created_at");
 end;
 $$;
@@ -2459,7 +2522,14 @@ begin
   set "status" = decide_appeal.outcome, "outcome" = nullif(trim(decide_appeal.reason), ''), "decided_by" = auth.uid(), "decided_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('moderation_appeal.decided', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'statementId', v_row."statement_id", 'noticeId', v_row."notice_id", 'status', v_row."status", 'appellantId', v_row."appellant_id"), 'moderation-appeals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/moderation');
+  perform "better_supabase".emit_event(
+    'moderation_appeal.decided',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'statementId', v_row."statement_id", 'noticeId', v_row."notice_id", 'status', v_row."status", 'appellantId', v_row."appellant_id"),
+    'moderation-appeals/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/moderation'
+  );
   perform better_supabase.audit_event(
     event_type => 'moderation_appeal.decided',
     category => 'data',

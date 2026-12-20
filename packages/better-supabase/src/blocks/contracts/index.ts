@@ -47,6 +47,7 @@ export { contractsBinding } from "./record-binding.ts";
 export {
   contractChangesSchema,
   contractInputSchema,
+  contractOutputSchema,
   obligationInputSchema,
 } from "./schemas.ts";
 

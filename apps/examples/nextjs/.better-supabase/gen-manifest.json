@@ -2,14 +2,2089 @@
   "version": 2,
   "entries": [
     {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_001_updated_at.sql",
+      "hash": "sha256:0d4e56693e34d7ffc62666e620f7c34706c32a1a0bdb5ac1ecf4bd959b400b15",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_003_audit.sql",
+      "hash": "sha256:e9793e51c745a32277f4b40235f6dadb37cb583ba4494031a455c4cccf192523",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_004_memberships.sql",
+      "hash": "sha256:bee12f1c7d8892ff60255d6b3bd819e95159d8fa6357d44faf81513a6b4bee4d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_005_invitations.sql",
+      "hash": "sha256:a6caa8544f415ec64f1253ff860ee0724c1eeab9366fbcdbb74a2ee360d3df9d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_006_reserved_slugs.sql",
+      "hash": "sha256:89460bb70b612b084c3f8d4f435eb8d6f7f19d3456921f7e2197ec5f4dbeefb7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_007_queue.sql",
+      "hash": "sha256:9d01b72d58603969e551472aaa01b8c1cb6dd23bbdcffe7f21f9c69054875f8e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_008_idempotency.sql",
+      "hash": "sha256:583842c27423254bc75decd8623953aa0a5ca5150485d154665762e76804041e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_009_webhook_inbox.sql",
+      "hash": "sha256:27453dc0222da5f82d1d7be198e055dbf41193523af6d741e51765f51982cafe",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_010_realtime_tables.sql",
+      "hash": "sha256:023b110878a4eaf9f342127b5eb37dac1629783ca72de39f5594b98ee17b4e8a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_011_jsonb_schemas.sql",
+      "hash": "sha256:275bd6bf64ad1a68a27c98229966a26aad1ee687e501d61c9e7c37d7e833ffda",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_013_grants.sql",
+      "hash": "sha256:ba8e878151da0a9ddac026815e0c1fe5d3951f38bfa3e09a8a10cfc257058a73",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_014_read_sets.sql",
+      "hash": "sha256:f5a9f8b6818ffd4b8f75c90e288bde1de81f27dd4e2774c6ba89d630a8991e61",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_015_mfa.sql",
+      "hash": "sha256:49d605f9cfac56d78c8313d988d989252b86a987a4fd5eddbd8d75a814446df4",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_016_entitlements.sql",
+      "hash": "sha256:a78b09b99d75c22ea9667e55d38aec9d677834b3c376c91db2d000da11216868",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_017_rate_limit.sql",
+      "hash": "sha256:7cfc579780a14075a3f213e3a4907f7a1a92474ef93fb0ecab5d1a4bc76f5e99",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_018_vector_search.sql",
+      "hash": "sha256:7043e982855d4a6a8adf96a4cade05beb728c47cd821884553ba4d8a7fa37946",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_019_permissions.sql",
+      "hash": "sha256:61491d00c982a8b087722610c37e61d9f31b429fdfdf5117398b43d71be3a48b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_020_impersonation.sql",
+      "hash": "sha256:08de4bd3a5cfda758378dfafc2d105e5b5235cae76bea410a74a43f81519ca0b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_021_organizations.sql",
+      "hash": "sha256:620b08978d7eba83c3449c687e8fdcb11bdf9f792860b3af8e8cb08cedc193cf",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_022_profiles.sql",
+      "hash": "sha256:625e0d82563c78e1df781983fa3eb090dcb632b750208bf8612dfe64d3183aa0",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_023_outbox.sql",
+      "hash": "sha256:e310e3cf84f5f096deab98accd118b64eb6fb39a6bb932f5e82446afda1d95f9",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_024_notifications.sql",
+      "hash": "sha256:14768cdc59a82d2c6a4a1204db51614aefe860ea8cbe872c9e32022131da0d9b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_025_webhooks.sql",
+      "hash": "sha256:89475db3f6e1576073fa32e4af61a49a31642f0c84dc1b47bbf48e28e8e4fd98",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_026_sessions.sql",
+      "hash": "sha256:5b886232f99d68ec4dc17413cb7defc16296465a66d42499c04a87fed183f0c5",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql",
+      "hash": "sha256:295965bdcd58d975674a03ad36097871fbc3b85fc695dbd5212b8aefb4ecda89",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_028_api_keys.sql",
+      "hash": "sha256:5315876735d0a67fdb1f16b617f0b9684331c7ede55ff274f9f6fd803433093a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_029_settings.sql",
+      "hash": "sha256:aa9959a7c71d8605b3a21694c574701cdec6a651e96a2ed830dac21b8dd2f70d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_030_usage.sql",
+      "hash": "sha256:512c12e61b639c8e69523aa950ebfc89db7a182c8448e518fe2fc433c42eaf2a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_031_billing.sql",
+      "hash": "sha256:6c24efbffa0f06cdaead7fb7105daca59393cb3925b7b9a2fcb8fd22053c9277",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_032_drive.sql",
+      "hash": "sha256:3596215885c2b048c2838813a46b30d3252e604e3b1c47ec30abdebbaae514e1",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_032_flags.sql",
+      "hash": "sha256:94e7c701ff26deb3667ed21440c236c3e078dcce64fdcfe2ea5469a153b521bd",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_032_guests.sql",
+      "hash": "sha256:2a7cd12366c463f87b61b4d9db0ddb68aab1c380a7f7bad032a2ed441077ef0f",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_033_comments.sql",
+      "hash": "sha256:6443124579442a02a6d606e29c09426d8ef1af3d9d3aac62c76472d590c6818c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_034_attachments.sql",
+      "hash": "sha256:975c7f972b6186cd6e32f59b90a4b22c3fb42aa90faba5dfb03ae79fcd7afcbb",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql",
+      "hash": "sha256:e3682d4fc809aa37941acaed862af0c565ab7da92a06d89c5f2fa9d6815dafee",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_036_enrollments.sql",
+      "hash": "sha256:ed174c2be680156c08c5da6b65d5664e142105a1d2d0b258a774c88b94b1eed7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_036_sso.sql",
+      "hash": "sha256:a57e66279b619c23d58f4067bde2ba48e0cb57a71edd1d5d81ebcc36650ab80e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_037_onboarding.sql",
+      "hash": "sha256:6471df5b6d45031e26fcfae3c6948845eeefc2797a42705d8b1b694903ed22e4",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_038_waitlist.sql",
+      "hash": "sha256:0b4d2e50e4c89cae4d7f30f8199209ebb70bc5f603ba6c576d0929aca2bfd0be",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_039_announcements.sql",
+      "hash": "sha256:60b1d428b8981a365646c384695a19150d2bdb5e754fbeb23c104d48856be1b3",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_040_streams.sql",
+      "hash": "sha256:7bb46b048e8e56977d2b67ea100a9c2a1bc37e430dbe5d57eeaff809a4ce5dac",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_041_credentials.sql",
+      "hash": "sha256:75bbecf08776d77ea71bdbfeefbcca16293ae4eab59af0dd455e7aa31d82ae3d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_042_workflows.sql",
+      "hash": "sha256:d89eeefaab01324ef20a322c8656c48da5afe17250b54848d9642c24cc3df495",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql",
+      "hash": "sha256:133c5c324c3aa8d57991e2f468e5a5b28d41d8df9e2cac25fa51c88e25a8df00",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_044_workflow_editor.sql",
+      "hash": "sha256:887616904f4b3ce7a636a05bdfcfed65fec140cd28eba25abab31c78f464f337",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_045_chat_sdk_state.sql",
+      "hash": "sha256:2c71504b2581da08c2336d5c0740dab04003989047c68b0ec234c1c4ba80503c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_046_inbox.sql",
+      "hash": "sha256:4b9baacdd5769c9538700e7728424a2c02559639bf66b646eeb6e565eadf5e50",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql",
+      "hash": "sha256:36acf3ff13958e6275c07e9a4eaf2e06be5c41f8de2f766166be934b02ce582b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_048_ai_files.sql",
+      "hash": "sha256:6998659319b0049c3d2dbbdf1d991a64295586016fa8ed764dac4e5b2295ff7e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_049_knowledge.sql",
+      "hash": "sha256:1d121244c93442d78b1bc3b091e05e0c17efd8fd65626f42aaa7a8ea353652d9",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_050_memory.sql",
+      "hash": "sha256:6a78b844609e0b67e6c1cb97523c02af6241ad0fccca2ccaad87f6e1c612370a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_051_agents.sql",
+      "hash": "sha256:e149434461adc325a060030c6479701daa854d1f8c72428ee3b00f7adf3bee5c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_052_connectors.sql",
+      "hash": "sha256:369f7188145fde3e583c2d23a1259cc5024b7a91f56eea58fe724ecf1a1633d5",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_053_ai_schedules.sql",
+      "hash": "sha256:bc1977e0566cf8643ca1fe1fa6d6314c97fd3f8ed2ece5e1c5f5d551e1020c1e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_054_push.sql",
+      "hash": "sha256:21ee803f779557f09607bf12dbb6b5248cef97cbf11a1b746f113208ad887732",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_055_ai_cache.sql",
+      "hash": "sha256:471c909d62e2f596e2b86b121490cc80a5da9e4fede475dde5c1d3388660139a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_056_ai_keys.sql",
+      "hash": "sha256:04e184f77bd2b55e15d3f03892ff5d5ef0ca34079382fb8279b42e8cd16d19b4",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_057_numbering.sql",
+      "hash": "sha256:8376bd47164fa3d6baca6476c30da1780a81f6d887f441aed53841c1602aa980",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_058_teams.sql",
+      "hash": "sha256:d50ab47bb37dc4fe8d4411e5c7d1435fc913dd8a57e22eff5259ecc107f9dcde",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_059_tags.sql",
+      "hash": "sha256:8d5ad25ec244494bec00a650cff9adb0f2e7ae865b5d1db20118ba1b6046d8db",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_060_state_machine.sql",
+      "hash": "sha256:5f27d58304fcb538fdee3de20955a3fd6d4568242946a04d4a8740bf840e9a00",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql",
+      "hash": "sha256:1882bec878d447c305175e9dda51a85c48fe357dc4962f015c0e8eb433bae18c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_062_share_links.sql",
+      "hash": "sha256:552864dc6dae74e79a14dbdfce788930dd444e5a9d43da05d5edc18c848194f4",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_063_reminders.sql",
+      "hash": "sha256:165355afaa60ef2fb14c878fb6c194fdacc778c980f74bbe579719545352cb3c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_064_imports.sql",
+      "hash": "sha256:fbd0d753ad5d61583a41afd66549d9bc6876008a2124b3cc251755af70ca5ae4",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_065_subjects.sql",
+      "hash": "sha256:bf31b25c6309e4808172255243bb8870784cad70da0530d0f05832c35b55ef27",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_066_rank.sql",
+      "hash": "sha256:f00d3b28091452c9055e796b5ac4d1f1f2f9367928bd468607eebee1421cc8c0",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_067_saved_views.sql",
+      "hash": "sha256:45aba4b6720798a2877cb2aa7bb727f86ecb102922528a3204ec2492ea194997",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_068_relations.sql",
+      "hash": "sha256:c70717b2a4dbca4af91175afd3faaf0cb8293c3dceae8011a4df47d0f281ca3e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql",
+      "hash": "sha256:f0efb8dbf9629114c7414add192d2322db7130fb880b7cb61fa41585fb7d1d69",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_069_catalog.sql",
+      "hash": "sha256:4eedead3cfa50f7e7354ae531dac5eb57eb16c7081cca36e055104abe3cf5721",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_070_search.sql",
+      "hash": "sha256:33664a8640882de37659e97e772540a220c14e24b02068e8084e9436dea37f37",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_071_metrics.sql",
+      "hash": "sha256:160b20d7b220eb7b9f29dd3f9447a09fa9175a4020526d602f3c3eeeac816668",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_072_calendar.sql",
+      "hash": "sha256:322280306d0dcf44b8490d04b5d2ea8e5efc1a3f6cb0cc33b60c31bf20fd4817",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_073_bookings.sql",
+      "hash": "sha256:87da38a1ca042311abd8639a847f6ecbed2bb62fc789a63a80f7d5a78a645f61",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_074_versions.sql",
+      "hash": "sha256:363c61ae8660d4488197715fbfca9560e5eee2f6f8acc83491df50744db4360c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_075_trash.sql",
+      "hash": "sha256:651481fad2e1db6d10167e14680a6ed82a798971e2b33808a27cdc6d8d33c8bc",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_076_reactions.sql",
+      "hash": "sha256:b68126cf369cb8e63e1089d4a22db485c80e4157fb3d13732e7bb3461edd2288",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_077_approvals.sql",
+      "hash": "sha256:22e4c7d665c727e0b8848e1aa89d4cb1fc28d67892b22f96a71f617ab5866f94",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_078_access_requests.sql",
+      "hash": "sha256:98f729de4cde84f5b4aa94cc766991b826f66cd82589611f64090c4a5ff5c187",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_079_documents.sql",
+      "hash": "sha256:efd5abb5904b4db8d8ce61fdaf293966934aa5858529150b30f100ee9936e27d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_080_ledger.sql",
+      "hash": "sha256:03704631ba6a15b921de97e733f1f5535cbaca34c3ebae55a0f7e0b7b4b1df26",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_081_inventory.sql",
+      "hash": "sha256:6020e27f0fe2530397c5ce009b12dbbbc10d5f954f340c361dfa724af1ee0915",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_083_drive_files.sql",
+      "hash": "sha256:e7551f574ff0065a57b1ab4572124decca5b24b0f8e5e05a4f8d226fd9d5b950",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_084_orders.sql",
+      "hash": "sha256:0bce66f3a86ba6dc792abc5775177f85f3bc9a7a849bab85ebee687d292503fb",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_085_promotions.sql",
+      "hash": "sha256:6798fd054a7097291e1bf92e1beb84b20cfd8bb87ea0440fb91bdd07657efaef",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_086_forms.sql",
+      "hash": "sha256:df229cc7bc5c1d0941f599b920f5ed73e59088068c5962e56748a29f9f5776c9",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_087_signatures.sql",
+      "hash": "sha256:0c090ff03dea8977053037016f5e6e56118de412d1a318c5cab9197aa6a9232d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_088_time_entries.sql",
+      "hash": "sha256:2688cd650c963b9c7fafb4a05b3939ded659a8a802f2e9d8991d374deb3a3aca",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_089_identities.sql",
+      "hash": "sha256:b659a2c2cd69889d4ea240e053dded03305fa6692428c14533beadeac6e54744",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql",
+      "hash": "sha256:679ff7186957c32a99f7be6b6e53a02fe9054b6ed84df287260251694b67d8b9",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_091_cases.sql",
+      "hash": "sha256:bc8a5f46af700e92684e86d915728a8d191b2af24c8917184743bf33419267de",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_091_deals.sql",
+      "hash": "sha256:092704bcf8798cf97b2aed9c47a78a28a4c3b19e68f8cecc6b88eda8fc5875a7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_091_facilities.sql",
+      "hash": "sha256:9519757d172138a95b9f83f9eba1eb9dde42843eb1b472dc219525628a004501",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_091_hiring.sql",
+      "hash": "sha256:dce53a698c7366f6b374dadcdb0224cf2e1359f051dae155498907f411900406",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_091_tasks.sql",
+      "hash": "sha256:3843749f029926f8d59b72621cfa8cbf4df0bcc85d80216307aecfea01b38013",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_091_templates.sql",
+      "hash": "sha256:f358d784916e805364cf7f25ad5263b5ca5a65be5fb882925c3abbaae623f0f8",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_092_pipelines.sql",
+      "hash": "sha256:1d198127ca87ca9e1e3fe7e7d73f289c1cd6e0d7cc85f177c9e3aeeab76b5e91",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_093_contacts.sql",
+      "hash": "sha256:0e2010925ec6cfb4d22db9732384aa884eb7897a0f9dcf3f7ba23415ce9ff1b4",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_094_activities.sql",
+      "hash": "sha256:f9655793aacd4bf2753e01257da78eec8c316d23af4d1615109b92dc89b032fc",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_097_quotes.sql",
+      "hash": "sha256:30a4058e97f87f233cfa4d50632ce2df7604f2e0b6e0747e6d181f10da65b598",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_098_invoices.sql",
+      "hash": "sha256:b678a43e0533e9ff69c3b0f090a118e9aa2f843d9e64c054903b1a58228841a0",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_099_sla.sql",
+      "hash": "sha256:5b341a28948eba91dd92f021d55ce58d99e01d4c816ae5d8b052ffc94d453b47",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_100_goals.sql",
+      "hash": "sha256:65d76b9ef368f4515b22986f1bd3409a9beac3f63b643c14b1ffe2ead237568d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_102_employees.sql",
+      "hash": "sha256:b40dd350b764a905dccb719f9bb25c6b20cf0059675a76ae347a0c852082c968",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_103_collections.sql",
+      "hash": "sha256:719974bc8103b7ef15c5d5491f4eba449c5a708585db1b84766615d50a5522dc",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_104_signing_keys.sql",
+      "hash": "sha256:add00db662d1a245f15e4369fae46cafe5bdad1fe9fbdf1b800c349ef2da567a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_105_security_events.sql",
+      "hash": "sha256:faeba657e4e8dac7e1cba54626f790972e71259552d1e9bccbccc76c4f519a5e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_107_domains.sql",
+      "hash": "sha256:fde2e5e223191e68fdcf3f58cdd09ea94c776a3bd856bc99140666cd0c3ebd60",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_108_moderation.sql",
+      "hash": "sha256:9d27d35cbbce324c2d852600ef6d15b9206551cddd2cbfe2bfbc3725fbcb2b78",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_109_reviews.sql",
+      "hash": "sha256:cf937690e30c39ec166b1149e6792daab7ce05e6c163358c4486ee2aa9c3286f",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_110_leave.sql",
+      "hash": "sha256:21a6e6c1e498851b3e2ae9fbf78ffa0f3d4f65f62d798bfd14a4b38236c9eb09",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_111_automations.sql",
+      "hash": "sha256:d1ceae6f5091537c3138d635f1d85411b4e79a472e47459ac6027e3854340091",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql",
+      "hash": "sha256:cff63db4989b489d638eeca7c049434e0c22f4951665f2f02ba005990bde5a90",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_114_assets.sql",
+      "hash": "sha256:7815489c67c480aaa66c898e323eb902d0ea603cfbe0f25f9f97469a798165fa",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_115_scores.sql",
+      "hash": "sha256:c51cb8b056fd496407e7ab1e635db7c1cb5d1043bd9cb40a86c202c38d7f2552",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_118_passes.sql",
+      "hash": "sha256:d2cd53280bcfc901f994fcbf74580b85fe58e4aba2af4ca94bd2e1c936eabd97",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_119_billable_time.sql",
+      "hash": "sha256:03f49bc26746f2b6bf93c52cd02c147d3c457ac1714da3ba16e0c7cc505096d0",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_120_leases.sql",
+      "hash": "sha256:7bca56a193a2c9d8a156e0a00c84bc02dee2e6b7f6aa525c32ec20ad89f575d7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_121_expenses.sql",
+      "hash": "sha256:fb6316749413230d258941e3aa46a8d00a2c1b7b84b6590ffd0248e9170471de",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_122_donations.sql",
+      "hash": "sha256:e0292f95d51ef1bba65fcd2dc34afd263444b62152afa926a5ad2d1f510c950e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_123_dispatch.sql",
+      "hash": "sha256:09abd65533deff90f2ad27ceb1f67f78bdeab8d7dba176c4ba0724aa9f3940ad",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_124_shipments.sql",
+      "hash": "sha256:1bd05ca5f2afca4070470ad25a1bbc88fd81d6129f91d9e79db380ca4a08a5d6",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_125_contracts.sql",
+      "hash": "sha256:64befc7f99d14b739c43a3293d29a046654f70fe47b4180ab9ab250ecd8bd7bb",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_126_compliance.sql",
+      "hash": "sha256:fc8801ff67fa685c22000dce88b6d8f4eb875b1973e3ad76ec083dedb801442d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_127_incidents.sql",
+      "hash": "sha256:9cab6b26dc696f7d9215682263015933d86db65d1b58fd98f308859190df3352",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_128_courses.sql",
+      "hash": "sha256:82f6f6b98ffe68897c403a1d969d0e1c0236324b5ce5411bd05822c5e7fb248f",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_129_messaging.sql",
+      "hash": "sha256:5a13a1fa716a7b4794629d82bbfffc69827d232ae76f8b6d79e96e2434aa831e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_130_channels.sql",
+      "hash": "sha256:749bec86333b00bccd046ab3453528099ebfe0e5cfe327dd8a898aee297d5599",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_131_timeline.sql",
+      "hash": "sha256:cd1985f9122ec2cd2d92ebd92532ab6a2ed8cd80ee3b33e6f1a51defa8443a4d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql",
+      "hash": "sha256:aeb8defc989326fc25fbba2679f9566b9d34f67e9203d34f51579fb18f774035",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_133_segments.sql",
+      "hash": "sha256:891e871f09c39895c97aed80a880c5085ec2473bc78557bae3afcee385d8d095",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_134_assignment.sql",
+      "hash": "sha256:594e8dc08a6bf5ac89c15cc1a4033e8adf614c2b145607449ee05748bb8b64e5",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_135_enrichment.sql",
+      "hash": "sha256:033f5ee73a87ca9460b0618e0707d5a8ff751a7b8433cbe6ddff9896947c1c69",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_136_forecasts.sql",
+      "hash": "sha256:e34f20bc21b6a659854cf505ead6496215c87eb63810169cfbc4eabd5bf00f44",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_137_field_history.sql",
+      "hash": "sha256:3f6d55c1accb69aac7ba9f68e75f39218114de319b6b12fd700e6d92e9330425",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_138_sequences.sql",
+      "hash": "sha256:67c80e083bffa9c114ad27737fa28e136a54b038899866174d8fb05ed8de257e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql",
+      "hash": "sha256:37196e4d9f12a5d0877ef0c83cc1bde1a820104bb98665d2c63135d0c2919eac",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_140_posts.sql",
+      "hash": "sha256:627b42401498a63a21bfbee16169be27252bc93ac00ed1540424b5116aed4938",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_141_field_encryption.sql",
+      "hash": "sha256:48b0f4b98a609bb3bb227eab540a12507d1dc1855dd8467fac608b4e901d31de",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_142_content.sql",
+      "hash": "sha256:b22a949769687b8d8497eaec121c8fb9a09481b7ecf2d19f03603f89e225e39d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_143_qualifications.sql",
+      "hash": "sha256:0c177c3eb267f48c366d83b4db78219b96aefdb1d5945f70569348e465e6e768",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_144_risks.sql",
+      "hash": "sha256:0196b7fb53a5a7201f3bc0db32d5d9b98179b0ec12d4c3578538c4719bbdac44",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_145_shifts.sql",
+      "hash": "sha256:3d8cc6aefd07aadf9bd874d5a8f43be59cab98f3aa2ae09af3be73938654c47b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_145_tax.sql",
+      "hash": "sha256:1711f8dd2f3c6263ad33f9c9eb1ad2bb217cbe432c76dfb9f30274f351f61885",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_146_accounting.sql",
+      "hash": "sha256:9f1847f7046cf76b86cb659327543d5db2c9274c299a782a2e4b887995229ce1",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_147_acknowledgements.sql",
+      "hash": "sha256:84eccba091e07c014e3d66d4e2f7f4ee2a6ea1488b3b240ffa718021d0fc4e17",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_148_consents.sql",
+      "hash": "sha256:60a10e102196e18a412c37f83ccf2f67ba53aababf2fd6c6bc05edffc3e5f3ac",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_149_observations.sql",
+      "hash": "sha256:df4fe590f77028c06a986ce28c112351d401a288b0e511ca28d1b581df7dcb8b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_150_medications.sql",
+      "hash": "sha256:a898a307b6073cf58cd0ee6d3d9d8f5a4422dc084a7b980f890e9c174674dcab",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_151_care_plans.sql",
+      "hash": "sha256:6306734cf317ae9a7b6c9cf7e19026cc6bd1d3d63b66a883571cc5ee379efd9d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_153_inspections.sql",
+      "hash": "sha256:5b245c3aabcd423c8bb5aede73852b90df60aa4c89343cf9ce63fd571c5a16cf",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql",
+      "hash": "sha256:7029536571f2f406dabd5694452e89f4cfde8ad81ff1954326db1937eb46f94e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_155_banking.sql",
+      "hash": "sha256:5affdead9ce81d75556deadbc3af9e21fe780c7c43bac852f891d92fdcb257c9",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_156_meetings.sql",
+      "hash": "sha256:40e540f52a830a3bc851c8f0e7a58d6188e6250541a5e18e31c98b22b4c56285",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql",
+      "hash": "sha256:1c8e7808208a34a5d257067217f992e9f2da25595b679c8f33b8b68e9b02bc3c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_158_funding.sql",
+      "hash": "sha256:26e4cbe2d0d759bfa0edd3048bf1c6ab0891f46613f8f8db4c789b7696a5d1af",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql",
+      "hash": "sha256:d998b45a4349631635a8d68d2e34d810bfdbc76d50de1117bf1d7f6012034458",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_160_maintenance.sql",
+      "hash": "sha256:ab074facc7c28b3317e4f6a279195fb5cf7f1b9a0bb82063511e589d88874607",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_161_warranty.sql",
+      "hash": "sha256:f4c896e53f8f1edd963dafe6d9c43b24498ba10c5afa5b508742ec9cdaaa675d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_162_dam.sql",
+      "hash": "sha256:d2b8f2124cee23df97abe5610882458be6c233ad91ca4217379917b8a4110006",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_164_document_templates.sql",
+      "hash": "sha256:af978497af87b22e02a020c43005864b863e22db327fa59bc56c066651045b9c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_165_lims.sql",
+      "hash": "sha256:292b34aed225839c1174c71d9195905bec120a57a433635f4e00a6496de3ddbe",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_166_appraisals.sql",
+      "hash": "sha256:faf45821c2cdf6c242b4deefbcd027a3d825e81a47e65c26de55fab131dda07f",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_167_warehouse.sql",
+      "hash": "sha256:b52e16de91ab65a6a3da1ac046699b80aac406aa9bcd6a93fd22bf34686743e1",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_168_rfqs.sql",
+      "hash": "sha256:28d166609f841d089c58f673b807e7854af336633b1bf2463b67a973bc0b02c2",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_169_tills.sql",
+      "hash": "sha256:9bab0a7b74a40a4ca4a8307c042ef920d541c9da151edda51baf47beae0e1646",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql",
+      "hash": "sha256:010ad8dc6a7e339c6f1da6d734aa0a3d37866e76b8ed9eb85a0d5e485c0d9527",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_171_periods.sql",
+      "hash": "sha256:e901d1f8e52a045a7ccfc58cea124b64e7b3867f17b85c6d866073defb9c00e8",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_172_deadlines.sql",
+      "hash": "sha256:48bfd9d0cb8b81f39f5904680ddf254f847cbc9d77c40875e4d3b43870f28768",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_173_commissions.sql",
+      "hash": "sha256:36b60e6e312e5dca7a7e323f29bbb7f32912c5256dc92e849d5b11e972c0fa13",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_174_referrals.sql",
+      "hash": "sha256:8dd020c1c1021eeb3dd20a2df606964477f48923467c25d4f34ff9ab5b53d8dd",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_175_recurrence.sql",
+      "hash": "sha256:0bba697c81e6efe4e8d46322234d8150a0a5846dc57a35eae5b9244e8bb11aee",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_176_housekeeping.sql",
+      "hash": "sha256:2b0f6fd4f45edf9b22c5f8c2a3bf72c58cb272a91e2abeb70390c89527c07003",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_177_seeds.sql",
+      "hash": "sha256:75bc9b7fe134a1e49cb18915097d2569e34004f6efee9d2e7286cd336caa9667",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql",
+      "hash": "sha256:0b7dab8bb6bd144b75b43fdbdd4b10c767a0694ca450f55bf76a9a462472a536",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql",
+      "hash": "sha256:d017a5dd1a651810b1222ab0ee2a8c465947c0582a52f79cacd6ef3571d56bed",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_180_advisories.sql",
+      "hash": "sha256:b1f90107f874ccfcbfeb8bf600b19e2283aaf98cac6937db235eb1941cf6c32b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_181_prompts.sql",
+      "hash": "sha256:41030dced0ba3348bdae5721775c72fa42315509c2bd18c41123c08075d6f4d2",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql",
+      "hash": "sha256:d878a6bcee5fe0f2b168a253d49d98f6f676a306dee28e911df627fa8194d22d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_183_ai_guardrails.sql",
+      "hash": "sha256:5d579f5e0b40a5890808c6564b1a07229e72071d6e4465b4eec1d5ed5d10af5c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_184_option_sets.sql",
+      "hash": "sha256:a96b73ae9fc8f6e767ecb93e5965d9fd1b638749f404469c8448f6a9e686b301",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_188_record_shares.sql",
+      "hash": "sha256:061a84fa1fc699f91ac91d1ea83e60c5543cb7f9714605cf4160977ec57c4579",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_189_rentals.sql",
+      "hash": "sha256:0603c78e065576cee8c5088d75b2d2248560dabb43c96da6eeba75fded0f98dc",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_190_financing.sql",
+      "hash": "sha256:c3db656f761cfb9ca2271573f73953b5f9dc1dd6f6901582e3b976eebaf6800d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql",
+      "hash": "sha256:5c504de536a005496b85d03a213af838ab92e4d4dee48afb07c56fac570365c7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_192_stored_value.sql",
+      "hash": "sha256:41c9bc337891dbde3978f11b5221d7a23e54f933bbcad84cf7cb50d48f826f4a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_193_document_lifecycle.sql",
+      "hash": "sha256:8ef969a07013b1e1d4748e2defdfde3bdc6863c051199bde7751596f86b02be5",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_193_payments.sql",
+      "hash": "sha256:fec85babf82bddeb88783569be9995210962b461c08c3a0e6e20714cac4fbcd3",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_194_document_links.sql",
+      "hash": "sha256:9faad8fd185c4ab9a589b89c289b6679bddc2c980d3ea3f94f20d66afc601f75",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_195_print_formats.sql",
+      "hash": "sha256:1c353d8db011a76b3cd88838d26dc053447f619037536c7779d43d24bb770de6",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_196_reports.sql",
+      "hash": "sha256:2fbb5e12a44f71a092e8c7c865f883a1c1ed6d1930eec0169fe422ef0a7fbf9c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_197_sync.sql",
+      "hash": "sha256:701ffa05d40fe8ccd658beb87e6e6f9c8f89b2597d28e53a427162a2cb1b7a9a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_198_campaigns.sql",
+      "hash": "sha256:cb4aaba7913ef90c603340802de39a4bfd3fe6ceb238d9290de35c7bf7f67058",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_199_telephony.sql",
+      "hash": "sha256:7164586e510e3a5e0efc70abde2290ff8458a720dacdb89b97139461e9153c8a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_200_field_access.sql",
+      "hash": "sha256:a1548d440c2ca0e11032ec57d74a79da349df7444baf0f5228ba9e0ff728e049",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_201_row_scopes.sql",
+      "hash": "sha256:9ac9fcde49c9affe9a209c7fbba00396a05327f37a77d7fd9330b7c0cdd44794",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_202_public_holidays.sql",
+      "hash": "sha256:57f3d1f8483e3d0f3470093426e4d9607bb5f97be9c1d5598841b774db2d34bb",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_203_attendance.sql",
+      "hash": "sha256:aab7f3c2ab6715e44a6bcc58cb66813935243598a4c6027c3855e12133c90be1",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql",
+      "hash": "sha256:e34c454e3937e12e387c9950f9764c33fe454aa7cbcf28ec7e8809c8d6b43d35",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_205_time_rules.sql",
+      "hash": "sha256:1eacf88ffebb871cab69ae83fe2d995607bc76da4f0039af4c90401aeb4559d2",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql",
+      "hash": "sha256:3ece1ea744c560ff9118b21340c731354099877d7229ed975c368cb0d66068de",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_207_duplicates.sql",
+      "hash": "sha256:4f74b27c118acc8c028cbe834ed0e4eafe4af5a0f35f330965816aabcf11c27c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_208_connections.sql",
+      "hash": "sha256:480cf73326110594fc38122db7a338a31ca8f8a2a92afaff6035780d64a6fe41",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_210_credits.sql",
+      "hash": "sha256:f8aacd5c9866ae54d42a333d3e0dd487f0e8ebb37579e0697b32b817f250e22c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_211_custom_objects.sql",
+      "hash": "sha256:4ed42582a7850a9e18432ccbb7604fa1b2e34659ad790e4a6fde2cc53ed2ac78",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_000_prelude.sql",
+      "hash": "sha256:d5e2fe161eded68cea5944ae19c9ff5801df4199e9ae5a011ffce28969ab4a46",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_001_updated_at.sql",
+      "hash": "sha256:5ec7e578cbadfdbda48d88f6c8d7323124441fec65c43784c6a8cc37c09c6dd8",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_003_audit.sql",
+      "hash": "sha256:2806c0cd29ed7c5f111fd76c7e079fa5a1377b929c93735b0eba4250086b6e39",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_004_memberships.sql",
+      "hash": "sha256:84e4e534f8c62daaf1a662e85b12d69ebdf2e1a00786a6f72dea511debef4f6c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_005_invitations.sql",
+      "hash": "sha256:4b0b42bb2b46e7174d65fa8eff4d030d7d137307d624a5bc977bcc1fc5d6c12a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_006_reserved_slugs.sql",
+      "hash": "sha256:d151daad53a0b8fcb7dbd2428d0caeaad8e9df635d8875b1fec673c7ecb032b1",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_007_queue.sql",
+      "hash": "sha256:854e1bc879f654285a905cdfc3d7dbbb34b184be0d880d3e964dcbd4998c9480",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_008_idempotency.sql",
+      "hash": "sha256:5c860dc08194c4f9e2adada247f26fed7143b302fd24fad11a52281c8d39ee2a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_009_webhook_inbox.sql",
+      "hash": "sha256:f2e31500e2fbf273f7aa3ad3f632cc335f371d6e1b6be1a5cf6b58b9737c72d2",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_010_realtime_tables.sql",
+      "hash": "sha256:141f124e3dc99a4779bdddc5db263413568ef152c9b5aa25b283effe83f37557",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_011_jsonb_schemas.sql",
+      "hash": "sha256:f66a8b1e8670cba483da5a95172afe14876c80431134078a0e0d5c5982aca05e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_013_grants.sql",
+      "hash": "sha256:828052d588822276e0775263228b64195fff18bee2aff437d3733a7901777215",
+      "task": "sql"
+    },
+    {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_014_read_sets.sql",
-      "hash": "sha256:5e1ddb603017ee9ffb2e027bc9ea3eca1709cadc43b1e0378ff5211f79e9bb42",
-      "task": "types"
+      "hash": "sha256:e596756b1ee14e836a19a274eac5bdd31bff49ee1ac23b81ee0367c7ae50d292",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_015_mfa.sql",
+      "hash": "sha256:5529af1e2d2ae18894aae7357d9ac09a982d7ca06209950493878c402d0e4d96",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_016_entitlements.sql",
+      "hash": "sha256:0f3a0413bd5f24b389472b9421a6eb3bdf63b496ae09cddeb49d41844ac3c34d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_017_rate_limit.sql",
+      "hash": "sha256:79c3b0b0a4db0b280b5a95adb472f14a4b36b023cc202c2d3cf2b857d4ec7982",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_018_vector_search.sql",
+      "hash": "sha256:40597832701904d2e82136efc8b8af3ee9587bb87bd02f92efeac9072233e0bf",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_019_permissions.sql",
+      "hash": "sha256:d5ee3b62db897e4c757650496980c0a6de06ecedbed688ceea4145423862db8a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_020_impersonation.sql",
+      "hash": "sha256:861867461265af85c74300d781b6de2fc7b2b68705a3ff095ddc29d7b7cc4cb7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_021_organizations.sql",
+      "hash": "sha256:9c68c9b966574d629f54aae74f3911e94f3b3266552fad142a31d385b364989d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_022_profiles.sql",
+      "hash": "sha256:d358b050d7b00a748696d2a5ffd9da1eb78c7254d4ebcaf35fcbf4a76c75a9f6",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_023_outbox.sql",
+      "hash": "sha256:a78ee326cbaa2bfc3dd529c47a1909b1983bd667eb3a1a951447e6227c19f367",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_024_notifications.sql",
+      "hash": "sha256:b74895e73ca4bc9f85b75a3de437e58f773fcd41eff4a51a6018d75deb330c05",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_025_webhooks.sql",
+      "hash": "sha256:0005507965a0b5c5f771c212e051d6db55628d15bc7a84e571e099cf66709e9f",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_026_sessions.sql",
+      "hash": "sha256:1732e8ad6a8cc5e089ad8d884db10d12e4fc47379ccc026e5f30f5a194e63fed",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_027_incoming_webhooks.sql",
+      "hash": "sha256:358b34a0f4ae189ec94622c35d3a3847d5b86833df3e648b5de482246cd09a34",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_028_api_keys.sql",
+      "hash": "sha256:0af27f957043155ac81e3330069972ac6a9dd7f4e469c7fd806aa2f5cc9e2afd",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_029_settings.sql",
+      "hash": "sha256:092f622a86e4571d4c580cf995f9973726af72f4071c57c88c08e1a916f1ebd6",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_030_usage.sql",
+      "hash": "sha256:9ab9f629e7182e3aced3c6a34dd038bfce61298defb818342765285466273023",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_031_billing.sql",
+      "hash": "sha256:17187793211021f59d3eb7bb3158f6f4857f498e7eb4fa17e9e25defdf8ebf80",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_032_drive.sql",
+      "hash": "sha256:e386a4bdcb849b10aa70577eebda135c5aaff30c870e527d942c5c8d195aaf0e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_032_flags.sql",
+      "hash": "sha256:22b8e021a71226fe5504e7e62b0073fdabc8bf48bea3b806e0381eac2d66293f",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_032_guests.sql",
+      "hash": "sha256:9e7363ba82cb66569d6350bfe4ea94583a4e8750f0eedcd0bc59991b467c52d5",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_033_comments.sql",
+      "hash": "sha256:948fde55b6397095e36b6a0b97c43bbb9b5ff6c005a07645bb648661d76b3a44",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_034_attachments.sql",
+      "hash": "sha256:135b43deb6a7eaf7f63952a0e905118b8642f7f09a54dfece4cb78d61ea6475e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_035_data_lifecycle.sql",
+      "hash": "sha256:104df26ec0faa041251f551becf44220698dddba761885391f4699e33b1f8285",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_036_enrollments.sql",
+      "hash": "sha256:018294c4e300a8f3c520ec394f14974d35c0a7adb43967cf138964107e713b53",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_036_sso.sql",
+      "hash": "sha256:d136f24b9df9de070ffc963349ff1adc483c816c161030efc104e4dba932311b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_037_onboarding.sql",
+      "hash": "sha256:283d351f59d10c08adf98bce4f830ba68cc8e91f3159a7edfd17834be1fadda4",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_038_waitlist.sql",
+      "hash": "sha256:096d50b816f6e7befc54fe3e4f36a85f7dd89d66968fd39e69ebda3d81c56bd6",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_039_announcements.sql",
+      "hash": "sha256:a5c88b79cb3d058dd28b784fc9aaa3ba99ae1ca2729ee1699a866c4ab1030fef",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_040_streams.sql",
+      "hash": "sha256:2e1d56725bbf07b200cfb3b54aa012166576776cba154c1723b0d6e8af98868b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_041_credentials.sql",
+      "hash": "sha256:e74147112ca5d5c5b91448502746efafea53a90de8e27d5ad9af5cf913718952",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_042_workflows.sql",
+      "hash": "sha256:78cd313035875950adfb3dbb01a94ccdc4f5bef330965ea926a46c153a37803a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_043_workflow_sdk.sql",
+      "hash": "sha256:1f8705a955858021ec3c79c57c6f5ecad4811269da34d75b7147a01ab8c8792e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_044_workflow_editor.sql",
+      "hash": "sha256:ebbf918d98aa690730c74ee1906e39ab2c7dca0da7d3abb5441aedcba55d1138",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_045_chat_sdk_state.sql",
+      "hash": "sha256:d3a6eebbd6b6b1ea13ea7afed8c40c706995b9af4cc1cce8f5c98930903f09e3",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_046_inbox.sql",
+      "hash": "sha256:d5ab0ff76ceb5e0b6719ec54e6ddd9c39d353e09a189e4627d7fd15517136d28",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_047_ai_chat.sql",
+      "hash": "sha256:2f84f625737f1b678ca0cd2e5b10873ae706b1873e2c94a99d2b0e7dc9c43b78",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_048_ai_files.sql",
+      "hash": "sha256:b1e664d10983a8714a15683e4e0036df1488e5fe6afcbe44d5a2473aabfb1274",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_049_knowledge.sql",
+      "hash": "sha256:42f84050657f8d442cec3bb3c828f35dc2e404be13c4e3f4ae0d01ed356b532a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_050_memory.sql",
+      "hash": "sha256:ec42d427c2afdc9b41e38e11968fe7800fc96eba50f2863385572dd9e017d9b7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_051_agents.sql",
+      "hash": "sha256:5b67736dcdc82a6c45eab6266a09a16bcb978f10a436bd5352f1ea4cd71a023e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_052_connectors.sql",
+      "hash": "sha256:e582ac73a1bcc4dc3d3b0b9594fabb2422254949341f2a0b57f5e184fff4da92",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_053_ai_schedules.sql",
+      "hash": "sha256:fbffbdfdad4f74fe63b6f6e28f785b8aea38b4b5c3f55b3a59c5394dea65cffd",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_054_push.sql",
+      "hash": "sha256:3ea2da819e4ba3a4ccb2a67c7573ba59cc2e9da13c8bc8ee8238c7e4207d19df",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_055_ai_cache.sql",
+      "hash": "sha256:47b05cf1ac73676ca2dfa6ee74ff69477fd1ecb22e4c58dc7ce34f28a5b18c6e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_056_ai_keys.sql",
+      "hash": "sha256:5cebc1fd6d59bd0059aed1f644d652706e12f86426c2dcee0fe401e441a8b18d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_057_numbering.sql",
+      "hash": "sha256:5ab9abc825c4c0034a6db3edfade5f149a5d672fcd09a434bd157ac038abf371",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_058_teams.sql",
+      "hash": "sha256:318cbb5eaf910c38f675484108f934020c8655aa40c7536405ffd6b88f77c336",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_059_tags.sql",
+      "hash": "sha256:42aa533dedd639b0a9ce6e6869a99468426bd65ac168d6d70b08164fd76244fb",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_060_state_machine.sql",
+      "hash": "sha256:6bf787dfe2e014903514d5a3c467b324c4f49a47de87ad2a75e1dd8a7db9d772",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_061_custom_fields.sql",
+      "hash": "sha256:a51e720b009b5d0705e13775851834692a3d1442fe2a6400eabfa9c719598ffa",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_062_share_links.sql",
+      "hash": "sha256:247d07a14392414903f3a26ef5516f81e8eb108bbb9165ddc3fccaee82486580",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_063_reminders.sql",
+      "hash": "sha256:daaa880b984bebdf1542983856fbde3c4b47b76e728e6109c73cda047c8e2228",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_064_imports.sql",
+      "hash": "sha256:004c62f6223baf6d286cd328d84548ce74453c7e02fb7ea0f751f153e3d8567f",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_065_subjects.sql",
+      "hash": "sha256:68a43956cdbebc579825ca2343af49078d52c630f5462c496ac59ba75af76d75",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_066_rank.sql",
+      "hash": "sha256:9446e81eb5935e40108dcae7b551eb34736f9aec8c7ee1d961997bc056ea413e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_067_saved_views.sql",
+      "hash": "sha256:7003527713537ffa18cc9f5966e2c9adc6980cd75b7e66da8ef36902b030fc6a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_068_relations.sql",
+      "hash": "sha256:51e5277bcd701e9971d621531ee7abb50b2f4fffefc08aa9a1140a74cc388305",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_069_bulk_actions.sql",
+      "hash": "sha256:632168d3b491bf16582a756383a2a732d6d3277cbb6d163a45a9bebe69af97cc",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_069_catalog.sql",
+      "hash": "sha256:ba636ffe4cafa89c6594324420f583d8745aa46f342c008204cd65c406cdf58f",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_070_search.sql",
+      "hash": "sha256:c3811549232eb49502dc031300436b376bcc64dbec38763e75acf0bbb4230189",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_071_metrics.sql",
+      "hash": "sha256:fd4f919aa1fef3c0fece87719184696545fdbae4a982046f1d9878de6a4781cc",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_072_calendar.sql",
+      "hash": "sha256:ca50a06a3a0a28b2b259cb42a2ebfcc3577863e6cbcd7ca600bec010e17a2e52",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_073_bookings.sql",
+      "hash": "sha256:3b11c54cac45215a105cf7f0f8af6b8f649d5a21c1d56c8e787db7728e7e2a05",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_074_versions.sql",
+      "hash": "sha256:5a9143a8230f4620c38b9e932426170298e262ad0cae3d59701e9e576726fe93",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_075_trash.sql",
+      "hash": "sha256:bb193840841cc652cdc27289db2afd26dbeaa87897098b93826e176346770824",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_076_reactions.sql",
+      "hash": "sha256:0bce167c3bf48d7eb274084f6f84682fd56294394581e4abd674b030c62017cf",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_077_approvals.sql",
+      "hash": "sha256:e6bc8a6afc798a58fc44425b5f5c3b677deee5fd05155cd31743026377f0ac6a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_078_access_requests.sql",
+      "hash": "sha256:6ee7fd9d931064947211e6b0c7ab76673cc202e46dc2911a42632947395b897f",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_079_documents.sql",
+      "hash": "sha256:d5a08500bc91a23d83c8a5c29ad6fb3ffe2b966461179508d414cfd9ce3daf7a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_080_ledger.sql",
+      "hash": "sha256:d57a115b6709df5701212c407968f69dc731d3c37c25e90b69f2e11d98bdc8cc",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_081_inventory.sql",
+      "hash": "sha256:2fc799280ed7214f5cf599fc8156cfe2bdea493f0d9ba0da6b8e2dffed090aca",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_083_drive_files.sql",
+      "hash": "sha256:3530d3f2a128166d9692e6ef169e741c330dd216d78a0454b46ad4d354f42376",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_084_orders.sql",
+      "hash": "sha256:7b14d451bd4a07d20d1ad1f7203064c6f87a73571f5c930a68913a8d7d2a7780",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_085_promotions.sql",
+      "hash": "sha256:98dd2b86e3825f13532844e99adf172a4676a6e54c1539c55260c2c066082f9b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_086_forms.sql",
+      "hash": "sha256:f3ffa406245c55545cfcd8657a79d0cd1eb25a920e04da21b67f708046cb184e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_087_signatures.sql",
+      "hash": "sha256:8f698afb1501b8f918c66fb6e15e5b9be9f32e9108c8feb2f94c1fe47499e2a7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_088_time_entries.sql",
+      "hash": "sha256:7447fb5506577b75caeccb3f0bbec3b2dd7591209d7dc69b32173220dd153fc7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_089_identities.sql",
+      "hash": "sha256:f973b0b04b5fe5d6ea6730937ef03a85857dfbd7df554be3db61ffaa219812e1",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_090_service_accounts.sql",
+      "hash": "sha256:87b6634439d7fbd360f65cf2fe3b471e0bdb83aea255f0aa84e8dc572600288b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_091_cases.sql",
+      "hash": "sha256:c8dbf4c610ebc8b1ad0a5d981e407a6775f2829afd4d425b532fb7f63ba92adb",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_091_deals.sql",
+      "hash": "sha256:add19336359f3be74ba376c9f938498a94d717857a64312b0c0b5d9c69757921",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_091_facilities.sql",
+      "hash": "sha256:41bcfdf644afe66f1c76edb1f8cf8b57e0dfab5f72268a1b9c44dad7385163ea",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_091_hiring.sql",
+      "hash": "sha256:3d80965d06721a19af5dc437099141b343886f5ecc2b5742c2409c95f2ac2fd7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_091_tasks.sql",
+      "hash": "sha256:5f5c59957149f57190bccfaaabfb45bd527432daf50168cae9aa66c2cd83ebe2",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_091_templates.sql",
+      "hash": "sha256:f7a162bad9a7ea29ddbe5e34ae31abe11884d54ff82273499a1b60796e014152",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_092_pipelines.sql",
+      "hash": "sha256:0f1b4b02f66c5e3e44adf4524723abb9dc49787d56df2a9b50760cb7a213803c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_093_contacts.sql",
+      "hash": "sha256:81027ef7d050f6baba978acc379ec83a9d7270889f3b615940b96fdcb641ee33",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_094_activities.sql",
+      "hash": "sha256:f806d4b296be021e47b83ac294803a998cf830e3269b1e15601f9d46a0f643e2",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_097_quotes.sql",
+      "hash": "sha256:a3a4d195ed22403177c4d9ac81855db04127342eacd7ec5eafa14d8439dd03fc",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_098_invoices.sql",
+      "hash": "sha256:3e2d1aa22df9f2a009ca96be14fa96510d27ca7529d07dcc48e570bbe4840dfe",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_099_sla.sql",
+      "hash": "sha256:ad0dbef7e2730f94fc4a44531b35813ab14135c11152ecf12415c2548dae985e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_100_goals.sql",
+      "hash": "sha256:5c200db1ec3c95f0625dbb56e6d899307d41ddbf7aaa79c380713fbde909333c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_102_employees.sql",
+      "hash": "sha256:2a59c59563526ac65bce088570013e58886ce4fc83936b8d333a42484df02ffa",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_103_collections.sql",
+      "hash": "sha256:9a70c2abee00859f2570f2ec17f24d1cac3f3a4bd41c460b91e8a7d8d9479341",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_104_signing_keys.sql",
+      "hash": "sha256:efe1de72838336e5b1d87fabbf3545d6b209b601d92f23bbb4138a96bd564eb2",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_105_security_events.sql",
+      "hash": "sha256:b77cb55a9f50c36502e34adc458fc6483959b170ffec26a52a9039724b10794c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_107_domains.sql",
+      "hash": "sha256:e2db5a7c75768d7072fe54fa2e82975c19e8d8fc44d22a03a51fafb85d6f52ac",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_108_moderation.sql",
+      "hash": "sha256:f24ea74984f8f4a0f0256845123576e60a9473bacc915e9d2e7ad6ef61b8b75d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_109_reviews.sql",
+      "hash": "sha256:3758b5ad9289fadf4669c52d2606afa4e2bac6079235cd1d2ce5d59d3f3623ef",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_110_leave.sql",
+      "hash": "sha256:3540f614fb7ccc7f341e6dc3d64d0a3d21ae32d437316580c621a90e893eafb7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_111_automations.sql",
+      "hash": "sha256:82ab3dba401ae26113c12d9ccf25f705878701cff9804aa0e09f7cea80f08d45",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_112_vercel_marketplace.sql",
+      "hash": "sha256:cfdcd3bd5196a1fbc53f128042115ed821a777bb697c7fce9427c6df1f4b5fee",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_114_assets.sql",
+      "hash": "sha256:e4c822ff36771853bb7d9a83b4a6458659ae27b74c26e3cbc6011552592e8183",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_115_scores.sql",
+      "hash": "sha256:366abfe9e94884b5bd5a01571910bd007188ee594a1ac815ed5a0c85c82bfdd4",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_118_passes.sql",
+      "hash": "sha256:4fc8d5b130e9a76562995133208d5bb145dfbd73b7445a01e455e981ce14fcd9",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_119_billable_time.sql",
+      "hash": "sha256:b0f923fe493f3e12e0c63d1b02eb065de880c65dab6b550e4b990b09a42b990a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_120_leases.sql",
+      "hash": "sha256:de2765a24c78e2f4c6eec47e592f4df02ad9d1ac1bdb8ead746aa744c7cb5a38",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_121_expenses.sql",
+      "hash": "sha256:18d5bda3750adb2f0834c0cafb54e084c9facbb81b76310c049811a62bf12870",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_122_donations.sql",
+      "hash": "sha256:1b21f889484e11209a8912e820765ccfc5c391cab69f22a74bf53557fc580092",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_123_dispatch.sql",
+      "hash": "sha256:d718a4907a65e700d8ea43222a09e683667751568dddbaf4da26f2704b112c8c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_124_shipments.sql",
+      "hash": "sha256:a3ee831756128519521d986a8d987dccbec26d12165f642096fd0a54a9a91b9d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_125_contracts.sql",
+      "hash": "sha256:681d78bc845cce30133fb8698832873f5f9a2c04d4cdc682f52c99dae06193dd",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_126_compliance.sql",
+      "hash": "sha256:225a36b0878ab8f8fa16ebeeac367d920246c7f27c71a28e1f235eb5d49d39f9",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_127_incidents.sql",
+      "hash": "sha256:af661e9bab3570b72b48758dd064d5f53e72f02af048efa475c233a4bb79d88e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_128_courses.sql",
+      "hash": "sha256:1e7d934bd46927128b867fcab35741423403a2e13c84a5426bf639dc99e95e8a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_129_messaging.sql",
+      "hash": "sha256:8961e8136e4aca1afe7e123afdfca71c848b1978ace5f16a4ce5b51308e19f96",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_130_channels.sql",
+      "hash": "sha256:e1d5f03766b5b1d2890570f1a272cdc5dec041db206baa527d3887970ddeac5b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_131_timeline.sql",
+      "hash": "sha256:056efc23badf7f989eb81e8c7cdc66080abef423b1f928862428d3a9f9d7a64d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_132_mail_sync.sql",
+      "hash": "sha256:769546340223df0b5a25062132b7f1a5b5fca93cca14ca7a20b0b8c0cc9c1eda",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_133_segments.sql",
+      "hash": "sha256:0af20dee4bc186114c0f5382b82aec96c6b7f78cedbd6379f7f88ce066097db5",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_134_assignment.sql",
+      "hash": "sha256:a1b9377bda715bd2179ce1117c4a90bd3bd53200c2fb191eb4900e2ac0c19e37",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_135_enrichment.sql",
+      "hash": "sha256:9527725285678852255dffaaf1e7bfae6c81a22d9ac00f279f755ecdba6ba39f",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_136_forecasts.sql",
+      "hash": "sha256:d0501ba4f1b43305044125a5579c465d770e932546b9ca309fd27671762d8f91",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_137_field_history.sql",
+      "hash": "sha256:d42b9f3c8a249e9537c5a10ba12d4f6016e8f042d0e0e62dd55d5900a9c7d545",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_138_sequences.sql",
+      "hash": "sha256:f01dfabdcde88b68289456f0a2d535a52a466e5667ed19dc7bf6070ece107cf6",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_139_lead_scoring.sql",
+      "hash": "sha256:3ec8e4ea17221ea43ae3f9c655e967d180eb48e911f961474a3cc253bd278fcf",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_140_posts.sql",
+      "hash": "sha256:1302d5523fd961c36bc77019444591ae534d2f5497d31e3d1cc1ffd1d8b567dd",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_141_field_encryption.sql",
+      "hash": "sha256:fd62b489388a1848f9204365830aebcd0bc0b33dcddc815a4f6bc99ed63a035c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_142_content.sql",
+      "hash": "sha256:00abbfcbb63be2e2eba9e586fbc48309437082d5aae654e503a36c376ba56b9a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_143_qualifications.sql",
+      "hash": "sha256:d58f3bf4205220483e5e1c755b2d065f30ae1a6915d694b9c10746b3667c0225",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_144_risks.sql",
+      "hash": "sha256:18034ec029bf1191e1f0cf1949d760b8fafc146c1f7c0125b80eb5d58f4d22ab",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_145_shifts.sql",
+      "hash": "sha256:22310b508b7ac46c66be73c26e4bd651023dcd95c3ccdeea46d25f775c31bc06",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_145_tax.sql",
+      "hash": "sha256:42cfa97a80b2892dcbc4df35c2f7cafdf9886928be82a519d28a1652208f7ec1",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_146_accounting.sql",
+      "hash": "sha256:8c05c9e62fe46c586e7bad16f6859476176f6269b8f1f15abde17268f16417f0",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_147_acknowledgements.sql",
+      "hash": "sha256:d1de1999e3e65b8cd197b586efd3cecb926467b60f6a457a18fb25bf8b9d2d5b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_148_consents.sql",
+      "hash": "sha256:69687464a4f7e1bbdb317134e4829ebae836e3cc19af570c91ef441e33658e1c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_149_observations.sql",
+      "hash": "sha256:3333a33f23c5820463bd33563d486e10b77145de997ed6c97f22c064809892d6",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_150_medications.sql",
+      "hash": "sha256:412b2a09ab799c3f4b1609d06008d87ebc9dc391f91bed8c36072b0805f7c205",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_151_care_plans.sql",
+      "hash": "sha256:0178028285b651ce01cd29ec5bdb54caaa1024ca3aec985c6304bf0bc7c0977e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_153_inspections.sql",
+      "hash": "sha256:7137fdc74c64312ae5e163aa6ac7ba3107e0b3e91738ed6baaad00cf5f6eaef7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_154_manufacturing.sql",
+      "hash": "sha256:0c693d9433a9b7bed3c6545f723f4f4961c279f3c84add9eea45ab7784b4e305",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_155_banking.sql",
+      "hash": "sha256:481ad394ff3d7cc65f6523a477289f48eca280b7f8d3b544288cf559b1e38ddd",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_156_meetings.sql",
+      "hash": "sha256:5a85a81a914143cf46c34680a867b1444cedd1b17bea495a539c38dbd35b927e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_157_legal_entities.sql",
+      "hash": "sha256:f6a2a2727fe0497ebeef1ad1fbca24591919a061c9c8546073dc3fd2283706f9",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_158_funding.sql",
+      "hash": "sha256:4aeac63d682760872070a26116965a1d54fc47a802dd791f2d427888db435abc",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_159_payroll_export.sql",
+      "hash": "sha256:0ad4c61b3fe5b7d49f4a400e95304029cf366ae3aaf1fafe859ac2d2142a882e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_160_maintenance.sql",
+      "hash": "sha256:9300e19176bbafc2257f13d3d4ed825a77ce97383a9267b291b8037a5558fe29",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_161_warranty.sql",
+      "hash": "sha256:85dc2c0a5e413f6580a7944e178f5d4a55c5b77ea4ed2cb73f84a80abcc11eee",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_162_dam.sql",
+      "hash": "sha256:8d8b925a60dd4b68fb7938cbcc6d960a3ffcee339cedac99075306df1032571a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_164_document_templates.sql",
+      "hash": "sha256:230c4a12eafed1d2fc01def9c514f6e6dc62f93f011907ee7efe463a8cf07c14",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_165_lims.sql",
+      "hash": "sha256:52d9975c93fb9018c8beb0163aa66851ace9e8b343c81af98333ab8c5db83b0a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_166_appraisals.sql",
+      "hash": "sha256:ee37e823e413164c910da5ff84dd378e6f145c56735406562f92b8525616c86b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_167_warehouse.sql",
+      "hash": "sha256:1809ba9a20433eb2e42839924b859e7be24f35d59fdeedba331a590705d6f0d0",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_168_rfqs.sql",
+      "hash": "sha256:267b152c695b85a6c49a0b0a7c810312d4f0688853e4f76354841b3d92cb1403",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_169_tills.sql",
+      "hash": "sha256:64fb43cf3223ec5c4e5abf4934386ccc0cb5ab6f91eaec120f40cac3a6348db8",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_170_clinical_decision_support.sql",
+      "hash": "sha256:f62cf96dbab42596bf4bc06e89f21ecf02546a1a43b8274e486b6472c49d6e00",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_171_periods.sql",
+      "hash": "sha256:22581ae8c4edbbd52aab20bfc251367df64269af65097c838a51f4b258149e49",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_172_deadlines.sql",
+      "hash": "sha256:743ee82dc914c9003eae2c4aa9070c4da7dd775848497f633dd959bb013a0a3f",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_173_commissions.sql",
+      "hash": "sha256:0183f4207f3f8330af77ab77ea5331c8c94dfb615815359f1f9e9f2444a0a8f1",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_174_referrals.sql",
+      "hash": "sha256:ca90841b2f2ac49fd6cae02892f24ab1a1f6beb7005f1de0c01d725dd3d2cd32",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_175_recurrence.sql",
+      "hash": "sha256:d6f11d929a5403309a13d7256b9a3c0afff47b2fce1b2e883b3617537aa4bc36",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_176_housekeeping.sql",
+      "hash": "sha256:8669d24bb9577231e3179cd0a589faf28e2bad97a626a2d691aadd2dd5aa2062",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_177_seeds.sql",
+      "hash": "sha256:e687fb72bebe1ac5685c097c533259acce4f8211d8628c3f72ce12c42bdc5d2b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_178_e_prescribing.sql",
+      "hash": "sha256:3d3177b975b2830bb54be467a224db2ca48ec7dbc2683f2658f5cdceec7558c7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_179_agent_checkout.sql",
+      "hash": "sha256:3c93d0ef0e7cf2dd783093d463696a2da47035117a30bfcf8e231c5a1c454b04",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_180_advisories.sql",
+      "hash": "sha256:6f25843d4b99a0b34e4f7d0cc73ce85afdbd5e2a91a2bc0db9681e54b5fe30b6",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_181_prompts.sql",
+      "hash": "sha256:e9c20d25e9468f79dcc0a7c9083fd4ffe963eeae60602abff18ed24e4353f5a9",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_182_ai_evals.sql",
+      "hash": "sha256:3c0853b667abd6d5f3117c0d6c2a2352315d50e3a579d74c6c0e0e1a396124f7",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_183_ai_guardrails.sql",
+      "hash": "sha256:4f7fb820744e08fb67d0d6f4ae730539807ff12166d28992798caf2f69321cf2",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_184_option_sets.sql",
+      "hash": "sha256:a0c1bc417f5699a7039e75fc4b7dce1a598ab0ceadde155b03d4177480203562",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_188_record_shares.sql",
+      "hash": "sha256:52217f4597b4e435b538f667556155c5595d33e4ed328075f1937cbcd62d3d98",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_189_rentals.sql",
+      "hash": "sha256:749136bdaad9d7a99141fe4d10909efec02b62f0a987ef68a0f9479b0a92e10d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_190_financing.sql",
+      "hash": "sha256:8e5618409a2cd7f6570581de5cdc7b7e0d1b6cf7aec662ff913f621c6e4a0794",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_191_subscriptions.sql",
+      "hash": "sha256:0358ed62263620d39781c06e0eaf62070cd4f7643641a77a6b647191f9b319e8",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_192_stored_value.sql",
+      "hash": "sha256:468f88e3dcea1d2992937b7a45290f8f5aa62c8615006354a95a09a64e45f2c1",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_193_document_lifecycle.sql",
+      "hash": "sha256:171695a9e606f2ef920e59b98019531d3cc42ef3187249b27fd931afb8c52f27",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_193_payments.sql",
+      "hash": "sha256:47078af4bf59e47b70df1030b2531dc436738ffe67fea33dedcb535f9e88cc4c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_194_document_links.sql",
+      "hash": "sha256:b3c55c3d641af2f77bbafe80226e0881b772caf417bf1ea5b5d26d35c058f45c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_195_print_formats.sql",
+      "hash": "sha256:5ad51833f0b41f9dd108af9034d9bc5c18013153257e707af964868462b0f80d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_196_reports.sql",
+      "hash": "sha256:7fe945933e7a9359af5629c889be6a4259f2cef428e6028e0c0c6f7baab1e6e0",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_197_sync.sql",
+      "hash": "sha256:dd1204ad238bb041ef7f9ccb9dd36772bd44311e610f9d516fb291d3b25982e9",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_198_campaigns.sql",
+      "hash": "sha256:27930d8fb9e8dcadd9e8e00082e540b5890f11a3cba129e15ec8d8339213993a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_199_telephony.sql",
+      "hash": "sha256:e7f92f8df88eddd159e349b33c5e263642a764373dab17004389e58c2fbeda8b",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_200_field_access.sql",
+      "hash": "sha256:00ee105404281cc6bc8c3ff3a9ffc451b0357597aec9fd382bd39ca11ba9481c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_201_row_scopes.sql",
+      "hash": "sha256:db3ed70d92416b9a5c82d36678c19eabaad80e52435dbb027a3d473456508a90",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_202_public_holidays.sql",
+      "hash": "sha256:64029863657d9336b3b558f169df977fb923e32e81f14c8913c0447dfb653b9d",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_203_attendance.sql",
+      "hash": "sha256:a270f584109dbdbb064231c71967d906f47866e4e6618206197d263566fc6059",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_204_sick_leave.sql",
+      "hash": "sha256:725fd843063562bfbb5c31374992ad0df9effe132e35180bf08aabeb7628a10e",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_205_time_rules.sql",
+      "hash": "sha256:8d71dc1818114c58cb711b0554fa54de50bc2af26382be62579dbb04e90bf849",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_206_project_budgets.sql",
+      "hash": "sha256:0b5a3429c3f183be8ae837c2bff00fd945df14641a49bab7144cf5d8d946f07a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_207_duplicates.sql",
+      "hash": "sha256:affbb9af917ee48827eb500dfa68230089693f241eddd268d06d0d39120aff4a",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_208_connections.sql",
+      "hash": "sha256:e1c4a40dfb609410efbcdbfa5fe0741615d06a6de8530a3ae3c4f58148703d02",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_210_credits.sql",
+      "hash": "sha256:b2519f81d26aa28baace6bfedf084cf843b76bbe1cc07e6add8fe0167d0ea148",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_211_custom_objects.sql",
+      "hash": "sha256:edecf4a883b4b3b0246dd6e620bcf57a1666e3ff1e41ae0e2215690248cbf10c",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_999_unscoped.sql",
+      "hash": "sha256:e85136e430fcccf633bb24b32e94d3ce31539e097fe4f11fd661e4600f9c899c",
+      "task": "sql"
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/entity_page_indexes.sql",
       "hash": "sha256:4f8a78b806d39fe9a537bdff19de206c064ef23ad51f6e5218fddba87f4fde3e",
       "task": "types"
+    },
+    {
+      "path": "../../../supabase/tests/database/900_better_supabase_approvals_eligible_ids.test.sql",
+      "hash": "sha256:ca0beb7caa308f98943df0423f7c257ab4c95e8852e18fabc55c2c53573541ca",
+      "task": "sql"
+    },
+    {
+      "path": "../../../supabase/tests/database/900_better_supabase_audit_tables.test.sql",
+      "hash": "sha256:71d9c88b0b9a4f2af45dec38440105891f41ec54f5a5d0952e5bde63697a16a4",
+      "task": "sql"
     },
     {
       "path": "../../../supabase/tests/scale/scale_list_assignment-queues.test.sql",

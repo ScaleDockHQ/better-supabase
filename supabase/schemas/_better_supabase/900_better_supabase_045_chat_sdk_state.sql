@@ -1,6 +1,6 @@
 -- better-supabase module: chat-sdk-state
 -- @bsb-block chat-sdk-state@3 managed
--- @bsb-hash sha256:09c375fa8f4b7803574c49b7225d42038b194db8ce49af0c557bfe886d608621
+-- @bsb-hash sha256:b669b625b41b01416fe11c77f37c6bff6413dca606189d3f2e00220e65f0634d
 -- The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache with a numeric max, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,65 +13,95 @@
 -- them, e.g. from pg_cron:
 --   select cron.schedule('purge-chat-state', '*/15 * * * *', 'select "better_supabase"."purge_chat_state"()');
 create table "better_supabase"."chat_state_subscriptions" (
-  "key_prefix" text not null,
-  "thread_id" text not null,
+  "key_prefix" text        not null,
+  "thread_id"  text        not null,
   "created_at" timestamptz not null default now(),
   primary key ("key_prefix", "thread_id")
 );
-alter table "better_supabase"."chat_state_subscriptions" enable row level security;
+
+alter table "better_supabase"."chat_state_subscriptions"
+  enable row level security;
+
 revoke all on "better_supabase"."chat_state_subscriptions" from public, anon, authenticated;
+
 grant all on "better_supabase"."chat_state_subscriptions" to service_role;
 
 create table "better_supabase"."chat_state_locks" (
-  "key_prefix" text not null,
-  "thread_id" text not null,
-  "token" text not null,
+  "key_prefix" text        not null,
+  "thread_id"  text        not null,
+  "token"      text        not null,
   "expires_at" timestamptz not null,
   "updated_at" timestamptz not null default now(),
   primary key ("key_prefix", "thread_id")
 );
+
 create index chat_state_locks_expires_idx on "better_supabase"."chat_state_locks" ("expires_at");
-alter table "better_supabase"."chat_state_locks" enable row level security;
+
+alter table "better_supabase"."chat_state_locks"
+  enable row level security;
+
 revoke all on "better_supabase"."chat_state_locks" from public, anon, authenticated;
+
 grant all on "better_supabase"."chat_state_locks" to service_role;
 
 create table "better_supabase"."chat_state_cache" (
-  "key_prefix" text not null,
-  "cache_key" text not null,
-  "value" jsonb not null,
+  "key_prefix" text        not null,
+  "cache_key"  text        not null,
+  "value"      jsonb       not null,
   "expires_at" timestamptz,
   "updated_at" timestamptz not null default now(),
   primary key ("key_prefix", "cache_key")
 );
-create index chat_state_cache_expires_idx on "better_supabase"."chat_state_cache" ("expires_at") where "expires_at" is not null;
-alter table "better_supabase"."chat_state_cache" enable row level security;
+
+create index chat_state_cache_expires_idx on "better_supabase"."chat_state_cache" ("expires_at")
+  where "expires_at" is not null;
+
+alter table "better_supabase"."chat_state_cache"
+  enable row level security;
+
 revoke all on "better_supabase"."chat_state_cache" from public, anon, authenticated;
+
 grant all on "better_supabase"."chat_state_cache" to service_role;
 
 create table "better_supabase"."chat_state_lists" (
-  "id" bigint generated always as identity primary key,
-  "key_prefix" text not null,
-  "list_key" text not null,
-  "value" jsonb not null,
+  "id"         bigint      generated always as identity primary key,
+  "key_prefix" text        not null,
+  "list_key"   text        not null,
+  "value"      jsonb       not null,
   "expires_at" timestamptz
 );
-create index chat_state_lists_key_idx on "better_supabase"."chat_state_lists" ("key_prefix", "list_key", "id");
-create index chat_state_lists_expires_idx on "better_supabase"."chat_state_lists" ("expires_at") where "expires_at" is not null;
-alter table "better_supabase"."chat_state_lists" enable row level security;
+
+create index chat_state_lists_key_idx
+  on "better_supabase"."chat_state_lists" ("key_prefix", "list_key", "id");
+
+create index chat_state_lists_expires_idx on "better_supabase"."chat_state_lists" ("expires_at")
+  where "expires_at" is not null;
+
+alter table "better_supabase"."chat_state_lists"
+  enable row level security;
+
 revoke all on "better_supabase"."chat_state_lists" from public, anon, authenticated;
+
 grant all on "better_supabase"."chat_state_lists" to service_role;
 
 create table "better_supabase"."chat_state_queues" (
-  "id" bigint generated always as identity primary key,
-  "key_prefix" text not null,
-  "thread_id" text not null,
-  "value" jsonb not null,
+  "id"         bigint      generated always as identity primary key,
+  "key_prefix" text        not null,
+  "thread_id"  text        not null,
+  "value"      jsonb       not null,
   "expires_at" timestamptz not null
 );
-create index chat_state_queues_thread_idx on "better_supabase"."chat_state_queues" ("key_prefix", "thread_id", "id");
+
+create index chat_state_queues_thread_idx
+  on "better_supabase"."chat_state_queues" ("key_prefix", "thread_id", "id");
+
 create index chat_state_queues_expires_idx on "better_supabase"."chat_state_queues" ("expires_at");
-alter table "better_supabase"."chat_state_queues" enable row level security;
+
+alter table "better_supabase"."chat_state_queues"
+  enable row level security;
+
 revoke all on "better_supabase"."chat_state_queues" from public, anon, authenticated;
+
 grant all on "better_supabase"."chat_state_queues" to service_role;
 
 -- A workspace (a Slack team, a GitHub installation, a WhatsApp number) that
@@ -79,62 +109,100 @@ grant all on "better_supabase"."chat_state_queues" to service_role;
 -- the token itself never lands here. Uninstalling keeps the row, so a
 -- reinstall finds its tenant, and the app revokes the credential.
 create table "better_supabase"."chat_installations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "adapter" text not null constraint bsb_chat_installations_adapter_check check (length("adapter") >= 1 and length("adapter") <= 100),
-  "external_id" text not null constraint bsb_chat_installations_external_id_check check (length("external_id") >= 1 and length("external_id") <= 500),
-  "credential_ref" jsonb constraint bsb_chat_installations_credential_ref_check check ("credential_ref" is null or (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider')),
-  "metadata" jsonb not null default '{}'::jsonb,
-  "installed_by" uuid references auth.users (id) on delete set null,
-  "installed_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid,
+  "adapter"        text        not null constraint bsb_chat_installations_adapter_check
+    check (length("adapter") >= 1 and length("adapter") <= 100),
+  "external_id"    text        not null constraint bsb_chat_installations_external_id_check
+    check (length("external_id") >= 1 and length("external_id") <= 500),
+  "credential_ref" jsonb       constraint bsb_chat_installations_credential_ref_check
+    check
+    ("credential_ref" is null or (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ?
+    'provider')),
+  "metadata"       jsonb       not null default '{}'::jsonb,
+  "installed_by"   uuid        references auth.users (id) on delete set null,
+  "installed_at"   timestamptz not null default now(),
   "uninstalled_at" timestamptz,
   unique ("adapter", "external_id")
 );
+
 create index chat_installations_tenant_idx on "better_supabase"."chat_installations" ("tenant_id");
-create index chat_installations_installed_by_idx on "better_supabase"."chat_installations" ("installed_by");
-alter table "better_supabase"."chat_installations" enable row level security;
+
+create index chat_installations_installed_by_idx
+  on "better_supabase"."chat_installations" ("installed_by");
+
+alter table "better_supabase"."chat_installations"
+  enable row level security;
+
 revoke all on "better_supabase"."chat_installations" from public, anon, authenticated;
+
 grant all on "better_supabase"."chat_installations" to service_role;
 
-create or replace function "better_supabase"."chat_state_subscribe"(prefix text, thread_id text)
-returns void
-language sql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_subscribe" (
+  prefix    text,
+  thread_id text
+)
+  returns void
+  language sql
+  set search_path = ''
+  as $$
   insert into "better_supabase"."chat_state_subscriptions" ("key_prefix", "thread_id") values (prefix, thread_id)
   on conflict do nothing;
 $$;
-revoke execute on function "better_supabase"."chat_state_subscribe"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."chat_state_subscribe"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."chat_state_subscribe"(text, text) to service_role;
 
-create or replace function "better_supabase"."chat_state_unsubscribe"(prefix text, thread_id text)
-returns void
-language sql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_unsubscribe" (
+  prefix    text,
+  thread_id text
+)
+  returns void
+  language sql
+  set search_path = ''
+  as $$
   delete from "better_supabase"."chat_state_subscriptions" s where s."key_prefix" = chat_state_unsubscribe.prefix and s."thread_id" = chat_state_unsubscribe.thread_id;
 $$;
-revoke execute on function "better_supabase"."chat_state_unsubscribe"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."chat_state_unsubscribe"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."chat_state_unsubscribe"(text, text) to service_role;
 
-create or replace function "better_supabase"."chat_state_is_subscribed"(prefix text, thread_id text)
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_is_subscribed" (
+  prefix    text,
+  thread_id text
+)
+  returns boolean
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select exists (select 1 from "better_supabase"."chat_state_subscriptions" s where s."key_prefix" = chat_state_is_subscribed.prefix and s."thread_id" = chat_state_is_subscribed.thread_id);
 $$;
-revoke execute on function "better_supabase"."chat_state_is_subscribed"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."chat_state_is_subscribed"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."chat_state_is_subscribed"(text, text) to service_role;
 
 -- Takes the thread's lock when it is free or expired: { thread_id, token,
 -- expires_at }, or null while another holder's lock is live.
-create or replace function "better_supabase"."chat_state_acquire_lock"(prefix text, thread_id text, token text, ttl_ms bigint)
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_acquire_lock" (
+  prefix    text,
+  thread_id text,
+  token     text,
+  ttl_ms    bigint
+)
+  returns jsonb
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_lock "better_supabase"."chat_state_locks"%rowtype;
@@ -151,15 +219,26 @@ begin
   return jsonb_build_object('thread_id', v_lock."thread_id", 'token', v_lock."token", 'expires_at', v_lock."expires_at");
 end;
 $$;
-revoke execute on function "better_supabase"."chat_state_acquire_lock"(text, text, text, bigint) from public, anon, authenticated;
-grant execute on function "better_supabase"."chat_state_acquire_lock"(text, text, text, bigint) to service_role;
+
+revoke execute
+  on function "better_supabase"."chat_state_acquire_lock"(text, text, text, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."chat_state_acquire_lock"(text, text, text, bigint)
+  to service_role;
 
 -- Extends a live lock the token still holds; an expired lock stays expired.
-create or replace function "better_supabase"."chat_state_extend_lock"(prefix text, thread_id text, token text, ttl_ms bigint)
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_extend_lock" (
+  prefix    text,
+  thread_id text,
+  token     text,
+  ttl_ms    bigint
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   update "better_supabase"."chat_state_locks" l
   set "expires_at" = clock_timestamp() + make_interval(secs => greatest(coalesce(ttl_ms, 0), 1) / 1000.0), "updated_at" = clock_timestamp()
@@ -170,14 +249,24 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."chat_state_extend_lock"(text, text, text, bigint) from public, anon, authenticated;
-grant execute on function "better_supabase"."chat_state_extend_lock"(text, text, text, bigint) to service_role;
 
-create or replace function "better_supabase"."chat_state_release_lock"(prefix text, thread_id text, token text)
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."chat_state_extend_lock"(text, text, text, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."chat_state_extend_lock"(text, text, text, bigint)
+  to service_role;
+
+create or replace function "better_supabase"."chat_state_release_lock" (
+  prefix    text,
+  thread_id text,
+  token     text
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   delete from "better_supabase"."chat_state_locks" l
   where l."key_prefix" = chat_state_release_lock.prefix
@@ -186,14 +275,23 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."chat_state_release_lock"(text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."chat_state_release_lock"(text, text, text) to service_role;
 
-create or replace function "better_supabase"."chat_state_force_release_lock"(prefix text, thread_id text)
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."chat_state_release_lock"(text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."chat_state_release_lock"(text, text, text)
+  to service_role;
+
+create or replace function "better_supabase"."chat_state_force_release_lock" (
+  prefix    text,
+  thread_id text
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   delete from "better_supabase"."chat_state_locks" l
   where l."key_prefix" = chat_state_force_release_lock.prefix
@@ -201,43 +299,72 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."chat_state_force_release_lock"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."chat_state_force_release_lock"(text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."chat_state_force_release_lock"(text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."chat_state_force_release_lock"(text, text)
+  to service_role;
 
 -- { value } for a live key, or null, so a stored JSON null stays apart from
 -- a missing key.
-create or replace function "better_supabase"."chat_state_get"(prefix text, key text)
-returns jsonb
-language sql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_get" (
+  prefix text,
+  key    text
+)
+  returns jsonb
+  language sql
+  set search_path = ''
+  as $$
   select jsonb_build_object('value', c."value")
   from "better_supabase"."chat_state_cache" c
   where c."key_prefix" = chat_state_get.prefix and c."cache_key" = chat_state_get.key
     and (c."expires_at" is null or c."expires_at" > clock_timestamp());
 $$;
-revoke execute on function "better_supabase"."chat_state_get"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."chat_state_get"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."chat_state_get"(text, text) to service_role;
 
-create or replace function "better_supabase"."chat_state_set"(prefix text, key text, value jsonb, ttl_ms bigint default null)
-returns void
-language sql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_set" (
+  prefix text,
+  key    text,
+  value  jsonb,
+  ttl_ms bigint default null
+)
+  returns void
+  language sql
+  set search_path = ''
+  as $$
   insert into "better_supabase"."chat_state_cache" ("key_prefix", "cache_key", "value", "expires_at")
   values (prefix, key, value, case when ttl_ms is null or ttl_ms <= 0 then null else clock_timestamp() + make_interval(secs => ttl_ms / 1000.0) end)
   on conflict ("key_prefix", "cache_key") do update
     set "value" = excluded."value", "expires_at" = excluded."expires_at", "updated_at" = clock_timestamp();
 $$;
-revoke execute on function "better_supabase"."chat_state_set"(text, text, jsonb, bigint) from public, anon, authenticated;
-grant execute on function "better_supabase"."chat_state_set"(text, text, jsonb, bigint) to service_role;
+
+revoke execute
+  on function "better_supabase"."chat_state_set"(text, text, jsonb, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."chat_state_set"(text, text, jsonb, bigint)
+  to service_role;
 
 -- Writes the key unless a live value holds it; true when it wrote.
-create or replace function "better_supabase"."chat_state_set_if_not_exists"(prefix text, key text, value jsonb, ttl_ms bigint default null)
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_set_if_not_exists" (
+  prefix text,
+  key    text,
+  value  jsonb,
+  ttl_ms bigint default null
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   insert into "better_supabase"."chat_state_cache" as c ("key_prefix", "cache_key", "value", "expires_at")
@@ -248,18 +375,29 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."chat_state_set_if_not_exists"(text, text, jsonb, bigint) from public, anon, authenticated;
-grant execute on function "better_supabase"."chat_state_set_if_not_exists"(text, text, jsonb, bigint) to service_role;
+
+revoke execute
+  on function "better_supabase"."chat_state_set_if_not_exists"(text, text, jsonb, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."chat_state_set_if_not_exists"(text, text, jsonb, bigint)
+  to service_role;
 
 -- Keeps the greater of the live number under the key and the new one (chat's
 -- setMax, for cancellation scopes). A write refreshes the TTL; a smaller or
 -- equal number leaves the row as it is. An expired or non-numeric value is
 -- replaced.
-create or replace function "better_supabase"."chat_state_set_max"(prefix text, key text, value jsonb, ttl_ms bigint default null)
-returns void
-language sql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_set_max" (
+  prefix text,
+  key    text,
+  value  jsonb,
+  ttl_ms bigint default null
+)
+  returns void
+  language sql
+  set search_path = ''
+  as $$
   insert into "better_supabase"."chat_state_cache" as c ("key_prefix", "cache_key", "value", "expires_at")
   values (prefix, key, value, case when ttl_ms is null or ttl_ms <= 0 then null else clock_timestamp() + make_interval(secs => ttl_ms / 1000.0) end)
   on conflict ("key_prefix", "cache_key") do update
@@ -268,32 +406,51 @@ as $$
       or jsonb_typeof(c."value" -> 'v') is distinct from 'number'
       or (c."value" ->> 'v')::numeric < (excluded."value" ->> 'v')::numeric;
 $$;
-revoke execute on function "better_supabase"."chat_state_set_max"(text, text, jsonb, bigint) from public, anon, authenticated;
-grant execute on function "better_supabase"."chat_state_set_max"(text, text, jsonb, bigint) to service_role;
+
+revoke execute
+  on function "better_supabase"."chat_state_set_max"(text, text, jsonb, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."chat_state_set_max"(text, text, jsonb, bigint)
+  to service_role;
 
 -- Deletes the key's value and its list.
-create or replace function "better_supabase"."chat_state_delete"(prefix text, key text)
-returns void
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_delete" (
+  prefix text,
+  key    text
+)
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   delete from "better_supabase"."chat_state_cache" c where c."key_prefix" = chat_state_delete.prefix and c."cache_key" = chat_state_delete.key;
   delete from "better_supabase"."chat_state_lists" l where l."key_prefix" = chat_state_delete.prefix and l."list_key" = chat_state_delete.key;
 end;
 $$;
-revoke execute on function "better_supabase"."chat_state_delete"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."chat_state_delete"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."chat_state_delete"(text, text) to service_role;
 
 -- Appends to the list, keeps the newest max_length entries and moves the
 -- whole list's expiry to ttl_ms from now; without ttl_ms the list keeps its
 -- expiry. Appends to one list take an advisory lock, so concurrent trims
 -- leave exactly max_length entries.
-create or replace function "better_supabase"."chat_state_append_to_list"(prefix text, key text, value jsonb, max_length integer default null, ttl_ms bigint default null)
-returns void
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_append_to_list" (
+  prefix     text,
+  key        text,
+  value      jsonb,
+  max_length integer default null,
+  ttl_ms     bigint  default null
+)
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_expires timestamptz;
 begin
@@ -322,29 +479,48 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."chat_state_append_to_list"(text, text, jsonb, integer, bigint) from public, anon, authenticated;
-grant execute on function "better_supabase"."chat_state_append_to_list"(text, text, jsonb, integer, bigint) to service_role;
 
-create or replace function "better_supabase"."chat_state_get_list"(prefix text, key text)
-returns jsonb
-language sql
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."chat_state_append_to_list"(text, text, jsonb, integer, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."chat_state_append_to_list"(text, text, jsonb, integer, bigint)
+  to service_role;
+
+create or replace function "better_supabase"."chat_state_get_list" (
+  prefix text,
+  key    text
+)
+  returns jsonb
+  language sql
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(l."value" order by l."id"), '[]'::jsonb)
   from "better_supabase"."chat_state_lists" l
   where l."key_prefix" = chat_state_get_list.prefix and l."list_key" = chat_state_get_list.key
     and (l."expires_at" is null or l."expires_at" > clock_timestamp());
 $$;
-revoke execute on function "better_supabase"."chat_state_get_list"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."chat_state_get_list"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."chat_state_get_list"(text, text) to service_role;
 
 -- Queues an entry for a busy thread, keeps the newest max_size live entries
 -- and returns the depth after the insert.
-create or replace function "better_supabase"."chat_state_enqueue"(prefix text, thread_id text, entry jsonb, expires_at timestamptz, max_size integer default null)
-returns integer
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_enqueue" (
+  prefix     text,
+  thread_id  text,
+  entry      jsonb,
+  expires_at timestamptz,
+  max_size   integer     default null
+)
+  returns integer
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_depth integer;
 begin
@@ -370,17 +546,26 @@ begin
   return v_depth;
 end;
 $$;
-revoke execute on function "better_supabase"."chat_state_enqueue"(text, text, jsonb, timestamptz, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."chat_state_enqueue"(text, text, jsonb, timestamptz, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."chat_state_enqueue"(text, text, jsonb, timestamptz, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."chat_state_enqueue"(text, text, jsonb, timestamptz, integer)
+  to service_role;
 
 -- Removes and returns the oldest entry, or null. An expired entry comes back
 -- too, so the SDK can report it as dropped. Concurrent workers skip an entry
 -- another one is taking.
-create or replace function "better_supabase"."chat_state_dequeue"(prefix text, thread_id text)
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_dequeue" (
+  prefix    text,
+  thread_id text
+)
+  returns jsonb
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_value jsonb;
 begin
@@ -396,28 +581,41 @@ begin
   return v_value;
 end;
 $$;
-revoke execute on function "better_supabase"."chat_state_dequeue"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."chat_state_dequeue"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."chat_state_dequeue"(text, text) to service_role;
 
-create or replace function "better_supabase"."chat_state_queue_depth"(prefix text, thread_id text)
-returns integer
-language sql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_state_queue_depth" (
+  prefix    text,
+  thread_id text
+)
+  returns integer
+  language sql
+  set search_path = ''
+  as $$
   select count(*)::integer from "better_supabase"."chat_state_queues" q
   where q."key_prefix" = chat_state_queue_depth.prefix and q."thread_id" = chat_state_queue_depth.thread_id
     and q."expires_at" > clock_timestamp();
 $$;
-revoke execute on function "better_supabase"."chat_state_queue_depth"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."chat_state_queue_depth"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."chat_state_queue_depth"(text, text) to service_role;
 
 -- Deletes expired locks, cache keys, list entries and queued messages, at
 -- most batch of each per call; returns how many rows went.
-create or replace function "better_supabase"."purge_chat_state"(batch integer default 5000)
-returns integer
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_chat_state" (
+  batch integer default 5000
+)
+  returns integer
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_limit integer := greatest(coalesce(batch, 5000), 1);
   v_count integer := 0;
@@ -437,17 +635,28 @@ begin
   return v_count + v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_chat_state"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_chat_state"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_chat_state"(integer) to service_role;
 
 -- Records an install, or a reinstall of an uninstalled workspace, and
 -- returns the row. A reinstall replaces the credential_ref; the caller
 -- revokes the old one it gets back as previous_credential_ref.
-create or replace function "better_supabase"."chat_install"(adapter text, external_id text, tenant uuid default null, credential_ref jsonb default null, installed_by uuid default null, metadata jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_install" (
+  adapter        text,
+  external_id    text,
+  tenant         uuid  default null,
+  credential_ref jsonb default null,
+  installed_by   uuid  default null,
+  metadata       jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_previous jsonb;
@@ -472,44 +681,70 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."chat_install"(text, text, uuid, jsonb, uuid, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."chat_install"(text, text, uuid, jsonb, uuid, jsonb) to service_role;
 
-create or replace function "better_supabase"."chat_installation"(adapter text, external_id text)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."chat_install"(text, text, uuid, jsonb, uuid, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."chat_install"(text, text, uuid, jsonb, uuid, jsonb)
+  to service_role;
+
+create or replace function "better_supabase"."chat_installation" (
+  adapter     text,
+  external_id text
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select to_jsonb(i) from "better_supabase"."chat_installations" i
   where i."adapter" = chat_installation.adapter and i."external_id" = chat_installation.external_id;
 $$;
-revoke execute on function "better_supabase"."chat_installation"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."chat_installation"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."chat_installation"(text, text) to service_role;
 
-create or replace function "better_supabase"."list_chat_installations"(tenant uuid default null, adapter text default null, include_uninstalled boolean default false)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_chat_installations" (
+  tenant              uuid    default null,
+  adapter             text    default null,
+  include_uninstalled boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(i) order by i."installed_at" desc), '[]'::jsonb)
   from "better_supabase"."chat_installations" i
   where (list_chat_installations.tenant is null or i."tenant_id" = list_chat_installations.tenant)
     and (list_chat_installations.adapter is null or i."adapter" = list_chat_installations.adapter)
     and (coalesce(include_uninstalled, false) or i."uninstalled_at" is null);
 $$;
-revoke execute on function "better_supabase"."list_chat_installations"(uuid, text, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_chat_installations"(uuid, text, boolean) to service_role;
+
+revoke execute
+  on function "better_supabase"."list_chat_installations"(uuid, text, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."list_chat_installations"(uuid, text, boolean)
+  to service_role;
 
 -- Marks the install removed, clears its credential_ref and returns the row
 -- with the ref it held, so the caller revokes the credential. Null when
 -- there was no live install.
-create or replace function "better_supabase"."chat_uninstall"(adapter text, external_id text)
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."chat_uninstall" (
+  adapter     text,
+  external_id text
+)
+  returns jsonb
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_ref jsonb;
   v_row "better_supabase"."chat_installations"%rowtype;
@@ -527,12 +762,19 @@ begin
   return to_jsonb(v_row) || jsonb_build_object('previous_credential_ref', v_ref);
 end;
 $$;
-revoke execute on function "better_supabase"."chat_uninstall"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."chat_uninstall"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."chat_uninstall"(text, text) to service_role;
 
-create trigger bsb_updated_at before update on "better_supabase"."chat_state_locks"
+create trigger bsb_updated_at
+  before update on "better_supabase"."chat_state_locks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."chat_state_cache"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."chat_state_cache"
   for each row
   execute function better_supabase.set_updated_at('updated_at');

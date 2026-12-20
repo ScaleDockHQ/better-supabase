@@ -1,28 +1,38 @@
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
--- @bsb-hash sha256:621f416ec24b24451fdcefe7a9970a212ef693389533678e85abd5a9bf060623
+-- @bsb-hash sha256:9bfd50a81848cc8c225a584c0b9ee56ceaf53b5a061e18c53384f3988b136dd8
 -- Scores people, and optionally companies, under a tenant-editable score model. Each record's columns, enrichment status, segments and mail opens, clicks and replies feed the model, and the record is scored again when any of them change.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."lead_score_checks" (
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
   -- Set when the record, its segments or its mail changed since the last score.
   "stale" boolean not null default true,
-  "checked_at" timestamptz,
+  "checked_at"   timestamptz,
   constraint "lead_score_checks_pkey" primary key ("subject_type", "subject_id")
 );
-create index "lead_score_checks_tenant_idx" on "better_supabase"."lead_score_checks" ("tenant_id");
-create index "lead_score_checks_due_idx" on "better_supabase"."lead_score_checks" ("checked_at" nulls first) where "stale";
 
-alter table "better_supabase"."lead_score_checks" enable row level security;
+create index "lead_score_checks_tenant_idx" on "better_supabase"."lead_score_checks" ("tenant_id");
+
+create index "lead_score_checks_due_idx"
+  on "better_supabase"."lead_score_checks" ("checked_at" nulls first)
+  where "stale";
+
+alter table "better_supabase"."lead_score_checks"
+  enable row level security;
+
 revoke all on "better_supabase"."lead_score_checks" from public, anon, authenticated;
+
 grant select on "better_supabase"."lead_score_checks" to authenticated;
+
 grant all on "better_supabase"."lead_score_checks" to service_role;
+
 create policy bsb_lead_score_checks_read on "better_supabase"."lead_score_checks"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))));
 
 -- The values a lead model's rules and metrics read for one record: its
@@ -30,13 +40,17 @@ create policy bsb_lead_score_checks_read on "better_supabase"."lead_score_checks
 -- mail { sent, opened, clicked, replied, lastSentAt, lastRepliedAt } and
 -- enrichment { status, provider, fetchedAt }. Null when there is no such
 -- record in the organization.
-create or replace function "better_supabase"."lead_fields"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."lead_fields" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -82,16 +96,24 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."lead_fields"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."lead_fields"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."lead_fields"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Scores one record under its subject type's lead model and marks it fresh.
-create or replace function "better_supabase"."score_lead"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."score_lead" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_fields jsonb;
@@ -118,18 +140,24 @@ begin
   return v_result;
 end;
 $$;
+
 revoke execute on function "better_supabase"."score_lead"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."score_lead"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."score_lead"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Scores up to max_count records that changed or weren't scored for
 -- rescoreAfterHours, whose organization has an enabled lead model. Records
 -- that were removed lose their check row. Returns how many it scored.
-create or replace function "better_supabase"."score_leads_due"(max_count integer default 100)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."score_leads_due" (
+  max_count integer default 100
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_check "better_supabase"."lead_score_checks";
@@ -167,16 +195,19 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."score_leads_due"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."score_leads_due"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."score_leads_due"(integer) to service_role;
 
-
 create or replace function "better_supabase"."lead_person_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   insert into "better_supabase"."lead_score_checks" ("tenant_id", "subject_type", "subject_id")
   values (new."tenant_id", 'person', new."id"::text)
@@ -184,17 +215,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."lead_person_changed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."lead_person_changed"()
+  from public, anon, authenticated;
+
 create trigger "bsb_person_changed"
   after insert or update on "better_supabase"."people"
-  for each row execute function "better_supabase"."lead_person_changed"();
+  for each row
+  execute function "better_supabase"."lead_person_changed"();
 
 create or replace function "better_supabase"."lead_segment_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'DELETE' then
     insert into "better_supabase"."lead_score_checks" ("tenant_id", "subject_type", "subject_id")
@@ -212,17 +248,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."lead_segment_changed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."lead_segment_changed"()
+  from public, anon, authenticated;
+
 create trigger "bsb_segment_changed"
   after insert or delete on "better_supabase"."segment_members"
-  for each row execute function "better_supabase"."lead_segment_changed"();
+  for each row
+  execute function "better_supabase"."lead_segment_changed"();
 
 create or replace function "better_supabase"."lead_mail_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   insert into "better_supabase"."lead_score_checks" ("tenant_id", "subject_type", "subject_id")
   select k."tenant_id", k."subject_type", k."subject_id"
@@ -232,17 +273,20 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."lead_mail_changed"() from public, anon, authenticated;
+
 create trigger "bsb_mail_changed"
   after insert or update of "opened_at", "clicked_at" on "better_supabase"."mail_messages"
-  for each row execute function "better_supabase"."lead_mail_changed"();
+  for each row
+  execute function "better_supabase"."lead_mail_changed"();
 
 create or replace function "better_supabase"."lead_mail_linked"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."subject_type" in ('person') then
     insert into "better_supabase"."lead_score_checks" ("tenant_id", "subject_type", "subject_id")
@@ -252,59 +296,90 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."lead_mail_linked"() from public, anon, authenticated;
+
 create trigger "bsb_mail_linked"
   after insert on "better_supabase"."mail_thread_subjects"
-  for each row execute function "better_supabase"."lead_mail_linked"();
+  for each row
+  execute function "better_supabase"."lead_mail_linked"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."lead_score_checks" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."lead_score_checks"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."lead_score_checks" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."lead_score_checks"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."lead_score_checks" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."lead_score_checks"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.lead-scoring.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."lead_fields"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."lead_fields"($1, $2, $3) $$;
+create or replace function "api"."lead_fields" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."lead_fields"($1, $2, $3) $$;
+
 revoke execute on function "api"."lead_fields"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."lead_fields"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."score_lead"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."score_lead"($1, $2, $3) $$;
+create or replace function "api"."score_lead" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."score_lead"($1, $2, $3) $$;
+
 revoke execute on function "api"."score_lead"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."score_lead"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."score_leads_due"(max_count integer default 100)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."score_leads_due"($1) $$;
+create or replace function "api"."score_leads_due" (
+  max_count integer default 100
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."score_leads_due"($1) $$;
+
 revoke execute on function "api"."score_leads_due"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."score_leads_due"(integer) to service_role;

@@ -1,6 +1,6 @@
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:22dc7636b763e07861012443c6004c2397f8473db18ee7499f5af315247682e5
+-- @bsb-hash sha256:4c4a3ca2833de2f729bfd261a3a461f470714a707ae7b46f5d753bd406a71191
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,36 +11,55 @@ grant usage on schema better_supabase to supabase_auth_admin;
 -- record _better-supabase.<domain> holds its token; one organization holds each
 -- verified domain.
 create table "better_supabase"."sso_domains" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "domain" text not null constraint bsb_sso_domains_domain_check check ((length("domain") <= 253 and "domain" ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+([a-z]{2,63}|xn--[a-z0-9]([a-z0-9-]{0,57}[a-z0-9])?)$' and "domain" !~ '(^|[.])(?!xn--)[a-z0-9]{2}--')),
-  "verification_token" text not null default replace(gen_random_uuid()::text, '-', ''),
-  "verified_at" timestamptz,
-  "auto_join_role" text constraint bsb_sso_domains_auto_join_role_check check ("auto_join_role" = any (array['admin', 'member', 'viewer']::text[])),
-  "enforce_sso" boolean not null default false,
-  "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "created_at" timestamptz not null default now(),
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "domain"             text        not null constraint bsb_sso_domains_domain_check
+    check
+    ((length("domain") <= 253 and "domain" ~
+    '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+([a-z]{2,63}|xn--[a-z0-9]([a-z0-9-]{0,57}[a-z0-9])?)$'
+    and "domain" !~ '(^|[.])(?!xn--)[a-z0-9]{2}--')),
+  "verification_token" text        not null default replace(gen_random_uuid()::text, '-', ''),
+  "verified_at"        timestamptz,
+  "auto_join_role"     text        constraint bsb_sso_domains_auto_join_role_check
+    check ("auto_join_role" = any (array['admin', 'member', 'viewer']::text[])),
+  "enforce_sso"        boolean     not null default false,
+  "created_by"         uuid        references auth.users (id) on delete set null default auth.uid(),
+  "created_at"         timestamptz not null default now(),
   unique ("tenant_id", "domain"),
   constraint bsb_sso_domains_check check (not "enforce_sso" or "verified_at" is not null)
 );
-create unique index "sso_domains_verified_idx" on "better_supabase"."sso_domains" ("domain") where "verified_at" is not null;
-create index "sso_domains_created_by_idx" on "better_supabase"."sso_domains" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."sso_domains" enable row level security;
+
+create unique index "sso_domains_verified_idx" on "better_supabase"."sso_domains" ("domain")
+  where "verified_at" is not null;
+
+create index "sso_domains_created_by_idx" on "better_supabase"."sso_domains" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."sso_domains"
+  enable row level security;
+
 revoke all on "better_supabase"."sso_domains" from public, anon, authenticated;
+
 grant all on "better_supabase"."sso_domains" to service_role;
 
 -- SAML identity providers registered with Supabase Auth for an organization.
 create table "better_supabase"."sso_providers" (
-  "id" uuid primary key,
-  "tenant_id" uuid not null,
-  "type" text not null default 'saml' constraint bsb_sso_providers_type_check check ("type" = 'saml'),
+  "id"           uuid        primary key,
+  "tenant_id"    uuid        not null,
+  "type"         text        not null default 'saml' constraint bsb_sso_providers_type_check
+    check ("type" = 'saml'),
   "metadata_url" text,
-  "domains" text[] not null default '{}',
-  "created_at" timestamptz not null default now()
+  "domains"      text[]      not null default '{}',
+  "created_at"   timestamptz not null default now()
 );
+
 create index "sso_providers_tenant_idx" on "better_supabase"."sso_providers" ("tenant_id");
-alter table "better_supabase"."sso_providers" enable row level security;
+
+alter table "better_supabase"."sso_providers"
+  enable row level security;
+
 revoke all on "better_supabase"."sso_providers" from public, anon, authenticated;
+
 grant all on "better_supabase"."sso_providers" to service_role;
 
 -- SCIM 2.0 users and groups per organization, written by the SCIM handler.
@@ -48,81 +67,127 @@ grant all on "better_supabase"."sso_providers" to service_role;
 -- organization's SAML providers, by externalId (the NameID) or else by email
 -- at a verified domain; groups map to roles.
 create table "better_supabase"."scim_users" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid references auth.users (id) on delete set null,
-  "external_id" text,
-  "user_name" text not null constraint bsb_scim_users_user_name_check check (length("user_name") >= 1 and length("user_name") <= 320),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "user_id"      uuid        references auth.users (id) on delete set null,
+  "external_id"  text,
+  "user_name"    text        not null constraint bsb_scim_users_user_name_check
+    check (length("user_name") >= 1 and length("user_name") <= 320),
   "display_name" text,
-  "given_name" text,
-  "family_name" text,
-  "email" text,
-  "emails" jsonb not null default '[]'::jsonb constraint bsb_scim_users_emails_check check (jsonb_typeof("emails") = 'array'),
-  "active" boolean not null default true,
-  "version" integer not null default 1,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "given_name"   text,
+  "family_name"  text,
+  "email"        text,
+  "emails"       jsonb       not null default '[]'::jsonb constraint bsb_scim_users_emails_check
+    check (jsonb_typeof("emails") = 'array'),
+  "active"       boolean     not null default true,
+  "version"      integer     not null default 1,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now()
 );
-create unique index scim_users_user_name_idx on "better_supabase"."scim_users" ("tenant_id", lower("user_name"));
-create unique index scim_users_external_id_idx on "better_supabase"."scim_users" ("tenant_id", "external_id") where "external_id" is not null;
-create unique index scim_users_user_idx on "better_supabase"."scim_users" ("tenant_id", "user_id") where "user_id" is not null;
-create index scim_users_email_idx on "better_supabase"."scim_users" ("email") where "user_id" is null;
-create index scim_users_account_idx on "better_supabase"."scim_users" ("user_id") where "user_id" is not null;
-alter table "better_supabase"."scim_users" enable row level security;
+
+create unique index scim_users_user_name_idx
+  on "better_supabase"."scim_users" ("tenant_id", lower("user_name"));
+
+create unique index scim_users_external_id_idx
+  on "better_supabase"."scim_users" ("tenant_id", "external_id")
+  where "external_id" is not null;
+
+create unique index scim_users_user_idx on "better_supabase"."scim_users" ("tenant_id", "user_id")
+  where "user_id" is not null;
+
+create index scim_users_email_idx on "better_supabase"."scim_users" ("email")
+  where "user_id" is null;
+
+create index scim_users_account_idx on "better_supabase"."scim_users" ("user_id")
+  where "user_id" is not null;
+
+alter table "better_supabase"."scim_users"
+  enable row level security;
+
 revoke all on "better_supabase"."scim_users" from public, anon, authenticated;
+
 grant all on "better_supabase"."scim_users" to service_role;
 
 create table "better_supabase"."scim_groups" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "display_name" text not null constraint bsb_scim_groups_display_name_check check (length("display_name") >= 1 and length("display_name") <= 256),
-  "external_id" text,
-  "role" text,
-  "version" integer not null default 1,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "display_name" text        not null constraint bsb_scim_groups_display_name_check
+    check (length("display_name") >= 1 and length("display_name") <= 256),
+  "external_id"  text,
+  "role"         text,
+  "version"      integer     not null default 1,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now()
 );
-create unique index scim_groups_display_name_idx on "better_supabase"."scim_groups" ("tenant_id", lower("display_name"));
-create unique index scim_groups_external_id_idx on "better_supabase"."scim_groups" ("tenant_id", "external_id") where "external_id" is not null;
-alter table "better_supabase"."scim_groups" enable row level security;
+
+create unique index scim_groups_display_name_idx
+  on "better_supabase"."scim_groups" ("tenant_id", lower("display_name"));
+
+create unique index scim_groups_external_id_idx
+  on "better_supabase"."scim_groups" ("tenant_id", "external_id")
+  where "external_id" is not null;
+
+alter table "better_supabase"."scim_groups"
+  enable row level security;
+
 revoke all on "better_supabase"."scim_groups" from public, anon, authenticated;
+
 grant all on "better_supabase"."scim_groups" to service_role;
 
 create table "better_supabase"."scim_group_members" (
-  "group_id" uuid not null references "better_supabase"."scim_groups" ("id") on delete cascade,
+  "group_id"     uuid not null references "better_supabase"."scim_groups" ("id") on delete cascade,
   "scim_user_id" uuid not null references "better_supabase"."scim_users" ("id") on delete cascade,
   primary key ("group_id", "scim_user_id")
 );
-create index scim_group_members_member_idx on "better_supabase"."scim_group_members" ("scim_user_id");
-alter table "better_supabase"."scim_group_members" enable row level security;
+
+create index scim_group_members_member_idx
+  on "better_supabase"."scim_group_members" ("scim_user_id");
+
+alter table "better_supabase"."scim_group_members"
+  enable row level security;
+
 revoke all on "better_supabase"."scim_group_members" from public, anon, authenticated;
+
 grant all on "better_supabase"."scim_group_members" to service_role;
 
 -- Which role a SCIM group grants, chosen by each organization
 -- (update_scim_group_role). Two organizations can map a group with the same
 -- name to different roles.
 create table "better_supabase"."scim_group_roles" (
-  "group_id" uuid primary key references "better_supabase"."scim_groups" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "role" text not null constraint bsb_scim_group_roles_role_check check ("role" = any (array['admin', 'member', 'viewer']::text[])),
-  "created_by" uuid references auth.users (id) on delete set null,
+  "group_id"   uuid        primary key references "better_supabase"."scim_groups" ("id")
+    on delete cascade,
+  "tenant_id"  uuid        not null,
+  "role"       text        not null constraint bsb_scim_group_roles_role_check
+    check ("role" = any (array['admin', 'member', 'viewer']::text[])),
+  "created_by" uuid        references auth.users (id) on delete set null,
   "created_at" timestamptz not null default now()
 );
+
 create index "scim_group_roles_tenant_idx" on "better_supabase"."scim_group_roles" ("tenant_id");
-create index "scim_group_roles_created_by_idx" on "better_supabase"."scim_group_roles" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."scim_group_roles" enable row level security;
+
+create index "scim_group_roles_created_by_idx"
+  on "better_supabase"."scim_group_roles" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."scim_group_roles"
+  enable row level security;
+
 revoke all on "better_supabase"."scim_group_roles" from public, anon, authenticated;
+
 grant all on "better_supabase"."scim_group_roles" to service_role;
 
 -- The role a SCIM group grants in its organization: the one the organization
 -- mapped it to, else none.
-create or replace function "better_supabase"."scim_group_role"(tenant uuid, group_id uuid)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_group_role" (
+  tenant   uuid,
+  group_id uuid
+)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select (select r."role"::text from "better_supabase"."scim_group_roles" r
      where r."tenant_id" = scim_group_role.tenant and r."group_id" = scim_group_role.group_id)
 $$;
@@ -132,12 +197,16 @@ $$;
 -- their pending approval requests there (approvals), and with end_sessions
 -- ends every session of the user (sessions). Returns whether a membership
 -- went. Service role only.
-create or replace function "better_supabase"."deprovision_member"(tenant uuid, member uuid, end_sessions boolean default true)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deprovision_member" (
+  tenant       uuid,
+  member       uuid,
+  end_sessions boolean default true
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := deprovision_member.tenant;
   v_user uuid := deprovision_member.member;
@@ -146,7 +215,14 @@ begin
   delete from "public"."memberships" mm where mm."organization_id" = v_tenant and mm."user_id" = v_user;
   v_found := found;
   if v_found then
-    perform "better_supabase".emit_event('organization.member_removed', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'organization.member_removed',
+    jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user),
+    'organizations/' || v_tenant::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.member_removed',
     category => 'membership',
@@ -167,12 +243,14 @@ $$;
 -- else the highest role of its groups (roleOrder) or defaultRole. An owner's
 -- role never changes; deactivating the only owner raises SCIM_SOLE_OWNER, so
 -- the organization keeps one.
-create or replace function "better_supabase"."scim_sync_member"(scim_user uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_sync_member" (
+  scim_user uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."scim_users";
   v_tenant uuid;
@@ -211,7 +289,14 @@ begin
   ), 'member') into v_role;
   if v_current is null then
     insert into "public"."memberships" ("organization_id", "user_id", "role") values (v_tenant, v_user, (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (v_role)::text) order by coalesce(r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1));
-    perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'organization.member_added',
+    jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role),
+    'organizations/' || v_tenant::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',
     category => 'membership',
@@ -222,7 +307,14 @@ begin
   );
   elsif v_current is distinct from v_role then
     update "public"."memberships" mm set "role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (v_role)::text) order by coalesce(r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1) where mm."organization_id" = v_tenant and mm."user_id" = v_user;
-    perform "better_supabase".emit_event('organization.role_changed', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role, 'previousRole', v_current), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'organization.role_changed',
+    jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role, 'previousRole', v_current),
+    'organizations/' || v_tenant::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.role_changed',
     category => 'membership',
@@ -237,13 +329,15 @@ $$;
 
 -- The organization's SCIM groups with the role each grants, by name. mapped is
 -- true when the organization chose the role itself.
-create or replace function "better_supabase"."list_scim_group_roles"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_scim_group_roles" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', list_scim_group_roles.tenant, 'sso.manage'), false) then
     raise exception 'You may not manage this organization''s SSO' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -263,12 +357,16 @@ $$;
 -- Maps a SCIM group to a role in its organization, or to none with a null
 -- role, and brings the membership of everyone in it in line. The caller must
 -- be allowed to assign the role.
-create or replace function "better_supabase"."update_scim_group_role"(tenant uuid, group_id uuid, role text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_scim_group_role" (
+  tenant   uuid,
+  group_id uuid,
+  role     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_group "better_supabase"."scim_groups";
@@ -305,7 +403,14 @@ begin
   for v_member in select sm."scim_user_id" from "better_supabase"."scim_group_members" sm where sm."group_id" = v_group."id" loop
     perform "better_supabase"."scim_sync_member"(v_member);
   end loop;
-  perform "better_supabase".emit_event('scim_group.updated', jsonb_build_object('organizationId', update_scim_group_role.tenant::text, 'scimGroupId', v_group."id"), 'organizations/' || update_scim_group_role.tenant::text, (update_scim_group_role.tenant)::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'scim_group.updated',
+    jsonb_build_object('organizationId', update_scim_group_role.tenant::text, 'scimGroupId', v_group."id"),
+    'organizations/' || update_scim_group_role.tenant::text,
+    (update_scim_group_role.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_group.updated',
     category => 'security',
@@ -325,12 +430,15 @@ $$;
 
 -- Claims a domain for the organization (needs the manage permission).
 -- Returns it with the TXT record to publish; adding it again returns it.
-create or replace function "better_supabase"."create_organization_domain"(tenant uuid, domain text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_organization_domain" (
+  tenant uuid,
+  domain text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."sso_domains";
@@ -348,7 +456,14 @@ begin
   insert into "better_supabase"."sso_domains" as x ("tenant_id", "domain") values (create_organization_domain.tenant, v_domain)
   on conflict ("tenant_id", "domain") do update set "domain" = x."domain"
   returning * into v_row;
-  perform "better_supabase".emit_event('sso_domain.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_domain.created',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_domain.created',
     category => 'security',
@@ -363,13 +478,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."list_organization_domains"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_organization_domains" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', list_organization_domains.tenant, 'sso.manage'), false) then
     raise exception 'You may not manage this organization''s domains' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -382,13 +499,16 @@ end;
 $$;
 
 -- An organization's claimed domains as a keyset page, with the record to publish (ADR 1077). filters is { verified, enforceSso, autoJoinRole (each a value or a list), search, sort (domain, verifiedAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_organization_domains"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_organization_domains" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_organization_domains.filters, '{}'::jsonb);
@@ -422,9 +542,51 @@ begin
       select (case v_facet when 'verified' then ((x."verified_at" is not null)::text)::text when 'enforceSso' then (x."enforce_sso"::text)::text end) as v
       from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -440,9 +602,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -467,9 +671,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -489,11 +735,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -511,9 +805,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -533,11 +869,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -555,9 +939,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."verified_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."verified_at" asc, x."id" asc
@@ -577,11 +1003,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."verified_at" <= (v_after ->> 0)::timestamptz and ((x."verified_at" < (v_after ->> 0)::timestamptz) or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."verified_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."verified_at" < (v_after ->> 0)::timestamptz)
+            or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."verified_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -594,9 +1068,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -608,13 +1124,15 @@ end;
 $$;
 
 -- One domain with its record, for the service role or a manager.
-create or replace function "better_supabase"."organization_domain"(id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."organization_domain" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_domains";
 begin
@@ -627,12 +1145,16 @@ end;
 $$;
 
 -- Auto-join role and SSO enforcement for a domain; enforcing needs it verified.
-create or replace function "better_supabase"."update_organization_domain"(id uuid, auto_join_role text default null, enforce_sso boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_organization_domain" (
+  id             uuid,
+  auto_join_role text    default null,
+  enforce_sso    boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_domains";
 begin
@@ -657,7 +1179,14 @@ begin
   update "better_supabase"."sso_domains" x set "auto_join_role" = update_organization_domain.auto_join_role, "enforce_sso" = update_organization_domain.enforce_sso
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('sso_domain.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_domain.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_domain.updated',
     category => 'security',
@@ -672,12 +1201,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."delete_organization_domain"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_organization_domain" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_domains";
 begin
@@ -692,7 +1223,14 @@ begin
     raise exception 'An SSO provider uses this domain; remove it first' using errcode = '23503', hint = 'SSO_DOMAIN_IN_USE';
   end if;
   delete from "better_supabase"."sso_domains" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('sso_domain.deleted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_domain.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_domain.deleted',
     category => 'security',
@@ -709,12 +1247,15 @@ $$;
 
 -- Marks a domain verified once the app has found its TXT record (service
 -- role). `actor`, when set, must hold the manage permission.
-create or replace function "better_supabase"."verify_organization_domain"(id uuid, actor uuid default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."verify_organization_domain" (
+  id    uuid,
+  actor uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_domains";
 begin
@@ -732,7 +1273,14 @@ begin
     raise exception 'Another organization has verified %', v_row."domain" using errcode = '23505', hint = 'SSO_DOMAIN_TAKEN';
   end if;
   update "better_supabase"."sso_domains" x set "verified_at" = now() where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('sso_domain.verified', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', verify_organization_domain.actor), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_domain.verified',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', verify_organization_domain.actor),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_domain.verified',
     category => 'security',
@@ -749,13 +1297,17 @@ $$;
 
 -- Checks that `actor` may register a provider for these domains: all
 -- verified and owned by the tenant (service role).
-create or replace function "better_supabase"."check_sso_provider"(tenant uuid, domains text[], actor uuid default null)
-returns void
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."check_sso_provider" (
+  tenant  uuid,
+  domains text[],
+  actor   uuid   default null
+)
+  returns void
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role registers SSO providers' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -775,12 +1327,18 @@ end;
 $$;
 
 -- Records a provider created in Supabase Auth (service role).
-create or replace function "better_supabase"."register_sso_provider"(tenant uuid, provider uuid, domains text[], metadata_url text default null, actor uuid default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."register_sso_provider" (
+  tenant       uuid,
+  provider     uuid,
+  domains      text[],
+  metadata_url text   default null,
+  actor        uuid   default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."sso_providers";
@@ -795,7 +1353,14 @@ begin
   if v_row."id" is null then
     raise exception 'The provider belongs to another organization' using errcode = '42501', hint = 'SSO_FORBIDDEN';
   end if;
-  perform "better_supabase".emit_event('sso_provider.registered', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'providerId', v_row."id", 'domains', to_jsonb(v_row."domains"), 'userId', register_sso_provider.actor), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_provider.registered',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'providerId', v_row."id", 'domains', to_jsonb(v_row."domains"), 'userId', register_sso_provider.actor),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_provider.registered',
     category => 'security',
@@ -811,13 +1376,16 @@ $$;
 
 -- One provider (service role), or null; `actor`, when set, must hold the
 -- manage permission in its organization.
-create or replace function "better_supabase"."sso_provider"(provider uuid, actor uuid default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sso_provider" (
+  provider uuid,
+  actor    uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_providers";
 begin
@@ -836,12 +1404,15 @@ end;
 $$;
 
 -- Forgets a provider (service role). Returns it, or null.
-create or replace function "better_supabase"."unregister_sso_provider"(provider uuid, actor uuid default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unregister_sso_provider" (
+  provider uuid,
+  actor    uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_providers";
 begin
@@ -856,7 +1427,14 @@ begin
     raise exception 'You may not manage this organization''s SSO' using errcode = '42501', hint = 'SSO_FORBIDDEN';
   end if;
   delete from "better_supabase"."sso_providers" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('sso_provider.unregistered', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'providerId', v_row."id", 'domains', to_jsonb(v_row."domains"), 'userId', unregister_sso_provider.actor), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_provider.unregistered',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'providerId', v_row."id", 'domains', to_jsonb(v_row."domains"), 'userId', unregister_sso_provider.actor),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_provider.unregistered',
     category => 'security',
@@ -870,13 +1448,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."list_sso_providers"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_sso_providers" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', list_sso_providers.tenant, 'sso.manage'), false) then
     raise exception 'You may not manage this organization''s SSO' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -889,13 +1469,16 @@ end;
 $$;
 
 -- An organization's SSO providers as a keyset page, oldest first (ADR 1077). filters is { type (a value or a list), sort (createdAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_sso_providers"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_sso_providers" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_sso_providers.filters, '{}'::jsonb);
@@ -929,7 +1512,21 @@ begin
       select (case v_facet when 'type' then (x."type"::text)::text end) as v
       from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -944,7 +1541,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -968,7 +1579,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -987,8 +1612,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1006,7 +1651,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -1025,8 +1684,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1039,7 +1718,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1051,13 +1744,15 @@ $$;
 
 -- The SSO provider for an email address, for the sign-in page: null unless
 -- its domain is verified and has a provider.
-create or replace function "better_supabase"."sso_domain_for"(email text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sso_domain_for" (
+  email text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'domain', x."domain",
     'organizationId', x."tenant_id"::text,
@@ -1077,13 +1772,15 @@ $$;
 -- entry's provider, or the user's sso:<provider id> identity):
 --   result := better_supabase.sso_access_token_check(event);
 --   if result ? 'error' then return result; end if;
-create or replace function "better_supabase"."sso_access_token_check"(event jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sso_access_token_check" (
+  event jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid := nullif(sso_access_token_check.event ->> 'user_id', '')::uuid;
   v_email text;
@@ -1124,11 +1821,11 @@ $$;
 -- from another identity provider, or with a password, never link or join.
 -- A failure warns instead of aborting the sign-in.
 create or replace function "better_supabase"."sso_on_auth_user"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scim uuid;
   v_role text;
@@ -1171,7 +1868,14 @@ begin
         and x."domain" = lower(split_part(v_email, '@', 2));
       if v_role is not null then
         insert into "public"."memberships" ("organization_id", "user_id", "role") values (v_tenant, v_user, (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (v_role)::text) order by coalesce(r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1));
-        perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
+        perform "better_supabase".emit_event(
+    'organization.member_added',
+    jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role),
+    'organizations/' || v_tenant::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',
     category => 'membership',
@@ -1191,13 +1895,15 @@ $$;
 
 -- SCIM storage for the SCIM handler (service role). Rows come back as
 -- jsonb; users carry their groups and groups their members.
-create or replace function "better_supabase"."scim_list_users"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_list_users" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role serves SCIM' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -1213,13 +1919,16 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."scim_get_user"(tenant uuid, id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_get_user" (
+  tenant uuid,
+  id     uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role serves SCIM' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -1238,12 +1947,17 @@ $$;
 -- Creates (id null) or replaces a SCIM user. `version`, when set, must
 -- match (If-Match). data: { userName, externalId, displayName, givenName,
 -- familyName, emails, active }.
-create or replace function "better_supabase"."scim_save_user"(tenant uuid, id uuid, data jsonb, version integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_save_user" (
+  tenant  uuid,
+  id      uuid,
+  data    jsonb,
+  version integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."scim_users";
   v_emails jsonb := coalesce(scim_save_user.data -> 'emails', '[]'::jsonb);
@@ -1308,7 +2022,14 @@ begin
   end if;
   perform "better_supabase"."scim_sync_member"(v_row."id");
   if scim_save_user.id is null then
-    perform "better_supabase".emit_event('scim_user.created', jsonb_build_object('organizationId', scim_save_user.tenant::text, 'scimUserId', v_row."id"), 'organizations/' || scim_save_user.tenant::text, (scim_save_user.tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'scim_user.created',
+    jsonb_build_object('organizationId', scim_save_user.tenant::text, 'scimUserId', v_row."id"),
+    'organizations/' || scim_save_user.tenant::text,
+    (scim_save_user.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_user.created',
     category => 'security',
@@ -1318,7 +2039,14 @@ begin
     metadata => jsonb_build_object('organizationId', scim_save_user.tenant::text, 'scimUserId', v_row."id")
   );
   else
-    perform "better_supabase".emit_event('scim_user.updated', jsonb_build_object('organizationId', scim_save_user.tenant::text, 'scimUserId', v_row."id"), 'organizations/' || scim_save_user.tenant::text, (scim_save_user.tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'scim_user.updated',
+    jsonb_build_object('organizationId', scim_save_user.tenant::text, 'scimUserId', v_row."id"),
+    'organizations/' || scim_save_user.tenant::text,
+    (scim_save_user.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_user.updated',
     category => 'security',
@@ -1337,12 +2065,15 @@ end;
 $$;
 
 -- Deprovisions (deprovision_member) and deletes a SCIM user.
-create or replace function "better_supabase"."scim_delete_user"(tenant uuid, id uuid)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_delete_user" (
+  tenant uuid,
+  id     uuid
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -1357,7 +2088,14 @@ begin
   end if;
   perform "better_supabase"."scim_sync_member"(v_id);
   delete from "better_supabase"."scim_users" x where x."id" = v_id;
-  perform "better_supabase".emit_event('scim_user.deleted', jsonb_build_object('organizationId', scim_delete_user.tenant::text, 'scimUserId', v_id), 'organizations/' || scim_delete_user.tenant::text, (scim_delete_user.tenant)::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'scim_user.deleted',
+    jsonb_build_object('organizationId', scim_delete_user.tenant::text, 'scimUserId', v_id),
+    'organizations/' || scim_delete_user.tenant::text,
+    (scim_delete_user.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_user.deleted',
     category => 'security',
@@ -1370,13 +2108,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."scim_list_groups"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_list_groups" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role serves SCIM' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -1392,13 +2132,16 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."scim_get_group"(tenant uuid, id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_get_group" (
+  tenant uuid,
+  id     uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role serves SCIM' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -1417,12 +2160,17 @@ $$;
 -- Creates (id null) or replaces a group and its members, then syncs the
 -- roles of everyone who joined or left. data: { displayName, externalId,
 -- members: [scim user id] }.
-create or replace function "better_supabase"."scim_save_group"(tenant uuid, id uuid, data jsonb, version integer default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_save_group" (
+  tenant  uuid,
+  id      uuid,
+  data    jsonb,
+  version integer default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."scim_groups";
   v_name text := scim_save_group.data ->> 'displayName';
@@ -1479,7 +2227,14 @@ begin
     perform "better_supabase"."scim_sync_member"(v_member);
   end loop;
   if scim_save_group.id is null then
-    perform "better_supabase".emit_event('scim_group.created', jsonb_build_object('organizationId', scim_save_group.tenant::text, 'scimGroupId', v_row."id"), 'organizations/' || scim_save_group.tenant::text, (scim_save_group.tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'scim_group.created',
+    jsonb_build_object('organizationId', scim_save_group.tenant::text, 'scimGroupId', v_row."id"),
+    'organizations/' || scim_save_group.tenant::text,
+    (scim_save_group.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_group.created',
     category => 'security',
@@ -1489,7 +2244,14 @@ begin
     metadata => jsonb_build_object('organizationId', scim_save_group.tenant::text, 'scimGroupId', v_row."id")
   );
   else
-    perform "better_supabase".emit_event('scim_group.updated', jsonb_build_object('organizationId', scim_save_group.tenant::text, 'scimGroupId', v_row."id"), 'organizations/' || scim_save_group.tenant::text, (scim_save_group.tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'scim_group.updated',
+    jsonb_build_object('organizationId', scim_save_group.tenant::text, 'scimGroupId', v_row."id"),
+    'organizations/' || scim_save_group.tenant::text,
+    (scim_save_group.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_group.updated',
     category => 'security',
@@ -1507,12 +2269,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."scim_delete_group"(tenant uuid, id uuid)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_delete_group" (
+  tenant uuid,
+  id     uuid
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_members uuid[];
   v_member uuid;
@@ -1530,7 +2295,14 @@ begin
   foreach v_member in array v_members loop
     perform "better_supabase"."scim_sync_member"(v_member);
   end loop;
-  perform "better_supabase".emit_event('scim_group.deleted', jsonb_build_object('organizationId', scim_delete_group.tenant::text, 'scimGroupId', scim_delete_group.id), 'organizations/' || scim_delete_group.tenant::text, (scim_delete_group.tenant)::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'scim_group.deleted',
+    jsonb_build_object('organizationId', scim_delete_group.tenant::text, 'scimGroupId', scim_delete_group.id),
+    'organizations/' || scim_delete_group.tenant::text,
+    (scim_delete_group.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_group.deleted',
     category => 'security',
@@ -1542,338 +2314,638 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."scim_group_role"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_group_role"(uuid, uuid)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."list_scim_group_roles"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_scim_group_roles"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."update_scim_group_role"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."update_scim_group_role"(uuid, uuid, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."scim_sync_member"(uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."deprovision_member"(uuid, uuid, boolean) from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."list_scim_group_roles"(uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_scim_group_role"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_scim_group_role"(uuid, uuid, text)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."scim_sync_member"(uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deprovision_member"(uuid, uuid, boolean)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."sso_on_auth_user"() from public, anon, authenticated;
-revoke execute on function "better_supabase"."create_organization_domain"(uuid, text) from public, anon;
+
+revoke execute
+  on function "better_supabase"."create_organization_domain"(uuid, text)
+  from public, anon;
+
 revoke execute on function "better_supabase"."list_organization_domains"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."organization_domain"(uuid) from public, anon;
-revoke execute on function "better_supabase"."update_organization_domain"(uuid, text, boolean) from public, anon;
+
+revoke execute
+  on function "better_supabase"."update_organization_domain"(uuid, text, boolean)
+  from public, anon;
+
 revoke execute on function "better_supabase"."delete_organization_domain"(uuid) from public, anon;
-revoke execute on function "better_supabase"."verify_organization_domain"(uuid, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."check_sso_provider"(uuid, text[], uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."register_sso_provider"(uuid, uuid, text[], text, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."sso_provider"(uuid, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."unregister_sso_provider"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."verify_organization_domain"(uuid, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."check_sso_provider"(uuid, text[], uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."register_sso_provider"(uuid, uuid, text[], text, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sso_provider"(uuid, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."unregister_sso_provider"(uuid, uuid)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."list_sso_providers"(uuid) from public, anon;
-revoke execute on function "better_supabase"."page_organization_domains"(uuid, jsonb) from public, anon;
+
+revoke execute
+  on function "better_supabase"."page_organization_domains"(uuid, jsonb)
+  from public, anon;
+
 revoke execute on function "better_supabase"."page_sso_providers"(uuid, jsonb) from public, anon;
+
 revoke execute on function "better_supabase"."sso_domain_for"(text) from public;
-revoke execute on function "better_supabase"."sso_access_token_check"(jsonb) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_list_users"(uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_get_user"(uuid, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_save_user"(uuid, uuid, jsonb, integer) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_delete_user"(uuid, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_list_groups"(uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_get_group"(uuid, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_delete_group"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sso_access_token_check"(jsonb)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_list_users"(uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_get_user"(uuid, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_save_user"(uuid, uuid, jsonb, integer)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_delete_user"(uuid, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_list_groups"(uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_get_group"(uuid, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_delete_group"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."scim_group_role"(uuid, uuid) to service_role;
+
 grant execute on function "better_supabase"."scim_sync_member"(uuid) to service_role;
-grant execute on function "better_supabase"."deprovision_member"(uuid, uuid, boolean) to service_role;
-grant execute on function "better_supabase"."create_organization_domain"(uuid, text) to authenticated, service_role;
-grant execute on function "better_supabase"."list_organization_domains"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."organization_domain"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."update_organization_domain"(uuid, text, boolean) to authenticated, service_role;
-grant execute on function "better_supabase"."delete_organization_domain"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."deprovision_member"(uuid, uuid, boolean)
+  to service_role;
+
+grant execute
+  on function "better_supabase"."create_organization_domain"(uuid, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_organization_domains"(uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."organization_domain"(uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_organization_domain"(uuid, text, boolean)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_organization_domain"(uuid)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."verify_organization_domain"(uuid, uuid) to service_role;
+
 grant execute on function "better_supabase"."check_sso_provider"(uuid, text[], uuid) to service_role;
-grant execute on function "better_supabase"."register_sso_provider"(uuid, uuid, text[], text, uuid) to service_role;
+
+grant execute
+  on function "better_supabase"."register_sso_provider"(uuid, uuid, text[], text, uuid)
+  to service_role;
+
 grant execute on function "better_supabase"."sso_provider"(uuid, uuid) to service_role;
+
 grant execute on function "better_supabase"."unregister_sso_provider"(uuid, uuid) to service_role;
-grant execute on function "better_supabase"."list_sso_providers"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."page_organization_domains"(uuid, jsonb) to authenticated, service_role;
-grant execute on function "better_supabase"."page_sso_providers"(uuid, jsonb) to authenticated, service_role;
-grant execute on function "better_supabase"."sso_domain_for"(text) to anon, authenticated, service_role;
-grant execute on function "better_supabase"."sso_access_token_check"(jsonb) to service_role, supabase_auth_admin;
+
+grant execute
+  on function "better_supabase"."list_sso_providers"(uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_organization_domains"(uuid, jsonb)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_sso_providers"(uuid, jsonb)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."sso_domain_for"(text)
+  to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."sso_access_token_check"(jsonb)
+  to service_role, supabase_auth_admin;
+
 grant execute on function "better_supabase"."scim_list_users"(uuid) to service_role;
+
 grant execute on function "better_supabase"."scim_get_user"(uuid, uuid) to service_role;
-grant execute on function "better_supabase"."scim_save_user"(uuid, uuid, jsonb, integer) to service_role;
+
+grant execute
+  on function "better_supabase"."scim_save_user"(uuid, uuid, jsonb, integer)
+  to service_role;
+
 grant execute on function "better_supabase"."scim_delete_user"(uuid, uuid) to service_role;
+
 grant execute on function "better_supabase"."scim_list_groups"(uuid) to service_role;
+
 grant execute on function "better_supabase"."scim_get_group"(uuid, uuid) to service_role;
-grant execute on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer) to service_role;
+
+grant execute
+  on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer)
+  to service_role;
+
 grant execute on function "better_supabase"."scim_delete_group"(uuid, uuid) to service_role;
 
-create trigger bsb_updated_at before update on "better_supabase"."scim_users"
+create trigger bsb_updated_at
+  before update on "better_supabase"."scim_users"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."scim_groups"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."scim_groups"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.sso.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."list_scim_group_roles"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_scim_group_roles"($1) $$;
+create or replace function "api"."list_scim_group_roles" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_scim_group_roles"($1) $$;
+
 revoke execute on function "api"."list_scim_group_roles"(uuid) from public, anon;
+
 grant execute on function "api"."list_scim_group_roles"(uuid) to authenticated, service_role;
 
-create or replace function "api"."update_scim_group_role"(tenant uuid, group_id uuid, role text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_scim_group_role"($1, $2, $3) $$;
-revoke execute on function "api"."update_scim_group_role"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."update_scim_group_role"(uuid, uuid, text) to authenticated, service_role;
+create or replace function "api"."update_scim_group_role" (
+  tenant   uuid,
+  group_id uuid,
+  role     text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_scim_group_role"($1, $2, $3) $$;
 
-create or replace function "api"."scim_group_role"(tenant uuid, group_id uuid)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scim_group_role"($1, $2) $$;
+revoke execute on function "api"."update_scim_group_role"(uuid, uuid, text) from public, anon;
+
+grant execute
+  on function "api"."update_scim_group_role"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."scim_group_role" (
+  tenant   uuid,
+  group_id uuid
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scim_group_role"($1, $2) $$;
+
 revoke execute on function "api"."scim_group_role"(uuid, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."scim_group_role"(uuid, uuid) to service_role;
 
-create or replace function "api"."scim_sync_member"(scim_user uuid)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scim_sync_member"($1) $$;
+create or replace function "api"."scim_sync_member" (
+  scim_user uuid
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scim_sync_member"($1) $$;
+
 revoke execute on function "api"."scim_sync_member"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."scim_sync_member"(uuid) to service_role;
 
-create or replace function "api"."deprovision_member"(tenant uuid, member uuid, end_sessions boolean default true)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."deprovision_member"($1, $2, $3) $$;
-revoke execute on function "api"."deprovision_member"(uuid, uuid, boolean) from public, anon, authenticated;
+create or replace function "api"."deprovision_member" (
+  tenant       uuid,
+  member       uuid,
+  end_sessions boolean default true
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."deprovision_member"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."deprovision_member"(uuid, uuid, boolean)
+  from public, anon, authenticated;
+
 grant execute on function "api"."deprovision_member"(uuid, uuid, boolean) to service_role;
 
-create or replace function "api"."create_organization_domain"(tenant uuid, domain text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_organization_domain"($1, $2) $$;
-revoke execute on function "api"."create_organization_domain"(uuid, text) from public, anon;
-grant execute on function "api"."create_organization_domain"(uuid, text) to authenticated, service_role;
+create or replace function "api"."create_organization_domain" (
+  tenant uuid,
+  domain text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_organization_domain"($1, $2) $$;
 
-create or replace function "api"."list_organization_domains"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_organization_domains"($1) $$;
+revoke execute on function "api"."create_organization_domain"(uuid, text) from public, anon;
+
+grant execute
+  on function "api"."create_organization_domain"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_organization_domains" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_organization_domains"($1) $$;
+
 revoke execute on function "api"."list_organization_domains"(uuid) from public, anon;
+
 grant execute on function "api"."list_organization_domains"(uuid) to authenticated, service_role;
 
-create or replace function "api"."organization_domain"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."organization_domain"($1) $$;
+create or replace function "api"."organization_domain" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."organization_domain"($1) $$;
+
 revoke execute on function "api"."organization_domain"(uuid) from public, anon;
+
 grant execute on function "api"."organization_domain"(uuid) to authenticated, service_role;
 
-create or replace function "api"."update_organization_domain"(id uuid, auto_join_role text default null, enforce_sso boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_organization_domain"($1, $2, $3) $$;
-revoke execute on function "api"."update_organization_domain"(uuid, text, boolean) from public, anon;
-grant execute on function "api"."update_organization_domain"(uuid, text, boolean) to authenticated, service_role;
+create or replace function "api"."update_organization_domain" (
+  id             uuid,
+  auto_join_role text    default null,
+  enforce_sso    boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_organization_domain"($1, $2, $3) $$;
 
-create or replace function "api"."delete_organization_domain"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_organization_domain"($1) $$;
+revoke execute on function "api"."update_organization_domain"(uuid, text, boolean) from public, anon;
+
+grant execute
+  on function "api"."update_organization_domain"(uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_organization_domain" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_organization_domain"($1) $$;
+
 revoke execute on function "api"."delete_organization_domain"(uuid) from public, anon;
+
 grant execute on function "api"."delete_organization_domain"(uuid) to authenticated, service_role;
 
-create or replace function "api"."verify_organization_domain"(id uuid, actor uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."verify_organization_domain"($1, $2) $$;
-revoke execute on function "api"."verify_organization_domain"(uuid, uuid) from public, anon, authenticated;
+create or replace function "api"."verify_organization_domain" (
+  id    uuid,
+  actor uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."verify_organization_domain"($1, $2) $$;
+
+revoke execute
+  on function "api"."verify_organization_domain"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."verify_organization_domain"(uuid, uuid) to service_role;
 
-create or replace function "api"."check_sso_provider"(tenant uuid, domains text[], actor uuid default null)
-returns void
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_sso_provider"($1, $2, $3) $$;
-revoke execute on function "api"."check_sso_provider"(uuid, text[], uuid) from public, anon, authenticated;
+create or replace function "api"."check_sso_provider" (
+  tenant  uuid,
+  domains text[],
+  actor   uuid   default null
+)
+  returns void
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_sso_provider"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."check_sso_provider"(uuid, text[], uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."check_sso_provider"(uuid, text[], uuid) to service_role;
 
-create or replace function "api"."register_sso_provider"(tenant uuid, provider uuid, domains text[], metadata_url text default null, actor uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."register_sso_provider"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."register_sso_provider"(uuid, uuid, text[], text, uuid) from public, anon, authenticated;
-grant execute on function "api"."register_sso_provider"(uuid, uuid, text[], text, uuid) to service_role;
+create or replace function "api"."register_sso_provider" (
+  tenant       uuid,
+  provider     uuid,
+  domains      text[],
+  metadata_url text   default null,
+  actor        uuid   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."register_sso_provider"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."sso_provider"(provider uuid, actor uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sso_provider"($1, $2) $$;
+revoke execute
+  on function "api"."register_sso_provider"(uuid, uuid, text[], text, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."register_sso_provider"(uuid, uuid, text[], text, uuid)
+  to service_role;
+
+create or replace function "api"."sso_provider" (
+  provider uuid,
+  actor    uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sso_provider"($1, $2) $$;
+
 revoke execute on function "api"."sso_provider"(uuid, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."sso_provider"(uuid, uuid) to service_role;
 
-create or replace function "api"."unregister_sso_provider"(provider uuid, actor uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unregister_sso_provider"($1, $2) $$;
-revoke execute on function "api"."unregister_sso_provider"(uuid, uuid) from public, anon, authenticated;
+create or replace function "api"."unregister_sso_provider" (
+  provider uuid,
+  actor    uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unregister_sso_provider"($1, $2) $$;
+
+revoke execute
+  on function "api"."unregister_sso_provider"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."unregister_sso_provider"(uuid, uuid) to service_role;
 
-create or replace function "api"."list_sso_providers"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_sso_providers"($1) $$;
+create or replace function "api"."list_sso_providers" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_sso_providers"($1) $$;
+
 revoke execute on function "api"."list_sso_providers"(uuid) from public, anon;
+
 grant execute on function "api"."list_sso_providers"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_organization_domains"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_organization_domains"($1, $2) $$;
-revoke execute on function "api"."page_organization_domains"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_organization_domains"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."page_organization_domains" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_organization_domains"($1, $2) $$;
 
-create or replace function "api"."page_sso_providers"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_sso_providers"($1, $2) $$;
+revoke execute on function "api"."page_organization_domains"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."page_organization_domains"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."page_sso_providers" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_sso_providers"($1, $2) $$;
+
 revoke execute on function "api"."page_sso_providers"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_sso_providers"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."sso_domain_for"(email text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sso_domain_for"($1) $$;
+create or replace function "api"."sso_domain_for" (
+  email text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sso_domain_for"($1) $$;
+
 revoke execute on function "api"."sso_domain_for"(text) from public;
+
 grant execute on function "api"."sso_domain_for"(text) to anon, authenticated, service_role;
 
-create or replace function "api"."sso_access_token_check"(event jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sso_access_token_check"($1) $$;
+create or replace function "api"."sso_access_token_check" (
+  event jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sso_access_token_check"($1) $$;
+
 revoke execute on function "api"."sso_access_token_check"(jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."sso_access_token_check"(jsonb) to service_role;
 
-create or replace function "api"."scim_list_users"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scim_list_users"($1) $$;
+create or replace function "api"."scim_list_users" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scim_list_users"($1) $$;
+
 revoke execute on function "api"."scim_list_users"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."scim_list_users"(uuid) to service_role;
 
-create or replace function "api"."scim_get_user"(tenant uuid, id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scim_get_user"($1, $2) $$;
+create or replace function "api"."scim_get_user" (
+  tenant uuid,
+  id     uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scim_get_user"($1, $2) $$;
+
 revoke execute on function "api"."scim_get_user"(uuid, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."scim_get_user"(uuid, uuid) to service_role;
 
-create or replace function "api"."scim_save_user"(tenant uuid, id uuid, data jsonb, version integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scim_save_user"($1, $2, $3, $4) $$;
-revoke execute on function "api"."scim_save_user"(uuid, uuid, jsonb, integer) from public, anon, authenticated;
+create or replace function "api"."scim_save_user" (
+  tenant  uuid,
+  id      uuid,
+  data    jsonb,
+  version integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scim_save_user"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."scim_save_user"(uuid, uuid, jsonb, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."scim_save_user"(uuid, uuid, jsonb, integer) to service_role;
 
-create or replace function "api"."scim_delete_user"(tenant uuid, id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scim_delete_user"($1, $2) $$;
+create or replace function "api"."scim_delete_user" (
+  tenant uuid,
+  id     uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scim_delete_user"($1, $2) $$;
+
 revoke execute on function "api"."scim_delete_user"(uuid, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."scim_delete_user"(uuid, uuid) to service_role;
 
-create or replace function "api"."scim_list_groups"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scim_list_groups"($1) $$;
+create or replace function "api"."scim_list_groups" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scim_list_groups"($1) $$;
+
 revoke execute on function "api"."scim_list_groups"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."scim_list_groups"(uuid) to service_role;
 
-create or replace function "api"."scim_get_group"(tenant uuid, id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scim_get_group"($1, $2) $$;
+create or replace function "api"."scim_get_group" (
+  tenant uuid,
+  id     uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scim_get_group"($1, $2) $$;
+
 revoke execute on function "api"."scim_get_group"(uuid, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."scim_get_group"(uuid, uuid) to service_role;
 
-create or replace function "api"."scim_save_group"(tenant uuid, id uuid, data jsonb, version integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scim_save_group"($1, $2, $3, $4) $$;
-revoke execute on function "api"."scim_save_group"(uuid, uuid, jsonb, integer) from public, anon, authenticated;
+create or replace function "api"."scim_save_group" (
+  tenant  uuid,
+  id      uuid,
+  data    jsonb,
+  version integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scim_save_group"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."scim_save_group"(uuid, uuid, jsonb, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."scim_save_group"(uuid, uuid, jsonb, integer) to service_role;
 
-create or replace function "api"."scim_delete_group"(tenant uuid, id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scim_delete_group"($1, $2) $$;
+create or replace function "api"."scim_delete_group" (
+  tenant uuid,
+  id     uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scim_delete_group"($1, $2) $$;
+
 revoke execute on function "api"."scim_delete_group"(uuid, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."scim_delete_group"(uuid, uuid) to service_role;

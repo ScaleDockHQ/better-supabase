@@ -1,6 +1,6 @@
 -- better-supabase module: workflows
 -- @bsb-block workflows@5 managed
--- @bsb-hash sha256:e1c1d48b3bc21e7634b84abc54ec57fe750ec0dce01eb7158abf66ad41a6eaf3
+-- @bsb-hash sha256:0f0a84313716713bfbbc03d9327225be893bbfa1447bd0a7ff46f20ed746320e
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,51 +9,104 @@
 -- record_workflow_run (the Workflow SDK World mirrors its own runs); members
 -- read them through RLS.
 create table "better_supabase"."workflow_runs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "engine" text not null constraint bsb_workflow_runs_engine_check check (length("engine") >= 1 and length("engine") <= 100),
-  "external_id" text not null constraint bsb_workflow_runs_external_id_check check (length("external_id") >= 1 and length("external_id") <= 200),
-  "definition" text not null constraint bsb_workflow_runs_definition_check check (length("definition") >= 1 and length("definition") <= 200),
-  "tenant_id" uuid,
-  "actor_id" uuid references auth.users (id) on delete set null,
-  "status" text not null default 'queued' constraint bsb_workflow_runs_status_check check ("status" in ('queued', 'running', 'waiting', 'completed', 'failed', 'cancelled')),
-  "attributes" jsonb not null default '{}'::jsonb,
-  "error" text,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  "started_at" timestamptz,
-  "completed_at" timestamptz,
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "engine"              text        not null constraint bsb_workflow_runs_engine_check
+    check (length("engine") >= 1 and length("engine") <= 100),
+  "external_id"         text        not null constraint bsb_workflow_runs_external_id_check
+    check (length("external_id") >= 1 and length("external_id") <= 200),
+  "definition"          text        not null constraint bsb_workflow_runs_definition_check
+    check (length("definition") >= 1 and length("definition") <= 200),
+  "tenant_id"           uuid,
+  "actor_id"            uuid        references auth.users (id) on delete set null,
+  "status"              text        not null default 'queued'
+    constraint bsb_workflow_runs_status_check
+    check ("status" in ('queued', 'running', 'waiting', 'completed', 'failed', 'cancelled')),
+  "attributes"          jsonb       not null default '{}'::jsonb,
+  "error"               text,
+  "created_at"          timestamptz not null default now(),
+  "updated_at"          timestamptz not null default now(),
+  "started_at"          timestamptz,
+  "completed_at"        timestamptz,
   "cancel_requested_at" timestamptz,
   constraint workflow_runs_engine_external_key unique ("engine", "external_id")
 );
-create index workflow_runs_tenant_idx on "better_supabase"."workflow_runs" ("tenant_id", "created_at" desc, "id" desc);
-create index workflow_runs_definition_id_idx on "better_supabase"."workflow_runs" (("attributes" ->> 'bsb.definition'), "created_at" desc, "id" desc);
-create index workflow_runs_actor_idx on "better_supabase"."workflow_runs" ("actor_id", "created_at" desc);
-create index workflow_runs_status_idx on "better_supabase"."workflow_runs" ("status", "completed_at");
+
+create index workflow_runs_tenant_idx
+  on "better_supabase"."workflow_runs" ("tenant_id", "created_at" desc, "id" desc);
+
+create index workflow_runs_definition_id_idx
+  on "better_supabase"."workflow_runs"
+  (("attributes" ->> 'bsb.definition'), "created_at" desc, "id" desc);
+
+create index workflow_runs_actor_idx
+  on "better_supabase"."workflow_runs" ("actor_id", "created_at" desc);
+
+create index workflow_runs_status_idx
+  on "better_supabase"."workflow_runs" ("status", "completed_at");
+
 -- The record a run belongs to (subject_type and subject_id, both or
 -- neither), who its steps run as (principal_kind and principal_id), whether
 -- it is a test run, and the trigger node it started from. Test runs write
 -- no outbox events and fire no alerts.
-alter table "better_supabase"."workflow_runs" add column "subject_type" text constraint bsb_workflow_runs_subject_type_check check (length("subject_type") >= 1 and length("subject_type") <= 100);
-alter table "better_supabase"."workflow_runs" add column "subject_id" text constraint bsb_workflow_runs_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200);
-alter table "better_supabase"."workflow_runs" add column "principal_kind" text constraint bsb_workflow_runs_principal_kind_check check ("principal_kind" in ('user', 'service_principal', 'system', 'external'));
-alter table "better_supabase"."workflow_runs" add column "principal_id" text constraint bsb_workflow_runs_principal_id_check check (length("principal_id") >= 1 and length("principal_id") <= 200);
-alter table "better_supabase"."workflow_runs" add column "mode" text not null default 'live' constraint bsb_workflow_runs_mode_check check ("mode" in ('live', 'test'));
-alter table "better_supabase"."workflow_runs" add column "trigger_node" text constraint bsb_workflow_runs_trigger_node_check check (length("trigger_node") >= 1 and length("trigger_node") <= 100);
+alter table "better_supabase"."workflow_runs"
+  add column "subject_type" text constraint bsb_workflow_runs_subject_type_check
+    check (length("subject_type") >= 1 and length("subject_type") <= 100);
+
+alter table "better_supabase"."workflow_runs"
+  add column "subject_id" text constraint bsb_workflow_runs_subject_id_check
+    check (length("subject_id") >= 1 and length("subject_id") <= 200);
+
+alter table "better_supabase"."workflow_runs"
+  add column "principal_kind" text constraint bsb_workflow_runs_principal_kind_check
+    check ("principal_kind" in ('user', 'service_principal', 'system', 'external'));
+
+alter table "better_supabase"."workflow_runs"
+  add column "principal_id" text constraint bsb_workflow_runs_principal_id_check
+    check (length("principal_id") >= 1 and length("principal_id") <= 200);
+
+alter table "better_supabase"."workflow_runs"
+  add column "mode" text not null default 'live' constraint bsb_workflow_runs_mode_check
+    check ("mode" in ('live', 'test'));
+
+alter table "better_supabase"."workflow_runs"
+  add column "trigger_node" text constraint bsb_workflow_runs_trigger_node_check
+    check (length("trigger_node") >= 1 and length("trigger_node") <= 100);
+
 -- A start's idempotency key: one run per tenant and key. A run queued before
 -- its engine run exists carries an external_id that starts with
 -- pending:; dispatch_expires_at leases it to the process that starts it.
-alter table "better_supabase"."workflow_runs" add column "idempotency_key" text constraint bsb_workflow_runs_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 500);
-create unique index workflow_runs_idempotency_key on "better_supabase"."workflow_runs" ("tenant_id", "idempotency_key") nulls not distinct where "idempotency_key" is not null;
-alter table "better_supabase"."workflow_runs" add column "dispatch_expires_at" timestamptz;
-alter table "better_supabase"."workflow_runs" add constraint bsb_workflow_runs_subject_check
+alter table "better_supabase"."workflow_runs"
+  add column "idempotency_key" text constraint bsb_workflow_runs_idempotency_key_check
+    check (length("idempotency_key") >= 1 and length("idempotency_key") <= 500);
+
+create unique index workflow_runs_idempotency_key
+  on "better_supabase"."workflow_runs" ("tenant_id", "idempotency_key") nulls not distinct
+  where "idempotency_key" is not null;
+
+alter table "better_supabase"."workflow_runs"
+  add column "dispatch_expires_at" timestamptz;
+
+alter table "better_supabase"."workflow_runs"
+  add constraint bsb_workflow_runs_subject_check
   check (("subject_type" is null) = ("subject_id" is null));
-create index workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc, "id" desc) where "subject_type" is not null;
-alter table "better_supabase"."workflow_runs" enable row level security;
+
+create index workflow_runs_subject_idx
+  on "better_supabase"."workflow_runs"
+  ("tenant_id", "subject_type", "subject_id", "created_at" desc, "id" desc)
+  where "subject_type" is not null;
+
+alter table "better_supabase"."workflow_runs"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_runs" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_runs" to authenticated;
+
 grant all on "better_supabase"."workflow_runs" to service_role;
+
 create policy bsb_workflow_runs_read on "better_supabase"."workflow_runs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("actor_id" = (select auth.uid())
     or "tenant_id" = any(array(select better_supabase.tenant_ids_with('workflows.read'))));
 
@@ -61,96 +114,148 @@ create policy bsb_workflow_runs_read on "better_supabase"."workflow_runs"
 -- rows, starts each run with the key schedule:<id>:<fire time> and moves
 -- next_run_at on with the next cron time it computes.
 create table "better_supabase"."workflow_schedules" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "name" text not null constraint bsb_workflow_schedules_name_check check (length("name") >= 1 and length("name") <= 200),
-  "workflow" text not null constraint bsb_workflow_schedules_workflow_check check (length("workflow") >= 1 and length("workflow") <= 200),
-  "input" jsonb not null default '[]'::jsonb,
-  "cron" text not null constraint bsb_workflow_schedules_cron_check check (length("cron") >= 1 and length("cron") <= 200),
-  "timezone" text not null default 'UTC',
-  "next_run_at" timestamptz not null,
-  "last_run_at" timestamptz,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid,
+  "name"            text        not null constraint bsb_workflow_schedules_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "workflow"        text        not null constraint bsb_workflow_schedules_workflow_check
+    check (length("workflow") >= 1 and length("workflow") <= 200),
+  "input"           jsonb       not null default '[]'::jsonb,
+  "cron"            text        not null constraint bsb_workflow_schedules_cron_check
+    check (length("cron") >= 1 and length("cron") <= 200),
+  "timezone"        text        not null default 'UTC',
+  "next_run_at"     timestamptz not null,
+  "last_run_at"     timestamptz,
   "lock_expires_at" timestamptz,
-  "paused" boolean not null default false,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
+  "paused"          boolean     not null default false,
+  "created_by"      uuid        references auth.users (id) on delete set null,
+  "created_at"      timestamptz not null default now(),
   constraint workflow_schedules_tenant_name_key unique nulls not distinct ("tenant_id", "name")
 );
-create index workflow_schedules_due_idx on "better_supabase"."workflow_schedules" ("next_run_at") where not "paused";
-create or replace function "better_supabase"."is_workflow_time_zone"(zone text)
-returns boolean
-language sql
-stable
-parallel safe
-set search_path = ''
-as $$
+
+create index workflow_schedules_due_idx on "better_supabase"."workflow_schedules" ("next_run_at")
+  where not "paused";
+
+create or replace function "better_supabase"."is_workflow_time_zone" (
+  zone text
+)
+  returns boolean
+  language sql
+  stable
+  parallel safe
+  set search_path = ''
+  as $$
   select exists (select 1 from pg_catalog.pg_timezone_names z where z.name = zone)
 $$;
+
 revoke execute on function "better_supabase"."is_workflow_time_zone"(text) from public, anon;
-grant execute on function "better_supabase"."is_workflow_time_zone"(text) to authenticated, service_role;
-alter table "better_supabase"."workflow_schedules" add constraint "bsb_workflow_schedules_time_zone"
+
+grant execute
+  on function "better_supabase"."is_workflow_time_zone"(text)
+  to authenticated, service_role;
+
+alter table "better_supabase"."workflow_schedules"
+  add constraint "bsb_workflow_schedules_time_zone"
   check ("better_supabase"."is_workflow_time_zone"("timezone"));
-create index workflow_schedules_created_by_idx on "better_supabase"."workflow_schedules" ("created_by");
-alter table "better_supabase"."workflow_schedules" enable row level security;
+
+create index workflow_schedules_created_by_idx
+  on "better_supabase"."workflow_schedules" ("created_by");
+
+alter table "better_supabase"."workflow_schedules"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_schedules" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_schedules" to authenticated;
+
 grant all on "better_supabase"."workflow_schedules" to service_role;
+
 create policy bsb_workflow_schedules_read on "better_supabase"."workflow_schedules"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflows.read'))));
 
 -- Counting semaphores: at most limit holders per key, each until it releases
 -- or its lease runs out.
 create table "better_supabase"."workflow_semaphores" (
-  "key" text not null constraint bsb_workflow_semaphores_key_check check (length("key") >= 1 and length("key") <= 200),
-  "holder" text not null constraint bsb_workflow_semaphores_holder_check check (length("holder") >= 1 and length("holder") <= 200),
+  "key"         text        not null constraint bsb_workflow_semaphores_key_check
+    check (length("key") >= 1 and length("key") <= 200),
+  "holder"      text        not null constraint bsb_workflow_semaphores_holder_check
+    check (length("holder") >= 1 and length("holder") <= 200),
   "acquired_at" timestamptz not null default now(),
-  "expires_at" timestamptz not null,
+  "expires_at"  timestamptz not null,
   primary key ("key", "holder")
 );
-alter table "better_supabase"."workflow_semaphores" enable row level security;
+
+alter table "better_supabase"."workflow_semaphores"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_semaphores" from public, anon, authenticated;
+
 grant all on "better_supabase"."workflow_semaphores" to service_role;
 
 -- Admission control for starts: a request waits here until its key has room
 -- (concurrency), its debounce window passed, or is dropped while a run with
 -- its key is active (singleton).
 create table "better_supabase"."workflow_start_requests" (
-  "id" uuid primary key default gen_random_uuid(),
-  "key" text not null constraint bsb_workflow_start_requests_key_check check (length("key") >= 1 and length("key") <= 200),
-  "workflow" text not null constraint bsb_workflow_start_requests_workflow_check check (length("workflow") >= 1 and length("workflow") <= 200),
-  "input" jsonb not null default '[]'::jsonb,
-  "tenant_id" uuid,
-  "actor_id" uuid references auth.users (id) on delete set null,
-  "concurrency" integer constraint bsb_workflow_start_requests_concurrency_check check ("concurrency" > 0),
-  "status" text not null default 'pending' constraint bsb_workflow_start_requests_status_check check ("status" in ('pending', 'started', 'superseded', 'dropped')),
-  "not_before_at" timestamptz not null default now(),
+  "id"               uuid        primary key default gen_random_uuid(),
+  "key"              text        not null constraint bsb_workflow_start_requests_key_check
+    check (length("key") >= 1 and length("key") <= 200),
+  "workflow"         text        not null constraint bsb_workflow_start_requests_workflow_check
+    check (length("workflow") >= 1 and length("workflow") <= 200),
+  "input"            jsonb       not null default '[]'::jsonb,
+  "tenant_id"        uuid,
+  "actor_id"         uuid        references auth.users (id) on delete set null,
+  "concurrency"      integer     constraint bsb_workflow_start_requests_concurrency_check
+    check ("concurrency" > 0),
+  "status"           text        not null default 'pending'
+    constraint bsb_workflow_start_requests_status_check
+    check ("status" in ('pending', 'started', 'superseded', 'dropped')),
+  "not_before_at"    timestamptz not null default now(),
   "claim_expires_at" timestamptz,
-  "run_id" text,
-  "created_at" timestamptz not null default now(),
-  "started_at" timestamptz
+  "run_id"           text,
+  "created_at"       timestamptz not null default now(),
+  "started_at"       timestamptz
 );
-create index workflow_start_requests_key_idx on "better_supabase"."workflow_start_requests" ("key", "status");
-create index workflow_start_requests_due_idx on "better_supabase"."workflow_start_requests" ("not_before_at") where "status" = 'pending';
-create index workflow_start_requests_actor_idx on "better_supabase"."workflow_start_requests" ("actor_id");
-alter table "better_supabase"."workflow_start_requests" add column "subject_type" text constraint bsb_workflow_start_requests_subject_type_check check (length("subject_type") >= 1 and length("subject_type") <= 100);
-alter table "better_supabase"."workflow_start_requests" add column "subject_id" text constraint bsb_workflow_start_requests_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200);
-alter table "better_supabase"."workflow_start_requests" add constraint bsb_workflow_start_requests_subject_check
-  check (("subject_type" is null) = ("subject_id" is null));
-alter table "better_supabase"."workflow_start_requests" enable row level security;
-revoke all on "better_supabase"."workflow_start_requests" from public, anon, authenticated;
-grant all on "better_supabase"."workflow_start_requests" to service_role;
 
+create index workflow_start_requests_key_idx
+  on "better_supabase"."workflow_start_requests" ("key", "status");
+
+create index workflow_start_requests_due_idx
+  on "better_supabase"."workflow_start_requests" ("not_before_at")
+  where "status" = 'pending';
+
+create index workflow_start_requests_actor_idx
+  on "better_supabase"."workflow_start_requests" ("actor_id");
+
+alter table "better_supabase"."workflow_start_requests"
+  add column "subject_type" text constraint bsb_workflow_start_requests_subject_type_check
+    check (length("subject_type") >= 1 and length("subject_type") <= 100);
+
+alter table "better_supabase"."workflow_start_requests"
+  add column "subject_id" text constraint bsb_workflow_start_requests_subject_id_check
+    check (length("subject_id") >= 1 and length("subject_id") <= 200);
+
+alter table "better_supabase"."workflow_start_requests"
+  add constraint bsb_workflow_start_requests_subject_check
+  check (("subject_type" is null) = ("subject_id" is null));
+
+alter table "better_supabase"."workflow_start_requests"
+  enable row level security;
+
+revoke all on "better_supabase"."workflow_start_requests" from public, anon, authenticated;
+
+grant all on "better_supabase"."workflow_start_requests" to service_role;
 
 -- Pings the run's topic and its tenant's topic on every status change, and
 -- writes workflow_run.completed, .failed or .cancelled to the outbox (not
 -- for test runs).
 create or replace function "better_supabase"."workflow_runs_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'UPDATE' and old."status" = new."status" then
     return null;
@@ -166,19 +271,46 @@ begin
   end if;
   case new."status"
     when 'completed' then
-      perform "better_supabase".emit_event('workflow_run.completed', jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"), 'workflow-runs/' || new."id", (new."tenant_id")::text, 'workflow_run.completed:' || new."id", 'better-supabase/workflows');
+      perform "better_supabase".emit_event(
+    'workflow_run.completed',
+    jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"),
+    'workflow-runs/' || new."id",
+    (new."tenant_id")::text,
+    'workflow_run.completed:' || new."id",
+    'better-supabase/workflows'
+  );
     when 'failed' then
-      perform "better_supabase".emit_event('workflow_run.failed', jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"), 'workflow-runs/' || new."id", (new."tenant_id")::text, 'workflow_run.failed:' || new."id", 'better-supabase/workflows');
+      perform "better_supabase".emit_event(
+    'workflow_run.failed',
+    jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"),
+    'workflow-runs/' || new."id",
+    (new."tenant_id")::text,
+    'workflow_run.failed:' || new."id",
+    'better-supabase/workflows'
+  );
     when 'cancelled' then
-      perform "better_supabase".emit_event('workflow_run.cancelled', jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"), 'workflow-runs/' || new."id", (new."tenant_id")::text, 'workflow_run.cancelled:' || new."id", 'better-supabase/workflows');
+      perform "better_supabase".emit_event(
+    'workflow_run.cancelled',
+    jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"),
+    'workflow-runs/' || new."id",
+    (new."tenant_id")::text,
+    'workflow_run.cancelled:' || new."id",
+    'better-supabase/workflows'
+  );
     else null;
   end case;
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."workflow_runs_changed"() from public, anon, authenticated;
-create trigger "bsb_workflow_runs_status" after insert or update of "status" on "better_supabase"."workflow_runs"
-  for each row execute function "better_supabase"."workflow_runs_changed"();
+
+revoke execute
+  on function "better_supabase"."workflow_runs_changed"()
+  from public, anon, authenticated;
+
+create trigger "bsb_workflow_runs_status"
+  after insert or update of "status" on "better_supabase"."workflow_runs"
+  for each row
+  execute function "better_supabase"."workflow_runs_changed"();
 
 -- Creates or updates the run an engine reports. tenant, actor, the subject,
 -- the principal, the trigger node and started_at keep their first non-null
@@ -186,29 +318,29 @@ create trigger "bsb_workflow_runs_status" after insert or update of "status" on 
 -- With an idempotency_key, a run that already holds the key for the tenant is
 -- returned as it is, so concurrent starts with one key record one run.
 
-create or replace function "better_supabase"."record_workflow_run"(
-  engine text,
-  external_id text,
-  definition text,
-  status text,
-  tenant uuid default null,
-  actor uuid default null,
-  attributes jsonb default '{}'::jsonb,
-  error text default null,
-  started_at timestamptz default null,
-  completed_at timestamptz default null,
-  subject_type text default null,
-  subject_id text default null,
-  principal_kind text default null,
-  principal_id text default null,
-  mode text default null,
-  trigger_node text default null,
-  idempotency_key text default null
+create or replace function "better_supabase"."record_workflow_run" (
+  engine          text,
+  external_id     text,
+  definition      text,
+  status          text,
+  tenant          uuid        default null,
+  actor           uuid        default null,
+  attributes      jsonb       default '{}'::jsonb,
+  error           text        default null,
+  started_at      timestamptz default null,
+  completed_at    timestamptz default null,
+  subject_type    text        default null,
+  subject_id      text        default null,
+  principal_kind  text        default null,
+  principal_id    text        default null,
+  mode            text        default null,
+  trigger_node    text        default null,
+  idempotency_key text        default null
 )
-returns uuid
-language plpgsql
-set search_path = ''
-as $$
+  returns uuid
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -245,18 +377,31 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."record_workflow_run"(text, text, text, text, uuid, uuid, jsonb, text, timestamptz, timestamptz, text, text, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_workflow_run"(text, text, text, text, uuid, uuid, jsonb, text, timestamptz, timestamptz, text, text, text, text, text, text, text) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_workflow_run"(text, text, text, text, uuid, uuid, jsonb, text,
+    timestamptz, timestamptz, text, text, text, text, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."record_workflow_run"(text, text, text, text, uuid, uuid, jsonb, text,
+    timestamptz, timestamptz, text, text, text, text, text, text, text)
+  to service_role;
 
 -- Leases a queued run that has no engine run yet (its external_id starts with
 -- pending:) to the caller for lease seconds, and returns it; null when the
 -- run is gone, already has an engine run, or another caller holds the lease.
 -- A lease that runs out can be claimed again.
-create or replace function "better_supabase"."claim_workflow_run_dispatch"(run uuid, lease integer default 60)
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_workflow_run_dispatch" (
+  run   uuid,
+  lease integer default 60
+)
+  returns jsonb
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."workflow_runs"%rowtype;
@@ -295,18 +440,27 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."claim_workflow_run_dispatch"(uuid, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_workflow_run_dispatch"(uuid, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_workflow_run_dispatch"(uuid, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_workflow_run_dispatch"(uuid, integer)
+  to service_role;
 
 -- Extends the lease a caller holds on a queued run by lease seconds while it
 -- starts the engine run, so a start slower than the lease is not started a
 -- second time. False when the lease already ran out or the run has an engine
 -- run.
-create or replace function "better_supabase"."renew_workflow_run_dispatch"(run uuid, lease integer default 60)
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."renew_workflow_run_dispatch" (
+  run   uuid,
+  lease integer default 60
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   update "better_supabase"."workflow_runs" x set "dispatch_expires_at" = now() + make_interval(secs => greatest(coalesce(lease, 60), 1)), "updated_at" = now()
@@ -317,18 +471,28 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."renew_workflow_run_dispatch"(uuid, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."renew_workflow_run_dispatch"(uuid, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."renew_workflow_run_dispatch"(uuid, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."renew_workflow_run_dispatch"(uuid, integer)
+  to service_role;
 
 -- Records the engine run of a queued run and ends its lease. When the engine's
 -- own report already created a row for (engine, external_id), that row keeps
 -- its id and takes the key and the queued run's attributes, and the queued row
 -- is deleted. Returns the run, or null when there is none.
-create or replace function "better_supabase"."set_workflow_run_engine"(run uuid, engine text, external_id text)
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_workflow_run_engine" (
+  run         uuid,
+  engine      text,
+  external_id text
+)
+  returns jsonb
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."workflow_runs"%rowtype;
@@ -402,8 +566,14 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."set_workflow_run_engine"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_workflow_run_engine"(uuid, text, text)
+  to service_role;
 
 -- The runs the caller may read, newest first: max rows after the cursor
 -- before and before_id (the last run's createdAt and id).
@@ -412,23 +582,23 @@ grant execute on function "better_supabase"."set_workflow_run_engine"(uuid, text
 -- workflow editor's definitions with these ids (the bsb.definition attribute
 -- the editor's runs carry), where definition is the workflow function name.
 
-create or replace function "better_supabase"."workflow_runs_list"(
-  tenant uuid default null,
-  definition text default null,
-  status text default null,
-  max integer default 50,
-  before timestamptz default null,
-  before_id uuid default null,
-  subject_type text default null,
-  subject_id text default null,
-  mode text default 'live',
-  definition_ids text[] default null
+create or replace function "better_supabase"."workflow_runs_list" (
+  tenant         uuid        default null,
+  definition     text        default null,
+  status         text        default null,
+  max            integer     default 50,
+  before         timestamptz default null,
+  before_id      uuid        default null,
+  subject_type   text        default null,
+  subject_id     text        default null,
+  mode           text        default 'live',
+  definition_ids text[]      default null
 )
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'engine', x."engine",
@@ -466,16 +636,28 @@ as $$
     limit least(greatest(coalesce(workflow_runs_list.max, 50), 1), 500)
   ) x;
 $$;
-revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text,
+    text, text[])
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text,
+    text, text[])
+  to authenticated, service_role;
 
 -- One run by its id or its engine's id, when the caller may read it.
-create or replace function "better_supabase"."workflow_run_get"(run text)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_run_get" (
+  run text
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id",
     'engine', x."engine",
@@ -504,18 +686,22 @@ as $$
   order by x."id"::text = workflow_run_get.run desc
   limit 1;
 $$;
+
 revoke execute on function "better_supabase"."workflow_run_get"(text) from public, anon;
+
 grant execute on function "better_supabase"."workflow_run_get"(text) to authenticated, service_role;
 
 -- Marks a run for cancellation and returns it, or null when the caller may
 -- not cancel it: the service role, the actor, or workflow.admin in its
 -- tenant. The engine does the cancelling.
-create or replace function "better_supabase"."request_workflow_cancel"(run text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_workflow_cancel" (
+  run text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_run "better_supabase"."workflow_runs"%rowtype;
 begin
@@ -588,16 +774,23 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."request_workflow_cancel"(text) from public, anon;
-grant execute on function "better_supabase"."request_workflow_cancel"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."request_workflow_cancel"(text)
+  to authenticated, service_role;
 
 -- Deletes finished runs older than older_than and old start requests, at
 -- most batch of each per call.
-create or replace function "better_supabase"."purge_workflow_runs"(older_than interval default '30 days', batch integer default 1000)
-returns integer
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_workflow_runs" (
+  older_than interval default '30 days',
+  batch      integer  default 1000
+)
+  returns integer
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_runs integer;
 begin
@@ -622,26 +815,30 @@ begin
   return v_runs;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_workflow_runs"(interval, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_workflow_runs"(interval, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_workflow_runs"(interval, integer) to service_role;
 
 -- Creates a schedule, or replaces the one with the same tenant and name.
 -- The service role, or workflow.admin in tenant. payload is { input }: the
 -- workflow's arguments.
-create or replace function "better_supabase"."create_workflow_schedule"(
-  name text,
+create or replace function "better_supabase"."create_workflow_schedule" (
+  name     text,
   workflow text,
-  cron text,
+  cron     text,
   next_run timestamptz,
-  payload jsonb default '{}'::jsonb,
-  timezone text default 'UTC',
-  tenant uuid default null
+  payload  jsonb       default '{}'::jsonb,
+  timezone text        default 'UTC',
+  tenant   uuid        default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."workflow_schedules"%rowtype;
@@ -694,16 +891,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."create_workflow_schedule"(text, text, text, timestamptz, jsonb, text, uuid) from public, anon;
-grant execute on function "better_supabase"."create_workflow_schedule"(text, text, text, timestamptz, jsonb, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_workflow_schedule"(text, text, text, timestamptz, jsonb, text, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_workflow_schedule"(text, text, text, timestamptz, jsonb, text, uuid)
+  to authenticated, service_role;
 
 -- The schedules the caller may read, by name.
-create or replace function "better_supabase"."workflow_schedules_list"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_schedules_list" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'tenant', x."tenant_id",
@@ -721,16 +928,23 @@ as $$
   from "better_supabase"."workflow_schedules" x
   where workflow_schedules_list.tenant is null or x."tenant_id" = workflow_schedules_list.tenant;
 $$;
+
 revoke execute on function "better_supabase"."workflow_schedules_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."workflow_schedules_list"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."workflow_schedules_list"(uuid)
+  to authenticated, service_role;
 
 -- Pauses or resumes a schedule; false when there is none the caller manages.
-create or replace function "better_supabase"."pause_workflow_schedule"(schedule uuid, paused boolean default true)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pause_workflow_schedule" (
+  schedule uuid,
+  paused   boolean default true
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (better_supabase.actor_may_write()) then
@@ -742,15 +956,23 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."pause_workflow_schedule"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."pause_workflow_schedule"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_workflow_schedule"(schedule uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."pause_workflow_schedule"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."pause_workflow_schedule"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_workflow_schedule" (
+  schedule uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (better_supabase.actor_may_write()) then
@@ -762,16 +984,23 @@ begin
   return found;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_workflow_schedule"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_workflow_schedule"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_workflow_schedule"(uuid)
+  to authenticated, service_role;
 
 -- Leases up to batch due schedules for lease seconds:
 -- [{ id, tenant, name, workflow, input, cron, timezone, fireAt }].
-create or replace function "better_supabase"."claim_due_workflow_schedules"(lease integer default 60, batch integer default 50)
-returns jsonb
-language sql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_due_workflow_schedules" (
+  lease integer default 60,
+  batch integer default 50
+)
+  returns jsonb
+  language sql
+  set search_path = ''
+  as $$
   with due as (
     select "id" from "better_supabase"."workflow_schedules"
     where not "paused"
@@ -802,16 +1031,26 @@ as $$
   ) || jsonb_build_object('fireAt', leased."next_run_at") order by leased."next_run_at"), '[]'::jsonb)
   from leased;
 $$;
-revoke execute on function "better_supabase"."claim_due_workflow_schedules"(integer, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_due_workflow_schedules"(integer, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_due_workflow_schedules"(integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_due_workflow_schedules"(integer, integer)
+  to service_role;
 
 -- Records a fire and moves the schedule to next_run. false when another tick
 -- already advanced it past fired.
-create or replace function "better_supabase"."advance_workflow_schedule"(schedule uuid, fired timestamptz, next_run timestamptz)
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."advance_workflow_schedule" (
+  schedule uuid,
+  fired    timestamptz,
+  next_run timestamptz
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   update "better_supabase"."workflow_schedules" x set "last_run_at" = fired, "next_run_at" = next_run, "lock_expires_at" = null
@@ -819,16 +1058,27 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."advance_workflow_schedule"(uuid, timestamptz, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."advance_workflow_schedule"(uuid, timestamptz, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."advance_workflow_schedule"(uuid, timestamptz, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."advance_workflow_schedule"(uuid, timestamptz, timestamptz)
+  to service_role;
 
 -- Takes one of max slots of key for holder until it releases or ttl passes.
 -- true when holder holds a slot (again, for a holder that already held one).
-create or replace function "better_supabase"."acquire_workflow_semaphore"(key text, holder text, max integer, ttl interval default '5 minutes')
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."acquire_workflow_semaphore" (
+  key    text,
+  holder text,
+  max    integer,
+  ttl    interval default '5 minutes'
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_held integer;
@@ -849,31 +1099,46 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."acquire_workflow_semaphore"(text, text, integer, interval) from public, anon, authenticated;
-grant execute on function "better_supabase"."acquire_workflow_semaphore"(text, text, integer, interval) to service_role;
 
-create or replace function "better_supabase"."release_workflow_semaphore"(key text, holder text)
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."acquire_workflow_semaphore"(text, text, integer, interval)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."acquire_workflow_semaphore"(text, text, integer, interval)
+  to service_role;
+
+create or replace function "better_supabase"."release_workflow_semaphore" (
+  key    text,
+  holder text
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   delete from "better_supabase"."workflow_semaphores" x where x."key" = key and x."holder" = holder;
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."release_workflow_semaphore"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."release_workflow_semaphore"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."release_workflow_semaphore"(text, text) to service_role;
 
 -- Whether a start request with key is active: waiting, leased, or started
 -- with a run that hasn't finished (a run no engine reports counts for a day).
-create or replace function "better_supabase"."workflow_admission_active"(key text)
-returns integer
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_admission_active" (
+  key text
+)
+  returns integer
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select count(*)::integer from "better_supabase"."workflow_start_requests" x
   where x."key" = workflow_admission_active.key
     and (
@@ -884,7 +1149,11 @@ as $$
       ) and x."started_at" > now() - interval '1 day')
     );
 $$;
-revoke execute on function "better_supabase"."workflow_admission_active"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."workflow_admission_active"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."workflow_admission_active"(text) to service_role;
 
 -- Queues a start under key: { id, status }. payload is { input }, the
@@ -893,22 +1162,22 @@ grant execute on function "better_supabase"."workflow_admission_active"(text) to
 -- concurrency caps the runs started at once. subject_type and subject_id
 -- name the record the run belongs to.
 
-create or replace function "better_supabase"."request_workflow_start"(
-  key text,
-  workflow text,
-  payload jsonb default '{}'::jsonb,
-  tenant uuid default null,
-  actor uuid default null,
-  concurrency integer default null,
-  debounce interval default null,
-  singleton boolean default false,
-  subject_type text default null,
-  subject_id text default null
+create or replace function "better_supabase"."request_workflow_start" (
+  key          text,
+  workflow     text,
+  payload      jsonb    default '{}'::jsonb,
+  tenant       uuid     default null,
+  actor        uuid     default null,
+  concurrency  integer  default null,
+  debounce     interval default null,
+  singleton    boolean  default false,
+  subject_type text     default null,
+  subject_id   text     default null
 )
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -947,17 +1216,30 @@ begin
   return jsonb_build_object('id', v_id, 'status', 'pending');
 end;
 $$;
-revoke execute on function "better_supabase"."request_workflow_start"(text, text, jsonb, uuid, uuid, integer, interval, boolean, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."request_workflow_start"(text, text, jsonb, uuid, uuid, integer, interval, boolean, text, text) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."request_workflow_start"(text, text, jsonb, uuid, uuid, integer, interval,
+    boolean, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."request_workflow_start"(text, text, jsonb, uuid, uuid, integer, interval,
+    boolean, text, text)
+  to service_role;
 
 -- Leases up to batch start requests whose time came and whose key has room:
 -- [{ id, key, workflow, input, tenant, actor, subjectType, subjectId }]. Start each, then call
 -- mark_workflow_start_request; a lease that runs out frees the request.
-create or replace function "better_supabase"."claim_workflow_start_requests"(lease integer default 60, batch integer default 50)
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_workflow_start_requests" (
+  lease integer default 60,
+  batch integer default 50
+)
+  returns jsonb
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."workflow_start_requests"%rowtype;
   v_out jsonb := '[]'::jsonb;
@@ -993,15 +1275,24 @@ begin
   return v_out;
 end;
 $$;
-revoke execute on function "better_supabase"."claim_workflow_start_requests"(integer, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_workflow_start_requests"(integer, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_workflow_start_requests"(integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_workflow_start_requests"(integer, integer)
+  to service_role;
 
 -- Records the run a claimed request started.
-create or replace function "better_supabase"."mark_workflow_start_request"(request uuid, run text)
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_workflow_start_request" (
+  request uuid,
+  run     text
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   update "better_supabase"."workflow_start_requests" x set "status" = 'started', "run_id" = run, "started_at" = now(), "claim_expires_at" = null
@@ -1009,14 +1300,20 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."mark_workflow_start_request"(uuid, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."mark_workflow_start_request"(uuid, text) to service_role;
 
+revoke execute
+  on function "better_supabase"."mark_workflow_start_request"(uuid, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."mark_workflow_start_request"(uuid, text)
+  to service_role;
 
 -- Members may join a run's topic when they can read the run, and a tenant's
 -- topic with workflow.read in it. The pings carry the run id and status.
 create policy bsb_workflow_runs_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension = 'broadcast'
         and (
           (
@@ -1037,231 +1334,445 @@ create policy bsb_workflow_runs_receive on realtime.messages
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."workflow_runs" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."workflow_runs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("actor_id" = (select auth.uid())
     or "tenant_id" = any(array(select better_supabase.tenant_ids_with('workflows.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."workflow_runs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."workflow_runs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."workflow_runs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."workflow_runs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."workflow_runs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."workflow_runs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."workflow_schedules" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."workflow_schedules"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflows.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."workflow_schedules" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."workflow_schedules"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."workflow_schedules" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."workflow_schedules"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
+create trigger bsb_updated_at
+  before update on "better_supabase"."workflow_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.workflows.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."record_workflow_run"(engine text, external_id text, definition text, status text, tenant uuid default null, actor uuid default null, attributes jsonb default '{}'::jsonb, error text default null, started_at timestamptz default null, completed_at timestamptz default null, subject_type text default null, subject_id text default null, principal_kind text default null, principal_id text default null, mode text default null, trigger_node text default null, idempotency_key text default null)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_workflow_run"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) $$;
-revoke execute on function "api"."record_workflow_run"(text, text, text, text, uuid, uuid, jsonb, text, timestamptz, timestamptz, text, text, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function "api"."record_workflow_run"(text, text, text, text, uuid, uuid, jsonb, text, timestamptz, timestamptz, text, text, text, text, text, text, text) to service_role;
+create or replace function "api"."record_workflow_run" (
+  engine          text,
+  external_id     text,
+  definition      text,
+  status          text,
+  tenant          uuid        default null,
+  actor           uuid        default null,
+  attributes      jsonb       default '{}'::jsonb,
+  error           text        default null,
+  started_at      timestamptz default null,
+  completed_at    timestamptz default null,
+  subject_type    text        default null,
+  subject_id      text        default null,
+  principal_kind  text        default null,
+  principal_id    text        default null,
+  mode            text        default null,
+  trigger_node    text        default null,
+  idempotency_key text        default null
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_workflow_run"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) $$;
 
-create or replace function "api"."claim_workflow_run_dispatch"(run uuid, lease integer default 60)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_workflow_run_dispatch"($1, $2) $$;
-revoke execute on function "api"."claim_workflow_run_dispatch"(uuid, integer) from public, anon, authenticated;
+revoke execute
+  on function
+    "api"."record_workflow_run"(text, text, text, text, uuid, uuid, jsonb, text, timestamptz,
+    timestamptz, text, text, text, text, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "api"."record_workflow_run"(text, text, text, text, uuid, uuid, jsonb, text, timestamptz,
+    timestamptz, text, text, text, text, text, text, text)
+  to service_role;
+
+create or replace function "api"."claim_workflow_run_dispatch" (
+  run   uuid,
+  lease integer default 60
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_workflow_run_dispatch"($1, $2) $$;
+
+revoke execute
+  on function "api"."claim_workflow_run_dispatch"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."claim_workflow_run_dispatch"(uuid, integer) to service_role;
 
-create or replace function "api"."renew_workflow_run_dispatch"(run uuid, lease integer default 60)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."renew_workflow_run_dispatch"($1, $2) $$;
-revoke execute on function "api"."renew_workflow_run_dispatch"(uuid, integer) from public, anon, authenticated;
+create or replace function "api"."renew_workflow_run_dispatch" (
+  run   uuid,
+  lease integer default 60
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."renew_workflow_run_dispatch"($1, $2) $$;
+
+revoke execute
+  on function "api"."renew_workflow_run_dispatch"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."renew_workflow_run_dispatch"(uuid, integer) to service_role;
 
-create or replace function "api"."set_workflow_run_engine"(run uuid, engine text, external_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_workflow_run_engine"($1, $2, $3) $$;
-revoke execute on function "api"."set_workflow_run_engine"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."set_workflow_run_engine" (
+  run         uuid,
+  engine      text,
+  external_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_workflow_run_engine"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."set_workflow_run_engine"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."set_workflow_run_engine"(uuid, text, text) to service_role;
 
-create or replace function "api"."workflow_runs_list"(tenant uuid default null, definition text default null, status text default null, max integer default 50, before timestamptz default null, before_id uuid default null, subject_type text default null, subject_id text default null, mode text default 'live', definition_ids text[] default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_runs_list"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) from public, anon;
-grant execute on function "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) to authenticated, service_role;
+create or replace function "api"."workflow_runs_list" (
+  tenant         uuid        default null,
+  definition     text        default null,
+  status         text        default null,
+  max            integer     default 50,
+  before         timestamptz default null,
+  before_id      uuid        default null,
+  subject_type   text        default null,
+  subject_id     text        default null,
+  mode           text        default 'live',
+  definition_ids text[]      default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_runs_list"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."workflow_run_get"(run text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_run_get"($1) $$;
+revoke execute
+  on function
+    "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text,
+    text[])
+  from public, anon;
+
+grant execute
+  on function
+    "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text,
+    text[])
+  to authenticated, service_role;
+
+create or replace function "api"."workflow_run_get" (
+  run text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_run_get"($1) $$;
+
 revoke execute on function "api"."workflow_run_get"(text) from public, anon;
+
 grant execute on function "api"."workflow_run_get"(text) to authenticated, service_role;
 
-create or replace function "api"."request_workflow_cancel"(run text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."request_workflow_cancel"($1) $$;
+create or replace function "api"."request_workflow_cancel" (
+  run text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."request_workflow_cancel"($1) $$;
+
 revoke execute on function "api"."request_workflow_cancel"(text) from public, anon;
+
 grant execute on function "api"."request_workflow_cancel"(text) to authenticated, service_role;
 
-create or replace function "api"."purge_workflow_runs"(older_than interval default '30 days', batch integer default 1000)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_workflow_runs"($1, $2) $$;
-revoke execute on function "api"."purge_workflow_runs"(interval, integer) from public, anon, authenticated;
+create or replace function "api"."purge_workflow_runs" (
+  older_than interval default '30 days',
+  batch      integer  default 1000
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_workflow_runs"($1, $2) $$;
+
+revoke execute
+  on function "api"."purge_workflow_runs"(interval, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."purge_workflow_runs"(interval, integer) to service_role;
 
-create or replace function "api"."create_workflow_schedule"(name text, workflow text, cron text, next_run timestamptz, payload jsonb default '{}'::jsonb, timezone text default 'UTC', tenant uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_workflow_schedule"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."create_workflow_schedule"(text, text, text, timestamptz, jsonb, text, uuid) from public, anon;
-grant execute on function "api"."create_workflow_schedule"(text, text, text, timestamptz, jsonb, text, uuid) to authenticated, service_role;
+create or replace function "api"."create_workflow_schedule" (
+  name     text,
+  workflow text,
+  cron     text,
+  next_run timestamptz,
+  payload  jsonb       default '{}'::jsonb,
+  timezone text        default 'UTC',
+  tenant   uuid        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_workflow_schedule"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."workflow_schedules_list"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_schedules_list"($1) $$;
+revoke execute
+  on function "api"."create_workflow_schedule"(text, text, text, timestamptz, jsonb, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."create_workflow_schedule"(text, text, text, timestamptz, jsonb, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."workflow_schedules_list" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_schedules_list"($1) $$;
+
 revoke execute on function "api"."workflow_schedules_list"(uuid) from public, anon;
+
 grant execute on function "api"."workflow_schedules_list"(uuid) to authenticated, service_role;
 
-create or replace function "api"."pause_workflow_schedule"(schedule uuid, paused boolean default true)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pause_workflow_schedule"($1, $2) $$;
-revoke execute on function "api"."pause_workflow_schedule"(uuid, boolean) from public, anon;
-grant execute on function "api"."pause_workflow_schedule"(uuid, boolean) to authenticated, service_role;
+create or replace function "api"."pause_workflow_schedule" (
+  schedule uuid,
+  paused   boolean default true
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pause_workflow_schedule"($1, $2) $$;
 
-create or replace function "api"."delete_workflow_schedule"(schedule uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_workflow_schedule"($1) $$;
+revoke execute on function "api"."pause_workflow_schedule"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "api"."pause_workflow_schedule"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_workflow_schedule" (
+  schedule uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_workflow_schedule"($1) $$;
+
 revoke execute on function "api"."delete_workflow_schedule"(uuid) from public, anon;
+
 grant execute on function "api"."delete_workflow_schedule"(uuid) to authenticated, service_role;
 
-create or replace function "api"."claim_due_workflow_schedules"(lease integer default 60, batch integer default 50)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_due_workflow_schedules"($1, $2) $$;
-revoke execute on function "api"."claim_due_workflow_schedules"(integer, integer) from public, anon, authenticated;
+create or replace function "api"."claim_due_workflow_schedules" (
+  lease integer default 60,
+  batch integer default 50
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_due_workflow_schedules"($1, $2) $$;
+
+revoke execute
+  on function "api"."claim_due_workflow_schedules"(integer, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."claim_due_workflow_schedules"(integer, integer) to service_role;
 
-create or replace function "api"."advance_workflow_schedule"(schedule uuid, fired timestamptz, next_run timestamptz)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."advance_workflow_schedule"($1, $2, $3) $$;
-revoke execute on function "api"."advance_workflow_schedule"(uuid, timestamptz, timestamptz) from public, anon, authenticated;
-grant execute on function "api"."advance_workflow_schedule"(uuid, timestamptz, timestamptz) to service_role;
+create or replace function "api"."advance_workflow_schedule" (
+  schedule uuid,
+  fired    timestamptz,
+  next_run timestamptz
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."advance_workflow_schedule"($1, $2, $3) $$;
 
-create or replace function "api"."acquire_workflow_semaphore"(key text, holder text, max integer, ttl interval default '5 minutes')
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."acquire_workflow_semaphore"($1, $2, $3, $4) $$;
-revoke execute on function "api"."acquire_workflow_semaphore"(text, text, integer, interval) from public, anon, authenticated;
-grant execute on function "api"."acquire_workflow_semaphore"(text, text, integer, interval) to service_role;
+revoke execute
+  on function "api"."advance_workflow_schedule"(uuid, timestamptz, timestamptz)
+  from public, anon, authenticated;
 
-create or replace function "api"."release_workflow_semaphore"(key text, holder text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_workflow_semaphore"($1, $2) $$;
-revoke execute on function "api"."release_workflow_semaphore"(text, text) from public, anon, authenticated;
+grant execute
+  on function "api"."advance_workflow_schedule"(uuid, timestamptz, timestamptz)
+  to service_role;
+
+create or replace function "api"."acquire_workflow_semaphore" (
+  key    text,
+  holder text,
+  max    integer,
+  ttl    interval default '5 minutes'
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."acquire_workflow_semaphore"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."acquire_workflow_semaphore"(text, text, integer, interval)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."acquire_workflow_semaphore"(text, text, integer, interval)
+  to service_role;
+
+create or replace function "api"."release_workflow_semaphore" (
+  key    text,
+  holder text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_workflow_semaphore"($1, $2) $$;
+
+revoke execute
+  on function "api"."release_workflow_semaphore"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."release_workflow_semaphore"(text, text) to service_role;
 
-create or replace function "api"."workflow_admission_active"(key text)
-returns integer
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_admission_active"($1) $$;
+create or replace function "api"."workflow_admission_active" (
+  key text
+)
+  returns integer
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_admission_active"($1) $$;
+
 revoke execute on function "api"."workflow_admission_active"(text) from public, anon, authenticated;
+
 grant execute on function "api"."workflow_admission_active"(text) to service_role;
 
-create or replace function "api"."request_workflow_start"(key text, workflow text, payload jsonb default '{}'::jsonb, tenant uuid default null, actor uuid default null, concurrency integer default null, debounce interval default null, singleton boolean default false, subject_type text default null, subject_id text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."request_workflow_start"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."request_workflow_start"(text, text, jsonb, uuid, uuid, integer, interval, boolean, text, text) from public, anon, authenticated;
-grant execute on function "api"."request_workflow_start"(text, text, jsonb, uuid, uuid, integer, interval, boolean, text, text) to service_role;
+create or replace function "api"."request_workflow_start" (
+  key          text,
+  workflow     text,
+  payload      jsonb    default '{}'::jsonb,
+  tenant       uuid     default null,
+  actor        uuid     default null,
+  concurrency  integer  default null,
+  debounce     interval default null,
+  singleton    boolean  default false,
+  subject_type text     default null,
+  subject_id   text     default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."request_workflow_start"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."claim_workflow_start_requests"(lease integer default 60, batch integer default 50)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_workflow_start_requests"($1, $2) $$;
-revoke execute on function "api"."claim_workflow_start_requests"(integer, integer) from public, anon, authenticated;
+revoke execute
+  on function
+    "api"."request_workflow_start"(text, text, jsonb, uuid, uuid, integer, interval, boolean, text,
+    text)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "api"."request_workflow_start"(text, text, jsonb, uuid, uuid, integer, interval, boolean, text,
+    text)
+  to service_role;
+
+create or replace function "api"."claim_workflow_start_requests" (
+  lease integer default 60,
+  batch integer default 50
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_workflow_start_requests"($1, $2) $$;
+
+revoke execute
+  on function "api"."claim_workflow_start_requests"(integer, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."claim_workflow_start_requests"(integer, integer) to service_role;
 
-create or replace function "api"."mark_workflow_start_request"(request uuid, run text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_workflow_start_request"($1, $2) $$;
-revoke execute on function "api"."mark_workflow_start_request"(uuid, text) from public, anon, authenticated;
+create or replace function "api"."mark_workflow_start_request" (
+  request uuid,
+  run     text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_workflow_start_request"($1, $2) $$;
+
+revoke execute
+  on function "api"."mark_workflow_start_request"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."mark_workflow_start_request"(uuid, text) to service_role;

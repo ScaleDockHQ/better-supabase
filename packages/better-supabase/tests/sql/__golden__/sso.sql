@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:ce7807e1ca79dd534605759ec4b3b82cd346fc3a8be99397764bbadc2f4a6f7e
+-- @bsb-hash sha256:ad68a52301ac4fc3486638d963ed1731db8944f5d1bd6f7eed0a3eb9f974171e
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -378,9 +378,51 @@ begin
       select (case v_facet when 'verified' then ((x."verified_at" is not null)::text)::text when 'enforceSso' then (x."enforce_sso"::text)::text end) as v
       from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -396,9 +438,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -423,9 +507,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -445,11 +571,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -467,9 +641,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -489,11 +705,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -511,9 +775,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."verified_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."verified_at" asc, x."id" asc
@@ -533,11 +839,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."verified_at" <= (v_after ->> 0)::timestamptz and ((x."verified_at" < (v_after ->> 0)::timestamptz) or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."verified_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."verified_at" < (v_after ->> 0)::timestamptz)
+            or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."verified_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -550,9 +904,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -837,7 +1233,21 @@ begin
       select (case v_facet when 'type' then (x."type"::text)::text end) as v
       from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -852,7 +1262,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -876,7 +1300,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -895,8 +1333,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -914,7 +1372,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -933,8 +1405,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -947,7 +1439,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1476,7 +1982,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:f328e657889b4d6f3d7f9e18909d01ad2e941f708d6c79056bd42dbbfd2c417b
+-- @bsb-hash sha256:d30bd4b6d3a1af8e7af6f91abeed8df24426ed5a7bc5270e599f6d68fc186a4d
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1622,7 +2128,14 @@ begin
   delete from "better_supabase"."memberships" mm where mm."organization_id" = v_tenant and mm."user_id" = v_user;
   v_found := found;
   if v_found then
-    perform "better_supabase".emit_event('organization.member_removed', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'organization.member_removed',
+    jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user),
+    'organizations/' || v_tenant::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.member_removed',
     category => 'membership',
@@ -1687,7 +2200,14 @@ begin
   ), 'member') into v_role;
   if v_current is null then
     insert into "better_supabase"."memberships" ("organization_id", "user_id", "role") values (v_tenant, v_user, v_role);
-    perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'organization.member_added',
+    jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role),
+    'organizations/' || v_tenant::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',
     category => 'membership',
@@ -1698,7 +2218,14 @@ begin
   );
   elsif v_current is distinct from v_role then
     update "better_supabase"."memberships" mm set "role" = v_role where mm."organization_id" = v_tenant and mm."user_id" = v_user;
-    perform "better_supabase".emit_event('organization.role_changed', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role, 'previousRole', v_current), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'organization.role_changed',
+    jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role, 'previousRole', v_current),
+    'organizations/' || v_tenant::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.role_changed',
     category => 'membership',
@@ -1781,7 +2308,14 @@ begin
   for v_member in select sm."scim_user_id" from "better_supabase"."scim_group_members" sm where sm."group_id" = v_group."id" loop
     perform "better_supabase"."scim_sync_member"(v_member);
   end loop;
-  perform "better_supabase".emit_event('scim_group.updated', jsonb_build_object('organizationId', update_scim_group_role.tenant::text, 'scimGroupId', v_group."id"), 'organizations/' || update_scim_group_role.tenant::text, (update_scim_group_role.tenant)::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'scim_group.updated',
+    jsonb_build_object('organizationId', update_scim_group_role.tenant::text, 'scimGroupId', v_group."id"),
+    'organizations/' || update_scim_group_role.tenant::text,
+    (update_scim_group_role.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_group.updated',
     category => 'security',
@@ -1824,7 +2358,14 @@ begin
   insert into "better_supabase"."sso_domains" as x ("tenant_id", "domain") values (create_organization_domain.tenant, v_domain)
   on conflict ("tenant_id", "domain") do update set "domain" = x."domain"
   returning * into v_row;
-  perform "better_supabase".emit_event('sso_domain.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_domain.created',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_domain.created',
     category => 'security',
@@ -1898,9 +2439,51 @@ begin
       select (case v_facet when 'verified' then ((x."verified_at" is not null)::text)::text when 'enforceSso' then (x."enforce_sso"::text)::text end) as v
       from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1916,9 +2499,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1943,9 +2568,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -1965,11 +2632,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1987,9 +2702,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -2009,11 +2766,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2031,9 +2836,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."verified_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."verified_at" asc, x."id" asc
@@ -2053,11 +2900,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."verified_at" <= (v_after ->> 0)::timestamptz and ((x."verified_at" < (v_after ->> 0)::timestamptz) or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."verified_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."verified_at" < (v_after ->> 0)::timestamptz)
+            or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."verified_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2070,9 +2965,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2133,7 +3070,14 @@ begin
   update "better_supabase"."sso_domains" x set "auto_join_role" = update_organization_domain.auto_join_role, "enforce_sso" = update_organization_domain.enforce_sso
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('sso_domain.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_domain.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_domain.updated',
     category => 'security',
@@ -2168,7 +3112,14 @@ begin
     raise exception 'An SSO provider uses this domain; remove it first' using errcode = '23503', hint = 'SSO_DOMAIN_IN_USE';
   end if;
   delete from "better_supabase"."sso_domains" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('sso_domain.deleted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_domain.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', auth.uid()),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_domain.deleted',
     category => 'security',
@@ -2208,7 +3159,14 @@ begin
     raise exception 'Another organization has verified %', v_row."domain" using errcode = '23505', hint = 'SSO_DOMAIN_TAKEN';
   end if;
   update "better_supabase"."sso_domains" x set "verified_at" = now() where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('sso_domain.verified', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', verify_organization_domain.actor), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_domain.verified',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'domainId', v_row."id", 'domain', v_row."domain", 'userId', verify_organization_domain.actor),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_domain.verified',
     category => 'security',
@@ -2271,7 +3229,14 @@ begin
   if v_row."id" is null then
     raise exception 'The provider belongs to another organization' using errcode = '42501', hint = 'SSO_FORBIDDEN';
   end if;
-  perform "better_supabase".emit_event('sso_provider.registered', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'providerId', v_row."id", 'domains', to_jsonb(v_row."domains"), 'userId', register_sso_provider.actor), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_provider.registered',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'providerId', v_row."id", 'domains', to_jsonb(v_row."domains"), 'userId', register_sso_provider.actor),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_provider.registered',
     category => 'security',
@@ -2332,7 +3297,14 @@ begin
     raise exception 'You may not manage this organization''s SSO' using errcode = '42501', hint = 'SSO_FORBIDDEN';
   end if;
   delete from "better_supabase"."sso_providers" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('sso_provider.unregistered', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'providerId', v_row."id", 'domains', to_jsonb(v_row."domains"), 'userId', unregister_sso_provider.actor), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'sso_provider.unregistered',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'providerId', v_row."id", 'domains', to_jsonb(v_row."domains"), 'userId', unregister_sso_provider.actor),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'sso_provider.unregistered',
     category => 'security',
@@ -2405,7 +3377,21 @@ begin
       select (case v_facet when 'type' then (x."type"::text)::text end) as v
       from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -2420,7 +3406,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -2444,7 +3444,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -2463,8 +3477,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2482,7 +3516,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -2501,8 +3549,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2515,7 +3583,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -2647,7 +3729,14 @@ begin
         and x."domain" = lower(split_part(v_email, '@', 2));
       if v_role is not null then
         insert into "better_supabase"."memberships" ("organization_id", "user_id", "role") values (v_tenant, v_user, v_role);
-        perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
+        perform "better_supabase".emit_event(
+    'organization.member_added',
+    jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role),
+    'organizations/' || v_tenant::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',
     category => 'membership',
@@ -2784,7 +3873,14 @@ begin
   end if;
   perform "better_supabase"."scim_sync_member"(v_row."id");
   if scim_save_user.id is null then
-    perform "better_supabase".emit_event('scim_user.created', jsonb_build_object('organizationId', scim_save_user.tenant::text, 'scimUserId', v_row."id"), 'organizations/' || scim_save_user.tenant::text, (scim_save_user.tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'scim_user.created',
+    jsonb_build_object('organizationId', scim_save_user.tenant::text, 'scimUserId', v_row."id"),
+    'organizations/' || scim_save_user.tenant::text,
+    (scim_save_user.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_user.created',
     category => 'security',
@@ -2794,7 +3890,14 @@ begin
     metadata => jsonb_build_object('organizationId', scim_save_user.tenant::text, 'scimUserId', v_row."id")
   );
   else
-    perform "better_supabase".emit_event('scim_user.updated', jsonb_build_object('organizationId', scim_save_user.tenant::text, 'scimUserId', v_row."id"), 'organizations/' || scim_save_user.tenant::text, (scim_save_user.tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'scim_user.updated',
+    jsonb_build_object('organizationId', scim_save_user.tenant::text, 'scimUserId', v_row."id"),
+    'organizations/' || scim_save_user.tenant::text,
+    (scim_save_user.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_user.updated',
     category => 'security',
@@ -2833,7 +3936,14 @@ begin
   end if;
   perform "better_supabase"."scim_sync_member"(v_id);
   delete from "better_supabase"."scim_users" x where x."id" = v_id;
-  perform "better_supabase".emit_event('scim_user.deleted', jsonb_build_object('organizationId', scim_delete_user.tenant::text, 'scimUserId', v_id), 'organizations/' || scim_delete_user.tenant::text, (scim_delete_user.tenant)::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'scim_user.deleted',
+    jsonb_build_object('organizationId', scim_delete_user.tenant::text, 'scimUserId', v_id),
+    'organizations/' || scim_delete_user.tenant::text,
+    (scim_delete_user.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_user.deleted',
     category => 'security',
@@ -2955,7 +4065,14 @@ begin
     perform "better_supabase"."scim_sync_member"(v_member);
   end loop;
   if scim_save_group.id is null then
-    perform "better_supabase".emit_event('scim_group.created', jsonb_build_object('organizationId', scim_save_group.tenant::text, 'scimGroupId', v_row."id"), 'organizations/' || scim_save_group.tenant::text, (scim_save_group.tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'scim_group.created',
+    jsonb_build_object('organizationId', scim_save_group.tenant::text, 'scimGroupId', v_row."id"),
+    'organizations/' || scim_save_group.tenant::text,
+    (scim_save_group.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_group.created',
     category => 'security',
@@ -2965,7 +4082,14 @@ begin
     metadata => jsonb_build_object('organizationId', scim_save_group.tenant::text, 'scimGroupId', v_row."id")
   );
   else
-    perform "better_supabase".emit_event('scim_group.updated', jsonb_build_object('organizationId', scim_save_group.tenant::text, 'scimGroupId', v_row."id"), 'organizations/' || scim_save_group.tenant::text, (scim_save_group.tenant)::text, null, 'better-supabase/sso');
+    perform "better_supabase".emit_event(
+    'scim_group.updated',
+    jsonb_build_object('organizationId', scim_save_group.tenant::text, 'scimGroupId', v_row."id"),
+    'organizations/' || scim_save_group.tenant::text,
+    (scim_save_group.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_group.updated',
     category => 'security',
@@ -3006,7 +4130,14 @@ begin
   foreach v_member in array v_members loop
     perform "better_supabase"."scim_sync_member"(v_member);
   end loop;
-  perform "better_supabase".emit_event('scim_group.deleted', jsonb_build_object('organizationId', scim_delete_group.tenant::text, 'scimGroupId', scim_delete_group.id), 'organizations/' || scim_delete_group.tenant::text, (scim_delete_group.tenant)::text, null, 'better-supabase/sso');
+  perform "better_supabase".emit_event(
+    'scim_group.deleted',
+    jsonb_build_object('organizationId', scim_delete_group.tenant::text, 'scimGroupId', scim_delete_group.id),
+    'organizations/' || scim_delete_group.tenant::text,
+    (scim_delete_group.tenant)::text,
+    null,
+    'better-supabase/sso'
+  );
   perform better_supabase.audit_event(
     event_type => 'scim_group.deleted',
     category => 'security',
@@ -3100,7 +4231,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:e79684834e5804dc9e2a8ecfe320770a1c9ba55edff5bbef9c658ca90ee999e4
+-- @bsb-hash sha256:534cfcdb08b6d57e252281d320e317980dfbe59211fe42e5cc7d2f087380c0c5
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3482,9 +4613,51 @@ begin
       select (case v_facet when 'verified' then ((x."verified_at" is not null)::text)::text when 'enforceSso' then (x."enforce_sso"::text)::text end) as v
       from "app_private"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3500,9 +4673,51 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3527,9 +4742,51 @@ begin
     from (
       select * from "app_private"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -3549,11 +4806,59 @@ begin
     from (
       select * from "app_private"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3571,9 +4876,51 @@ begin
     from (
       select * from "app_private"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -3593,11 +4940,59 @@ begin
     from (
       select * from "app_private"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3615,9 +5010,51 @@ begin
     from (
       select * from "app_private"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."verified_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."verified_at" asc, x."id" asc
@@ -3637,11 +5074,59 @@ begin
     from (
       select * from "app_private"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."verified_at" <= (v_after ->> 0)::timestamptz and ((x."verified_at" < (v_after ->> 0)::timestamptz) or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."verified_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."verified_at" < (v_after ->> 0)::timestamptz)
+            or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."verified_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3654,9 +5139,51 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3941,7 +5468,21 @@ begin
       select (case v_facet when 'type' then (x."type"::text)::text end) as v
       from "app_private"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -3956,7 +5497,21 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -3980,7 +5535,21 @@ begin
     from (
       select * from "app_private"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -3999,8 +5568,28 @@ begin
     from (
       select * from "app_private"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4018,7 +5607,21 @@ begin
     from (
       select * from "app_private"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -4037,8 +5640,28 @@ begin
     from (
       select * from "app_private"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4051,7 +5674,21 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -4580,7 +6217,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:ce615abe3c09439e8401beee812e2d315e6ae42ae438266860d419dba5014e13
+-- @bsb-hash sha256:e76e71b7a800359dfcda1eb101e72b30ed67ac74043a3529b4988f99f12687e2
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4957,9 +6594,51 @@ begin
       select (case v_facet when 'verified' then ((x."verified_at" is not null)::text)::text when 'enforceSso' then (x."enforce_sso"::text)::text end) as v
       from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4975,9 +6654,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5002,9 +6723,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -5024,11 +6787,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5046,9 +6857,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -5068,11 +6921,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5090,9 +6991,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."verified_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."verified_at" asc, x."id" asc
@@ -5112,11 +7055,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."verified_at" <= (v_after ->> 0)::timestamptz and ((x."verified_at" < (v_after ->> 0)::timestamptz) or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."verified_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."verified_at" < (v_after ->> 0)::timestamptz)
+            or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."verified_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5129,9 +7120,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5416,7 +7449,21 @@ begin
       select (case v_facet when 'type' then (x."type"::text)::text end) as v
       from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -5431,7 +7478,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -5455,7 +7516,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -5474,8 +7549,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5493,7 +7588,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -5512,8 +7621,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5526,7 +7655,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -6326,7 +8469,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:f58235131c217f8c44c424920b1793a820b43a68c197c67bd274931cbbd93b9a
+-- @bsb-hash sha256:27afff3139e9adf91b1b51780136c64a2215a73d5836ba393926a30d7e3aea53
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6695,9 +8838,51 @@ begin
       select (case v_facet when 'verified' then ((x."verified_at" is not null)::text)::text when 'enforceSso' then (x."enforce_sso"::text)::text end) as v
       from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -6713,9 +8898,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6740,9 +8967,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -6762,11 +9031,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6784,9 +9101,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -6806,11 +9165,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6828,9 +9235,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."verified_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."verified_at" asc, x."id" asc
@@ -6850,11 +9299,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."verified_at" <= (v_after ->> 0)::timestamptz and ((x."verified_at" < (v_after ->> 0)::timestamptz) or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."verified_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."verified_at" < (v_after ->> 0)::timestamptz)
+            or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."verified_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6867,9 +9364,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."tenant_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7154,7 +9693,21 @@ begin
       select (case v_facet when 'type' then (x."type"::text)::text end) as v
       from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -7169,7 +9722,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -7193,7 +9760,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -7212,8 +9793,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7231,7 +9832,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -7250,8 +9865,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7264,7 +9899,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."tenant_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;
@@ -7793,7 +10442,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:aa4491e2e2523542af5ecddfa3595fa742d294014d04bb67252947148f2d6235
+-- @bsb-hash sha256:2c3c2d53c5474fc6f7ec0e3a748151c4db56aae0dadc5d615d4bbc1e918850fd
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8170,9 +10819,51 @@ begin
       select (case v_facet when 'verified' then ((x."verified_at" is not null)::text)::text when 'enforceSso' then (x."enforce_sso"::text)::text end) as v
       from "better_supabase"."sso_domains" x
       where x."org_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -8188,9 +10879,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."org_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8215,9 +10948,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."org_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -8237,11 +11012,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."org_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8259,9 +11082,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."org_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
@@ -8281,11 +11146,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."org_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."domain" <= (v_after ->> 0)::text
+          and (
+            (x."domain" < (v_after ->> 0)::text)
+            or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."domain" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8303,9 +11216,51 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."org_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."verified_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."verified_at" asc, x."id" asc
@@ -8325,11 +11280,59 @@ begin
     from (
       select * from "better_supabase"."sso_domains" x
       where x."org_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
-        and (v_after is null or (x."verified_at" <= (v_after ->> 0)::timestamptz and ((x."verified_at" < (v_after ->> 0)::timestamptz) or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."verified_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."verified_at" < (v_after ->> 0)::timestamptz)
+            or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."verified_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8342,9 +11345,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_domains" x
       where x."org_id" = page_organization_domains.tenant
-        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or (x."verified_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
-        and (not (v_filters -> 'enforceSso' is not null and jsonb_typeof(v_filters -> 'enforceSso') <> 'null' and not (jsonb_typeof(v_filters -> 'enforceSso') = 'array' and jsonb_array_length(v_filters -> 'enforceSso') = 0)) or x."enforce_sso"::text = any((case when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enforceSso')) else array[v_filters ->> 'enforceSso'] end)::text[]))
-        and (not (v_filters -> 'autoJoinRole' is not null and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null' and not (jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' and jsonb_array_length(v_filters -> 'autoJoinRole') = 0)) or x."auto_join_role"::text = any((case when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole')) else array[v_filters ->> 'autoJoinRole'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'verified' is not null
+        and jsonb_typeof(v_filters -> 'verified') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'verified') = 'array'
+          and jsonb_array_length(v_filters -> 'verified') = 0
+        )
+      )
+      or (x."verified_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'verified') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'verified'))
+        else array[v_filters ->> 'verified']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'enforceSso' is not null
+        and jsonb_typeof(v_filters -> 'enforceSso') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'enforceSso') = 'array'
+          and jsonb_array_length(v_filters -> 'enforceSso') = 0
+        )
+      )
+      or x."enforce_sso"::text = any((case
+        when jsonb_typeof(v_filters -> 'enforceSso') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'enforceSso'))
+        else array[v_filters ->> 'enforceSso']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'autoJoinRole' is not null
+        and jsonb_typeof(v_filters -> 'autoJoinRole') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'autoJoinRole') = 'array'
+          and jsonb_array_length(v_filters -> 'autoJoinRole') = 0
+        )
+      )
+      or x."auto_join_role"::text = any((case
+        when jsonb_typeof(v_filters -> 'autoJoinRole') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'autoJoinRole'))
+        else array[v_filters ->> 'autoJoinRole']
+      end)::text[])
+    )
         and (v_search is null or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8629,7 +11674,21 @@ begin
       select (case v_facet when 'type' then (x."type"::text)::text end) as v
       from "better_supabase"."sso_providers" x
       where x."org_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -8644,7 +11703,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."org_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -8668,7 +11741,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."org_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -8687,8 +11774,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."org_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8706,7 +11813,21 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."org_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -8725,8 +11846,28 @@ begin
     from (
       select * from "better_supabase"."sso_providers" x
       where x."org_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8739,7 +11880,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."sso_providers" x
       where x."org_id" = page_sso_providers.tenant
-        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'type' is not null
+        and jsonb_typeof(v_filters -> 'type') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'type') = 'array'
+          and jsonb_array_length(v_filters -> 'type') = 0
+        )
+      )
+      or x."type"::text = any((case
+        when jsonb_typeof(v_filters -> 'type') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'type'))
+        else array[v_filters ->> 'type']
+      end)::text[])
+    )
       limit v_total_cap + 1
     ) c;
   end if;

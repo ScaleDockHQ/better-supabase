@@ -1,86 +1,125 @@
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:124e76ae5899affc01a6b512c3d8818645964064419351a8e52e5f82f57904af
+-- @bsb-hash sha256:3929280cb0a25d449698f992da5b1679b71226d0c835d03a6da3c0c9412ce727
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."leave_types" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_leave_types_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "name" text not null constraint bsb_leave_types_name_check check (length("name") >= 1 and length("name") <= 100),
-  "unit" text not null default 'days' constraint bsb_leave_types_unit_check check ("unit" in ('days', 'hours')),
-  "paid" boolean not null default true,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "key"          text        not null constraint bsb_leave_types_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "name"         text        not null constraint bsb_leave_types_name_check
+    check (length("name") >= 1 and length("name") <= 100),
+  "unit"         text        not null default 'days' constraint bsb_leave_types_unit_check
+    check ("unit" in ('days', 'hours')),
+  "paid"         boolean     not null default true,
   -- Untracked types (unpaid leave, say) book no ledger entries and skip the balance check.
   "tracked" boolean not null default true,
   -- What accrue_leave grants each member per period when it names no amount.
-  "allowance" numeric(8, 2) constraint bsb_leave_types_allowance_check check ("allowance" is null or "allowance" >= 0),
+  "allowance" numeric(8, 2) constraint bsb_leave_types_allowance_check
+    check ("allowance" is null or "allowance" >= 0),
   -- How much close_leave_year carries into the next period; null carries everything.
-  "carryover_max" numeric(8, 2) constraint bsb_leave_types_carryover_max_check check ("carryover_max" is null or "carryover_max" >= 0),
-  "color" text constraint bsb_leave_types_color_check check ("color" is null or "color" ~ '^#[0-9a-fA-F]{6}$'),
-  "auto_approve" boolean not null default false,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "carryover_max" numeric(8, 2) constraint bsb_leave_types_carryover_max_check
+    check ("carryover_max" is null or "carryover_max" >= 0),
+  "color"        text        constraint bsb_leave_types_color_check
+    check ("color" is null or "color" ~ '^#[0-9a-fA-F]{6}$'),
+  "auto_approve" boolean     not null default false,
+  "archived_at"  timestamptz,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique ("tenant_id", "key"),
   unique ("tenant_id", "id")
 );
-alter table "better_supabase"."leave_types" enable row level security;
+
+alter table "better_supabase"."leave_types"
+  enable row level security;
+
 revoke all on "better_supabase"."leave_types" from public, anon, authenticated;
+
 grant select on "better_supabase"."leave_types" to authenticated;
+
 grant all on "better_supabase"."leave_types" to service_role;
+
 create policy bsb_leave_types_read on "better_supabase"."leave_types"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leave.request'))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('leave.read'))));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leave.request'))) or
+    "tenant_id" = any(array(select better_supabase.tenant_ids_with('leave.read'))));
 
 create table "better_supabase"."leave_requests" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid not null,
-  "type_id" uuid not null,
-  "starts_on" date not null,
-  "ends_on" date not null,
-  "partial" text not null default 'full' constraint bsb_leave_requests_partial_check check ("partial" in ('full', 'morning', 'afternoon', 'hours')),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "user_id"       uuid        not null,
+  "type_id"       uuid        not null,
+  "starts_on"     date        not null,
+  "ends_on"       date        not null,
+  "partial"       text        not null default 'full' constraint bsb_leave_requests_partial_check
+    check ("partial" in ('full', 'morning', 'afternoon', 'hours')),
   -- Working days, or hours for an hours type, that the request books.
   "amount" numeric(8, 2) not null constraint bsb_leave_requests_amount_check check ("amount" > 0),
-  "note" text constraint bsb_leave_requests_note_check check ("note" is null or length("note") <= 2000),
-  "approval_id" uuid references "better_supabase"."approval_requests" ("id") on delete set null,
-  "approved_at" timestamptz,
-  "rejected_at" timestamptz,
-  "decided_by" uuid,
-  "decision_note" text constraint bsb_leave_requests_decision_note_check check ("decision_note" is null or length("decision_note") <= 2000),
-  "cancelled_at" timestamptz,
-  "cancelled_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "note"          text        constraint bsb_leave_requests_note_check
+    check ("note" is null or length("note") <= 2000),
+  "approval_id"   uuid        references "better_supabase"."approval_requests" ("id") on delete
+    set null,
+  "approved_at"   timestamptz,
+  "rejected_at"   timestamptz,
+  "decided_by"    uuid,
+  "decision_note" text        constraint bsb_leave_requests_decision_note_check
+    check ("decision_note" is null or length("decision_note") <= 2000),
+  "cancelled_at"  timestamptz,
+  "cancelled_by"  uuid,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   constraint bsb_leave_requests_check check ("ends_on" >= "starts_on"),
-  foreign key ("tenant_id", "type_id") references "better_supabase"."leave_types" ("tenant_id", "id") on delete restrict
+  foreign key ("tenant_id", "type_id")
+    references "better_supabase"."leave_types" ("tenant_id", "id") on delete restrict
 );
-create index "leave_requests_user_idx" on "better_supabase"."leave_requests" ("tenant_id", "user_id", "starts_on" desc);
-create index "leave_requests_dates_idx" on "better_supabase"."leave_requests" ("tenant_id", "starts_on", "ends_on");
-create index "leave_requests_approval_idx" on "better_supabase"."leave_requests" ("approval_id") where "approval_id" is not null;
-create index "leave_requests_type_idx" on "better_supabase"."leave_requests" ("tenant_id", "type_id");
-alter table "better_supabase"."leave_requests" enable row level security;
-revoke all on "better_supabase"."leave_requests" from public, anon, authenticated;
-grant select on "better_supabase"."leave_requests" to authenticated;
-grant all on "better_supabase"."leave_requests" to service_role;
-create policy bsb_leave_requests_read on "better_supabase"."leave_requests"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('leave.read'))));
 
+create index "leave_requests_user_idx"
+  on "better_supabase"."leave_requests" ("tenant_id", "user_id", "starts_on" desc);
+
+create index "leave_requests_dates_idx"
+  on "better_supabase"."leave_requests" ("tenant_id", "starts_on", "ends_on");
+
+create index "leave_requests_approval_idx" on "better_supabase"."leave_requests" ("approval_id")
+  where "approval_id" is not null;
+
+create index "leave_requests_type_idx"
+  on "better_supabase"."leave_requests" ("tenant_id", "type_id");
+
+alter table "better_supabase"."leave_requests"
+  enable row level security;
+
+revoke all on "better_supabase"."leave_requests" from public, anon, authenticated;
+
+grant select on "better_supabase"."leave_requests" to authenticated;
+
+grant all on "better_supabase"."leave_requests" to service_role;
+
+create policy bsb_leave_requests_read on "better_supabase"."leave_requests"
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('leave.read'))));
 
 -- leave_requests.employee_id: the employee behind the row's user, kept in step with
 -- employees by the two triggers below.
-alter table "better_supabase"."leave_requests" add column employee_id uuid references "better_supabase"."employees" ("id") on delete set null;
-create index "leave_requests_employee_idx" on "better_supabase"."leave_requests" (employee_id) where employee_id is not null;
+alter table "better_supabase"."leave_requests"
+  add column employee_id uuid references "better_supabase"."employees" ("id") on delete set null;
+
+create index "leave_requests_employee_idx" on "better_supabase"."leave_requests" (employee_id)
+  where employee_id is not null;
 
 create or replace function better_supabase.bsb_leave_requests_employee()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   new.employee_id := (
     select x."id" from "better_supabase"."employees" x
@@ -89,16 +128,22 @@ begin
   return new;
 end;
 $$;
-revoke execute on function better_supabase.bsb_leave_requests_employee() from public, anon, authenticated;
-create trigger bsb_leave_requests_employee before insert or update of "user_id" on "better_supabase"."leave_requests"
-for each row execute function better_supabase.bsb_leave_requests_employee();
+
+revoke execute
+  on function better_supabase.bsb_leave_requests_employee()
+  from public, anon, authenticated;
+
+create trigger bsb_leave_requests_employee
+  before insert or update of "user_id" on "better_supabase"."leave_requests"
+  for each row
+  execute function better_supabase.bsb_leave_requests_employee();
 
 create or replace function better_supabase.bsb_leave_requests_employee_sync()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'UPDATE' and old."user_id" is not null then
     update "better_supabase"."leave_requests" set employee_id = null
@@ -112,20 +157,37 @@ begin
   return null;
 end;
 $$;
-revoke execute on function better_supabase.bsb_leave_requests_employee_sync() from public, anon, authenticated;
-create trigger bsb_leave_requests_employee_sync after insert or update of "user_id" on "better_supabase"."employees"
-for each row execute function better_supabase.bsb_leave_requests_employee_sync();
+
+revoke execute
+  on function better_supabase.bsb_leave_requests_employee_sync()
+  from public, anon, authenticated;
+
+create trigger bsb_leave_requests_employee_sync
+  after insert or update of "user_id" on "better_supabase"."employees"
+  for each row
+  execute function better_supabase.bsb_leave_requests_employee_sync();
 
 -- Posts one leave movement to a member's account of a type and period:
 -- against the type's taken account for taken leave, the member's account
 -- of to_period for a carryover, else the type's pool. Returns the ledger
 -- transaction; with a key a second post returns the first.
-create or replace function "better_supabase"."leave_post"(tenant uuid, user_id uuid, type_id uuid, kind text, amount numeric, period integer, request_id uuid default null, note text default null, key text default null, to_period integer default null)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_post" (
+  tenant     uuid,
+  user_id    uuid,
+  type_id    uuid,
+  kind       text,
+  amount     numeric,
+  period     integer,
+  request_id uuid    default null,
+  note       text    default null,
+  key        text    default null,
+  to_period  integer default null
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_unit text;
@@ -158,30 +220,48 @@ begin
     jsonb_build_object('userId', leave_post.user_id, 'typeId', leave_post.type_id, 'period', leave_post.period, 'kind', leave_post.kind));
 end;
 $$;
-revoke execute on function "better_supabase"."leave_post"(uuid, uuid, uuid, text, numeric, integer, uuid, text, text, integer) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."leave_post"(uuid, uuid, uuid, text, numeric, integer, uuid, text, text,
+    integer)
+  from public, anon, authenticated;
 
 -- Whether a member already has the leave movement with this key.
-create or replace function "better_supabase"."leave_posted"(tenant uuid, user_id uuid, type_id uuid, key text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_posted" (
+  tenant  uuid,
+  user_id uuid,
+  type_id uuid,
+  key     text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (select 1 from "better_supabase"."ledger_transactions" r where r."tenant_id" = leave_posted.tenant
     and r."idempotency_key" = 'leave:' || leave_posted.user_id::text || ':' || leave_posted.type_id::text || ':' || leave_posted.key)
 $$;
-revoke execute on function "better_supabase"."leave_posted"(uuid, uuid, uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."leave_posted"(uuid, uuid, uuid, text)
+  from public, anon, authenticated;
 
 -- A member's balance of one type for one period: the account's balance,
 -- minus the requests still waiting for approval.
-create or replace function "better_supabase"."leave_available"(tenant uuid, user_id uuid, type_id uuid, period integer)
-returns numeric
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_available" (
+  tenant  uuid,
+  user_id uuid,
+  type_id uuid,
+  period  integer
+)
+  returns numeric
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce((select b."balance"::numeric / 100 from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" b on b."account_id" = x."id"
       where x."tenant_id" = leave_available.tenant and x."code" = 'leave:' || leave_available.type_id::text || ':' || leave_available.user_id::text || ':' || leave_available.period::text), 0)
     - coalesce((select sum(r."amount") from "better_supabase"."leave_requests" r
@@ -190,17 +270,24 @@ as $$
         and r."type_id" = leave_available.type_id and extract(year from r."starts_on")::integer = leave_available.period
         and r."cancelled_at" is null and r."approved_at" is null and p."status" = 'pending'), 0)
 $$;
-revoke execute on function "better_supabase"."leave_available"(uuid, uuid, uuid, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."leave_available"(uuid, uuid, uuid, integer)
+  from public, anon, authenticated;
 
 -- A member's balance of each tracked type for one period (default this
 -- year): granted, taken, pending and available.
-create or replace function "better_supabase"."leave_balances"(tenant uuid, user_id uuid default null, period integer default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_balances" (
+  tenant  uuid,
+  user_id uuid    default null,
+  period  integer default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_user uuid := coalesce(leave_balances.user_id, auth.uid());
@@ -243,17 +330,26 @@ begin
   return v_rows;
 end;
 $$;
+
 revoke execute on function "better_supabase"."leave_balances"(uuid, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."leave_balances"(uuid, uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."leave_balances"(uuid, uuid, integer)
+  to authenticated, service_role;
 
 -- A member's ledger entries of one period, newest first.
-create or replace function "better_supabase"."leave_ledger_entries"(tenant uuid, user_id uuid default null, period integer default null, type_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_ledger_entries" (
+  tenant  uuid,
+  user_id uuid    default null,
+  period  integer default null,
+  type_id uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_user uuid := coalesce(leave_ledger_entries.user_id, auth.uid());
@@ -277,16 +373,30 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."leave_ledger_entries"(uuid, uuid, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."leave_ledger_entries"(uuid, uuid, integer, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."leave_ledger_entries"(uuid, uuid, integer, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."leave_ledger_entries"(uuid, uuid, integer, uuid)
+  to authenticated, service_role;
 
 -- Adds a grant or a manual adjustment (signed) to a member's balance.
-create or replace function "better_supabase"."adjust_leave_balance"(tenant uuid, user_id uuid, type_id uuid, amount numeric, period integer default null, kind text default 'adjustment', note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."adjust_leave_balance" (
+  tenant  uuid,
+  user_id uuid,
+  type_id uuid,
+  amount  numeric,
+  period  integer default null,
+  kind    text    default 'adjustment',
+  note    text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_period integer := coalesce(adjust_leave_balance.period, extract(year from current_date)::integer);
@@ -320,7 +430,14 @@ begin
     join "better_supabase"."ledger_accounts" x on x."id" = y."account_id" and x."managed_by" = 'leave' and x."kind" = 'leave'
     join "better_supabase"."ledger_transactions" r on r."id" = y."transaction_id"
   where y."transaction_id" = v_transaction and x."owner_id" = adjust_leave_balance.user_id;
-  perform "better_supabase".emit_event('leave_balance.adjusted', jsonb_build_object('organizationId', adjust_leave_balance.tenant, 'id', v_entry, 'userId', adjust_leave_balance.user_id, 'typeId', adjust_leave_balance.type_id, 'kind', coalesce(adjust_leave_balance.kind, 'adjustment'), 'amount', adjust_leave_balance.amount::numeric(8, 2)::text, 'period', v_period), 'leave-ledger-entries/' || v_entry::text, (adjust_leave_balance.tenant)::text, null, 'better-supabase/leave');
+  perform "better_supabase".emit_event(
+    'leave_balance.adjusted',
+    jsonb_build_object('organizationId', adjust_leave_balance.tenant, 'id', v_entry, 'userId', adjust_leave_balance.user_id, 'typeId', adjust_leave_balance.type_id, 'kind', coalesce(adjust_leave_balance.kind, 'adjustment'), 'amount', adjust_leave_balance.amount::numeric(8, 2)::text, 'period', v_period),
+    'leave-ledger-entries/' || v_entry::text,
+    (adjust_leave_balance.tenant)::text,
+    null,
+    'better-supabase/leave'
+  );
   perform better_supabase.audit_event(
     event_type => 'leave_balance.adjusted',
     category => 'data',
@@ -334,18 +451,34 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."adjust_leave_balance"(uuid, uuid, uuid, numeric, integer, text, text) from public, anon;
-grant execute on function "better_supabase"."adjust_leave_balance"(uuid, uuid, uuid, numeric, integer, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."adjust_leave_balance"(uuid, uuid, uuid, numeric, integer, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."adjust_leave_balance"(uuid, uuid, uuid, numeric, integer, text, text)
+  to authenticated, service_role;
 
 -- Grants every member (or user_ids) an accrual of one type: amount, or the
 -- type's allowance. With idempotency_key a member gets it once, so a
 -- scheduled job can run it again safely. Returns how many entries it wrote.
-create or replace function "better_supabase"."accrue_leave"(tenant uuid, type_id uuid, amount numeric default null, period integer default null, user_ids uuid[] default null, idempotency_key text default null, note text default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accrue_leave" (
+  tenant          uuid,
+  type_id         uuid,
+  amount          numeric default null,
+  period          integer default null,
+  user_ids        uuid[]  default null,
+  idempotency_key text    default null,
+  note            text    default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_type "better_supabase"."leave_types"%rowtype;
@@ -378,8 +511,14 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."accrue_leave"(uuid, uuid, numeric, integer, uuid[], text, text) from public, anon;
-grant execute on function "better_supabase"."accrue_leave"(uuid, uuid, numeric, integer, uuid[], text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."accrue_leave"(uuid, uuid, numeric, integer, uuid[], text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."accrue_leave"(uuid, uuid, numeric, integer, uuid[], text, text)
+  to authenticated, service_role;
 
 -- Accrues leave by a plan with levels, on the ledger. plan is {"levels":
 -- [{"startAfterMonths", "amount", "frequency": "monthly" | "yearly",
@@ -394,12 +533,18 @@ grant execute on function "better_supabase"."accrue_leave"(uuid, uuid, numeric, 
 -- of service: the first on startDate, then one step (a month or a year) apart. When carryoverExpires has passed in as_of's
 -- year, the carried-in days still unused (taken days use carried days first)
 -- that exceed the level's carryoverCap expire. Returns the entries written.
-create or replace function "better_supabase"."accrue_leave_plan"(tenant uuid, type_id uuid, plan jsonb, members jsonb, as_of date default current_date)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accrue_leave_plan" (
+  tenant  uuid,
+  type_id uuid,
+  plan    jsonb,
+  members jsonb,
+  as_of   date  default current_date
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_type "better_supabase"."leave_types"%rowtype;
@@ -517,19 +662,28 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."accrue_leave_plan"(uuid, uuid, jsonb, jsonb, date) from public, anon;
-grant execute on function "better_supabase"."accrue_leave_plan"(uuid, uuid, jsonb, jsonb, date) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."accrue_leave_plan"(uuid, uuid, jsonb, jsonb, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."accrue_leave_plan"(uuid, uuid, jsonb, jsonb, date)
+  to authenticated, service_role;
 
 -- Closes a period: each member's positive balance of each tracked type
 -- carries into the next period up to the type's carryover_max, and the rest
 -- expires. Run once per period; a second run writes nothing. Returns how
 -- many entries on members' accounts it wrote.
-create or replace function "better_supabase"."close_leave_year"(tenant uuid, period integer)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_leave_year" (
+  tenant uuid,
+  period integer
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_key text := 'close:' || close_leave_year.period::text;
@@ -565,33 +719,55 @@ begin
   return v_written;
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_leave_year"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."close_leave_year"(uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."close_leave_year"(uuid, integer)
+  to authenticated, service_role;
 
 -- The working days (options.workingDays) from one date to another, inclusive.
-create or replace function "better_supabase"."leave_working_days"(starts_on date, ends_on date)
-returns integer
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_working_days" (
+  starts_on date,
+  ends_on   date
+)
+  returns integer
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select count(*)::integer
   from generate_series(leave_working_days.starts_on, leave_working_days.ends_on, interval '1 day') d
   where extract(isodow from d)::integer = any (array[1, 2, 3, 4, 5])
 $$;
+
 revoke execute on function "better_supabase"."leave_working_days"(date, date) from public, anon;
-grant execute on function "better_supabase"."leave_working_days"(date, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."leave_working_days"(date, date)
+  to authenticated, service_role;
 
 -- Creates or updates a leave type by key. Without a key column, key is the
 -- id of the type to update, and any other key creates one. auto_approve:
 -- its requests need no approval.
 
-create or replace function "better_supabase"."upsert_leave_type"(tenant uuid, key text, name text, unit text default 'days', paid boolean default true, tracked boolean default true, allowance numeric default null, carryover_max numeric default null, color text default null, auto_approve boolean default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_leave_type" (
+  tenant        uuid,
+  key           text,
+  name          text,
+  unit          text    default 'days',
+  paid          boolean default true,
+  tracked       boolean default true,
+  allowance     numeric default null,
+  carryover_max numeric default null,
+  color         text    default null,
+  auto_approve  boolean default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."leave_types"%rowtype;
@@ -613,16 +789,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'unit', v_row."unit", 'paid', v_row."paid", 'tracked', v_row."tracked", 'allowance', v_row."allowance"::text, 'carryoverMax', v_row."carryover_max"::text, 'color', v_row."color", 'autoApprove', v_row."auto_approve", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_leave_type"(uuid, text, text, text, boolean, boolean, numeric, numeric, text, boolean) from public, anon;
-grant execute on function "better_supabase"."upsert_leave_type"(uuid, text, text, text, boolean, boolean, numeric, numeric, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_leave_type"(uuid, text, text, text, boolean, boolean, numeric,
+    numeric, text, boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_leave_type"(uuid, text, text, text, boolean, boolean, numeric,
+    numeric, text, boolean)
+  to authenticated, service_role;
 
 -- Hides a type from new requests; its requests and ledger stay.
-create or replace function "better_supabase"."archive_leave_type"(type_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_leave_type" (
+  type_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."leave_types"%rowtype;
 begin
@@ -642,7 +830,14 @@ begin
   update "better_supabase"."leave_types" x set "archived_at" = coalesce(x."archived_at", now()), "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('leave_type.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name"), 'leave-types/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leave');
+  perform "better_supabase".emit_event(
+    'leave_type.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name"),
+    'leave-types/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leave'
+  );
   perform better_supabase.audit_event(
     event_type => 'leave_type.archived',
     category => 'data',
@@ -655,16 +850,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'unit', v_row."unit", 'paid', v_row."paid", 'tracked', v_row."tracked", 'allowance', v_row."allowance"::text, 'carryoverMax', v_row."carryover_max"::text, 'color', v_row."color", 'autoApprove', v_row."auto_approve", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_leave_type"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_leave_type"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_leave_type"(uuid)
+  to authenticated, service_role;
 
 -- Makes an archived type available to new requests again.
-create or replace function "better_supabase"."restore_leave_type"(type_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_leave_type" (
+  type_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."leave_types"%rowtype;
 begin
@@ -684,7 +885,14 @@ begin
   update "better_supabase"."leave_types" x set "archived_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('leave_type.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name"), 'leave-types/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leave');
+  perform "better_supabase".emit_event(
+    'leave_type.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name"),
+    'leave-types/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leave'
+  );
   perform better_supabase.audit_event(
     event_type => 'leave_type.restored',
     category => 'data',
@@ -697,36 +905,54 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'unit', v_row."unit", 'paid', v_row."paid", 'tracked', v_row."tracked", 'allowance', v_row."allowance"::text, 'carryoverMax', v_row."carryover_max"::text, 'color', v_row."color", 'autoApprove', v_row."auto_approve", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_leave_type"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_leave_type"(uuid) to authenticated, service_role;
 
+grant execute
+  on function "better_supabase"."restore_leave_type"(uuid)
+  to authenticated, service_role;
 
-create or replace function "better_supabase"."list_leave_types"(tenant uuid, archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_leave_types" (
+  tenant   uuid,
+  archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'unit', x."unit", 'paid', x."paid", 'tracked', x."tracked", 'allowance', x."allowance"::text, 'carryoverMax', x."carryover_max"::text, 'color', x."color", 'autoApprove', x."auto_approve", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name"), '[]'::jsonb)
   from "better_supabase"."leave_types" x
   where x."tenant_id" = list_leave_types.tenant
     and (coalesce(list_leave_types.archived, false) or x."archived_at" is null)
 $$;
+
 revoke execute on function "better_supabase"."list_leave_types"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_leave_types"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_leave_types"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Asks for leave and opens its approval. A day type books working days
 -- (half a day for a morning or afternoon); an hours type books hours.
 -- Without options.allowNegative the request can't exceed the balance of
 -- the period it starts in. fields: the extra columns to set.
 
-create or replace function "better_supabase"."request_leave"(tenant uuid, type_id uuid, starts_on date, ends_on date, partial text default 'full', hours numeric default null, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_leave" (
+  tenant    uuid,
+  type_id   uuid,
+  starts_on date,
+  ends_on   date,
+  partial   text    default 'full',
+  hours     numeric default null,
+  note      text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_me uuid := auth.uid();
@@ -824,7 +1050,14 @@ begin
       returning * into v_row;
     select * into v_approval from "better_supabase"."approval_requests" x where x."id" = v_row."approval_id";
   end if;
-  perform "better_supabase".emit_event('leave_request.requested', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"), 'leave-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leave');
+  perform "better_supabase".emit_event(
+    'leave_request.requested',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"),
+    'leave-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leave'
+  );
   perform better_supabase.audit_event(
     event_type => 'leave_request.requested',
     category => 'data',
@@ -856,17 +1089,25 @@ begin
     )) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'leave.approve'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'leave.manage'), false)) then v_row."note" end, 'status', case when v_row."cancelled_at" is not null then 'cancelled' when v_row."approved_at" is not null then 'approved' when v_row."rejected_at" is not null then 'rejected' when v_approval."status" in ('rejected', 'expired') then 'rejected' when v_approval."status" = 'cancelled' then 'cancelled' else 'pending' end, 'approvalId', v_row."approval_id", 'approvedAt', v_row."approved_at", 'cancelledAt', v_row."cancelled_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."request_leave"(uuid, uuid, date, date, text, numeric, text) from public, anon;
-grant execute on function "better_supabase"."request_leave"(uuid, uuid, date, date, text, numeric, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."request_leave"(uuid, uuid, date, date, text, numeric, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."request_leave"(uuid, uuid, date, date, text, numeric, text)
+  to authenticated, service_role;
 
 -- Books the leave once the approval is final: approved_at and, for a
 -- tracked type, a taken entry. Approvals calls it; it isn't granted to anyone.
-create or replace function "better_supabase"."approve_leave_request"(request_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approve_leave_request" (
+  request_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."leave_requests"%rowtype;
 begin
@@ -878,7 +1119,14 @@ begin
   end if;
   perform "better_supabase"."leave_post"(v_row."tenant_id", v_row."user_id", v_row."type_id", 'taken', -v_row."amount", extract(year from v_row."starts_on")::integer, v_row."id")
   from "better_supabase"."leave_types" t where t."id" = v_row."type_id" and t."tracked";
-  perform "better_supabase".emit_event('leave_request.approved', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"), 'leave-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leave');
+  perform "better_supabase".emit_event(
+    'leave_request.approved',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"),
+    'leave-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leave'
+  );
   perform better_supabase.audit_event(
     event_type => 'leave_request.approved',
     category => 'data',
@@ -890,18 +1138,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."approve_leave_request"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."approve_leave_request"(uuid)
+  from public, anon, authenticated;
 
 -- Stamps the final decision of a request's approval on the request, as
 -- decide_leave_request does without approvals: approved books the leave,
 -- rejected and cancelled close it. Approvals calls it from its own definer
 -- functions, so it runs as their owner; it isn't granted to anyone.
-create or replace function "better_supabase"."leave_approval_decided"(request_id uuid, decision text, note text, decided_by uuid)
-returns void
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_approval_decided" (
+  request_id uuid,
+  decision   text,
+  note       text,
+  decided_by uuid
+)
+  returns void
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."leave_requests"%rowtype;
 begin
@@ -914,7 +1170,14 @@ begin
       where x."id" = leave_approval_decided.request_id and x."approved_at" is null and x."cancelled_at" is null
       returning * into v_row;
     if found then
-      perform "better_supabase".emit_event('leave_request.rejected', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"), 'leave-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leave');
+      perform "better_supabase".emit_event(
+    'leave_request.rejected',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"),
+    'leave-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leave'
+  );
   perform better_supabase.audit_event(
     event_type => 'leave_request.rejected',
     category => 'data',
@@ -930,7 +1193,14 @@ begin
       where x."id" = leave_approval_decided.request_id and x."approved_at" is null and x."cancelled_at" is null
       returning * into v_row;
     if found then
-      perform "better_supabase".emit_event('leave_request.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"), 'leave-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leave');
+      perform "better_supabase".emit_event(
+    'leave_request.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"),
+    'leave-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leave'
+  );
   perform better_supabase.audit_event(
     event_type => 'leave_request.cancelled',
     category => 'data',
@@ -944,17 +1214,22 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."leave_approval_decided"(uuid, text, text, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."leave_approval_decided"(uuid, text, text, uuid)
+  from public, anon, authenticated;
 
 -- Cancels a request: the requester before it starts, or a manager any
 -- time. A pending approval is cancelled with it; approved leave goes back
 -- to the balance.
-create or replace function "better_supabase"."cancel_leave_request"(request_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_leave_request" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."leave_requests"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
@@ -993,7 +1268,14 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   select * into v_approval from "better_supabase"."approval_requests" x where x."id" = v_row."approval_id";
-  perform "better_supabase".emit_event('leave_request.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"), 'leave-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leave');
+  perform "better_supabase".emit_event(
+    'leave_request.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"),
+    'leave-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leave'
+  );
   perform better_supabase.audit_event(
     event_type => 'leave_request.cancelled',
     category => 'data',
@@ -1013,8 +1295,12 @@ begin
     )) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'leave.approve'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'leave.manage'), false)) then v_row."note" end, 'status', case when v_row."cancelled_at" is not null then 'cancelled' when v_row."approved_at" is not null then 'approved' when v_row."rejected_at" is not null then 'rejected' when v_approval."status" in ('rejected', 'expired') then 'rejected' when v_approval."status" = 'cancelled' then 'cancelled' else 'pending' end, 'approvalId', v_row."approval_id", 'approvedAt', v_row."approved_at", 'cancelledAt', v_row."cancelled_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_leave_request"(uuid) from public, anon;
-grant execute on function "better_supabase"."cancel_leave_request"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."cancel_leave_request"(uuid)
+  to authenticated, service_role;
 
 -- Changes a pending or approved request: its dates, parts of the day,
 -- hours, note or extra columns. What it leaves null keeps its value, and an
@@ -1022,12 +1308,19 @@ grant execute on function "better_supabase"."cancel_leave_request"(uuid) to auth
 -- back to approval; a manager also changes approved leave, which is booked
 -- again for the new amount, so leave can be shortened.
 
-create or replace function "better_supabase"."update_leave_request"(request_id uuid, starts_on date default null, ends_on date default null, partial text default null, hours numeric default null, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_leave_request" (
+  request_id uuid,
+  starts_on  date    default null,
+  ends_on    date    default null,
+  partial    text    default null,
+  hours      numeric default null,
+  note       text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_me uuid;
@@ -1155,7 +1448,14 @@ begin
       select * into v_row from "better_supabase"."leave_requests" x where x."id" = v_row."id";
     end if;
   end if;
-  perform "better_supabase".emit_event('leave_request.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"), 'leave-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leave');
+  perform "better_supabase".emit_event(
+    'leave_request.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"),
+    'leave-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leave'
+  );
   perform better_supabase.audit_event(
     event_type => 'leave_request.updated',
     category => 'data',
@@ -1175,18 +1475,28 @@ begin
     )) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'leave.approve'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'leave.manage'), false)) then v_row."note" end, 'status', case when v_row."cancelled_at" is not null then 'cancelled' when v_row."approved_at" is not null then 'approved' when v_row."rejected_at" is not null then 'rejected' when v_approval."status" in ('rejected', 'expired') then 'rejected' when v_approval."status" = 'cancelled' then 'cancelled' else 'pending' end, 'approvalId', v_row."approval_id", 'approvedAt', v_row."approved_at", 'cancelledAt', v_row."cancelled_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_leave_request"(uuid, date, date, text, numeric, text) from public, anon;
-grant execute on function "better_supabase"."update_leave_request"(uuid, date, date, text, numeric, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_leave_request"(uuid, date, date, text, numeric, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_leave_request"(uuid, date, date, text, numeric, text)
+  to authenticated, service_role;
 
 -- Takes a gap out of approved leave, such as sick days during a holiday:
 -- the request ends before the gap and a new approved request takes the days
 -- after it. Needs a manager.
-create or replace function "better_supabase"."split_leave_request"(request_id uuid, gap_starts date, gap_ends date)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."split_leave_request" (
+  request_id uuid,
+  gap_starts date,
+  gap_ends   date
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_old "better_supabase"."leave_requests"%rowtype;
@@ -1250,7 +1560,14 @@ begin
   perform "better_supabase"."leave_post"(v_row."tenant_id", v_row."user_id", v_row."type_id", 'taken', -v_row."amount", extract(year from v_row."starts_on")::integer, v_row."id")
   from "better_supabase"."leave_types" t where t."id" = v_row."type_id" and t."tracked";
   select * into v_approval from "better_supabase"."approval_requests" x where x."id" = v_row."approval_id";
-  perform "better_supabase".emit_event('leave_request.split', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"), 'leave-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/leave');
+  perform "better_supabase".emit_event(
+    'leave_request.split',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_row."amount"::text, 'approvalId', v_row."approval_id"),
+    'leave-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/leave'
+  );
   perform better_supabase.audit_event(
     event_type => 'leave_request.split',
     category => 'data',
@@ -1280,20 +1597,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."split_leave_request"(uuid, date, date) from public, anon;
-grant execute on function "better_supabase"."split_leave_request"(uuid, date, date) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."split_leave_request"(uuid, date, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."split_leave_request"(uuid, date, date)
+  to authenticated, service_role;
 
 -- The approved leave of the organization or team a share link points at,
 -- for an iCal feed: a year back and everything ahead. Open to anon: the
 -- token is the credential, and the link's creator must still read
 -- everyone's leave.
-create or replace function "better_supabase"."leave_feed"(token text)
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_feed" (
+  token text
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_link uuid;
@@ -1341,16 +1666,22 @@ begin
   );
 end;
 $$;
+
 revoke all on function "better_supabase"."leave_feed"(text) from public;
+
 grant execute on function "better_supabase"."leave_feed"(text) to anon, authenticated, service_role;
 
-create or replace function "better_supabase"."leave_calendar"(tenant uuid, starts date, ends date)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_calendar" (
+  tenant uuid,
+  starts date,
+  ends   date
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_confidential boolean := true;
@@ -1380,18 +1711,30 @@ begin
   return jsonb_build_object('entries', v_rows, 'truncated', v_truncated);
 end;
 $$;
+
 revoke execute on function "better_supabase"."leave_calendar"(uuid, date, date) from public, anon;
-grant execute on function "better_supabase"."leave_calendar"(uuid, date, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."leave_calendar"(uuid, date, date)
+  to authenticated, service_role;
 
 -- Requests that overlap a date range, earliest first: the caller's, or
 -- everyone's with the read permission.
-create or replace function "better_supabase"."list_leave_requests"(tenant uuid, user_id uuid default null, status text default null, starts date default null, ends date default null, everyone boolean default false, page_size integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_leave_requests" (
+  tenant    uuid,
+  user_id   uuid    default null,
+  status    text    default null,
+  starts    date    default null,
+  ends      date    default null,
+  everyone  boolean default false,
+  page_size integer default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_reader boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_leave_requests.tenant, 'leave.read'), false);
@@ -1430,22 +1773,32 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_leave_requests"(uuid, uuid, text, date, date, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."list_leave_requests"(uuid, uuid, text, date, date, boolean, integer) to authenticated, service_role;
 
+revoke execute
+  on function
+    "better_supabase"."list_leave_requests"(uuid, uuid, text, date, date, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_leave_requests"(uuid, uuid, text, date, date, boolean, integer)
+  to authenticated, service_role;
 
 -- The requests that overlap a date range as a keyset page, soonest first (ADR
 -- 1077): the caller's, or everyone's with the read permission. filters is
 -- { everyone, userId, employeeId, from, to (dates), status, typeId (each a value
 -- or a list), search (note, type name), sort (startsOn, endsOn, createdAt),
 -- direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_leave_requests"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_leave_requests" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_leave_requests.filters, '{}'::jsonb);
@@ -1490,8 +1843,36 @@ begin
     left join "better_supabase"."approval_requests" p on p."id" = r."approval_id") x
       where x."tenant_id" = page_leave_requests.tenant
         and (case when v_everyone then true when v_user_arg is not null then x."user_id" = v_user_arg else x."user_id" = auth.uid() end)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x.leave_status)::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'typeId' is not null and jsonb_typeof(v_filters -> 'typeId') <> 'null' and not (jsonb_typeof(v_filters -> 'typeId') = 'array' and jsonb_array_length(v_filters -> 'typeId') = 0)) or x."type_id"::text = any((case when jsonb_typeof(v_filters -> 'typeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'typeId')) else array[v_filters ->> 'typeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x.leave_status)::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'typeId' is not null
+        and jsonb_typeof(v_filters -> 'typeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'typeId') = 'array'
+          and jsonb_array_length(v_filters -> 'typeId') = 0
+        )
+      )
+      or x."type_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'typeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'typeId'))
+        else array[v_filters ->> 'typeId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_on" >= v_from)
         and (v_to is null or x."starts_on" <= v_to)
         and (v_search is null or (x."note" ilike v_search and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(x."user_id" = auth.uid(), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -1518,8 +1899,36 @@ begin
     left join "better_supabase"."approval_requests" p on p."id" = r."approval_id") x
       where x."tenant_id" = page_leave_requests.tenant
         and (case when v_everyone then true when v_user_arg is not null then x."user_id" = v_user_arg else x."user_id" = auth.uid() end)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x.leave_status)::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'typeId' is not null and jsonb_typeof(v_filters -> 'typeId') <> 'null' and not (jsonb_typeof(v_filters -> 'typeId') = 'array' and jsonb_array_length(v_filters -> 'typeId') = 0)) or x."type_id"::text = any((case when jsonb_typeof(v_filters -> 'typeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'typeId')) else array[v_filters ->> 'typeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x.leave_status)::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'typeId' is not null
+        and jsonb_typeof(v_filters -> 'typeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'typeId') = 'array'
+          and jsonb_array_length(v_filters -> 'typeId') = 0
+        )
+      )
+      or x."type_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'typeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'typeId'))
+        else array[v_filters ->> 'typeId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_on" >= v_from)
         and (v_to is null or x."starts_on" <= v_to)
         and (v_search is null or (x."note" ilike v_search and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(x."user_id" = auth.uid(), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -1562,8 +1971,36 @@ begin
     left join "better_supabase"."approval_requests" p on p."id" = r."approval_id") x
       where x."tenant_id" = page_leave_requests.tenant
         and (case when v_everyone then true when v_user_arg is not null then x."user_id" = v_user_arg else x."user_id" = auth.uid() end)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x.leave_status)::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'typeId' is not null and jsonb_typeof(v_filters -> 'typeId') <> 'null' and not (jsonb_typeof(v_filters -> 'typeId') = 'array' and jsonb_array_length(v_filters -> 'typeId') = 0)) or x."type_id"::text = any((case when jsonb_typeof(v_filters -> 'typeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'typeId')) else array[v_filters ->> 'typeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x.leave_status)::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'typeId' is not null
+        and jsonb_typeof(v_filters -> 'typeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'typeId') = 'array'
+          and jsonb_array_length(v_filters -> 'typeId') = 0
+        )
+      )
+      or x."type_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'typeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'typeId'))
+        else array[v_filters ->> 'typeId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_on" >= v_from)
         and (v_to is null or x."starts_on" <= v_to)
         and (v_search is null or (x."note" ilike v_search and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(x."user_id" = auth.uid(), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -1601,8 +2038,36 @@ begin
     left join "better_supabase"."approval_requests" p on p."id" = r."approval_id") x
       where x."tenant_id" = page_leave_requests.tenant
         and (case when v_everyone then true when v_user_arg is not null then x."user_id" = v_user_arg else x."user_id" = auth.uid() end)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x.leave_status)::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'typeId' is not null and jsonb_typeof(v_filters -> 'typeId') <> 'null' and not (jsonb_typeof(v_filters -> 'typeId') = 'array' and jsonb_array_length(v_filters -> 'typeId') = 0)) or x."type_id"::text = any((case when jsonb_typeof(v_filters -> 'typeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'typeId')) else array[v_filters ->> 'typeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x.leave_status)::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'typeId' is not null
+        and jsonb_typeof(v_filters -> 'typeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'typeId') = 'array'
+          and jsonb_array_length(v_filters -> 'typeId') = 0
+        )
+      )
+      or x."type_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'typeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'typeId'))
+        else array[v_filters ->> 'typeId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_on" >= v_from)
         and (v_to is null or x."starts_on" <= v_to)
         and (v_search is null or (x."note" ilike v_search and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(x."user_id" = auth.uid(), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -1613,7 +2078,14 @@ begin
       select 1 from "public"."memberships" mm
       where mm."organization_id" = x."tenant_id" and mm."user_id" = auth.uid()
     )) or coalesce(better_supabase.can('tenant', x."tenant_id", 'leave.approve'), false) or coalesce(better_supabase.can('tenant', x."tenant_id", 'leave.manage'), false))) or exists (select 1 from "better_supabase"."leave_types" st where st."id" = better_supabase.try_column_type(x."type_id"::text, (null::"better_supabase"."leave_types")."id") and st."name" ilike v_search))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."created_at" > (v_after ->> 1)::timestamptz) or (x."starts_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."created_at" > (v_after ->> 1)::timestamptz)
+            or (x."starts_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."created_at" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1640,8 +2112,36 @@ begin
     left join "better_supabase"."approval_requests" p on p."id" = r."approval_id") x
       where x."tenant_id" = page_leave_requests.tenant
         and (case when v_everyone then true when v_user_arg is not null then x."user_id" = v_user_arg else x."user_id" = auth.uid() end)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x.leave_status)::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'typeId' is not null and jsonb_typeof(v_filters -> 'typeId') <> 'null' and not (jsonb_typeof(v_filters -> 'typeId') = 'array' and jsonb_array_length(v_filters -> 'typeId') = 0)) or x."type_id"::text = any((case when jsonb_typeof(v_filters -> 'typeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'typeId')) else array[v_filters ->> 'typeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x.leave_status)::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'typeId' is not null
+        and jsonb_typeof(v_filters -> 'typeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'typeId') = 'array'
+          and jsonb_array_length(v_filters -> 'typeId') = 0
+        )
+      )
+      or x."type_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'typeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'typeId'))
+        else array[v_filters ->> 'typeId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_on" >= v_from)
         and (v_to is null or x."starts_on" <= v_to)
         and (v_search is null or (x."note" ilike v_search and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(x."user_id" = auth.uid(), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -1679,8 +2179,36 @@ begin
     left join "better_supabase"."approval_requests" p on p."id" = r."approval_id") x
       where x."tenant_id" = page_leave_requests.tenant
         and (case when v_everyone then true when v_user_arg is not null then x."user_id" = v_user_arg else x."user_id" = auth.uid() end)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x.leave_status)::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'typeId' is not null and jsonb_typeof(v_filters -> 'typeId') <> 'null' and not (jsonb_typeof(v_filters -> 'typeId') = 'array' and jsonb_array_length(v_filters -> 'typeId') = 0)) or x."type_id"::text = any((case when jsonb_typeof(v_filters -> 'typeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'typeId')) else array[v_filters ->> 'typeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x.leave_status)::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'typeId' is not null
+        and jsonb_typeof(v_filters -> 'typeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'typeId') = 'array'
+          and jsonb_array_length(v_filters -> 'typeId') = 0
+        )
+      )
+      or x."type_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'typeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'typeId'))
+        else array[v_filters ->> 'typeId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_on" >= v_from)
         and (v_to is null or x."starts_on" <= v_to)
         and (v_search is null or (x."note" ilike v_search and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(x."user_id" = auth.uid(), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -1691,7 +2219,14 @@ begin
       select 1 from "public"."memberships" mm
       where mm."organization_id" = x."tenant_id" and mm."user_id" = auth.uid()
     )) or coalesce(better_supabase.can('tenant', x."tenant_id", 'leave.approve'), false) or coalesce(better_supabase.can('tenant', x."tenant_id", 'leave.manage'), false))) or exists (select 1 from "better_supabase"."leave_types" st where st."id" = better_supabase.try_column_type(x."type_id"::text, (null::"better_supabase"."leave_types")."id") and st."name" ilike v_search))
-        and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."created_at" > (v_after ->> 1)::timestamptz) or (x."starts_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."starts_on" <= (v_after ->> 0)::date
+          and (
+            (x."starts_on" < (v_after ->> 0)::date)
+            or (x."starts_on" = (v_after ->> 0)::date and x."created_at" > (v_after ->> 1)::timestamptz)
+            or (x."starts_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."starts_on" desc, x."created_at" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1718,8 +2253,36 @@ begin
     left join "better_supabase"."approval_requests" p on p."id" = r."approval_id") x
       where x."tenant_id" = page_leave_requests.tenant
         and (case when v_everyone then true when v_user_arg is not null then x."user_id" = v_user_arg else x."user_id" = auth.uid() end)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x.leave_status)::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'typeId' is not null and jsonb_typeof(v_filters -> 'typeId') <> 'null' and not (jsonb_typeof(v_filters -> 'typeId') = 'array' and jsonb_array_length(v_filters -> 'typeId') = 0)) or x."type_id"::text = any((case when jsonb_typeof(v_filters -> 'typeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'typeId')) else array[v_filters ->> 'typeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x.leave_status)::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'typeId' is not null
+        and jsonb_typeof(v_filters -> 'typeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'typeId') = 'array'
+          and jsonb_array_length(v_filters -> 'typeId') = 0
+        )
+      )
+      or x."type_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'typeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'typeId'))
+        else array[v_filters ->> 'typeId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_on" >= v_from)
         and (v_to is null or x."starts_on" <= v_to)
         and (v_search is null or (x."note" ilike v_search and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(x."user_id" = auth.uid(), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -1757,8 +2320,36 @@ begin
     left join "better_supabase"."approval_requests" p on p."id" = r."approval_id") x
       where x."tenant_id" = page_leave_requests.tenant
         and (case when v_everyone then true when v_user_arg is not null then x."user_id" = v_user_arg else x."user_id" = auth.uid() end)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x.leave_status)::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'typeId' is not null and jsonb_typeof(v_filters -> 'typeId') <> 'null' and not (jsonb_typeof(v_filters -> 'typeId') = 'array' and jsonb_array_length(v_filters -> 'typeId') = 0)) or x."type_id"::text = any((case when jsonb_typeof(v_filters -> 'typeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'typeId')) else array[v_filters ->> 'typeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x.leave_status)::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'typeId' is not null
+        and jsonb_typeof(v_filters -> 'typeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'typeId') = 'array'
+          and jsonb_array_length(v_filters -> 'typeId') = 0
+        )
+      )
+      or x."type_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'typeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'typeId'))
+        else array[v_filters ->> 'typeId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_on" >= v_from)
         and (v_to is null or x."starts_on" <= v_to)
         and (v_search is null or (x."note" ilike v_search and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(x."user_id" = auth.uid(), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -1769,7 +2360,13 @@ begin
       select 1 from "public"."memberships" mm
       where mm."organization_id" = x."tenant_id" and mm."user_id" = auth.uid()
     )) or coalesce(better_supabase.can('tenant', x."tenant_id", 'leave.approve'), false) or coalesce(better_supabase.can('tenant', x."tenant_id", 'leave.manage'), false))) or exists (select 1 from "better_supabase"."leave_types" st where st."id" = better_supabase.try_column_type(x."type_id"::text, (null::"better_supabase"."leave_types")."id") and st."name" ilike v_search))
-        and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."ends_on" <= (v_after ->> 0)::date
+          and (
+            (x."ends_on" < (v_after ->> 0)::date)
+            or (x."ends_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."ends_on" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1796,8 +2393,36 @@ begin
     left join "better_supabase"."approval_requests" p on p."id" = r."approval_id") x
       where x."tenant_id" = page_leave_requests.tenant
         and (case when v_everyone then true when v_user_arg is not null then x."user_id" = v_user_arg else x."user_id" = auth.uid() end)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x.leave_status)::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'typeId' is not null and jsonb_typeof(v_filters -> 'typeId') <> 'null' and not (jsonb_typeof(v_filters -> 'typeId') = 'array' and jsonb_array_length(v_filters -> 'typeId') = 0)) or x."type_id"::text = any((case when jsonb_typeof(v_filters -> 'typeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'typeId')) else array[v_filters ->> 'typeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x.leave_status)::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'typeId' is not null
+        and jsonb_typeof(v_filters -> 'typeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'typeId') = 'array'
+          and jsonb_array_length(v_filters -> 'typeId') = 0
+        )
+      )
+      or x."type_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'typeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'typeId'))
+        else array[v_filters ->> 'typeId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_on" >= v_from)
         and (v_to is null or x."starts_on" <= v_to)
         and (v_search is null or (x."note" ilike v_search and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(x."user_id" = auth.uid(), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -1835,8 +2460,36 @@ begin
     left join "better_supabase"."approval_requests" p on p."id" = r."approval_id") x
       where x."tenant_id" = page_leave_requests.tenant
         and (case when v_everyone then true when v_user_arg is not null then x."user_id" = v_user_arg else x."user_id" = auth.uid() end)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x.leave_status)::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'typeId' is not null and jsonb_typeof(v_filters -> 'typeId') <> 'null' and not (jsonb_typeof(v_filters -> 'typeId') = 'array' and jsonb_array_length(v_filters -> 'typeId') = 0)) or x."type_id"::text = any((case when jsonb_typeof(v_filters -> 'typeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'typeId')) else array[v_filters ->> 'typeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x.leave_status)::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'typeId' is not null
+        and jsonb_typeof(v_filters -> 'typeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'typeId') = 'array'
+          and jsonb_array_length(v_filters -> 'typeId') = 0
+        )
+      )
+      or x."type_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'typeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'typeId'))
+        else array[v_filters ->> 'typeId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_on" >= v_from)
         and (v_to is null or x."starts_on" <= v_to)
         and (v_search is null or (x."note" ilike v_search and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(x."user_id" = auth.uid(), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -1847,7 +2500,13 @@ begin
       select 1 from "public"."memberships" mm
       where mm."organization_id" = x."tenant_id" and mm."user_id" = auth.uid()
     )) or coalesce(better_supabase.can('tenant', x."tenant_id", 'leave.approve'), false) or coalesce(better_supabase.can('tenant', x."tenant_id", 'leave.manage'), false))) or exists (select 1 from "better_supabase"."leave_types" st where st."id" = better_supabase.try_column_type(x."type_id"::text, (null::"better_supabase"."leave_types")."id") and st."name" ilike v_search))
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1862,8 +2521,36 @@ begin
     left join "better_supabase"."approval_requests" p on p."id" = r."approval_id") x
       where x."tenant_id" = page_leave_requests.tenant
         and (case when v_everyone then true when v_user_arg is not null then x."user_id" = v_user_arg else x."user_id" = auth.uid() end)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x.leave_status)::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'typeId' is not null and jsonb_typeof(v_filters -> 'typeId') <> 'null' and not (jsonb_typeof(v_filters -> 'typeId') = 'array' and jsonb_array_length(v_filters -> 'typeId') = 0)) or x."type_id"::text = any((case when jsonb_typeof(v_filters -> 'typeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'typeId')) else array[v_filters ->> 'typeId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x.leave_status)::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'typeId' is not null
+        and jsonb_typeof(v_filters -> 'typeId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'typeId') = 'array'
+          and jsonb_array_length(v_filters -> 'typeId') = 0
+        )
+      )
+      or x."type_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'typeId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'typeId'))
+        else array[v_filters ->> 'typeId']
+      end)::text[])
+    )
         and (v_from is null or x."ends_on" >= v_from)
         and (v_to is null or x."starts_on" <= v_to)
         and (v_search is null or (x."note" ilike v_search and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(x."user_id" = auth.uid(), false) or (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -1882,19 +2569,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_leave_requests"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_leave_requests"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_leave_requests"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One request by id, when the caller may read it: their own, or any with the
 -- read permission. It reads the table as its owner, so an app that revokes
 -- the note column from authenticated still gets it here.
-create or replace function "better_supabase"."get_leave_request"(request_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_leave_request" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."leave_requests"%rowtype;
@@ -1915,16 +2608,22 @@ begin
     )) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'leave.approve'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'leave.manage'), false)) then v_row."note" end, 'status', case when v_row."cancelled_at" is not null then 'cancelled' when v_row."approved_at" is not null then 'approved' when v_row."rejected_at" is not null then 'rejected' when v_approval."status" in ('rejected', 'expired') then 'rejected' when v_approval."status" = 'cancelled' then 'cancelled' else 'pending' end, 'approvalId', v_row."approval_id", 'approvedAt', v_row."approved_at", 'cancelledAt', v_row."cancelled_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_leave_request"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_leave_request"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."leave_range_close_blockers"(tenant uuid, starts_on date, ends_on date)
-returns text[]
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_range_close_blockers" (
+  tenant    uuid,
+  starts_on date,
+  ends_on   date
+)
+  returns text[]
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select case when exists (
     select 1 from "better_supabase"."leave_requests" r
     left join "better_supabase"."approval_requests" ap on ap."id" = r."approval_id"
@@ -1933,31 +2632,48 @@ as $$
       and r."cancelled_at" is null and r."approved_at" is null and ap."status" = 'pending'
   ) then array['pending_requests']::text[] else '{}'::text[] end
 $$;
-revoke execute on function "better_supabase"."leave_range_close_blockers"(uuid, date, date) from public, anon, authenticated;
-grant execute on function "better_supabase"."leave_range_close_blockers"(uuid, date, date) to service_role;
 
-create or replace function "better_supabase"."leave_close_range"(tenant uuid, starts_on date, ends_on date)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."leave_range_close_blockers"(uuid, date, date)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."leave_range_close_blockers"(uuid, date, date)
+  to service_role;
+
+create or replace function "better_supabase"."leave_close_range" (
+  tenant    uuid,
+  starts_on date,
+  ends_on   date
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform "better_supabase"."close_leave_year"(leave_close_range.tenant, extract(year from leave_close_range.starts_on)::integer);
 end;
 $$;
-revoke execute on function "better_supabase"."leave_close_range"(uuid, date, date) from public, anon, authenticated;
-grant execute on function "better_supabase"."leave_close_range"(uuid, date, date) to service_role;
 
+revoke execute
+  on function "better_supabase"."leave_close_range"(uuid, date, date)
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."leave_close_range"(uuid, date, date) to service_role;
 
 -- Seeds the rows every organization starts with for leave. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
-create or replace function "better_supabase"."seed_leave_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."seed_leave_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   insert into "better_supabase"."leave_types" ("tenant_id", "key", "name", "unit", "paid", "tracked", "allowance")
   select p_tenant, 'annual', 'Annual leave', 'days', true, true, 20
@@ -1970,256 +2686,485 @@ begin
   where not exists (select 1 from "better_supabase"."leave_types" x where x."tenant_id" = p_tenant and x."key" is not distinct from 'unpaid');
 end;
 $$;
-revoke execute on function "better_supabase"."seed_leave_defaults"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."seed_leave_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."seed_leave_defaults"(uuid, text, text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."leave_types" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."leave_types"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leave.request'))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('leave.read'))))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leave.request'))) or
+      "tenant_id" = any(array(select better_supabase.tenant_ids_with('leave.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."leave_types" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."leave_types"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."leave_types" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."leave_types"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."leave_types" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."leave_requests" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('leave.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."leave_requests" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."leave_requests" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."leave_requests" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."leave_types"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."leave_types"
+create policy bsb_tenant_scope_select on "better_supabase"."leave_requests"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('leave.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."leave_requests"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."leave_requests"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."leave_requests"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."leave_types"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."leave_requests"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."leave_requests"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.leave_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"leave_request","event_prefix":"leave_request"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.leave_types deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"leave_type","event_prefix":"leave_type","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.leave_requests deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"leave_request","event_prefix":"leave_request"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.leave_types deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"leave_type","event_prefix":"leave_type","archive_column":"archived_at"}');
 
 -- blocks.leave.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."leave_balances"(tenant uuid, user_id uuid default null, period integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."leave_balances"($1, $2, $3) $$;
+create or replace function "api"."leave_balances" (
+  tenant  uuid,
+  user_id uuid    default null,
+  period  integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."leave_balances"($1, $2, $3) $$;
+
 revoke execute on function "api"."leave_balances"(uuid, uuid, integer) from public, anon;
+
 grant execute on function "api"."leave_balances"(uuid, uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."leave_ledger_entries"(tenant uuid, user_id uuid default null, period integer default null, type_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."leave_ledger_entries"($1, $2, $3, $4) $$;
+create or replace function "api"."leave_ledger_entries" (
+  tenant  uuid,
+  user_id uuid    default null,
+  period  integer default null,
+  type_id uuid    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."leave_ledger_entries"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."leave_ledger_entries"(uuid, uuid, integer, uuid) from public, anon;
-grant execute on function "api"."leave_ledger_entries"(uuid, uuid, integer, uuid) to authenticated, service_role;
 
-create or replace function "api"."adjust_leave_balance"(tenant uuid, user_id uuid, type_id uuid, amount numeric, period integer default null, kind text default 'adjustment', note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."adjust_leave_balance"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."adjust_leave_balance"(uuid, uuid, uuid, numeric, integer, text, text) from public, anon;
-grant execute on function "api"."adjust_leave_balance"(uuid, uuid, uuid, numeric, integer, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."leave_ledger_entries"(uuid, uuid, integer, uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."accrue_leave"(tenant uuid, type_id uuid, amount numeric default null, period integer default null, user_ids uuid[] default null, idempotency_key text default null, note text default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."accrue_leave"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."accrue_leave"(uuid, uuid, numeric, integer, uuid[], text, text) from public, anon;
-grant execute on function "api"."accrue_leave"(uuid, uuid, numeric, integer, uuid[], text, text) to authenticated, service_role;
+create or replace function "api"."adjust_leave_balance" (
+  tenant  uuid,
+  user_id uuid,
+  type_id uuid,
+  amount  numeric,
+  period  integer default null,
+  kind    text    default 'adjustment',
+  note    text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."adjust_leave_balance"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."accrue_leave_plan"(tenant uuid, type_id uuid, plan jsonb, members jsonb, as_of date default current_date)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."accrue_leave_plan"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."accrue_leave_plan"(uuid, uuid, jsonb, jsonb, date) from public, anon;
-grant execute on function "api"."accrue_leave_plan"(uuid, uuid, jsonb, jsonb, date) to authenticated, service_role;
+revoke execute
+  on function "api"."adjust_leave_balance"(uuid, uuid, uuid, numeric, integer, text, text)
+  from public, anon;
 
-create or replace function "api"."close_leave_year"(tenant uuid, period integer)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_leave_year"($1, $2) $$;
+grant execute
+  on function "api"."adjust_leave_balance"(uuid, uuid, uuid, numeric, integer, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."accrue_leave" (
+  tenant          uuid,
+  type_id         uuid,
+  amount          numeric default null,
+  period          integer default null,
+  user_ids        uuid[]  default null,
+  idempotency_key text    default null,
+  note            text    default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."accrue_leave"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."accrue_leave"(uuid, uuid, numeric, integer, uuid[], text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."accrue_leave"(uuid, uuid, numeric, integer, uuid[], text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."accrue_leave_plan" (
+  tenant  uuid,
+  type_id uuid,
+  plan    jsonb,
+  members jsonb,
+  as_of   date  default current_date
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."accrue_leave_plan"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."accrue_leave_plan"(uuid, uuid, jsonb, jsonb, date)
+  from public, anon;
+
+grant execute
+  on function "api"."accrue_leave_plan"(uuid, uuid, jsonb, jsonb, date)
+  to authenticated, service_role;
+
+create or replace function "api"."close_leave_year" (
+  tenant uuid,
+  period integer
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_leave_year"($1, $2) $$;
+
 revoke execute on function "api"."close_leave_year"(uuid, integer) from public, anon;
+
 grant execute on function "api"."close_leave_year"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."leave_working_days"(starts_on date, ends_on date)
-returns integer
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."leave_working_days"($1, $2) $$;
+create or replace function "api"."leave_working_days" (
+  starts_on date,
+  ends_on   date
+)
+  returns integer
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."leave_working_days"($1, $2) $$;
+
 revoke execute on function "api"."leave_working_days"(date, date) from public, anon;
+
 grant execute on function "api"."leave_working_days"(date, date) to authenticated, service_role;
 
-create or replace function "api"."upsert_leave_type"(tenant uuid, key text, name text, unit text default 'days', paid boolean default true, tracked boolean default true, allowance numeric default null, carryover_max numeric default null, color text default null, auto_approve boolean default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_leave_type"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."upsert_leave_type"(uuid, text, text, text, boolean, boolean, numeric, numeric, text, boolean) from public, anon;
-grant execute on function "api"."upsert_leave_type"(uuid, text, text, text, boolean, boolean, numeric, numeric, text, boolean) to authenticated, service_role;
+create or replace function "api"."upsert_leave_type" (
+  tenant        uuid,
+  key           text,
+  name          text,
+  unit          text    default 'days',
+  paid          boolean default true,
+  tracked       boolean default true,
+  allowance     numeric default null,
+  carryover_max numeric default null,
+  color         text    default null,
+  auto_approve  boolean default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_leave_type"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."archive_leave_type"(type_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_leave_type"($1) $$;
+revoke execute
+  on function
+    "api"."upsert_leave_type"(uuid, text, text, text, boolean, boolean, numeric, numeric, text,
+    boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."upsert_leave_type"(uuid, text, text, text, boolean, boolean, numeric, numeric, text,
+    boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_leave_type" (
+  type_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_leave_type"($1) $$;
+
 revoke execute on function "api"."archive_leave_type"(uuid) from public, anon;
+
 grant execute on function "api"."archive_leave_type"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_leave_type"(type_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_leave_type"($1) $$;
+create or replace function "api"."restore_leave_type" (
+  type_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_leave_type"($1) $$;
+
 revoke execute on function "api"."restore_leave_type"(uuid) from public, anon;
+
 grant execute on function "api"."restore_leave_type"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_leave_types"(tenant uuid, archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_leave_types"($1, $2) $$;
+create or replace function "api"."list_leave_types" (
+  tenant   uuid,
+  archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_leave_types"($1, $2) $$;
+
 revoke execute on function "api"."list_leave_types"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."list_leave_types"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."request_leave"(tenant uuid, type_id uuid, starts_on date, ends_on date, partial text default 'full', hours numeric default null, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."request_leave"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."request_leave"(uuid, uuid, date, date, text, numeric, text) from public, anon;
-grant execute on function "api"."request_leave"(uuid, uuid, date, date, text, numeric, text) to authenticated, service_role;
+create or replace function "api"."request_leave" (
+  tenant    uuid,
+  type_id   uuid,
+  starts_on date,
+  ends_on   date,
+  partial   text    default 'full',
+  hours     numeric default null,
+  note      text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."request_leave"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."cancel_leave_request"(request_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_leave_request"($1) $$;
+revoke execute
+  on function "api"."request_leave"(uuid, uuid, date, date, text, numeric, text)
+  from public, anon;
+
+grant execute
+  on function "api"."request_leave"(uuid, uuid, date, date, text, numeric, text)
+  to authenticated, service_role;
+
+create or replace function "api"."cancel_leave_request" (
+  request_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_leave_request"($1) $$;
+
 revoke execute on function "api"."cancel_leave_request"(uuid) from public, anon;
+
 grant execute on function "api"."cancel_leave_request"(uuid) to authenticated, service_role;
 
-create or replace function "api"."update_leave_request"(request_id uuid, starts_on date default null, ends_on date default null, partial text default null, hours numeric default null, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_leave_request"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."update_leave_request"(uuid, date, date, text, numeric, text) from public, anon;
-grant execute on function "api"."update_leave_request"(uuid, date, date, text, numeric, text) to authenticated, service_role;
+create or replace function "api"."update_leave_request" (
+  request_id uuid,
+  starts_on  date    default null,
+  ends_on    date    default null,
+  partial    text    default null,
+  hours      numeric default null,
+  note       text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_leave_request"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."split_leave_request"(request_id uuid, gap_starts date, gap_ends date)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."split_leave_request"($1, $2, $3) $$;
+revoke execute
+  on function "api"."update_leave_request"(uuid, date, date, text, numeric, text)
+  from public, anon;
+
+grant execute
+  on function "api"."update_leave_request"(uuid, date, date, text, numeric, text)
+  to authenticated, service_role;
+
+create or replace function "api"."split_leave_request" (
+  request_id uuid,
+  gap_starts date,
+  gap_ends   date
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."split_leave_request"($1, $2, $3) $$;
+
 revoke execute on function "api"."split_leave_request"(uuid, date, date) from public, anon;
-grant execute on function "api"."split_leave_request"(uuid, date, date) to authenticated, service_role;
 
-create or replace function "api"."leave_feed"(token text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."leave_feed"($1) $$;
+grant execute
+  on function "api"."split_leave_request"(uuid, date, date)
+  to authenticated, service_role;
+
+create or replace function "api"."leave_feed" (
+  token text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."leave_feed"($1) $$;
+
 revoke execute on function "api"."leave_feed"(text) from public;
+
 grant execute on function "api"."leave_feed"(text) to anon, authenticated, service_role;
 
-create or replace function "api"."leave_calendar"(tenant uuid, starts date, ends date)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."leave_calendar"($1, $2, $3) $$;
+create or replace function "api"."leave_calendar" (
+  tenant uuid,
+  starts date,
+  ends   date
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."leave_calendar"($1, $2, $3) $$;
+
 revoke execute on function "api"."leave_calendar"(uuid, date, date) from public, anon;
+
 grant execute on function "api"."leave_calendar"(uuid, date, date) to authenticated, service_role;
 
-create or replace function "api"."list_leave_requests"(tenant uuid, user_id uuid default null, status text default null, starts date default null, ends date default null, everyone boolean default false, page_size integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_leave_requests"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."list_leave_requests"(uuid, uuid, text, date, date, boolean, integer) from public, anon;
-grant execute on function "api"."list_leave_requests"(uuid, uuid, text, date, date, boolean, integer) to authenticated, service_role;
+create or replace function "api"."list_leave_requests" (
+  tenant    uuid,
+  user_id   uuid    default null,
+  status    text    default null,
+  starts    date    default null,
+  ends      date    default null,
+  everyone  boolean default false,
+  page_size integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_leave_requests"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."page_leave_requests"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_leave_requests"($1, $2) $$;
+revoke execute
+  on function "api"."list_leave_requests"(uuid, uuid, text, date, date, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_leave_requests"(uuid, uuid, text, date, date, boolean, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_leave_requests" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_leave_requests"($1, $2) $$;
+
 revoke execute on function "api"."page_leave_requests"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_leave_requests"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_leave_request"(request_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_leave_request"($1) $$;
+create or replace function "api"."get_leave_request" (
+  request_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_leave_request"($1) $$;
+
 revoke execute on function "api"."get_leave_request"(uuid) from public, anon;
+
 grant execute on function "api"."get_leave_request"(uuid) to authenticated, service_role;
 
-create or replace function "api"."seed_leave_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."seed_leave_defaults"($1, $2, $3) $$;
-revoke execute on function "api"."seed_leave_defaults"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."seed_leave_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."seed_leave_defaults"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."seed_leave_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."seed_leave_defaults"(uuid, text, text) to service_role;

@@ -93,7 +93,7 @@ async function renderEmit(
       generators: generator ? [generator] : [],
     },
     snapshot,
-    { inlineMeta: emit === "schema" },
+    { inlineMeta: emit === "schema", source: "metadata" },
   );
 
   const path =
@@ -280,6 +280,7 @@ export async function runMetadataGen(
       env: options.env,
       check: options.check,
       snapshot,
+      source: "metadata",
       isolated: true,
       ...(options.paint ? { paint: options.paint } : {}),
     });

@@ -1,107 +1,157 @@
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:dce7ebb3c994add9062c414faf340669807a2a36e5c3e7fc7de52e6dde37570f
+-- @bsb-hash sha256:a670df42bde3f9247fe357ccb1c91f6cba1708e087f60f64d2441572a4184b31
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."enrollment_programs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_enrollment_programs_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "name" text not null constraint bsb_enrollment_programs_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_enrollment_programs_description_check check ("description" is null or length("description") <= 2000),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "key"         text        not null constraint bsb_enrollment_programs_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "name"        text        not null constraint bsb_enrollment_programs_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description" text        constraint bsb_enrollment_programs_description_check
+    check ("description" is null or length("description") <= 2000),
   -- The subject types it enrolls; empty enrolls any.
   "subject_types" text[] not null default '{}',
   -- [{ id, title, description }], in order.
-  "steps" jsonb not null default '[]'::jsonb constraint bsb_enrollment_programs_steps_check check (jsonb_typeof("steps") = 'array'),
-  "enabled" boolean not null default true,
-  "version" integer not null default 1,
+  "steps" jsonb not null default '[]'::jsonb constraint bsb_enrollment_programs_steps_check
+    check (jsonb_typeof("steps") = 'array'),
+  "enabled"     boolean     not null default true,
+  "version"     integer     not null default 1,
   "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "key")
 );
 
 -- One per program and subject. A user's own onboarding checklist has no
 -- tenant; user_id is set for user subjects so the row goes with the user.
 create table "better_supabase"."enrollments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "program" text not null constraint bsb_enrollments_program_check check (length("program") >= 1 and length("program") <= 200),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid,
+  "program"         text        not null constraint bsb_enrollments_program_check
+    check (length("program") >= 1 and length("program") <= 200),
   "program_version" integer,
-  "subject_type" text not null constraint bsb_enrollments_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "subject_id" text not null constraint bsb_enrollments_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200),
-  "user_id" uuid references auth.users (id) on delete cascade,
+  "subject_type"    text        not null constraint bsb_enrollments_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "subject_id"      text        not null constraint bsb_enrollments_subject_id_check
+    check (length("subject_id") >= 1 and length("subject_id") <= 200),
+  "user_id"         uuid        references auth.users (id) on delete cascade,
   -- The program's step ids when it enrolled or last changed.
   "steps" text[] not null default '{}',
-  "completed_steps" integer not null default 0 constraint bsb_enrollments_completed_steps_check check ("completed_steps" >= 0),
-  "status" text not null default 'active' constraint bsb_enrollments_status_check check ("status" in ('active', 'completed', 'cancelled')),
-  "enrolled_by" uuid,
-  "enrolled_at" timestamptz not null default now(),
-  "starts_at" timestamptz,
-  "ends_at" timestamptz,
-  "completed_at" timestamptz,
-  "cancelled_at" timestamptz,
-  "paused_at" timestamptz,
-  "cancel_reason" text constraint bsb_enrollments_cancel_reason_check check ("cancel_reason" is null or length("cancel_reason") >= 1 and length("cancel_reason") <= 200),
-  "updated_at" timestamptz not null default now(),
+  "completed_steps" integer     not null default 0 constraint bsb_enrollments_completed_steps_check
+    check ("completed_steps" >= 0),
+  "status"          text        not null default 'active' constraint bsb_enrollments_status_check
+    check ("status" in ('active', 'completed', 'cancelled')),
+  "enrolled_by"     uuid,
+  "enrolled_at"     timestamptz not null default now(),
+  "starts_at"       timestamptz,
+  "ends_at"         timestamptz,
+  "completed_at"    timestamptz,
+  "cancelled_at"    timestamptz,
+  "paused_at"       timestamptz,
+  "cancel_reason"   text        constraint bsb_enrollments_cancel_reason_check
+    check
+    ("cancel_reason" is null or length("cancel_reason") >= 1 and length("cancel_reason") <= 200),
+  "updated_at"      timestamptz not null default now(),
   constraint bsb_enrollments_check check (("subject_type" = 'user') = ("user_id" is not null)),
   constraint bsb_enrollments_check1 check ("user_id" is null or "subject_id" = "user_id"::text),
   unique nulls not distinct ("tenant_id", "program", "subject_type", "subject_id")
 );
-create index "enrollments_program_idx" on "better_supabase"."enrollments" ("tenant_id", "program", "status");
-create index "enrollments_updated_idx" on "better_supabase"."enrollments" ("tenant_id", "updated_at" desc, "id" desc);
-create index "enrollments_subject_idx" on "better_supabase"."enrollments" ("tenant_id", "subject_type", "subject_id");
+
+create index "enrollments_program_idx"
+  on "better_supabase"."enrollments" ("tenant_id", "program", "status");
+
+create index "enrollments_updated_idx"
+  on "better_supabase"."enrollments" ("tenant_id", "updated_at" desc, "id" desc);
+
+create index "enrollments_subject_idx"
+  on "better_supabase"."enrollments" ("tenant_id", "subject_type", "subject_id");
+
 create index "enrollments_user_idx" on "better_supabase"."enrollments" ("user_id");
 
 -- A completed step, or an open one whose program step has an assignee or a
 -- due date (completed_at is null until it is done).
 create table "better_supabase"."enrollment_steps" (
-  "enrollment_id" uuid not null references "better_supabase"."enrollments" ("id") on delete cascade,
-  "tenant_id" uuid,
-  "step" text not null,
-  "assignee_role" text constraint bsb_enrollment_steps_assignee_role_check check ("assignee_role" is null or "assignee_role" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "assignee_id" uuid references auth.users (id) on delete set null,
-  "due_at" timestamptz,
-  "completed_by" uuid,
-  "completed_at" timestamptz default now(),
+  "enrollment_id" uuid        not null references "better_supabase"."enrollments" ("id")
+    on delete cascade,
+  "tenant_id"     uuid,
+  "step"          text        not null,
+  "assignee_role" text        constraint bsb_enrollment_steps_assignee_role_check
+    check ("assignee_role" is null or "assignee_role" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "assignee_id"   uuid        references auth.users (id) on delete set null,
+  "due_at"        timestamptz,
+  "completed_by"  uuid,
+  "completed_at"  timestamptz default now(),
   primary key ("enrollment_id", "step")
 );
-create index "enrollment_steps_assignee_idx" on "better_supabase"."enrollment_steps" ("assignee_id", "due_at");
-create index "enrollment_steps_due_idx" on "better_supabase"."enrollment_steps" ("tenant_id", "due_at") where "completed_at" is null;
 
-alter table "better_supabase"."enrollment_programs" enable row level security;
+create index "enrollment_steps_assignee_idx"
+  on "better_supabase"."enrollment_steps" ("assignee_id", "due_at");
+
+create index "enrollment_steps_due_idx"
+  on "better_supabase"."enrollment_steps" ("tenant_id", "due_at")
+  where "completed_at" is null;
+
+alter table "better_supabase"."enrollment_programs"
+  enable row level security;
+
 revoke all on "better_supabase"."enrollment_programs" from public, anon, authenticated;
+
 grant select on "better_supabase"."enrollment_programs" to authenticated;
+
 grant all on "better_supabase"."enrollment_programs" to service_role;
+
 create policy bsb_enrollment_programs_read on "better_supabase"."enrollment_programs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('enrollments.read'))));
-alter table "better_supabase"."enrollments" enable row level security;
+
+alter table "better_supabase"."enrollments"
+  enable row level security;
+
 revoke all on "better_supabase"."enrollments" from public, anon, authenticated;
+
 grant select on "better_supabase"."enrollments" to authenticated;
+
 grant all on "better_supabase"."enrollments" to service_role;
+
 create policy bsb_enrollments_read on "better_supabase"."enrollments"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('enrollments.read'))));
-alter table "better_supabase"."enrollment_steps" enable row level security;
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('enrollments.read'))));
+
+alter table "better_supabase"."enrollment_steps"
+  enable row level security;
+
 revoke all on "better_supabase"."enrollment_steps" from public, anon, authenticated;
+
 grant select on "better_supabase"."enrollment_steps" to authenticated;
+
 grant all on "better_supabase"."enrollment_steps" to service_role;
+
 create policy bsb_enrollment_steps_read on "better_supabase"."enrollment_steps"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."enrollments" x where x."id" = "better_supabase"."enrollment_steps"."enrollment_id"));
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."enrollments" x
+    where x."id" = "better_supabase"."enrollment_steps"."enrollment_id"));
 
 -- An enrollment with its steps and the completed ones, oldest first.
-create or replace function "better_supabase"."enrollment_json"(enrollment_id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrollment_json" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id", 'organizationId', x."tenant_id", 'program', x."program", 'programVersion', x."program_version",
     'subjectType', x."subject_type", 'subjectId', x."subject_id", 'status', x."status",
@@ -124,18 +174,29 @@ as $$
   from "better_supabase"."enrollments" x
   where x."id" = enrollment_json.enrollment_id
 $$;
-revoke execute on function "better_supabase"."enrollment_json"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."enrollment_json"(uuid)
+  from public, anon, authenticated;
 
 -- The enrollment of a subject in a program, created when missing. steps are
 -- the program's step ids; when they changed, the enrollment takes them and
 -- recounts. For this module and modules that drive their own programs, such
 -- as onboarding (program keys with a colon).
-create or replace function "better_supabase"."enrollment_ensure"(tenant uuid, program text, program_version integer, steps text[], subject_type text, subject_id text, actor uuid)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrollment_ensure" (
+  tenant          uuid,
+  program         text,
+  program_version integer,
+  steps           text[],
+  subject_type    text,
+  subject_id      text,
+  actor           uuid
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -157,7 +218,14 @@ begin
       return v_row."id";
     end if;
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
     return v_row."id";
   end if;
@@ -175,7 +243,14 @@ begin
     -- Removing the steps that were left can complete the enrollment.
     if v_was <> 'completed' and v_row."status" = 'completed' then
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.completed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.completed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
       null;
     end if;
@@ -183,7 +258,10 @@ begin
   return v_row."id";
 end;
 $$;
-revoke execute on function "better_supabase"."enrollment_ensure"(uuid, text, integer, text[], text, text, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."enrollment_ensure"(uuid, text, integer, text[], text, text, uuid)
+  from public, anon, authenticated;
 
 -- Renders the open step rows of an enrollment from its program: one per step
 -- of the enrollment that has an assignee or a due date, due its days after
@@ -192,12 +270,14 @@ revoke execute on function "better_supabase"."enrollment_ensure"(uuid, text, int
 -- completion; open rows of steps without a schedule go. Module programs
 -- (keys with a colon) are not in the programs table, so their module keeps
 -- their open rows.
-create or replace function "better_supabase"."enrollment_schedule"(target uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrollment_schedule" (
+  target uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -237,17 +317,25 @@ begin
   set "assignee_role" = excluded."assignee_role", "assignee_id" = excluded."assignee_id", "due_at" = excluded."due_at";
 end;
 $$;
-revoke execute on function "better_supabase"."enrollment_schedule"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."enrollment_schedule"(uuid)
+  from public, anon, authenticated;
 
 -- Marks a step done or not done without a permission check; false when it
 -- already was. Emits enrollment.step_completed and enrollment.completed for
 -- enrollments in an organization.
-create or replace function "better_supabase"."enrollment_mark"(enrollment_id uuid, step text, done boolean, actor uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrollment_mark" (
+  enrollment_id uuid,
+  step          text,
+  done          boolean,
+  actor         uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -298,11 +386,25 @@ begin
   returning * into v_row;
   if enrollment_mark.done then
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.step_completed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', enrollment_mark.step, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.step_completed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', enrollment_mark.step, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
     if v_was <> 'completed' and v_row."status" = 'completed' then
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.completed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.completed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
       null;
     end if;
@@ -310,16 +412,23 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."enrollment_mark"(uuid, text, boolean, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."enrollment_mark"(uuid, text, boolean, uuid)
+  from public, anon, authenticated;
 
 -- Pauses or resumes an active enrollment of a program a module drives, such
 -- as a sequence; false when it already was. actor, when set, is audited.
-create or replace function "better_supabase"."enrollment_pause"(enrollment_id uuid, paused boolean, actor uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrollment_pause" (
+  enrollment_id uuid,
+  paused        boolean,
+  actor         uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -337,7 +446,14 @@ begin
   returning * into v_row;
   if enrollment_pause.paused then
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.paused', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.paused',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
   if enrollment_pause.actor is not null and v_row."tenant_id" is not null then
     perform better_supabase.audit_event(
@@ -354,7 +470,14 @@ begin
   end if;
   else
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.resumed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.resumed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
   if enrollment_pause.actor is not null and v_row."tenant_id" is not null then
     perform better_supabase.audit_event(
@@ -373,17 +496,24 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."enrollment_pause"(uuid, boolean, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."enrollment_pause"(uuid, boolean, uuid)
+  from public, anon, authenticated;
 
 -- Cancels an active enrollment of a program a module drives with why it
 -- ended; false when it wasn't active. Its completed steps stay and its open
 -- steps go. actor, when set, is audited.
-create or replace function "better_supabase"."enrollment_cancel"(enrollment_id uuid, reason text, actor uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrollment_cancel" (
+  enrollment_id uuid,
+  reason        text,
+  actor         uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -401,7 +531,14 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps"), 'reason', enrollment_cancel.reason), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps"), 'reason', enrollment_cancel.reason),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
   if enrollment_cancel.actor is not null and v_row."tenant_id" is not null then
     perform better_supabase.audit_event(
@@ -419,16 +556,24 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."enrollment_cancel"(uuid, text, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."enrollment_cancel"(uuid, text, uuid)
+  from public, anon, authenticated;
 
 -- Starts an enrollment of a program a module drives over: active, with steps
 -- and none of them done. Emits enrollment.created again.
-create or replace function "better_supabase"."enrollment_restart"(enrollment_id uuid, program_version integer, steps text[], actor uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrollment_restart" (
+  enrollment_id   uuid,
+  program_version integer,
+  steps           text[],
+  actor           uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -445,22 +590,35 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."enrollment_restart"(uuid, integer, text[], uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."enrollment_restart"(uuid, integer, text[], uuid)
+  from public, anon, authenticated;
 
 -- Creates or changes a program. program is { id?, version?, key, name,
 -- description, subjectTypes, steps, enabled }; keys left out keep their value.
 -- Changing the steps raises the version. version, when given, must be the
 -- stored one.
-create or replace function "better_supabase"."upsert_enrollment_program"(tenant uuid, program jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_enrollment_program" (
+  tenant  uuid,
+  program jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -590,7 +748,14 @@ begin
     returning * into v_row;
   end if;
   if v_old."id" is null then
-    perform "better_supabase".emit_event('enrollment_program.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'version', v_row."version"), 'enrollment-programs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment_program.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'version', v_row."version"),
+    'enrollment-programs/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   perform better_supabase.audit_event(
     event_type => 'enrollment_program.created',
     category => 'data',
@@ -602,7 +767,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'version', v_row."version")
   );
   else
-    perform "better_supabase".emit_event('enrollment_program.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'version', v_row."version"), 'enrollment-programs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment_program.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'version', v_row."version"),
+    'enrollment-programs/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   perform better_supabase.audit_event(
     event_type => 'enrollment_program.updated',
     category => 'data',
@@ -617,19 +789,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'description', v_row."description", 'subjectTypes', to_jsonb(v_row."subject_types"), 'steps', v_row."steps", 'enabled', v_row."enabled", 'archivedAt', v_row."archived_at", 'version', v_row."version", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_enrollment_program"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_enrollment_program"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_enrollment_program"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_enrollment_program"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The organization's programs by key; archived ones stay out unless
 -- include_archived is true.
 
-create or replace function "better_supabase"."enrollment_programs"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrollment_programs" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (enrollment_programs.tenant is not null and coalesce(better_supabase.can('tenant', enrollment_programs.tenant, 'enrollments.read'), false))) then
     raise exception 'not allowed to read enrollment programs' using errcode = '42501', hint = 'ENROLLMENTS_FORBIDDEN';
@@ -641,15 +822,21 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."enrollment_programs"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."enrollment_programs"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."archive_enrollment_program"(program_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."enrollment_programs"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "better_supabase"."enrollment_programs"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."archive_enrollment_program" (
+  program_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."enrollment_programs";
 begin
@@ -672,7 +859,14 @@ begin
   update "better_supabase"."enrollment_programs" x set "archived_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('enrollment_program.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'version', v_row."version"), 'enrollment-programs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+  perform "better_supabase".emit_event(
+    'enrollment_program.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'version', v_row."version"),
+    'enrollment-programs/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   perform better_supabase.audit_event(
     event_type => 'enrollment_program.archived',
     category => 'data',
@@ -686,15 +880,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'description', v_row."description", 'subjectTypes', to_jsonb(v_row."subject_types"), 'steps', v_row."steps", 'enabled', v_row."enabled", 'archivedAt', v_row."archived_at", 'version', v_row."version", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."archive_enrollment_program"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_enrollment_program"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."restore_enrollment_program"(program_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."archive_enrollment_program"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."archive_enrollment_program"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."restore_enrollment_program" (
+  program_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."enrollment_programs";
 begin
@@ -717,7 +917,14 @@ begin
   update "better_supabase"."enrollment_programs" x set "archived_at" = null, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('enrollment_program.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'version', v_row."version"), 'enrollment-programs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+  perform "better_supabase".emit_event(
+    'enrollment_program.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'version', v_row."version"),
+    'enrollment-programs/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   perform better_supabase.audit_event(
     event_type => 'enrollment_program.restored',
     category => 'data',
@@ -731,17 +938,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'description', v_row."description", 'subjectTypes', to_jsonb(v_row."subject_types"), 'steps', v_row."steps", 'enabled', v_row."enabled", 'archivedAt', v_row."archived_at", 'version', v_row."version", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_enrollment_program"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_enrollment_program"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_enrollment_program"(uuid)
+  to authenticated, service_role;
 
 -- Deletes a program with its enrollments for good, once it is archived; false when it was already gone.
 
-create or replace function "better_supabase"."purge_enrollment_program"(program_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_enrollment_program" (
+  program_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."enrollment_programs";
 begin
@@ -763,7 +976,14 @@ begin
   end if;
   delete from "better_supabase"."enrollments" x where x."tenant_id" = v_row."tenant_id" and x."program" = v_row."key";
   delete from "better_supabase"."enrollment_programs" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('enrollment_program.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'version', v_row."version"), 'enrollment-programs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+  perform "better_supabase".emit_event(
+    'enrollment_program.purged',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'version', v_row."version"),
+    'enrollment-programs/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   perform better_supabase.audit_event(
     event_type => 'enrollment_program.purged',
     category => 'data',
@@ -777,18 +997,27 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_enrollment_program"(uuid) from public, anon;
-grant execute on function "better_supabase"."purge_enrollment_program"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."purge_enrollment_program"(uuid)
+  to authenticated, service_role;
 
 -- Enrolls a subject in a program; returns the enrollment. Enrolling an
 -- enrolled subject returns its enrollment, and enrolling a cancelled one
 -- starts it again with its completed steps.
-create or replace function "better_supabase"."enroll"(tenant uuid, program text, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enroll" (
+  tenant       uuid,
+  program      text,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_program "better_supabase"."enrollment_programs";
@@ -848,7 +1077,14 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps")),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
     v_id := v_row."id";
   else
@@ -866,17 +1102,26 @@ begin
   return "better_supabase"."enrollment_json"(v_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."enroll"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."enroll"(uuid, text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."enroll"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- A subject's enrollment in a program, or null. A user reads their own.
-create or replace function "better_supabase"."enrollment"(tenant uuid, program text, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrollment" (
+  tenant       uuid,
+  program      text,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -889,20 +1134,33 @@ begin
   return case when v_id is null then null else "better_supabase"."enrollment_json"(v_id) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."enrollment"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."enrollment"(uuid, text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."enrollment"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- The organization's enrollments, most recently changed first. Without
 -- enrollments.read a member sees only their own. before and before_id (the
 -- last row's updatedAt and id) page back.
 
-create or replace function "better_supabase"."list_enrollments"(tenant uuid, program text default null, subject_type text default null, subject_id text default null, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_enrollments" (
+  tenant       uuid,
+  program      text        default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  status       text        default null,
+  page_size    integer     default null,
+  before       timestamptz default null,
+  before_id    uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_read boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', list_enrollments.tenant, 'enrollments.read'), false)));
 begin
@@ -929,17 +1187,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid) from public, anon;
-grant execute on function "better_supabase"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid)
+  to authenticated, service_role;
 
 -- One enrollment as listed: enrollments.read, or the enrolled user for their own.
-create or replace function "better_supabase"."get_enrollment"(enrollment_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_enrollment" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -951,7 +1219,9 @@ begin
   return "better_supabase"."enrollment_json"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_enrollment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_enrollment"(uuid) to authenticated, service_role;
 
 -- The organization's enrollments as a keyset page, most recently changed first
@@ -959,13 +1229,16 @@ grant execute on function "better_supabase"."get_enrollment"(uuid) to authentica
 -- filters is { program, status, subjectType, subjectId (each a value or a list of
 -- them), search (program key, subject id), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }.
-create or replace function "better_supabase"."page_enrollments"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_enrollments" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_enrollments.filters, '{}'::jsonb);
@@ -1001,10 +1274,66 @@ begin
       from "better_supabase"."enrollments" x
       where x."tenant_id" = page_enrollments.tenant
         and (v_read or x."user_id" = auth.uid())
-        and (not (v_filters -> 'program' is not null and jsonb_typeof(v_filters -> 'program') <> 'null' and not (jsonb_typeof(v_filters -> 'program') = 'array' and jsonb_array_length(v_filters -> 'program') = 0)) or (x."program")::text = any((case when jsonb_typeof(v_filters -> 'program') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'program')) else array[v_filters ->> 'program'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'program' is not null
+        and jsonb_typeof(v_filters -> 'program') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'program') = 'array'
+          and jsonb_array_length(v_filters -> 'program') = 0
+        )
+      )
+      or (x."program")::text = any((case
+        when jsonb_typeof(v_filters -> 'program') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'program'))
+        else array[v_filters ->> 'program']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1021,10 +1350,66 @@ begin
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_enrollments.tenant
         and (v_read or x."user_id" = auth.uid())
-        and (not (v_filters -> 'program' is not null and jsonb_typeof(v_filters -> 'program') <> 'null' and not (jsonb_typeof(v_filters -> 'program') = 'array' and jsonb_array_length(v_filters -> 'program') = 0)) or (x."program")::text = any((case when jsonb_typeof(v_filters -> 'program') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'program')) else array[v_filters ->> 'program'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'program' is not null
+        and jsonb_typeof(v_filters -> 'program') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'program') = 'array'
+          and jsonb_array_length(v_filters -> 'program') = 0
+        )
+      )
+      or (x."program")::text = any((case
+        when jsonb_typeof(v_filters -> 'program') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'program'))
+        else array[v_filters ->> 'program']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1050,10 +1435,66 @@ begin
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_enrollments.tenant
         and (v_read or x."user_id" = auth.uid())
-        and (not (v_filters -> 'program' is not null and jsonb_typeof(v_filters -> 'program') <> 'null' and not (jsonb_typeof(v_filters -> 'program') = 'array' and jsonb_array_length(v_filters -> 'program') = 0)) or (x."program")::text = any((case when jsonb_typeof(v_filters -> 'program') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'program')) else array[v_filters ->> 'program'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'program' is not null
+        and jsonb_typeof(v_filters -> 'program') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'program') = 'array'
+          and jsonb_array_length(v_filters -> 'program') = 0
+        )
+      )
+      or (x."program")::text = any((case
+        when jsonb_typeof(v_filters -> 'program') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'program'))
+        else array[v_filters ->> 'program']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -1074,12 +1515,74 @@ begin
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_enrollments.tenant
         and (v_read or x."user_id" = auth.uid())
-        and (not (v_filters -> 'program' is not null and jsonb_typeof(v_filters -> 'program') <> 'null' and not (jsonb_typeof(v_filters -> 'program') = 'array' and jsonb_array_length(v_filters -> 'program') = 0)) or (x."program")::text = any((case when jsonb_typeof(v_filters -> 'program') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'program')) else array[v_filters ->> 'program'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'program' is not null
+        and jsonb_typeof(v_filters -> 'program') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'program') = 'array'
+          and jsonb_array_length(v_filters -> 'program') = 0
+        )
+      )
+      or (x."program")::text = any((case
+        when jsonb_typeof(v_filters -> 'program') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'program'))
+        else array[v_filters ->> 'program']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1098,10 +1601,66 @@ begin
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_enrollments.tenant
         and (v_read or x."user_id" = auth.uid())
-        and (not (v_filters -> 'program' is not null and jsonb_typeof(v_filters -> 'program') <> 'null' and not (jsonb_typeof(v_filters -> 'program') = 'array' and jsonb_array_length(v_filters -> 'program') = 0)) or (x."program")::text = any((case when jsonb_typeof(v_filters -> 'program') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'program')) else array[v_filters ->> 'program'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'program' is not null
+        and jsonb_typeof(v_filters -> 'program') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'program') = 'array'
+          and jsonb_array_length(v_filters -> 'program') = 0
+        )
+      )
+      or (x."program")::text = any((case
+        when jsonb_typeof(v_filters -> 'program') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'program'))
+        else array[v_filters ->> 'program']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -1122,12 +1681,74 @@ begin
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_enrollments.tenant
         and (v_read or x."user_id" = auth.uid())
-        and (not (v_filters -> 'program' is not null and jsonb_typeof(v_filters -> 'program') <> 'null' and not (jsonb_typeof(v_filters -> 'program') = 'array' and jsonb_array_length(v_filters -> 'program') = 0)) or (x."program")::text = any((case when jsonb_typeof(v_filters -> 'program') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'program')) else array[v_filters ->> 'program'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'program' is not null
+        and jsonb_typeof(v_filters -> 'program') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'program') = 'array'
+          and jsonb_array_length(v_filters -> 'program') = 0
+        )
+      )
+      or (x."program")::text = any((case
+        when jsonb_typeof(v_filters -> 'program') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'program'))
+        else array[v_filters ->> 'program']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
-        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."updated_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."updated_at" < (v_after ->> 0)::timestamptz)
+            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1146,10 +1767,66 @@ begin
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_enrollments.tenant
         and (v_read or x."user_id" = auth.uid())
-        and (not (v_filters -> 'program' is not null and jsonb_typeof(v_filters -> 'program') <> 'null' and not (jsonb_typeof(v_filters -> 'program') = 'array' and jsonb_array_length(v_filters -> 'program') = 0)) or (x."program")::text = any((case when jsonb_typeof(v_filters -> 'program') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'program')) else array[v_filters ->> 'program'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'program' is not null
+        and jsonb_typeof(v_filters -> 'program') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'program') = 'array'
+          and jsonb_array_length(v_filters -> 'program') = 0
+        )
+      )
+      or (x."program")::text = any((case
+        when jsonb_typeof(v_filters -> 'program') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'program'))
+        else array[v_filters ->> 'program']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
         and (v_after is null or (x."enrolled_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" asc, x."id" asc
@@ -1170,12 +1847,74 @@ begin
       select * from "better_supabase"."enrollments" x
       where x."tenant_id" = page_enrollments.tenant
         and (v_read or x."user_id" = auth.uid())
-        and (not (v_filters -> 'program' is not null and jsonb_typeof(v_filters -> 'program') <> 'null' and not (jsonb_typeof(v_filters -> 'program') = 'array' and jsonb_array_length(v_filters -> 'program') = 0)) or (x."program")::text = any((case when jsonb_typeof(v_filters -> 'program') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'program')) else array[v_filters ->> 'program'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'program' is not null
+        and jsonb_typeof(v_filters -> 'program') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'program') = 'array'
+          and jsonb_array_length(v_filters -> 'program') = 0
+        )
+      )
+      or (x."program")::text = any((case
+        when jsonb_typeof(v_filters -> 'program') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'program'))
+        else array[v_filters ->> 'program']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
-        and (v_after is null or (x."enrolled_at" <= (v_after ->> 0)::timestamptz and ((x."enrolled_at" < (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."enrolled_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."enrolled_at" < (v_after ->> 0)::timestamptz)
+            or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."enrolled_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1189,10 +1928,66 @@ begin
       select 1 from "better_supabase"."enrollments" x
       where x."tenant_id" = page_enrollments.tenant
         and (v_read or x."user_id" = auth.uid())
-        and (not (v_filters -> 'program' is not null and jsonb_typeof(v_filters -> 'program') <> 'null' and not (jsonb_typeof(v_filters -> 'program') = 'array' and jsonb_array_length(v_filters -> 'program') = 0)) or (x."program")::text = any((case when jsonb_typeof(v_filters -> 'program') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'program')) else array[v_filters ->> 'program'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'program' is not null
+        and jsonb_typeof(v_filters -> 'program') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'program') = 'array'
+          and jsonb_array_length(v_filters -> 'program') = 0
+        )
+      )
+      or (x."program")::text = any((case
+        when jsonb_typeof(v_filters -> 'program') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'program'))
+        else array[v_filters ->> 'program']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1202,17 +1997,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_enrollments"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_enrollments"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_enrollments"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Marks a step of an enrollment done or not done: enrollments.enroll, the
 -- enrolled user for their own, or the user a step is assigned to.
-create or replace function "better_supabase"."enrollment_step"(enrollment_id uuid, step text, done boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrollment_step" (
+  enrollment_id uuid,
+  step          text,
+  done          boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."enrollments";
 begin
@@ -1235,38 +2038,59 @@ begin
   return "better_supabase"."enrollment_json"(v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."enrollment_step"(uuid, text, boolean) from public, anon, authenticated;
 
-create or replace function "better_supabase"."complete_enrollment_step"(enrollment_id uuid, step text)
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."enrollment_step"(uuid, text, boolean)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."complete_enrollment_step" (
+  enrollment_id uuid,
+  step          text
+)
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select "better_supabase"."enrollment_step"(complete_enrollment_step.enrollment_id, complete_enrollment_step.step, true)
 $$;
-revoke execute on function "better_supabase"."complete_enrollment_step"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."complete_enrollment_step"(uuid, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."reset_enrollment_step"(enrollment_id uuid, step text)
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."complete_enrollment_step"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."complete_enrollment_step"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."reset_enrollment_step" (
+  enrollment_id uuid,
+  step          text
+)
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select "better_supabase"."enrollment_step"(reset_enrollment_step.enrollment_id, reset_enrollment_step.step, false)
 $$;
+
 revoke execute on function "better_supabase"."reset_enrollment_step"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."reset_enrollment_step"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."reset_enrollment_step"(uuid, text)
+  to authenticated, service_role;
 
 -- Cancels an active enrollment; its completed steps stay. A cancelled one is
 -- returned as it is. Programs a module drives can't be cancelled.
-create or replace function "better_supabase"."cancel_enrollment"(enrollment_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_enrollment" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."enrollments";
 begin
@@ -1300,7 +2124,14 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps"), 'reason', null::text), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps"), 'reason', null::text),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
   end if;
   declare
@@ -1314,17 +2145,21 @@ begin
   return "better_supabase"."enrollment_json"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_enrollment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."cancel_enrollment"(uuid) to authenticated, service_role;
 
 -- Pauses an active enrollment; one that already is paused is returned as it is.
 -- Programs a module drives and enrollments that ended can't be changed here.
-create or replace function "better_supabase"."pause_enrollment"(enrollment_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pause_enrollment" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."enrollments";
 begin
@@ -1352,22 +2187,33 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.paused', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps"), 'reason', null::text), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.paused',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps"), 'reason', null::text),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
   return "better_supabase"."enrollment_json"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."pause_enrollment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."pause_enrollment"(uuid) to authenticated, service_role;
 
 -- Resumes an active enrollment; one that already is running is returned as it is.
 -- Programs a module drives and enrollments that ended can't be changed here.
-create or replace function "better_supabase"."resume_enrollment"(enrollment_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resume_enrollment" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."enrollments";
 begin
@@ -1395,23 +2241,35 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if v_row."tenant_id" is not null then
-    perform "better_supabase".emit_event('enrollment.resumed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps"), 'reason', null::text), 'enrollments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/enrollments');
+    perform "better_supabase".emit_event(
+    'enrollment.resumed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'program', v_row."program", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'step', null::text, 'completedSteps', v_row."completed_steps", 'totalSteps', cardinality(v_row."steps"), 'reason', null::text),
+    'enrollments/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/enrollments'
+  );
   end if;
   return "better_supabase"."enrollment_json"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."resume_enrollment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."resume_enrollment"(uuid) to authenticated, service_role;
 
 -- Sets the dates an enrollment's due dates count from and renders them again.
 -- dates is { startsAt?, endsAt? }; keys left out keep their value and null
 -- clears one. Needs enrollments.enroll. Module programs have no schedules.
-create or replace function "better_supabase"."set_enrollment_dates"(enrollment_id uuid, dates jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_enrollment_dates" (
+  enrollment_id uuid,
+  dates         jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -1460,19 +2318,29 @@ begin
   return "better_supabase"."enrollment_json"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_enrollment_dates"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_enrollment_dates"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_enrollment_dates"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The open steps of active enrollments that have an assignee or a due date,
 -- soonest due first and undated last. Without enrollments.read, the steps
 -- assigned to the caller.
-create or replace function "better_supabase"."open_enrollment_steps"(tenant uuid, assignee_role text default null, assignee_user uuid default null, due_before timestamptz default null, page_size integer default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_enrollment_steps" (
+  tenant        uuid,
+  assignee_role text        default null,
+  assignee_user uuid        default null,
+  due_before    timestamptz default null,
+  page_size     integer     default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_read boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (open_enrollment_steps.tenant is not null and coalesce(better_supabase.can('tenant', open_enrollment_steps.tenant, 'enrollments.read'), false)));
 begin
@@ -1507,235 +2375,402 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."open_enrollment_steps"(uuid, text, uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."open_enrollment_steps"(uuid, text, uuid, timestamptz, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."open_enrollment_steps"(uuid, text, uuid, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."open_enrollment_steps"(uuid, text, uuid, timestamptz, integer)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."enrollment_programs" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."enrollment_programs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('enrollments.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."enrollment_programs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."enrollment_programs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."enrollment_programs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."enrollment_programs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_programs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_programs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."enrollments" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."enrollments"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('enrollments.read'))))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('enrollments.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."enrollments" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."enrollments"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."enrollments" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."enrollments"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."enrollments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."enrollments"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."enrollment_steps" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."enrollment_steps"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."enrollments" x where x."id" = "better_supabase"."enrollment_steps"."enrollment_id"))
+    or (exists (select 1 from "better_supabase"."enrollments" x
+      where x."id" = "better_supabase"."enrollment_steps"."enrollment_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."enrollment_steps" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."enrollment_steps"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."enrollment_steps" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."enrollment_steps"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "enrollment_steps_tenant_idx" on "better_supabase"."enrollment_steps" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."enrollment_programs"
+create trigger bsb_updated_at
+  before update on "better_supabase"."enrollment_programs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."enrollments"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."enrollments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.enrollment_programs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrollment_program","event_prefix":"enrollment_program","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.enrollments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrollment","event_prefix":"enrollment"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.enrollment_programs deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrollment_program","event_prefix":"enrollment_program","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.enrollments deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrollment","event_prefix":"enrollment"}');
 
 -- blocks.enrollments.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_enrollment_program"(tenant uuid, program jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_enrollment_program"($1, $2) $$;
-revoke execute on function "api"."upsert_enrollment_program"(uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_enrollment_program"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_enrollment_program" (
+  tenant  uuid,
+  program jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_enrollment_program"($1, $2) $$;
 
-create or replace function "api"."enrollment_programs"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."enrollment_programs"($1, $2) $$;
+revoke execute on function "api"."upsert_enrollment_program"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_enrollment_program"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."enrollment_programs" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."enrollment_programs"($1, $2) $$;
+
 revoke execute on function "api"."enrollment_programs"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."enrollment_programs"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."archive_enrollment_program"(program_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_enrollment_program"($1) $$;
+create or replace function "api"."archive_enrollment_program" (
+  program_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_enrollment_program"($1) $$;
+
 revoke execute on function "api"."archive_enrollment_program"(uuid) from public, anon;
+
 grant execute on function "api"."archive_enrollment_program"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_enrollment_program"(program_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_enrollment_program"($1) $$;
+create or replace function "api"."restore_enrollment_program" (
+  program_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_enrollment_program"($1) $$;
+
 revoke execute on function "api"."restore_enrollment_program"(uuid) from public, anon;
+
 grant execute on function "api"."restore_enrollment_program"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_enrollment_program"(program_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_enrollment_program"($1) $$;
+create or replace function "api"."purge_enrollment_program" (
+  program_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_enrollment_program"($1) $$;
+
 revoke execute on function "api"."purge_enrollment_program"(uuid) from public, anon;
+
 grant execute on function "api"."purge_enrollment_program"(uuid) to authenticated, service_role;
 
-create or replace function "api"."enroll"(tenant uuid, program text, subject_type text, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."enroll"($1, $2, $3, $4) $$;
+create or replace function "api"."enroll" (
+  tenant       uuid,
+  program      text,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."enroll"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."enroll"(uuid, text, text, text) from public, anon;
+
 grant execute on function "api"."enroll"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."enrollment"(tenant uuid, program text, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."enrollment"($1, $2, $3, $4) $$;
+create or replace function "api"."enrollment" (
+  tenant       uuid,
+  program      text,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."enrollment"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."enrollment"(uuid, text, text, text) from public, anon;
+
 grant execute on function "api"."enrollment"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_enrollments"(tenant uuid, program text default null, subject_type text default null, subject_id text default null, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_enrollments"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid) from public, anon;
-grant execute on function "api"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid) to authenticated, service_role;
+create or replace function "api"."list_enrollments" (
+  tenant       uuid,
+  program      text        default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  status       text        default null,
+  page_size    integer     default null,
+  before       timestamptz default null,
+  before_id    uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_enrollments"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."get_enrollment"(enrollment_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_enrollment"($1) $$;
+revoke execute
+  on function "api"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."get_enrollment" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_enrollment"($1) $$;
+
 revoke execute on function "api"."get_enrollment"(uuid) from public, anon;
+
 grant execute on function "api"."get_enrollment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_enrollments"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_enrollments"($1, $2) $$;
+create or replace function "api"."page_enrollments" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_enrollments"($1, $2) $$;
+
 revoke execute on function "api"."page_enrollments"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_enrollments"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."complete_enrollment_step"(enrollment_id uuid, step text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_enrollment_step"($1, $2) $$;
-revoke execute on function "api"."complete_enrollment_step"(uuid, text) from public, anon;
-grant execute on function "api"."complete_enrollment_step"(uuid, text) to authenticated, service_role;
+create or replace function "api"."complete_enrollment_step" (
+  enrollment_id uuid,
+  step          text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_enrollment_step"($1, $2) $$;
 
-create or replace function "api"."reset_enrollment_step"(enrollment_id uuid, step text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reset_enrollment_step"($1, $2) $$;
+revoke execute on function "api"."complete_enrollment_step"(uuid, text) from public, anon;
+
+grant execute
+  on function "api"."complete_enrollment_step"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."reset_enrollment_step" (
+  enrollment_id uuid,
+  step          text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reset_enrollment_step"($1, $2) $$;
+
 revoke execute on function "api"."reset_enrollment_step"(uuid, text) from public, anon;
+
 grant execute on function "api"."reset_enrollment_step"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."cancel_enrollment"(enrollment_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_enrollment"($1) $$;
+create or replace function "api"."cancel_enrollment" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_enrollment"($1) $$;
+
 revoke execute on function "api"."cancel_enrollment"(uuid) from public, anon;
+
 grant execute on function "api"."cancel_enrollment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."pause_enrollment"(enrollment_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pause_enrollment"($1) $$;
+create or replace function "api"."pause_enrollment" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pause_enrollment"($1) $$;
+
 revoke execute on function "api"."pause_enrollment"(uuid) from public, anon;
+
 grant execute on function "api"."pause_enrollment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."resume_enrollment"(enrollment_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resume_enrollment"($1) $$;
+create or replace function "api"."resume_enrollment" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resume_enrollment"($1) $$;
+
 revoke execute on function "api"."resume_enrollment"(uuid) from public, anon;
+
 grant execute on function "api"."resume_enrollment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_enrollment_dates"(enrollment_id uuid, dates jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_enrollment_dates"($1, $2) $$;
+create or replace function "api"."set_enrollment_dates" (
+  enrollment_id uuid,
+  dates         jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_enrollment_dates"($1, $2) $$;
+
 revoke execute on function "api"."set_enrollment_dates"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_enrollment_dates"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."open_enrollment_steps"(tenant uuid, assignee_role text default null, assignee_user uuid default null, due_before timestamptz default null, page_size integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_enrollment_steps"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."open_enrollment_steps"(uuid, text, uuid, timestamptz, integer) from public, anon;
-grant execute on function "api"."open_enrollment_steps"(uuid, text, uuid, timestamptz, integer) to authenticated, service_role;
+create or replace function "api"."open_enrollment_steps" (
+  tenant        uuid,
+  assignee_role text        default null,
+  assignee_user uuid        default null,
+  due_before    timestamptz default null,
+  page_size     integer     default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_enrollment_steps"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."open_enrollment_steps"(uuid, text, uuid, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."open_enrollment_steps"(uuid, text, uuid, timestamptz, integer)
+  to authenticated, service_role;

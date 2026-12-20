@@ -1,31 +1,37 @@
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:5a099f84accf89ea962b3f1e3bf56ff3465ea244caebd83863af8b646fed8dc6
+-- @bsb-hash sha256:1dedbafa1817a323780168ca4522f124911a5af665313e83424f5f94f08017b9
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."status_history" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "from_status" text,
-  "to_status" text not null,
-  "actor_id" uuid,
-  "actor_name" text,
-  "actor_email" text constraint "bsb_status_history_actor_email_lower" check ("actor_email" = lower("actor_email")),
-  "ip_address" inet,
-  "user_agent" text,
-  "reason" text,
-  "created_at" timestamptz not null default now()
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "from_status"  text,
+  "to_status"    text        not null,
+  "actor_id"     uuid,
+  "actor_name"   text,
+  "actor_email"  text        constraint "bsb_status_history_actor_email_lower"
+    check ("actor_email" = lower("actor_email")),
+  "ip_address"   inet,
+  "user_agent"   text,
+  "reason"       text,
+  "created_at"   timestamptz not null default now()
 );
-create or replace function better_supabase.bsb_record_visible(p_table text, p_column text, p_id text)
-returns boolean
-language plpgsql
-stable
-set search_path = ''
-as $$
+
+create or replace function better_supabase.bsb_record_visible (
+  p_table  text,
+  p_column text,
+  p_id     text
+)
+  returns boolean
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_found boolean;
 begin
@@ -34,124 +40,265 @@ begin
   return coalesce(v_found, false);
 end;
 $$;
+
 revoke execute on function better_supabase.bsb_record_visible(text, text, text) from public, anon;
-grant execute on function better_supabase.bsb_record_visible(text, text, text) to authenticated, service_role;
-create index status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc, "id" desc);
-alter table "better_supabase"."status_history" enable row level security;
+
+grant execute
+  on function better_supabase.bsb_record_visible(text, text, text)
+  to authenticated, service_role;
+
+create index status_history_subject_idx
+  on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc, "id" desc);
+
+alter table "better_supabase"."status_history"
+  enable row level security;
+
 revoke all on "better_supabase"."status_history" from public, anon, authenticated;
+
 grant select on "better_supabase"."status_history" to authenticated;
+
 grant all on "better_supabase"."status_history" to service_role;
+
 create policy bsb_status_history_read on "better_supabase"."status_history"
-  for select to authenticated
+  for select
+  to authenticated
   using (case "better_supabase"."status_history"."subject_type"
-      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
-      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
-      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
-      when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'usage_lease' then better_supabase.bsb_record_visible('"better_supabase"."usage_leases"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'purchase_order' then better_supabase.bsb_record_visible('"better_supabase"."purchase_orders"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'purchase_requisition' then better_supabase.bsb_record_visible('"better_supabase"."purchase_requisitions"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'transfer' then better_supabase.bsb_record_visible('"better_supabase"."stock_transfers"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'stock_count' then better_supabase.bsb_record_visible('"better_supabase"."stock_counts"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'order' then better_supabase.bsb_record_visible('"better_supabase"."orders"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'fulfillment' then better_supabase.bsb_record_visible('"better_supabase"."order_fulfillments"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'order_payment' then better_supabase.bsb_record_visible('"better_supabase"."order_payments"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'order_refund' then better_supabase.bsb_record_visible('"better_supabase"."order_refunds"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'return' then better_supabase.bsb_record_visible('"better_supabase"."order_returns"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'cart' then better_supabase.bsb_record_visible('"better_supabase"."carts"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'quote' then better_supabase.bsb_record_visible('"better_supabase"."quotes"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'invoice' then better_supabase.bsb_record_visible('"better_supabase"."invoices"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'application' then better_supabase.bsb_record_visible('"better_supabase"."applications"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'job_opening' then better_supabase.bsb_record_visible('"better_supabase"."job_openings"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'employee' then better_supabase.bsb_record_visible('"better_supabase"."employees"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'billing_charge' then better_supabase.bsb_record_visible('"better_supabase"."billing_charges"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'hours_approval' then better_supabase.bsb_record_visible('"better_supabase"."hours_approvals"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'work_order' then better_supabase.bsb_record_visible('"better_supabase"."work_orders"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'dispatch_booking' then better_supabase.bsb_record_visible('"better_supabase"."dispatch_bookings"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'shipment' then better_supabase.bsb_record_visible('"better_supabase"."shipments"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'contract' then better_supabase.bsb_record_visible('"better_supabase"."contracts"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'contract_obligation' then better_supabase.bsb_record_visible('"better_supabase"."contract_obligations"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'shift' then better_supabase.bsb_record_visible('"better_supabase"."shifts"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'shift_assignment' then better_supabase.bsb_record_visible('"better_supabase"."shift_assignments"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'shift_swap' then better_supabase.bsb_record_visible('"better_supabase"."shift_swaps"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'accounting_entry' then better_supabase.bsb_record_visible('"better_supabase"."accounting_entries"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_batch' then better_supabase.bsb_record_visible('"better_supabase"."payment_batches"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_batch_item' then better_supabase.bsb_record_visible('"better_supabase"."payment_batch_items"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'bank_transaction' then better_supabase.bsb_record_visible('"better_supabase"."bank_transactions"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payroll_run' then better_supabase.bsb_record_visible('"better_supabase"."payroll_runs"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'rfq' then better_supabase.bsb_record_visible('"better_supabase"."rfqs"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'rfq_quote' then better_supabase.bsb_record_visible('"better_supabase"."rfq_quotes"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'rfq_supplier' then better_supabase.bsb_record_visible('"better_supabase"."rfq_suppliers"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'time_rule_run' then better_supabase.bsb_record_visible('"better_supabase"."time_rule_runs"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment' then better_supabase.bsb_record_visible('"better_supabase"."payments"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_refund' then better_supabase.bsb_record_visible('"better_supabase"."payment_refunds"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_dispute' then better_supabase.bsb_record_visible('"better_supabase"."payment_disputes"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_mandate' then better_supabase.bsb_record_visible('"better_supabase"."payment_mandates"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_payout' then better_supabase.bsb_record_visible('"better_supabase"."payment_payouts"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'credit_grant' then better_supabase.bsb_record_visible('"better_supabase"."credit_grants"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s
+        where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
+      when 'change_request' then exists (select 1 from "public"."change_requests" s
+        where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+        where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
+      when 'warranty_claim' then
+        better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'subscription' then
+        better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'usage_lease' then
+        better_supabase.bsb_record_visible('"better_supabase"."usage_leases"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'purchase_order' then
+        better_supabase.bsb_record_visible('"better_supabase"."purchase_orders"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'purchase_requisition' then
+        better_supabase.bsb_record_visible('"better_supabase"."purchase_requisitions"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'transfer' then
+        better_supabase.bsb_record_visible('"better_supabase"."stock_transfers"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'stock_count' then
+        better_supabase.bsb_record_visible('"better_supabase"."stock_counts"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'order' then
+        better_supabase.bsb_record_visible('"better_supabase"."orders"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'fulfillment' then
+        better_supabase.bsb_record_visible('"better_supabase"."order_fulfillments"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'order_payment' then
+        better_supabase.bsb_record_visible('"better_supabase"."order_payments"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'order_refund' then
+        better_supabase.bsb_record_visible('"better_supabase"."order_refunds"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'return' then
+        better_supabase.bsb_record_visible('"better_supabase"."order_returns"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'cart' then
+        better_supabase.bsb_record_visible('"better_supabase"."carts"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'quote' then
+        better_supabase.bsb_record_visible('"better_supabase"."quotes"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'invoice' then
+        better_supabase.bsb_record_visible('"better_supabase"."invoices"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'application' then
+        better_supabase.bsb_record_visible('"better_supabase"."applications"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'job_opening' then
+        better_supabase.bsb_record_visible('"better_supabase"."job_openings"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'employee' then
+        better_supabase.bsb_record_visible('"better_supabase"."employees"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'billing_charge' then
+        better_supabase.bsb_record_visible('"better_supabase"."billing_charges"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'hours_approval' then
+        better_supabase.bsb_record_visible('"better_supabase"."hours_approvals"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'work_order' then
+        better_supabase.bsb_record_visible('"better_supabase"."work_orders"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'dispatch_booking' then
+        better_supabase.bsb_record_visible('"better_supabase"."dispatch_bookings"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'shipment' then
+        better_supabase.bsb_record_visible('"better_supabase"."shipments"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'contract' then
+        better_supabase.bsb_record_visible('"better_supabase"."contracts"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'contract_obligation' then
+        better_supabase.bsb_record_visible('"better_supabase"."contract_obligations"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'shift' then
+        better_supabase.bsb_record_visible('"better_supabase"."shifts"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'shift_assignment' then
+        better_supabase.bsb_record_visible('"better_supabase"."shift_assignments"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'shift_swap' then
+        better_supabase.bsb_record_visible('"better_supabase"."shift_swaps"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'accounting_entry' then
+        better_supabase.bsb_record_visible('"better_supabase"."accounting_entries"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_batch' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_batches"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_batch_item' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_batch_items"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'bank_transaction' then
+        better_supabase.bsb_record_visible('"better_supabase"."bank_transactions"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payroll_run' then
+        better_supabase.bsb_record_visible('"better_supabase"."payroll_runs"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'rfq' then
+        better_supabase.bsb_record_visible('"better_supabase"."rfqs"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'rfq_quote' then
+        better_supabase.bsb_record_visible('"better_supabase"."rfq_quotes"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'rfq_supplier' then
+        better_supabase.bsb_record_visible('"better_supabase"."rfq_suppliers"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'time_rule_run' then
+        better_supabase.bsb_record_visible('"better_supabase"."time_rule_runs"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment' then
+        better_supabase.bsb_record_visible('"better_supabase"."payments"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_refund' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_refunds"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_dispute' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_disputes"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_mandate' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_mandates"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_payout' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_payouts"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'credit_grant' then
+        better_supabase.bsb_record_visible('"better_supabase"."credit_grants"', 'id',
+        "better_supabase"."status_history"."subject_id")
       else false
     end);
+
 create table "better_supabase"."status_stages" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "label" text not null,
-  "outcome" text,
-  "display" integer not null,
-  "cleared_at" timestamptz,
-  "created_at" timestamptz not null default now()
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "label"        text        not null,
+  "outcome"      text,
+  "display"      integer     not null,
+  "cleared_at"   timestamptz,
+  "created_at"   timestamptz not null default now()
 );
-create index status_stages_subject_idx on "better_supabase"."status_stages" ("subject_type", "subject_id");
-alter table "better_supabase"."status_stages" enable row level security;
+
+create index status_stages_subject_idx
+  on "better_supabase"."status_stages" ("subject_type", "subject_id");
+
+alter table "better_supabase"."status_stages"
+  enable row level security;
+
 revoke all on "better_supabase"."status_stages" from public, anon, authenticated;
+
 grant select on "better_supabase"."status_stages" to authenticated;
+
 grant all on "better_supabase"."status_stages" to service_role;
+
 create policy bsb_status_stages_read on "better_supabase"."status_stages"
-  for select to authenticated
+  for select
+  to authenticated
   using (case "better_supabase"."status_stages"."subject_type"
-      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
-      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
-      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
-      when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."status_stages"."subject_id")
-      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."status_stages"."subject_id")
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s
+        where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
+      when 'change_request' then exists (select 1 from "public"."change_requests" s
+        where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+        where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
+      when 'warranty_claim' then
+        better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id',
+        "better_supabase"."status_stages"."subject_id")
+      when 'subscription' then
+        better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id',
+        "better_supabase"."status_stages"."subject_id")
       else false
     end);
+
 create table "better_supabase"."subject_lifecycles" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "version" integer not null default 1,
-  "flags" text[] not null default '{}',
-  "paused_at" timestamptz,
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "subject_type"     text        not null,
+  "subject_id"       text        not null,
+  "version"          integer     not null default 1,
+  "flags"            text[]      not null default '{}',
+  "paused_at"        timestamptz,
   "pause_expires_at" timestamptz,
-  "pause_reason" text,
-  "paused_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "pause_reason"     text,
+  "paused_by"        uuid,
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now(),
   unique ("subject_type", "subject_id")
 );
-create index subject_lifecycles_paused_idx on "better_supabase"."subject_lifecycles" ("tenant_id", "subject_type") where "paused_at" is not null;
-alter table "better_supabase"."subject_lifecycles" enable row level security;
+
+create index subject_lifecycles_paused_idx
+  on "better_supabase"."subject_lifecycles" ("tenant_id", "subject_type")
+  where "paused_at" is not null;
+
+alter table "better_supabase"."subject_lifecycles"
+  enable row level security;
+
 revoke all on "better_supabase"."subject_lifecycles" from public, anon, authenticated;
+
 grant select on "better_supabase"."subject_lifecycles" to authenticated;
+
 grant all on "better_supabase"."subject_lifecycles" to service_role;
+
 create policy bsb_subject_lifecycles_read on "better_supabase"."subject_lifecycles"
-  for select to authenticated
+  for select
+  to authenticated
   using (case "better_supabase"."subject_lifecycles"."subject_type"
-      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
-      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
-      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
-      when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."subject_lifecycles"."subject_id")
-      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."subject_lifecycles"."subject_id")
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s
+        where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
+      when 'change_request' then exists (select 1 from "public"."change_requests" s
+        where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+        where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
+      when 'warranty_claim' then
+        better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id',
+        "better_supabase"."subject_lifecycles"."subject_id")
+      when 'subscription' then
+        better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id',
+        "better_supabase"."subject_lifecycles"."subject_id")
       else false
     end);
 
 -- The workflow-editor version a workflow machine's record follows.
-alter table "better_supabase"."subject_lifecycles" add column "workflow_version_id" uuid references "better_supabase"."workflow_versions" ("id") on delete set null;
-create index "subject_lifecycles_workflow_version_idx" on "better_supabase"."subject_lifecycles" ("workflow_version_id");
+alter table "better_supabase"."subject_lifecycles"
+  add column "workflow_version_id" uuid references "better_supabase"."workflow_versions" ("id")
+    on delete set null;
+
+create index "subject_lifecycles_workflow_version_idx"
+  on "better_supabase"."subject_lifecycles" ("workflow_version_id");
 
 -- A workflow version's graph as a machine: { initial, order, transitions }.
 -- Stages are the nodes with a string config.stage, in graph order; a path
@@ -159,13 +306,15 @@ create index "subject_lifecycles_workflow_version_idx" on "better_supabase"."sub
 -- as are the stages a stage's config.returnsTo lists. initial is the trigger's
 -- own stage, else the nearest stage after a trigger, else the first stage.
 -- Null when the version doesn't exist.
-create or replace function "better_supabase"."lifecycle_graph"(version_id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."lifecycle_graph" (
+  version_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with recursive g as (
     select (select v."graph" from "better_supabase"."workflow_versions" v where v."id" = lifecycle_graph.version_id) as graph
   ),
@@ -223,16 +372,17 @@ as $$
   from g
   where g.graph is not null
 $$;
+
 revoke execute on function "better_supabase"."lifecycle_graph"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."lifecycle_graph"(uuid) to authenticated, service_role;
 
-
 create or replace function better_supabase.bsb_transition_work_item()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'INSERT' then
     if new."state" is null then
@@ -262,17 +412,33 @@ begin
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'work_item', new."id"::text, old."state"::text, new."state"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   
-  perform "better_supabase".emit_event('work_item.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'work_item', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', old."state"::text, 'to', new."state"::text, 'transition', null, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/work_item/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
+  perform "better_supabase".emit_event(
+    'work_item.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'work_item',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', old."state"::text,
+      'to', new."state"::text,
+      'transition', null,
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'statuses/work_item/' || new."id"::text,
+    (new."tenant_id"::text)::text,
+    null,
+    'better-supabase/state-machine'
+  );
   return new;
 end;
 $$;
 
 create or replace function better_supabase.bsb_insert_status_work_item()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if current_user::text = any (array['anon', 'authenticated'])
     and new."state"::text not in ('backlog', 'triage', 'unstarted', 'started', 'completed', 'canceled')
@@ -282,18 +448,27 @@ begin
   return new;
 end;
 $$;
-revoke execute on function better_supabase.bsb_insert_status_work_item() from public, anon, authenticated;
-create trigger bsb_transition_work_item before insert or update of "state" on "better_supabase"."work_items"
-for each row execute function better_supabase.bsb_transition_work_item();
-create trigger bsb_insert_status_work_item before insert on "better_supabase"."work_items"
-for each row execute function better_supabase.bsb_insert_status_work_item();
+
+revoke execute
+  on function better_supabase.bsb_insert_status_work_item()
+  from public, anon, authenticated;
+
+create trigger bsb_transition_work_item
+  before insert or update of "state" on "better_supabase"."work_items"
+  for each row
+  execute function better_supabase.bsb_transition_work_item();
+
+create trigger bsb_insert_status_work_item
+  before insert on "better_supabase"."work_items"
+  for each row
+  execute function better_supabase.bsb_insert_status_work_item();
 
 create or replace function better_supabase.bsb_transition_change_request()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_op jsonb;
   v_flag text;
@@ -349,13 +524,33 @@ begin
             "paused_by" = excluded."paused_by",
             "updated_at" = now();
           perform set_config('better_supabase.lifecycle_changed', '1', true);
-          perform "better_supabase".emit_event('change_request.status_paused', jsonb_build_object('organizationId', new."organization_id"::text, 'subjectType', 'change_request', 'subjectId', new."id"::text, 'id', new."id"::text, 'until', v_op ->> 'until', 'reason', nullif(v_op ->> 'reason', '')), 'statuses/change_request/' || new."id"::text, (new."organization_id"::text)::text, null, 'better-supabase/state-machine');
+          perform "better_supabase".emit_event(
+    'change_request.status_paused',
+    jsonb_build_object('organizationId', new."organization_id"::text,
+      'subjectType', 'change_request',
+      'subjectId', new."id"::text,
+      'id', new."id"::text, 'until', v_op ->> 'until', 'reason', nullif(v_op ->> 'reason', '')),
+    'statuses/change_request/' || new."id"::text,
+    (new."organization_id"::text)::text,
+    null,
+    'better-supabase/state-machine'
+  );
         when 'resume' then
           update "better_supabase"."subject_lifecycles" set "paused_at" = null, "pause_expires_at" = null, "pause_reason" = null, "paused_by" = null, "updated_at" = now()
           where "subject_type" = 'change_request' and "subject_id" = new."id"::text and "paused_at" is not null;
           if found then
             perform set_config('better_supabase.lifecycle_changed', '1', true);
-            perform "better_supabase".emit_event('change_request.status_resumed', jsonb_build_object('organizationId', new."organization_id"::text, 'subjectType', 'change_request', 'subjectId', new."id"::text, 'id', new."id"::text), 'statuses/change_request/' || new."id"::text, (new."organization_id"::text)::text, null, 'better-supabase/state-machine');
+            perform "better_supabase".emit_event(
+    'change_request.status_resumed',
+    jsonb_build_object('organizationId', new."organization_id"::text,
+      'subjectType', 'change_request',
+      'subjectId', new."id"::text,
+      'id', new."id"::text),
+    'statuses/change_request/' || new."id"::text,
+    (new."organization_id"::text)::text,
+    null,
+    'better-supabase/state-machine'
+  );
           end if;
         when 'flag' then
           v_flag := v_op ->> 'flag';
@@ -373,7 +568,17 @@ begin
               "flags" = excluded."flags",
               "updated_at" = now();
             perform set_config('better_supabase.lifecycle_changed', '1', true);
-            perform "better_supabase".emit_event('change_request.status_flagged', jsonb_build_object('organizationId', new."organization_id"::text, 'subjectType', 'change_request', 'subjectId', new."id"::text, 'id', new."id"::text, 'flag', v_flag, 'enabled', coalesce((v_op ->> 'enabled')::boolean, false)), 'statuses/change_request/' || new."id"::text, (new."organization_id"::text)::text, null, 'better-supabase/state-machine');
+            perform "better_supabase".emit_event(
+    'change_request.status_flagged',
+    jsonb_build_object('organizationId', new."organization_id"::text,
+      'subjectType', 'change_request',
+      'subjectId', new."id"::text,
+      'id', new."id"::text, 'flag', v_flag, 'enabled', coalesce((v_op ->> 'enabled')::boolean, false)),
+    'statuses/change_request/' || new."id"::text,
+    (new."organization_id"::text)::text,
+    null,
+    'better-supabase/state-machine'
+  );
           end if;
         else
           raise exception 'unknown lifecycle change' using errcode = '22023', hint = 'STATE_LIFECYCLE_INVALID';
@@ -418,24 +623,53 @@ begin
     end if;
     update "better_supabase"."subject_lifecycles" set "paused_at" = null, "pause_expires_at" = null, "pause_reason" = null, "paused_by" = null, "updated_at" = now()
     where "subject_type" = 'change_request' and "subject_id" = new."id"::text;
-    perform "better_supabase".emit_event('change_request.status_resumed', jsonb_build_object('organizationId', new."organization_id"::text, 'subjectType', 'change_request', 'subjectId', new."id"::text, 'id', new."id"::text), 'statuses/change_request/' || new."id"::text, (new."organization_id"::text)::text, null, 'better-supabase/state-machine');
+    perform "better_supabase".emit_event(
+    'change_request.status_resumed',
+    jsonb_build_object('organizationId', new."organization_id"::text,
+      'subjectType', 'change_request',
+      'subjectId', new."id"::text,
+      'id', new."id"::text),
+    'statuses/change_request/' || new."id"::text,
+    (new."organization_id"::text)::text,
+    null,
+    'better-supabase/state-machine'
+  );
   end if;
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."organization_id", 'change_request', new."id"::text, old."status"::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   
-  perform "better_supabase".emit_event('change_request.status_changed', jsonb_build_object('organizationId', new."organization_id"::text, 'subjectType', 'change_request', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', old."status"::text, 'to', new."status"::text, 'transition', null, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/change_request/' || new."id"::text, (new."organization_id"::text)::text, null, 'better-supabase/state-machine');
+  perform "better_supabase".emit_event(
+    'change_request.status_changed',
+    jsonb_build_object(
+      'organizationId', new."organization_id"::text,
+      'subjectType', 'change_request',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', old."status"::text,
+      'to', new."status"::text,
+      'transition', null,
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'statuses/change_request/' || new."id"::text,
+    (new."organization_id"::text)::text,
+    null,
+    'better-supabase/state-machine'
+  );
   return new;
 end;
 $$;
-create trigger bsb_transition_change_request before insert or update of "status" on "public"."change_requests"
-for each row execute function better_supabase.bsb_transition_change_request();
+
+create trigger bsb_transition_change_request
+  before insert or update of "status" on "public"."change_requests"
+  for each row
+  execute function better_supabase.bsb_transition_change_request();
 
 create or replace function better_supabase.bsb_transition_drive_node()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'INSERT' then
     
@@ -476,17 +710,33 @@ begin
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'drive_node', new."id"::text, old."document_status"::text, new."document_status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   
-  perform "better_supabase".emit_event('drive_node.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', old."document_status"::text, 'to', new."document_status"::text, 'transition', null, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/drive_node/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
+  perform "better_supabase".emit_event(
+    'drive_node.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'drive_node',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', old."document_status"::text,
+      'to', new."document_status"::text,
+      'transition', null,
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'statuses/drive_node/' || new."id"::text,
+    (new."tenant_id"::text)::text,
+    null,
+    'better-supabase/state-machine'
+  );
   return new;
 end;
 $$;
 
 create or replace function better_supabase.bsb_insert_status_drive_node()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if current_user::text = any (array['anon', 'authenticated'])
     and new."document_status"::text not in ('draft', 'in_review')
@@ -496,18 +746,27 @@ begin
   return new;
 end;
 $$;
-revoke execute on function better_supabase.bsb_insert_status_drive_node() from public, anon, authenticated;
-create trigger bsb_transition_drive_node before insert or update of "document_status" on "better_supabase"."drive_nodes"
-for each row execute function better_supabase.bsb_transition_drive_node();
-create trigger bsb_insert_status_drive_node before insert on "better_supabase"."drive_nodes"
-for each row execute function better_supabase.bsb_insert_status_drive_node();
+
+revoke execute
+  on function better_supabase.bsb_insert_status_drive_node()
+  from public, anon, authenticated;
+
+create trigger bsb_transition_drive_node
+  before insert or update of "document_status" on "better_supabase"."drive_nodes"
+  for each row
+  execute function better_supabase.bsb_transition_drive_node();
+
+create trigger bsb_insert_status_drive_node
+  before insert on "better_supabase"."drive_nodes"
+  for each row
+  execute function better_supabase.bsb_insert_status_drive_node();
 
 create or replace function better_supabase.bsb_transition_warranty_claim()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'INSERT' then
     if new."status" is null then
@@ -537,17 +796,33 @@ begin
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'warranty_claim', new."id"::text, old."status"::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   
-  perform "better_supabase".emit_event('warranty_claim.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'warranty_claim', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', old."status"::text, 'to', new."status"::text, 'transition', null, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/warranty_claim/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
+  perform "better_supabase".emit_event(
+    'warranty_claim.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'warranty_claim',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', old."status"::text,
+      'to', new."status"::text,
+      'transition', null,
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'statuses/warranty_claim/' || new."id"::text,
+    (new."tenant_id"::text)::text,
+    null,
+    'better-supabase/state-machine'
+  );
   return new;
 end;
 $$;
 
 create or replace function better_supabase.bsb_insert_status_warranty_claim()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if current_user::text = any (array['anon', 'authenticated'])
     and new."status"::text not in ('draft', 'submitted')
@@ -557,15 +832,17 @@ begin
   return new;
 end;
 $$;
-revoke execute on function better_supabase.bsb_insert_status_warranty_claim() from public, anon, authenticated;
 
+revoke execute
+  on function better_supabase.bsb_insert_status_warranty_claim()
+  from public, anon, authenticated;
 
 create or replace function better_supabase.bsb_transition_subscription()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'INSERT' then
     if new."status" is null then
@@ -595,17 +872,40 @@ begin
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'subscription', new."id"::text, old."status"::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   
-  perform "better_supabase".emit_event('subscription.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'subscription', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', old."status"::text, 'to', new."status"::text, 'transition', case old."status"::text || '>' || new."status"::text when 'draft>active' then 'activate' when 'active>paused' then 'pause' when 'paused>active' then 'resume' when 'draft>closed' then 'close' when 'active>closed' then 'close' when 'paused>closed' then 'close' end, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/subscription/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
+  perform "better_supabase".emit_event(
+    'subscription.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'subscription',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', old."status"::text,
+      'to', new."status"::text,
+      'transition', case old."status"::text || '>' || new."status"::text
+        when 'draft>active' then 'activate'
+        when 'active>paused' then 'pause'
+        when 'paused>active' then 'resume'
+        when 'draft>closed' then 'close'
+        when 'active>closed' then 'close'
+        when 'paused>closed' then 'close'
+      end,
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'statuses/subscription/' || new."id"::text,
+    (new."tenant_id"::text)::text,
+    null,
+    'better-supabase/state-machine'
+  );
   return new;
 end;
 $$;
 
 create or replace function better_supabase.bsb_insert_status_subscription()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if current_user::text = any (array['anon', 'authenticated'])
     and new."status"::text not in ('draft', 'active', 'closed')
@@ -615,19 +915,28 @@ begin
   return new;
 end;
 $$;
-revoke execute on function better_supabase.bsb_insert_status_subscription() from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.bsb_insert_status_subscription()
+  from public, anon, authenticated;
 
 -- Sets the status as the caller, so the subject table's policies decide
 -- whether they may update the record; the trigger checks the edge. actor
 -- carries the name, email, ip and userAgent the history row keeps, e.g. for
 -- a portal visitor who isn't an auth user, and the id of the user the
 -- service role acts for.
-create or replace function "better_supabase"."transition"(subject_type text, subject_id text, to_status text, reason text default null, actor jsonb default null)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."transition" (
+  subject_type text,
+  subject_id   text,
+  to_status    text,
+  reason       text  default null,
+  actor        jsonb default null
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_found boolean;
 begin
@@ -687,38 +996,46 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."transition"(text, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."transition"(text, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."transition"(text, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."transition"(text, text, text, text, jsonb)
+  to authenticated, service_role;
 
 create table "better_supabase"."status_action_requests" (
-  tenant_id text not null,
-  subject_type text not null,
-  subject_id text not null,
-  action text not null,
-  idempotency_key text not null,
-  result jsonb not null,
-  created_at timestamptz not null default now(),
+  tenant_id       text        not null,
+  subject_type    text        not null,
+  subject_id      text        not null,
+  action          text        not null,
+  idempotency_key text        not null,
+  result          jsonb       not null,
+  created_at      timestamptz not null default now(),
   primary key (tenant_id, idempotency_key)
 );
-alter table "better_supabase"."status_action_requests" enable row level security;
+
+alter table "better_supabase"."status_action_requests"
+  enable row level security;
 
 -- Runs one named machine action with idempotency, expected status and lock handling.
 
-create or replace function "better_supabase"."run_action"(
-  subject_type text,
-  subject_id text,
-  action text,
-  input jsonb default '{}'::jsonb,
-  idempotency_key text default null,
+create or replace function "better_supabase"."run_action" (
+  subject_type     text,
+  subject_id       text,
+  action           text,
+  input            jsonb       default '{}'::jsonb,
+  idempotency_key  text        default null,
   expected_version timestamptz default null,
-  expected_status text default null,
-  reason text default null
+  expected_status  text        default null,
+  reason           text        default null
 )
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_from text;
@@ -924,17 +1241,28 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) from public, anon;
-grant execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text)
+  to authenticated, service_role;
 
 -- Pauses the record until a time (or until resume_lifecycle when null); the
 -- trigger refuses transitions meanwhile (STATE_PAUSED). As the caller.
-create or replace function "better_supabase"."pause_lifecycle"(subject_type text, subject_id text, until timestamptz, reason text)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pause_lifecycle" (
+  subject_type text,
+  subject_id   text,
+  until        timestamptz,
+  reason       text
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_found boolean;
   v_changed boolean;
@@ -966,16 +1294,25 @@ begin
   return v_changed;
 end;
 $$;
-revoke execute on function "better_supabase"."pause_lifecycle"(text, text, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."pause_lifecycle"(text, text, timestamptz, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."pause_lifecycle"(text, text, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."pause_lifecycle"(text, text, timestamptz, text)
+  to authenticated, service_role;
 
 -- Ends a pause. Returns false when the record wasn't paused. As the caller.
-create or replace function "better_supabase"."resume_lifecycle"(subject_type text, subject_id text)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resume_lifecycle" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_found boolean;
   v_changed boolean;
@@ -1007,17 +1344,26 @@ begin
   return v_changed;
 end;
 $$;
+
 revoke execute on function "better_supabase"."resume_lifecycle"(text, text) from public, anon;
-grant execute on function "better_supabase"."resume_lifecycle"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."resume_lifecycle"(text, text)
+  to authenticated, service_role;
 
 -- Turns one of options.machines.<name>.flags on or off. Returns false when
 -- the flag already had that value. As the caller.
-create or replace function "better_supabase"."set_lifecycle_flag"(subject_type text, subject_id text, flag text, enabled boolean)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_lifecycle_flag" (
+  subject_type text,
+  subject_id   text,
+  flag         text,
+  enabled      boolean
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_found boolean;
   v_changed boolean;
@@ -1049,19 +1395,28 @@ begin
   return v_changed;
 end;
 $$;
-revoke execute on function "better_supabase"."set_lifecycle_flag"(text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."set_lifecycle_flag"(text, text, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_lifecycle_flag"(text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_lifecycle_flag"(text, text, text, boolean)
+  to authenticated, service_role;
 
 -- The record's status, progress through options.machines.<name>.order and,
 -- with lifecycle: true, its flags, pause and pinned version. It runs as the
 -- caller: a record they can't see is STATE_SUBJECT_NOT_FOUND.
-create or replace function "better_supabase"."status_state"(subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."status_state" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_status text;
   v_tenant text;
@@ -1151,17 +1506,24 @@ begin
   end case;
 end;
 $$;
+
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
-grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."status_state"(text, text)
+  to authenticated, service_role;
 
 -- Batched status_state for up to 200 ids of one subject_type, as the caller.
-create or replace function "better_supabase"."status_states"(subject_type text, subject_ids text[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."status_states" (
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(
     jsonb_object_agg(
       id,
@@ -1171,20 +1533,30 @@ as $$
   )
   from unnest(coalesce(status_states.subject_ids[1:200], '{}'::text[])) as id;
 $$;
+
 revoke execute on function "better_supabase"."status_states"(text, text[]) from public, anon;
-grant execute on function "better_supabase"."status_states"(text, text[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."status_states"(text, text[])
+  to authenticated, service_role;
 
 -- The record's status changes, newest first, as the caller. before and
 -- before_id (the last change's createdAt and id) page back; changes that
 -- share a time order by id as text in byte order, which is uuid order.
 
-create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
-returns jsonb
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_status_history" (
+  subject_type text,
+  subject_id   text,
+  before       timestamptz default null,
+  before_id    text        default null,
+  max_rows     integer     default 50
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if list_status_history.subject_type in ('usage_lease', 'purchase_order', 'purchase_requisition', 'transfer', 'stock_count', 'order', 'fulfillment', 'order_payment', 'order_refund', 'return', 'cart', 'quote', 'invoice', 'application', 'job_opening', 'employee', 'billing_charge', 'hours_approval', 'work_order', 'dispatch_booking', 'shipment', 'contract', 'contract_obligation', 'shift', 'shift_assignment', 'shift_swap', 'accounting_entry', 'payment_batch', 'payment_batch_item', 'bank_transaction', 'payroll_run', 'rfq', 'rfq_quote', 'rfq_supplier', 'time_rule_run', 'payment', 'payment_refund', 'payment_dispute', 'payment_mandate', 'payment_payout', 'credit_grant') then
       if not better_supabase.bsb_record_visible(case list_status_history.subject_type when 'usage_lease' then '"better_supabase"."usage_leases"' when 'purchase_order' then '"better_supabase"."purchase_orders"' when 'purchase_requisition' then '"better_supabase"."purchase_requisitions"' when 'transfer' then '"better_supabase"."stock_transfers"' when 'stock_count' then '"better_supabase"."stock_counts"' when 'order' then '"better_supabase"."orders"' when 'fulfillment' then '"better_supabase"."order_fulfillments"' when 'order_payment' then '"better_supabase"."order_payments"' when 'order_refund' then '"better_supabase"."order_refunds"' when 'return' then '"better_supabase"."order_returns"' when 'cart' then '"better_supabase"."carts"' when 'quote' then '"better_supabase"."quotes"' when 'invoice' then '"better_supabase"."invoices"' when 'application' then '"better_supabase"."applications"' when 'job_opening' then '"better_supabase"."job_openings"' when 'employee' then '"better_supabase"."employees"' when 'billing_charge' then '"better_supabase"."billing_charges"' when 'hours_approval' then '"better_supabase"."hours_approvals"' when 'work_order' then '"better_supabase"."work_orders"' when 'dispatch_booking' then '"better_supabase"."dispatch_bookings"' when 'shipment' then '"better_supabase"."shipments"' when 'contract' then '"better_supabase"."contracts"' when 'contract_obligation' then '"better_supabase"."contract_obligations"' when 'shift' then '"better_supabase"."shifts"' when 'shift_assignment' then '"better_supabase"."shift_assignments"' when 'shift_swap' then '"better_supabase"."shift_swaps"' when 'accounting_entry' then '"better_supabase"."accounting_entries"' when 'payment_batch' then '"better_supabase"."payment_batches"' when 'payment_batch_item' then '"better_supabase"."payment_batch_items"' when 'bank_transaction' then '"better_supabase"."bank_transactions"' when 'payroll_run' then '"better_supabase"."payroll_runs"' when 'rfq' then '"better_supabase"."rfqs"' when 'rfq_quote' then '"better_supabase"."rfq_quotes"' when 'rfq_supplier' then '"better_supabase"."rfq_suppliers"' when 'time_rule_run' then '"better_supabase"."time_rule_runs"' when 'payment' then '"better_supabase"."payments"' when 'payment_refund' then '"better_supabase"."payment_refunds"' when 'payment_dispute' then '"better_supabase"."payment_disputes"' when 'payment_mandate' then '"better_supabase"."payment_mandates"' when 'payment_payout' then '"better_supabase"."payment_payouts"' when 'credit_grant' then '"better_supabase"."credit_grants"' end, case list_status_history.subject_type when 'usage_lease' then 'id' when 'purchase_order' then 'id' when 'purchase_requisition' then 'id' when 'transfer' then 'id' when 'stock_count' then 'id' when 'order' then 'id' when 'fulfillment' then 'id' when 'order_payment' then 'id' when 'order_refund' then 'id' when 'return' then 'id' when 'cart' then 'id' when 'quote' then 'id' when 'invoice' then 'id' when 'application' then 'id' when 'job_opening' then 'id' when 'employee' then 'id' when 'billing_charge' then 'id' when 'hours_approval' then 'id' when 'work_order' then 'id' when 'dispatch_booking' then 'id' when 'shipment' then 'id' when 'contract' then 'id' when 'contract_obligation' then 'id' when 'shift' then 'id' when 'shift_assignment' then 'id' when 'shift_swap' then 'id' when 'accounting_entry' then 'id' when 'payment_batch' then 'id' when 'payment_batch_item' then 'id' when 'bank_transaction' then 'id' when 'payroll_run' then 'id' when 'rfq' then 'id' when 'rfq_quote' then 'id' when 'rfq_supplier' then 'id' when 'time_rule_run' then 'id' when 'payment' then 'id' when 'payment_refund' then 'id' when 'payment_dispute' then 'id' when 'payment_mandate' then 'id' when 'payment_payout' then 'id' when 'credit_grant' then 'id' end, list_status_history.subject_id) then
@@ -1301,18 +1673,27 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer)
+  to authenticated, service_role;
 
 -- The record's stages timeline in display order, as the caller; empty for a
 -- machine without stages: true.
-create or replace function "better_supabase"."list_status_stages"(subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_status_stages" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   case list_status_stages.subject_type
     when 'work_item' then
@@ -1345,230 +1726,459 @@ begin
   end case;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_status_stages"(text, text) from public, anon;
-grant execute on function "better_supabase"."list_status_stages"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_status_stages"(text, text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."status_history" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."status_history"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (case "better_supabase"."status_history"."subject_type"
-      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
-      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
-      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
-      when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'usage_lease' then better_supabase.bsb_record_visible('"better_supabase"."usage_leases"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'purchase_order' then better_supabase.bsb_record_visible('"better_supabase"."purchase_orders"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'purchase_requisition' then better_supabase.bsb_record_visible('"better_supabase"."purchase_requisitions"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'transfer' then better_supabase.bsb_record_visible('"better_supabase"."stock_transfers"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'stock_count' then better_supabase.bsb_record_visible('"better_supabase"."stock_counts"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'order' then better_supabase.bsb_record_visible('"better_supabase"."orders"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'fulfillment' then better_supabase.bsb_record_visible('"better_supabase"."order_fulfillments"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'order_payment' then better_supabase.bsb_record_visible('"better_supabase"."order_payments"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'order_refund' then better_supabase.bsb_record_visible('"better_supabase"."order_refunds"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'return' then better_supabase.bsb_record_visible('"better_supabase"."order_returns"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'cart' then better_supabase.bsb_record_visible('"better_supabase"."carts"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'quote' then better_supabase.bsb_record_visible('"better_supabase"."quotes"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'invoice' then better_supabase.bsb_record_visible('"better_supabase"."invoices"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'application' then better_supabase.bsb_record_visible('"better_supabase"."applications"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'job_opening' then better_supabase.bsb_record_visible('"better_supabase"."job_openings"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'employee' then better_supabase.bsb_record_visible('"better_supabase"."employees"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'billing_charge' then better_supabase.bsb_record_visible('"better_supabase"."billing_charges"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'hours_approval' then better_supabase.bsb_record_visible('"better_supabase"."hours_approvals"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'work_order' then better_supabase.bsb_record_visible('"better_supabase"."work_orders"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'dispatch_booking' then better_supabase.bsb_record_visible('"better_supabase"."dispatch_bookings"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'shipment' then better_supabase.bsb_record_visible('"better_supabase"."shipments"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'contract' then better_supabase.bsb_record_visible('"better_supabase"."contracts"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'contract_obligation' then better_supabase.bsb_record_visible('"better_supabase"."contract_obligations"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'shift' then better_supabase.bsb_record_visible('"better_supabase"."shifts"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'shift_assignment' then better_supabase.bsb_record_visible('"better_supabase"."shift_assignments"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'shift_swap' then better_supabase.bsb_record_visible('"better_supabase"."shift_swaps"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'accounting_entry' then better_supabase.bsb_record_visible('"better_supabase"."accounting_entries"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_batch' then better_supabase.bsb_record_visible('"better_supabase"."payment_batches"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_batch_item' then better_supabase.bsb_record_visible('"better_supabase"."payment_batch_items"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'bank_transaction' then better_supabase.bsb_record_visible('"better_supabase"."bank_transactions"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payroll_run' then better_supabase.bsb_record_visible('"better_supabase"."payroll_runs"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'rfq' then better_supabase.bsb_record_visible('"better_supabase"."rfqs"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'rfq_quote' then better_supabase.bsb_record_visible('"better_supabase"."rfq_quotes"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'rfq_supplier' then better_supabase.bsb_record_visible('"better_supabase"."rfq_suppliers"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'time_rule_run' then better_supabase.bsb_record_visible('"better_supabase"."time_rule_runs"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment' then better_supabase.bsb_record_visible('"better_supabase"."payments"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_refund' then better_supabase.bsb_record_visible('"better_supabase"."payment_refunds"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_dispute' then better_supabase.bsb_record_visible('"better_supabase"."payment_disputes"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_mandate' then better_supabase.bsb_record_visible('"better_supabase"."payment_mandates"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'payment_payout' then better_supabase.bsb_record_visible('"better_supabase"."payment_payouts"', 'id', "better_supabase"."status_history"."subject_id")
-      when 'credit_grant' then better_supabase.bsb_record_visible('"better_supabase"."credit_grants"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s
+        where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
+      when 'change_request' then exists (select 1 from "public"."change_requests" s
+        where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+        where s."id" = ("better_supabase"."status_history"."subject_id")::uuid)
+      when 'warranty_claim' then
+        better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'subscription' then
+        better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'usage_lease' then
+        better_supabase.bsb_record_visible('"better_supabase"."usage_leases"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'purchase_order' then
+        better_supabase.bsb_record_visible('"better_supabase"."purchase_orders"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'purchase_requisition' then
+        better_supabase.bsb_record_visible('"better_supabase"."purchase_requisitions"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'transfer' then
+        better_supabase.bsb_record_visible('"better_supabase"."stock_transfers"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'stock_count' then
+        better_supabase.bsb_record_visible('"better_supabase"."stock_counts"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'order' then
+        better_supabase.bsb_record_visible('"better_supabase"."orders"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'fulfillment' then
+        better_supabase.bsb_record_visible('"better_supabase"."order_fulfillments"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'order_payment' then
+        better_supabase.bsb_record_visible('"better_supabase"."order_payments"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'order_refund' then
+        better_supabase.bsb_record_visible('"better_supabase"."order_refunds"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'return' then
+        better_supabase.bsb_record_visible('"better_supabase"."order_returns"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'cart' then
+        better_supabase.bsb_record_visible('"better_supabase"."carts"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'quote' then
+        better_supabase.bsb_record_visible('"better_supabase"."quotes"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'invoice' then
+        better_supabase.bsb_record_visible('"better_supabase"."invoices"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'application' then
+        better_supabase.bsb_record_visible('"better_supabase"."applications"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'job_opening' then
+        better_supabase.bsb_record_visible('"better_supabase"."job_openings"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'employee' then
+        better_supabase.bsb_record_visible('"better_supabase"."employees"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'billing_charge' then
+        better_supabase.bsb_record_visible('"better_supabase"."billing_charges"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'hours_approval' then
+        better_supabase.bsb_record_visible('"better_supabase"."hours_approvals"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'work_order' then
+        better_supabase.bsb_record_visible('"better_supabase"."work_orders"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'dispatch_booking' then
+        better_supabase.bsb_record_visible('"better_supabase"."dispatch_bookings"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'shipment' then
+        better_supabase.bsb_record_visible('"better_supabase"."shipments"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'contract' then
+        better_supabase.bsb_record_visible('"better_supabase"."contracts"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'contract_obligation' then
+        better_supabase.bsb_record_visible('"better_supabase"."contract_obligations"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'shift' then
+        better_supabase.bsb_record_visible('"better_supabase"."shifts"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'shift_assignment' then
+        better_supabase.bsb_record_visible('"better_supabase"."shift_assignments"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'shift_swap' then
+        better_supabase.bsb_record_visible('"better_supabase"."shift_swaps"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'accounting_entry' then
+        better_supabase.bsb_record_visible('"better_supabase"."accounting_entries"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_batch' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_batches"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_batch_item' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_batch_items"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'bank_transaction' then
+        better_supabase.bsb_record_visible('"better_supabase"."bank_transactions"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payroll_run' then
+        better_supabase.bsb_record_visible('"better_supabase"."payroll_runs"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'rfq' then
+        better_supabase.bsb_record_visible('"better_supabase"."rfqs"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'rfq_quote' then
+        better_supabase.bsb_record_visible('"better_supabase"."rfq_quotes"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'rfq_supplier' then
+        better_supabase.bsb_record_visible('"better_supabase"."rfq_suppliers"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'time_rule_run' then
+        better_supabase.bsb_record_visible('"better_supabase"."time_rule_runs"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment' then
+        better_supabase.bsb_record_visible('"better_supabase"."payments"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_refund' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_refunds"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_dispute' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_disputes"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_mandate' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_mandates"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'payment_payout' then
+        better_supabase.bsb_record_visible('"better_supabase"."payment_payouts"', 'id',
+        "better_supabase"."status_history"."subject_id")
+      when 'credit_grant' then
+        better_supabase.bsb_record_visible('"better_supabase"."credit_grants"', 'id',
+        "better_supabase"."status_history"."subject_id")
       else false
     end)
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."status_history" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."status_history"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."status_history" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."status_history"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."status_history" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."status_history"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."status_stages" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."status_stages"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (case "better_supabase"."status_stages"."subject_type"
-      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
-      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
-      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
-      when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."status_stages"."subject_id")
-      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."status_stages"."subject_id")
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s
+        where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
+      when 'change_request' then exists (select 1 from "public"."change_requests" s
+        where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+        where s."id" = ("better_supabase"."status_stages"."subject_id")::uuid)
+      when 'warranty_claim' then
+        better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id',
+        "better_supabase"."status_stages"."subject_id")
+      when 'subscription' then
+        better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id',
+        "better_supabase"."status_stages"."subject_id")
       else false
     end)
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."status_stages" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."status_stages"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."status_stages" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."status_stages"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."status_stages" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."status_stages"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."subject_lifecycles" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."subject_lifecycles"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (case "better_supabase"."subject_lifecycles"."subject_type"
-      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
-      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
-      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
-      when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."subject_lifecycles"."subject_id")
-      when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."subject_lifecycles"."subject_id")
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s
+        where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
+      when 'change_request' then exists (select 1 from "public"."change_requests" s
+        where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+        where s."id" = ("better_supabase"."subject_lifecycles"."subject_id")::uuid)
+      when 'warranty_claim' then
+        better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id',
+        "better_supabase"."subject_lifecycles"."subject_id")
+      when 'subscription' then
+        better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id',
+        "better_supabase"."subject_lifecycles"."subject_id")
       else false
     end)
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."subject_lifecycles" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."subject_lifecycles"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."subject_lifecycles" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."subject_lifecycles"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
+
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
+
 create index "subject_lifecycles_tenant_idx" on "better_supabase"."subject_lifecycles" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
+create trigger bsb_updated_at
+  before update on "better_supabase"."subject_lifecycles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.state-machine.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."bsb_record_visible"(p_table text, p_column text, p_id text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bsb_record_visible"($1, $2, $3) $$;
+create or replace function "api"."bsb_record_visible" (
+  p_table  text,
+  p_column text,
+  p_id     text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bsb_record_visible"($1, $2, $3) $$;
+
 revoke execute on function "api"."bsb_record_visible"(text, text, text) from public, anon;
-grant execute on function "api"."bsb_record_visible"(text, text, text) to authenticated, service_role;
 
-create or replace function "api"."transition"(subject_type text, subject_id text, to_status text, reason text default null, actor jsonb default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."transition"($1, $2, $3, $4, $5) $$;
+grant execute
+  on function "api"."bsb_record_visible"(text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."transition" (
+  subject_type text,
+  subject_id   text,
+  to_status    text,
+  reason       text  default null,
+  actor        jsonb default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."transition"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."transition"(text, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."transition"(text, text, text, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."run_action"(subject_type text, subject_id text, action text, input jsonb default '{}'::jsonb, idempotency_key text default null, expected_version timestamptz default null, expected_status text default null, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_action"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) from public, anon;
-grant execute on function "api"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."transition"(text, text, text, text, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."pause_lifecycle"(subject_type text, subject_id text, until timestamptz, reason text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pause_lifecycle"($1, $2, $3, $4) $$;
+create or replace function "api"."run_action" (
+  subject_type     text,
+  subject_id       text,
+  action           text,
+  input            jsonb       default '{}'::jsonb,
+  idempotency_key  text        default null,
+  expected_version timestamptz default null,
+  expected_status  text        default null,
+  reason           text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_action"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+
+revoke execute
+  on function "api"."run_action"(text, text, text, jsonb, text, timestamptz, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."run_action"(text, text, text, jsonb, text, timestamptz, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."pause_lifecycle" (
+  subject_type text,
+  subject_id   text,
+  until        timestamptz,
+  reason       text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pause_lifecycle"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."pause_lifecycle"(text, text, timestamptz, text) from public, anon;
-grant execute on function "api"."pause_lifecycle"(text, text, timestamptz, text) to authenticated, service_role;
 
-create or replace function "api"."resume_lifecycle"(subject_type text, subject_id text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resume_lifecycle"($1, $2) $$;
+grant execute
+  on function "api"."pause_lifecycle"(text, text, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "api"."resume_lifecycle" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resume_lifecycle"($1, $2) $$;
+
 revoke execute on function "api"."resume_lifecycle"(text, text) from public, anon;
+
 grant execute on function "api"."resume_lifecycle"(text, text) to authenticated, service_role;
 
-create or replace function "api"."set_lifecycle_flag"(subject_type text, subject_id text, flag text, enabled boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_lifecycle_flag"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_lifecycle_flag"(text, text, text, boolean) from public, anon;
-grant execute on function "api"."set_lifecycle_flag"(text, text, text, boolean) to authenticated, service_role;
+create or replace function "api"."set_lifecycle_flag" (
+  subject_type text,
+  subject_id   text,
+  flag         text,
+  enabled      boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_lifecycle_flag"($1, $2, $3, $4) $$;
 
-create or replace function "api"."status_state"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."status_state"($1, $2) $$;
+revoke execute on function "api"."set_lifecycle_flag"(text, text, text, boolean) from public, anon;
+
+grant execute
+  on function "api"."set_lifecycle_flag"(text, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."status_state" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."status_state"($1, $2) $$;
+
 revoke execute on function "api"."status_state"(text, text) from public, anon;
+
 grant execute on function "api"."status_state"(text, text) to authenticated, service_role;
 
-create or replace function "api"."status_states"(subject_type text, subject_ids text[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."status_states"($1, $2) $$;
+create or replace function "api"."status_states" (
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."status_states"($1, $2) $$;
+
 revoke execute on function "api"."status_states"(text, text[]) from public, anon;
+
 grant execute on function "api"."status_states"(text, text[]) to authenticated, service_role;
 
-create or replace function "api"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_status_history"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_status_history"(text, text, timestamptz, text, integer) from public, anon;
-grant execute on function "api"."list_status_history"(text, text, timestamptz, text, integer) to authenticated, service_role;
+create or replace function "api"."list_status_history" (
+  subject_type text,
+  subject_id   text,
+  before       timestamptz default null,
+  before_id    text        default null,
+  max_rows     integer     default 50
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_status_history"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."list_status_stages"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_status_stages"($1, $2) $$;
+revoke execute
+  on function "api"."list_status_history"(text, text, timestamptz, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_status_history"(text, text, timestamptz, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."list_status_stages" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_status_stages"($1, $2) $$;
+
 revoke execute on function "api"."list_status_stages"(text, text) from public, anon;
+
 grant execute on function "api"."list_status_stages"(text, text) to authenticated, service_role;

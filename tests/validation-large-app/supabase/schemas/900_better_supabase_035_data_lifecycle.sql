@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:addaed95498bb04ac7249316fb89d4b433a991d1ed146659872ef9494f5970c8
+-- @bsb-hash sha256:6ecf66f1503bca4cd40a81e24f5b62f06939eab8c59b3d7244454e9b6efe64e6
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,108 +8,174 @@
 -- Exports of a user's or an organization's data, written by the app's
 -- export job as one NDJSON file per table under {id}/ in the data-exports bucket.
 create table "better_supabase"."data_exports" (
-  "id" uuid primary key default gen_random_uuid(),
-  "subject" text not null,
-  "user_id" uuid references auth.users (id) on delete cascade,
-  "tenant_id" uuid,
-  "status" text not null default 'pending' constraint bsb_data_exports_status_check check ("status" in ('pending', 'running', 'ready', 'failed')),
-  "bucket" text not null default 'data-exports',
-  "files" text[] not null default '{}',
-  "error" text,
-  "requested_by" uuid references auth.users (id) on delete set null default auth.uid(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "subject"      text        not null,
+  "user_id"      uuid        references auth.users (id) on delete cascade,
+  "tenant_id"    uuid,
+  "status"       text        not null default 'pending' constraint bsb_data_exports_status_check
+    check ("status" in ('pending', 'running', 'ready', 'failed')),
+  "bucket"       text        not null default 'data-exports',
+  "files"        text[]      not null default '{}',
+  "error"        text,
+  "requested_by" uuid        references auth.users (id) on delete set null default auth.uid(),
   "requested_at" timestamptz not null default now(),
   "completed_at" timestamptz,
-  "expires_at" timestamptz
+  "expires_at"   timestamptz
 );
-alter table "better_supabase"."data_exports" add column "subject_type" text;
-alter table "better_supabase"."data_exports" add column "subject_id" text;
-alter table "better_supabase"."data_exports" add column "format" text;
-alter table "better_supabase"."data_exports" add constraint "bsb_data_exports_subject" check (case "subject"
-  when 'user' then "user_id" is not null and "tenant_id" is null and "subject_type" is null and "subject_id" is null
-  when 'organization' then "tenant_id" is not null and "user_id" is null and "subject_type" is null and "subject_id" is null
+
+alter table "better_supabase"."data_exports"
+  add column "subject_type" text;
+
+alter table "better_supabase"."data_exports"
+  add column "subject_id" text;
+
+alter table "better_supabase"."data_exports"
+  add column "format" text;
+
+alter table "better_supabase"."data_exports"
+  add constraint "bsb_data_exports_subject" check (case "subject"
+  when 'user' then "user_id" is
+    not null and "tenant_id" is null and "subject_type" is null and "subject_id" is null
+  when 'organization' then "tenant_id" is
+    not null and "user_id" is null and "subject_type" is null and "subject_id" is null
   when 'record' then "subject_type" is not null and "subject_id" is not null and "user_id" is null
   else false
 end);
-alter table "better_supabase"."data_exports" add constraint "bsb_data_exports_format" check ("format" is null or "format" in ('ndjson', 'csv'));
-create unique index "data_exports_open_record_idx" on "better_supabase"."data_exports" ("subject_type", "subject_id", "requested_by") where "status" in ('pending', 'running') and "subject" = 'record';
-create unique index data_exports_open_user_idx on "better_supabase"."data_exports" ("user_id") where "status" in ('pending', 'running') and "subject" = 'user';
-create unique index data_exports_open_tenant_idx on "better_supabase"."data_exports" ("tenant_id") where "status" in ('pending', 'running') and "subject" = 'organization';
+
+alter table "better_supabase"."data_exports"
+  add constraint "bsb_data_exports_format" check ("format" is null or "format" in ('ndjson', 'csv'));
+
+create unique index "data_exports_open_record_idx"
+  on "better_supabase"."data_exports" ("subject_type", "subject_id", "requested_by")
+  where "status" in ('pending', 'running') and "subject" = 'record';
+
+create unique index data_exports_open_user_idx on "better_supabase"."data_exports" ("user_id")
+  where "status" in ('pending', 'running') and "subject" = 'user';
+
+create unique index data_exports_open_tenant_idx on "better_supabase"."data_exports" ("tenant_id")
+  where "status" in ('pending', 'running') and "subject" = 'organization';
+
 create index data_exports_requested_by_idx on "better_supabase"."data_exports" ("requested_by");
-create index data_exports_user_idx on "better_supabase"."data_exports" ("user_id") where "user_id" is not null;
-alter table "better_supabase"."data_exports" enable row level security;
+
+create index data_exports_user_idx on "better_supabase"."data_exports" ("user_id")
+  where "user_id" is not null;
+
+alter table "better_supabase"."data_exports"
+  enable row level security;
+
 revoke all on "better_supabase"."data_exports" from public, anon, authenticated;
+
 grant select on "better_supabase"."data_exports" to authenticated;
+
 grant all on "better_supabase"."data_exports" to service_role;
+
 create policy bsb_data_exports_read on "better_supabase"."data_exports"
-  for select to authenticated
-  using ("requested_by" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('data_lifecycle.export'))));
+  for select
+  to authenticated
+  using
+    ("requested_by" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('data_lifecycle.export'))));
 
 -- Organizations waiting for their purge. Requesting disables the tenant
 -- through the access contract; cancelling enables it again unless it was
 -- disabled before.
 create table "better_supabase"."organization_deletions" (
-  "tenant_id" uuid primary key,
-  "requested_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "requested_at" timestamptz not null default now(),
-  "purge_at" timestamptz not null,
-  "cancelled_at" timestamptz,
-  "purged_at" timestamptz,
-  "previously_disabled" boolean not null default false
+  "tenant_id"           uuid        primary key,
+  "requested_by"        uuid        references auth.users (id) on delete
+    set null default auth.uid(),
+  "requested_at"        timestamptz not null default now(),
+  "purge_at"            timestamptz not null,
+  "cancelled_at"        timestamptz,
+  "purged_at"           timestamptz,
+  "previously_disabled" boolean     not null default false
 );
-create index organization_deletions_due_idx on "better_supabase"."organization_deletions" ("purge_at") where "cancelled_at" is null and "purged_at" is null;
-create index organization_deletions_requested_by_idx on "better_supabase"."organization_deletions" ("requested_by") where "requested_by" is not null;
-alter table "better_supabase"."organization_deletions" enable row level security;
+
+create index organization_deletions_due_idx
+  on "better_supabase"."organization_deletions" ("purge_at")
+  where "cancelled_at" is null and "purged_at" is null;
+
+create index organization_deletions_requested_by_idx
+  on "better_supabase"."organization_deletions" ("requested_by")
+  where "requested_by" is not null;
+
+alter table "better_supabase"."organization_deletions"
+  enable row level security;
+
 revoke all on "better_supabase"."organization_deletions" from public, anon, authenticated;
+
 grant all on "better_supabase"."organization_deletions" to service_role;
 
 -- How long each kind of record is kept: for one tenant, for the tenants
 -- on a plan, or for every tenant (both null). A purge keeps a row while
 -- retention_for says so, whatever its own older_than argument.
 create table "better_supabase"."retention_policies" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "plan" text,
-  "kind" text not null constraint bsb_retention_policies_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "keep" interval not null constraint bsb_retention_policies_keep_check check ("keep" > interval '0'),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid,
+  "plan"       text,
+  "kind"       text        not null constraint bsb_retention_policies_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "keep"       interval    not null constraint bsb_retention_policies_keep_check
+    check ("keep" > interval '0'),
   "updated_at" timestamptz not null default now(),
   constraint bsb_retention_policies_check check ("tenant_id" is null or "plan" is null),
   unique nulls not distinct ("kind", "tenant_id", "plan")
 );
+
 create index retention_policies_tenant_idx on "better_supabase"."retention_policies" ("tenant_id");
-alter table "better_supabase"."retention_policies" enable row level security;
+
+alter table "better_supabase"."retention_policies"
+  enable row level security;
+
 revoke all on "better_supabase"."retention_policies" from public, anon, authenticated;
+
 grant all on "better_supabase"."retention_policies" to service_role;
 
 -- Legal holds: while one is active (released_at null), no purge deletes
 -- the records it covers. A null tenant holds every tenant, a null kind
 -- every kind.
 create table "better_supabase"."legal_holds" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "kind" text constraint bsb_legal_holds_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "reason" text not null constraint bsb_legal_holds_reason_check check (length("reason") >= 1 and length("reason") <= 1000),
-  "placed_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "placed_at" timestamptz not null default now(),
-  "released_by" uuid references auth.users (id) on delete set null,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid,
+  "kind"        text        constraint bsb_legal_holds_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "reason"      text        not null constraint bsb_legal_holds_reason_check
+    check (length("reason") >= 1 and length("reason") <= 1000),
+  "placed_by"   uuid        references auth.users (id) on delete set null default auth.uid(),
+  "placed_at"   timestamptz not null default now(),
+  "released_by" uuid        references auth.users (id) on delete set null,
   "released_at" timestamptz
 );
+
 create index legal_holds_tenant_idx on "better_supabase"."legal_holds" ("tenant_id");
-create index legal_holds_active_idx on "better_supabase"."legal_holds" ("tenant_id", "kind") where "released_at" is null;
-create index legal_holds_placed_by_idx on "better_supabase"."legal_holds" ("placed_by") where "placed_by" is not null;
-create index legal_holds_released_by_idx on "better_supabase"."legal_holds" ("released_by") where "released_by" is not null;
-alter table "better_supabase"."legal_holds" enable row level security;
+
+create index legal_holds_active_idx on "better_supabase"."legal_holds" ("tenant_id", "kind")
+  where "released_at" is null;
+
+create index legal_holds_placed_by_idx on "better_supabase"."legal_holds" ("placed_by")
+  where "placed_by" is not null;
+
+create index legal_holds_released_by_idx on "better_supabase"."legal_holds" ("released_by")
+  where "released_by" is not null;
+
+alter table "better_supabase"."legal_holds"
+  enable row level security;
+
 revoke all on "better_supabase"."legal_holds" from public, anon, authenticated;
+
 grant all on "better_supabase"."legal_holds" to service_role;
 
 -- The tenant's policy for a kind, else its plan's (the shortest when it has
 -- several plans), else the policy for every tenant; null without one.
-create or replace function "better_supabase"."retention_for"(kind text, tenant text default null)
-returns interval
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."retention_for" (
+  kind   text,
+  tenant text default null
+)
+  returns interval
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_keep interval;
 begin
@@ -129,25 +195,30 @@ $$;
 
 -- The shortest time any policy keeps a kind, so a purge can bound its scan
 -- on the timestamp index before it asks retention_for per row.
-create or replace function "better_supabase"."retention_floor"(kind text)
-returns interval
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."retention_floor" (
+  kind text
+)
+  returns interval
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select min(x."keep") from "better_supabase"."retention_policies" x where x."kind" = retention_floor.kind
 $$;
 
 -- Whether an active hold covers the kind for the tenant. A null tenant (a
 -- row that belongs to no tenant) is covered only by a hold on every tenant.
-create or replace function "better_supabase"."is_held"(kind text, tenant text default null)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."is_held" (
+  kind   text,
+  tenant text default null
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."legal_holds" x
     where x."released_at" is null
@@ -161,13 +232,16 @@ $$;
 -- statement's timestamp, so a purge of a million rows asks the policy tables once
 -- per tenant instead of once per row. A later statement in the same transaction
 -- reads the tables again.
-create or replace function "better_supabase"."retention_for_memo"(kind text, tenant text default null)
-returns interval
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."retention_for_memo" (
+  kind   text,
+  tenant text default null
+)
+  returns interval
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_key text := 'rf' || md5(statement_timestamp()::text || retention_for_memo.kind || coalesce(retention_for_memo.tenant, ''));
   v_memo text := better_supabase.memo_slot_get(v_key);
@@ -182,13 +256,16 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."is_held_memo"(kind text, tenant text default null)
-returns boolean
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."is_held_memo" (
+  kind   text,
+  tenant text default null
+)
+  returns boolean
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_key text := 'ih' || md5(statement_timestamp()::text || is_held_memo.kind || coalesce(is_held_memo.tenant, ''));
   v_memo text := better_supabase.memo_slot_get(v_key);
@@ -206,13 +283,16 @@ $$;
 -- Before when every tenant's rows of a kind may go, so a purge can drop a
 -- whole partition: null while any hold covers the kind, else the longest
 -- policy or the fallback, whichever keeps more.
-create or replace function "better_supabase"."retention_cutoff"(kind text, fallback interval)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."retention_cutoff" (
+  kind     text,
+  fallback interval
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select case when exists (
     select 1 from "better_supabase"."legal_holds" x
     where x."released_at" is null
@@ -223,12 +303,17 @@ as $$
   ) end
 $$;
 
-create or replace function "better_supabase"."set_retention_policy"(kind text, keep interval, tenant uuid default null, plan text default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_retention_policy" (
+  kind   text,
+  keep   interval,
+  tenant uuid     default null,
+  plan   text     default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."retention_policies";
@@ -246,12 +331,16 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."delete_retention_policy"(kind text, tenant uuid default null, plan text default null)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_retention_policy" (
+  kind   text,
+  tenant uuid default null,
+  plan   text default null
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role removes retention policies' using errcode = '42501', hint = 'RETENTION_FORBIDDEN';
@@ -264,24 +353,30 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."list_retention_policies"(kind text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_retention_policies" (
+  kind text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x.*) order by x."kind", x."tenant_id" nulls first, x."plan" nulls first), '[]'::jsonb)
   from "better_supabase"."retention_policies" x
   where list_retention_policies.kind is null or x."kind" = list_retention_policies.kind
 $$;
 
-create or replace function "better_supabase"."place_legal_hold"(reason text, tenant uuid default null, kind text default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."place_legal_hold" (
+  reason text,
+  tenant uuid default null,
+  kind   text default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."legal_holds";
 begin
@@ -291,7 +386,14 @@ begin
   insert into "better_supabase"."legal_holds" ("reason", "tenant_id", "kind", "placed_by")
   values (place_legal_hold.reason, place_legal_hold.tenant, place_legal_hold.kind, auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('legal_hold.placed', jsonb_build_object('holdId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind", 'reason', v_row."reason"), 'legal-holds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'legal_hold.placed',
+    jsonb_build_object('holdId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind", 'reason', v_row."reason"),
+    'legal-holds/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'legal_hold.placed',
     category => 'data',
@@ -305,12 +407,14 @@ end;
 $$;
 
 -- Releasing keeps the row, so the holds stay on record.
-create or replace function "better_supabase"."release_legal_hold"(id uuid)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_legal_hold" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."legal_holds";
 begin
@@ -323,7 +427,14 @@ begin
   if v_row."id" is null then
     return null;
   end if;
-  perform "better_supabase".emit_event('legal_hold.released', jsonb_build_object('holdId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind", 'reason', v_row."reason"), 'legal-holds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'legal_hold.released',
+    jsonb_build_object('holdId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind", 'reason', v_row."reason"),
+    'legal-holds/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'legal_hold.released',
     category => 'data',
@@ -336,41 +447,92 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."list_legal_holds"(include_released boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_legal_holds" (
+  include_released boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x.*) order by x."placed_at" desc, x."id"), '[]'::jsonb)
   from "better_supabase"."legal_holds" x
   where list_legal_holds.include_released or x."released_at" is null
 $$;
 
-revoke execute on function "better_supabase"."retention_for"(text, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."retention_floor"(text) from public, anon, authenticated;
+revoke execute
+  on function "better_supabase"."retention_for"(text, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."retention_floor"(text)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."is_held"(text, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."retention_for_memo"(text, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."is_held_memo"(text, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."retention_cutoff"(text, interval) from public, anon, authenticated;
-revoke execute on function "better_supabase"."set_retention_policy"(text, interval, uuid, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."delete_retention_policy"(text, uuid, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."list_retention_policies"(text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."place_legal_hold"(text, uuid, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."release_legal_hold"(uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."list_legal_holds"(boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."retention_for_memo"(text, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."is_held_memo"(text, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."retention_cutoff"(text, interval)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."set_retention_policy"(text, interval, uuid, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."delete_retention_policy"(text, uuid, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."list_retention_policies"(text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."place_legal_hold"(text, uuid, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."release_legal_hold"(uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."list_legal_holds"(boolean)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."retention_for"(text, text) to service_role;
+
 grant execute on function "better_supabase"."retention_floor"(text) to service_role;
+
 grant execute on function "better_supabase"."is_held"(text, text) to service_role;
+
 grant execute on function "better_supabase"."retention_for_memo"(text, text) to service_role;
+
 grant execute on function "better_supabase"."is_held_memo"(text, text) to service_role;
+
 grant execute on function "better_supabase"."retention_cutoff"(text, interval) to service_role;
-grant execute on function "better_supabase"."set_retention_policy"(text, interval, uuid, text) to service_role;
-grant execute on function "better_supabase"."delete_retention_policy"(text, uuid, text) to service_role;
+
+grant execute
+  on function "better_supabase"."set_retention_policy"(text, interval, uuid, text)
+  to service_role;
+
+grant execute
+  on function "better_supabase"."delete_retention_policy"(text, uuid, text)
+  to service_role;
+
 grant execute on function "better_supabase"."list_retention_policies"(text) to service_role;
+
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
+
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
+
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
 
 -- Deletes the rows of the storage limitation kinds whose retention policy has
@@ -380,12 +542,14 @@ grant execute on function "better_supabase"."list_legal_holds"(boolean) to servi
 -- restriction of processing on the row's record keeps it. Returns { kind: rows,
 -- objects: [{ bucket, path }] }, the Storage objects of deleted recordings for
 -- the caller to remove.
-create or replace function "better_supabase"."purge_expired_records"(batch integer default 1000)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_expired_records" (
+  batch integer default 1000
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_objects jsonb := '[]'::jsonb;
   v_done jsonb := '{}'::jsonb;
@@ -396,19 +560,27 @@ begin
   return v_done || jsonb_build_object('objects', v_objects);
 end;
 $$;
-revoke execute on function "better_supabase"."purge_expired_records"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_expired_records"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_expired_records"(integer) to service_role;
 
 -- Fiscal retention: how long each organization keeps its invoices, entries
 -- and payments, counted from the end of their fiscal year. extended is the
 -- 10-year flag (real estate, OSS supplies); the default is 7 years.
 create table "better_supabase"."fiscal_retention_settings" (
-  "tenant_id" uuid primary key,
-  "extended" boolean not null default false,
+  "tenant_id"  uuid        primary key,
+  "extended"   boolean     not null default false,
   "updated_at" timestamptz not null default now()
 );
-alter table "better_supabase"."fiscal_retention_settings" enable row level security;
+
+alter table "better_supabase"."fiscal_retention_settings"
+  enable row level security;
+
 revoke all on "better_supabase"."fiscal_retention_settings" from public, anon, authenticated;
+
 grant all on "better_supabase"."fiscal_retention_settings" to service_role;
 
 -- The date until which each held row must stay, by table and row key. An
@@ -416,46 +588,61 @@ grant all on "better_supabase"."fiscal_retention_settings" to service_role;
 -- caller delete the row. stamp_fiscal_retention keeps it current and only ever
 -- extends it.
 create table "better_supabase"."fiscal_retained" (
-  "tenant_id" uuid not null,
-  "table_name" text not null,
-  "row_key" text not null,
-  "retain_until" date not null,
-  "stamped_at" timestamptz not null default now(),
+  "tenant_id"    uuid        not null,
+  "table_name"   text        not null,
+  "row_key"      text        not null,
+  "retain_until" date        not null,
+  "stamped_at"   timestamptz not null default now(),
   primary key ("table_name", "row_key")
 );
+
 create index fiscal_retained_tenant_idx on "better_supabase"."fiscal_retained" ("tenant_id");
-alter table "better_supabase"."fiscal_retained" enable row level security;
+
+alter table "better_supabase"."fiscal_retained"
+  enable row level security;
+
 revoke all on "better_supabase"."fiscal_retained" from public, anon, authenticated;
+
 grant all on "better_supabase"."fiscal_retained" to service_role;
 
 -- The held rows of a purged organization, kept as JSON until retain_until.
 -- Only the service role and platform staff read it.
 create table "better_supabase"."fiscal_archive" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "table_name" text not null,
-  "row_key" text not null,
-  "row_data" jsonb not null,
-  "retain_until" date not null,
-  "archived_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "table_name"   text        not null,
+  "row_key"      text        not null,
+  "row_data"     jsonb       not null,
+  "retain_until" date        not null,
+  "archived_at"  timestamptz not null default now(),
   unique ("table_name", "row_key")
 );
+
 create index fiscal_archive_tenant_idx on "better_supabase"."fiscal_archive" ("tenant_id", "id");
+
 create index fiscal_archive_retain_idx on "better_supabase"."fiscal_archive" ("retain_until");
-alter table "better_supabase"."fiscal_archive" enable row level security;
+
+alter table "better_supabase"."fiscal_archive"
+  enable row level security;
+
 revoke all on "better_supabase"."fiscal_archive" from public, anon, authenticated;
+
 grant select on "better_supabase"."fiscal_archive" to authenticated;
+
 grant all on "better_supabase"."fiscal_archive" to service_role;
 
 -- The last day a row dated on_date must be kept: the end of its fiscal year
 -- (the month fiscalYearEnd closes it) plus the organization's retention years.
-create or replace function "better_supabase"."fiscal_retain_until"(tenant text, on_date date)
-returns date
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."fiscal_retain_until" (
+  tenant  text,
+  on_date date
+)
+  returns date
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select (
     make_date(
       extract(year from fiscal_retain_until.on_date)::integer
@@ -470,12 +657,15 @@ $$;
 
 -- Sets the 10-year flag for an organization (service role). Restamping extends
 -- the rows already held; it never shortens a period.
-create or replace function "better_supabase"."set_fiscal_retention"(tenant uuid, extended boolean)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_fiscal_retention" (
+  tenant   uuid,
+  extended boolean
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."fiscal_retention_settings";
 begin
@@ -493,13 +683,15 @@ $$;
 
 -- An organization's fiscal retention: the flag, the years, the rows held and
 -- archived, and the last day any of them must be kept.
-create or replace function "better_supabase"."get_fiscal_retention"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_fiscal_retention" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'extended', coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false),
     'years', case when coalesce((select x."extended" from "better_supabase"."fiscal_retention_settings" x where x."tenant_id" = get_fiscal_retention.tenant), false) then 10 else 7 end,
@@ -516,12 +708,14 @@ $$;
 -- Stamps retain_until on every held row of the tenant (every tenant when null),
 -- in every table the modules declare. No caller check: only erase_data_subject
 -- and the service-role functions below run it.
-create or replace function "better_supabase"."fiscal_stamp"(tenant text default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."fiscal_stamp" (
+  tenant text default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_done jsonb := '{}'::jsonb;
 begin
@@ -533,12 +727,14 @@ $$;
 -- in every table the modules declare (service role). Run it after rows are
 -- issued or posted; deleting an organization and erasing a person stamp first.
 -- Returns { table: rows stamped }.
-create or replace function "better_supabase"."stamp_fiscal_retention"(tenant text default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stamp_fiscal_retention" (
+  tenant text default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role stamps fiscal retention' using errcode = '42501', hint = 'LIFECYCLE_FISCAL_FORBIDDEN';
@@ -550,12 +746,14 @@ $$;
 -- Copies the held rows of a tenant to the archive, stamping them first
 -- (service role). purge_organization calls it before it deletes anything, and
 -- the purger calls it before the archive export. Returns { table: rows copied }.
-create or replace function "better_supabase"."archive_fiscal_rows"(tenant text)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_fiscal_rows" (
+  tenant text
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_done jsonb := '{}'::jsonb;
 begin
@@ -569,13 +767,18 @@ $$;
 
 -- A page of the archived rows of a tenant, after the row id `after` (service
 -- role): { rows: [{ id, table, key, data, retainUntil, archivedAt }], after }.
-create or replace function "better_supabase"."list_fiscal_archive"(tenant text, table_name text default null, after uuid default null, page_size integer default 1000)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_fiscal_archive" (
+  tenant     text,
+  table_name text    default null,
+  after      uuid    default null,
+  page_size  integer default 1000
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_size integer := greatest(1, least(coalesce(page_size, 1000), 10000));
   v_rows jsonb;
@@ -599,12 +802,14 @@ end;
 $$;
 
 -- Deletes archived rows whose period is over (service role); returns how many.
-create or replace function "better_supabase"."purge_fiscal_archive"(max_rows integer default 1000)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_fiscal_archive" (
+  max_rows integer default 1000
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_count bigint;
 begin
@@ -625,23 +830,53 @@ begin
 end;
 $$;
 
-revoke execute on function "better_supabase"."fiscal_retain_until"(text, date) from public, anon, authenticated;
-revoke execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) from public, anon, authenticated;
-revoke execute on function "better_supabase"."get_fiscal_retention"(uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."fiscal_stamp"(text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."stamp_fiscal_retention"(text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."archive_fiscal_rows"(text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) from public, anon, authenticated;
-revoke execute on function "better_supabase"."purge_fiscal_archive"(integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."fiscal_retain_until"(text, date) to service_role;
-grant execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) to service_role;
-grant execute on function "better_supabase"."get_fiscal_retention"(uuid) to service_role;
-grant execute on function "better_supabase"."fiscal_stamp"(text) to service_role;
-grant execute on function "better_supabase"."stamp_fiscal_retention"(text) to service_role;
-grant execute on function "better_supabase"."archive_fiscal_rows"(text) to service_role;
-grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer) to service_role;
-grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
+revoke execute
+  on function "better_supabase"."fiscal_retain_until"(text, date)
+  from public, anon, authenticated;
 
+revoke execute
+  on function "better_supabase"."set_fiscal_retention"(uuid, boolean)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."get_fiscal_retention"(uuid)
+  from public, anon, authenticated;
+
+revoke execute on function "better_supabase"."fiscal_stamp"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."stamp_fiscal_retention"(text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."archive_fiscal_rows"(text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_fiscal_archive"(integer)
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."fiscal_retain_until"(text, date) to service_role;
+
+grant execute on function "better_supabase"."set_fiscal_retention"(uuid, boolean) to service_role;
+
+grant execute on function "better_supabase"."get_fiscal_retention"(uuid) to service_role;
+
+grant execute on function "better_supabase"."fiscal_stamp"(text) to service_role;
+
+grant execute on function "better_supabase"."stamp_fiscal_retention"(text) to service_role;
+
+grant execute on function "better_supabase"."archive_fiscal_rows"(text) to service_role;
+
+grant execute
+  on function "better_supabase"."list_fiscal_archive"(text, text, uuid, integer)
+  to service_role;
+
+grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
 
 -- One row per data subject request (GDPR Arts. 15 to 18, 20 and 21). due_at
 -- is one month after receipt; extended_at records the single extension of two
@@ -649,40 +884,62 @@ grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to s
 -- 18): erasure and purges leave the record alone until lifted_at, which needs
 -- subject_notified_at, the time the subject was told (Art. 18(3)).
 create table "better_supabase"."data_subject_requests" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection')),
-  "requester" text not null constraint bsb_data_subject_requests_requester_check check (length("requester") >= 1 and length("requester") <= 320),
-  "subject_type" text,
-  "subject_id" text,
-  "details" text constraint bsb_data_subject_requests_details_check check ("details" is null or length("details") <= 5000),
-  "status" text not null default 'received' constraint bsb_data_subject_requests_status_check check ("status" in ('received', 'verified', 'fulfilled', 'refused')),
-  "received_at" timestamptz not null default now(),
-  "received_by" uuid,
-  "due_at" timestamptz not null,
-  "extended_at" timestamptz,
-  "extension_reason" text,
-  "verified_at" timestamptz,
-  "verified_by" uuid,
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "kind"                text        not null constraint bsb_data_subject_requests_kind_check
+    check
+    ("kind" in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection')),
+  "requester"           text        not null constraint bsb_data_subject_requests_requester_check
+    check (length("requester") >= 1 and length("requester") <= 320),
+  "subject_type"        text,
+  "subject_id"          text,
+  "details"             text        constraint bsb_data_subject_requests_details_check
+    check ("details" is null or length("details") <= 5000),
+  "status"              text        not null default 'received'
+    constraint bsb_data_subject_requests_status_check
+    check ("status" in ('received', 'verified', 'fulfilled', 'refused')),
+  "received_at"         timestamptz not null default now(),
+  "received_by"         uuid,
+  "due_at"              timestamptz not null,
+  "extended_at"         timestamptz,
+  "extension_reason"    text,
+  "verified_at"         timestamptz,
+  "verified_by"         uuid,
   "verification_method" text,
-  "export_id" uuid,
-  "resolution" text,
-  "closed_at" timestamptz,
-  "closed_by" uuid,
-  "restricted_at" timestamptz,
-  "lifted_at" timestamptz,
-  "lifted_by" uuid,
+  "export_id"           uuid,
+  "resolution"          text,
+  "closed_at"           timestamptz,
+  "closed_by"           uuid,
+  "restricted_at"       timestamptz,
+  "lifted_at"           timestamptz,
+  "lifted_by"           uuid,
   "subject_notified_at" timestamptz,
-  "lift_reason" text constraint bsb_data_subject_requests_lift_reason_check check ("lift_reason" is null or length("lift_reason") <= 2000),
-  constraint bsb_data_subject_requests_check check (("subject_type" is null) = ("subject_id" is null)),
-  constraint bsb_data_subject_requests_check1 check ("restricted_at" is null or "kind" = 'restriction'),
-  constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
+  "lift_reason"         text        constraint bsb_data_subject_requests_lift_reason_check
+    check ("lift_reason" is null or length("lift_reason") <= 2000),
+  constraint bsb_data_subject_requests_check
+    check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_data_subject_requests_check1
+    check ("restricted_at" is null or "kind" = 'restriction'),
+  constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is
+    not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
 );
-create index data_subject_requests_tenant_idx on "better_supabase"."data_subject_requests" ("tenant_id");
-create index data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
-create index data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
-alter table "better_supabase"."data_subject_requests" enable row level security;
+
+create index data_subject_requests_tenant_idx
+  on "better_supabase"."data_subject_requests" ("tenant_id");
+
+create index data_subject_requests_open_idx
+  on "better_supabase"."data_subject_requests" ("tenant_id", "due_at")
+  where "closed_at" is null;
+
+create index data_subject_requests_restricted_idx
+  on "better_supabase"."data_subject_requests" ("tenant_id", "subject_type", "subject_id")
+  where "restricted_at" is not null and "lifted_at" is null;
+
+alter table "better_supabase"."data_subject_requests"
+  enable row level security;
+
 revoke all on "better_supabase"."data_subject_requests" from public, anon, authenticated;
+
 grant all on "better_supabase"."data_subject_requests" to service_role;
 
 -- Opens a request: kind is access, erasure, rectification, portability,
@@ -690,12 +947,19 @@ grant all on "better_supabase"."data_subject_requests" to service_role;
 -- name). A request about a record names it with subject_type and subject_id,
 -- which an access, portability or restriction request needs to be fulfilled.
 -- The due date is one calendar month after receipt (Art. 12(3)).
-create or replace function "better_supabase"."open_data_subject_request"(tenant uuid, kind text, requester text, subject_type text default null, subject_id text default null, details text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_data_subject_request" (
+  tenant       uuid,
+  kind         text,
+  requester    text,
+  subject_type text default null,
+  subject_id   text default null,
+  details      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."data_subject_requests";
@@ -718,7 +982,14 @@ begin
   insert into "better_supabase"."data_subject_requests" ("tenant_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "received_at", "due_at")
   values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now(), now() + interval '1 month')
   returning * into v_row;
-  perform "better_supabase".emit_event('data_subject_request.received', jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"), 'data-subject-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'data_subject_request.received',
+    jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"),
+    'data-subject-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'data_subject_request.received',
     category => 'data',
@@ -734,12 +1005,15 @@ $$;
 -- Records that the requester's identity was checked (Art. 12(6)); method says
 -- how, for example "signed in" or "ID document".
 -- @bsb-human-only
-create or replace function "better_supabase"."verify_data_subject_request"(id uuid, method text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."verify_data_subject_request" (
+  id     uuid,
+  method text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."data_subject_requests";
@@ -766,7 +1040,14 @@ begin
   update "better_supabase"."data_subject_requests" x set "status" = 'verified', "verified_at" = now(), "verified_by" = auth.uid(), "verification_method" = trim(verify_data_subject_request.method)
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('data_subject_request.verified', jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"), 'data-subject-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'data_subject_request.verified',
+    jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"),
+    'data-subject-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'data_subject_request.verified',
     category => 'data',
@@ -782,12 +1063,15 @@ $$;
 -- Extends the due date by two further months, once, when the request is
 -- complex or there are many of them (Art. 12(3)): three calendar months after
 -- receipt. The reason is kept for the requester.
-create or replace function "better_supabase"."extend_data_subject_request"(id uuid, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."extend_data_subject_request" (
+  id     uuid,
+  reason text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."data_subject_requests";
@@ -814,7 +1098,14 @@ begin
   update "better_supabase"."data_subject_requests" x set "due_at" = x."received_at" + interval '3 months', "extended_at" = now(), "extension_reason" = trim(extend_data_subject_request.reason)
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('data_subject_request.extended', jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"), 'data-subject-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'data_subject_request.extended',
+    jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"),
+    'data-subject-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'data_subject_request.extended',
     category => 'data',
@@ -836,12 +1127,15 @@ $$;
 -- processing stopped or which compelling grounds override it (Art. 21(1)).
 -- resolution is required for all four.
 -- @bsb-human-only
-create or replace function "better_supabase"."fulfil_data_subject_request"(id uuid, resolution text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."fulfil_data_subject_request" (
+  id         uuid,
+  resolution text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."data_subject_requests";
@@ -891,7 +1185,14 @@ begin
     "restricted_at" = case when x."kind" = 'restriction' then now() end
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('data_subject_request.fulfilled', jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"), 'data-subject-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'data_subject_request.fulfilled',
+    jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"),
+    'data-subject-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'data_subject_request.fulfilled',
     category => 'data',
@@ -907,12 +1208,15 @@ $$;
 -- Refuses a request with its reason (Art. 12(4)): the requester gets it with
 -- the right to complain to the supervisory authority.
 -- @bsb-human-only
-create or replace function "better_supabase"."refuse_data_subject_request"(id uuid, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."refuse_data_subject_request" (
+  id     uuid,
+  reason text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."data_subject_requests";
@@ -939,7 +1243,14 @@ begin
   update "better_supabase"."data_subject_requests" x set "status" = 'refused', "closed_at" = now(), "closed_by" = auth.uid(), "resolution" = trim(refuse_data_subject_request.reason)
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('data_subject_request.refused', jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"), 'data-subject-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'data_subject_request.refused',
+    jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"),
+    'data-subject-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'data_subject_request.refused',
     category => 'data',
@@ -956,12 +1267,16 @@ $$;
 -- notified_at is when the subject was told that the restriction ends; it must
 -- not be in the future, so the subject always hears first. The reason says
 -- which ground ended (the accuracy was verified, the objection was decided).
-create or replace function "better_supabase"."lift_data_subject_restriction"(id uuid, notified_at timestamptz, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."lift_data_subject_restriction" (
+  id          uuid,
+  notified_at timestamptz,
+  reason      text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."data_subject_requests";
@@ -991,7 +1306,14 @@ begin
   update "better_supabase"."data_subject_requests" x set "lifted_at" = now(), "lifted_by" = auth.uid(), "subject_notified_at" = lift_data_subject_restriction.notified_at, "lift_reason" = trim(lift_data_subject_restriction.reason)
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('data_subject_request.restriction_lifted', jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"), 'data-subject-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'data_subject_request.restriction_lifted',
+    jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"),
+    'data-subject-requests/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'data_subject_request.restriction_lifted',
     category => 'data',
@@ -1007,13 +1329,17 @@ $$;
 -- Whether the subject has an active restriction of processing in the tenant:
 -- a fulfilled restriction request that was not lifted. Erasure and the purges
 -- of the data-lifecycle module skip the subject's rows while it holds.
-create or replace function "better_supabase"."is_subject_restricted"(tenant text, subject_type text, subject_id text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."is_subject_restricted" (
+  tenant       text,
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."data_subject_requests" x
     where x."tenant_id" = better_supabase.try_column_type(is_subject_restricted.tenant, (null::"better_supabase"."data_subject_requests")."tenant_id")
@@ -1027,13 +1353,17 @@ $$;
 -- The organization's requests, the nearest due date first. status filters by
 -- status; open_only leaves out fulfilled and refused ones. overdue is true for
 -- an open request past its due date.
-create or replace function "better_supabase"."list_data_subject_requests"(tenant uuid, status text default null, open_only boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_data_subject_requests" (
+  tenant    uuid,
+  status    text    default null,
+  open_only boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_data_subject_requests.tenant, 'data_lifecycle.export'), false)) then
@@ -1049,21 +1379,45 @@ begin
 end;
 $$;
 
-revoke execute on function "better_supabase"."open_data_subject_request"(uuid, text, text, text, text, text) from public, anon;
-revoke execute on function "better_supabase"."verify_data_subject_request"(uuid, text) from public, anon;
-revoke execute on function "better_supabase"."extend_data_subject_request"(uuid, text) from public, anon;
-revoke execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) from public, anon;
-revoke execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) from public, anon;
-revoke execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) from public, anon;
-revoke execute on function "better_supabase"."is_subject_restricted"(text, text, text) from public, anon, authenticated;
+revoke execute
+  on function "better_supabase"."open_data_subject_request"(uuid, text, text, text, text, text)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."verify_data_subject_request"(uuid, text)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."extend_data_subject_request"(uuid, text)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."fulfil_data_subject_request"(uuid, text)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."refuse_data_subject_request"(uuid, text)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."is_subject_restricted"(text, text, text)
+  from public, anon, authenticated;
+
 -- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_data_subject_requests"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_data_subject_requests" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_data_subject_requests.filters, '{}'::jsonb);
@@ -1097,8 +1451,36 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text when 'kind' then (x."kind"::text)::text end) as v
       from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."closed_at" is null and x."due_at" < now()))
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
@@ -1116,8 +1498,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."closed_at" is null and x."due_at" < now()))
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
@@ -1144,8 +1554,36 @@ begin
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."closed_at" is null and x."due_at" < now()))
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
@@ -1167,12 +1605,46 @@ begin
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."closed_at" is null and x."due_at" < now()))
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
-        and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."due_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."due_at" < (v_after ->> 0)::timestamptz)
+            or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."due_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1190,8 +1662,36 @@ begin
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."closed_at" is null and x."due_at" < now()))
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
@@ -1213,12 +1713,46 @@ begin
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."closed_at" is null and x."due_at" < now()))
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
-        and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."due_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."due_at" < (v_after ->> 0)::timestamptz)
+            or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."due_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1236,8 +1770,36 @@ begin
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."closed_at" is null and x."due_at" < now()))
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
@@ -1259,12 +1821,46 @@ begin
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."closed_at" is null and x."due_at" < now()))
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
-        and (v_after is null or (x."received_at" <= (v_after ->> 0)::timestamptz and ((x."received_at" < (v_after ->> 0)::timestamptz) or (x."received_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."received_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."received_at" < (v_after ->> 0)::timestamptz)
+            or (x."received_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."received_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1277,8 +1873,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."closed_at" is null and x."due_at" < now()))
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
@@ -1290,17 +1914,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_data_subject_requests"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_data_subject_requests"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_data_subject_requests"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_data_subject_requests"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One data subject request, or a not-found error. Needs the export permission.
-create or replace function "better_supabase"."get_data_subject_request"(request_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_data_subject_request" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."data_subject_requests"%rowtype;
@@ -1315,18 +1947,48 @@ begin
   return to_jsonb(v_row) || jsonb_build_object('overdue', v_row."closed_at" is null and v_row."due_at" < now());
 end;
 $$;
-revoke execute on function "better_supabase"."get_data_subject_request"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_data_subject_request"(uuid) to authenticated, service_role;
 
-revoke execute on function "better_supabase"."list_data_subject_requests"(uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."open_data_subject_request"(uuid, text, text, text, text, text) to authenticated, service_role;
-grant execute on function "better_supabase"."verify_data_subject_request"(uuid, text) to authenticated, service_role;
-grant execute on function "better_supabase"."extend_data_subject_request"(uuid, text) to authenticated, service_role;
-grant execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) to authenticated, service_role;
-grant execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) to authenticated, service_role;
-grant execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) to authenticated, service_role;
-grant execute on function "better_supabase"."is_subject_restricted"(text, text, text) to service_role;
-grant execute on function "better_supabase"."list_data_subject_requests"(uuid, text, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."get_data_subject_request"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."get_data_subject_request"(uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_data_subject_requests"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."open_data_subject_request"(uuid, text, text, text, text, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."verify_data_subject_request"(uuid, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."extend_data_subject_request"(uuid, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."fulfil_data_subject_request"(uuid, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."refuse_data_subject_request"(uuid, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."is_subject_restricted"(text, text, text)
+  to service_role;
+
+grant execute
+  on function "better_supabase"."list_data_subject_requests"(uuid, text, boolean)
+  to authenticated, service_role;
 
 -- Erases the data of the request's person across the modules' tables that
 -- declare a lifecycle erase mode (ADR 0903). delete removes the rows, anonymize
@@ -1334,12 +1996,14 @@ grant execute on function "better_supabase"."list_data_subject_requests"(uuid, t
 -- under an active legal hold is untouched and listed under held. The request
 -- must be a verified, open erasure of a record whose processing is not
 -- restricted (Art. 18); fulfil_data_subject_request closes it.
-create or replace function "better_supabase"."erase_data_subject"(request_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."erase_data_subject" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."data_subject_requests";
@@ -1384,20 +2048,21 @@ end;
 $$;
 
 revoke execute on function "better_supabase"."erase_data_subject"(uuid) from public, anon;
-grant execute on function "better_supabase"."erase_data_subject"(uuid) to authenticated, service_role;
 
-
+grant execute
+  on function "better_supabase"."erase_data_subject"(uuid)
+  to authenticated, service_role;
 
 -- The tables a restore may write, from the same list an export reads. Each
 -- entry: name, tenantColumn, columns (writable and not omitted from exports),
 -- keyColumns (the primary key without the tenant column) and references (the
 -- listed tables its foreign keys point at).
 create or replace function "better_supabase"."data_restore_tables"()
-returns jsonb
-language plpgsql
-stable
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 begin
   return (
   with listed as (
@@ -1434,19 +2099,27 @@ begin
   );
 end
 $$;
-revoke execute on function "better_supabase"."data_restore_tables"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."data_restore_tables"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."data_restore_tables"() to service_role;
 
 -- The write function of the data_lifecycle_row import target: item.data is
 -- { table, row }. The row goes into the importing organization (its tenant
 -- column is replaced) and updates the row with the same primary key, unless
 -- that row belongs to another organization.
-create or replace function "better_supabase"."restore_data_row"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_data_row" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_name text := item #>> '{data,table}';
@@ -1529,19 +2202,30 @@ begin
   return pg_catalog.jsonb_build_object('subjectId', item ->> 'key', 'subjectType', 'data_lifecycle_row');
 end;
 $$;
-revoke execute on function "better_supabase"."restore_data_row"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."restore_data_row"(uuid, jsonb, text) to service_role;
 
+revoke execute
+  on function "better_supabase"."restore_data_row"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."restore_data_row"(uuid, jsonb, text) to service_role;
 
 -- What an export reads and the purge clears: subject, display name,
 -- quoted table, column and whether the purge deletes it.
 
 create or replace function "better_supabase"."data_lifecycle_tables"()
-returns table (subject text, name text, tbl text, col text, purge boolean, omit text[], exported boolean)
-language sql
-stable
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    subject  text,
+    name     text,
+    tbl      text,
+    col      text,
+    purge    boolean,
+    omit     text[],
+    exported boolean
+  )
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select t.subject, t.name, t.tbl, t.col, t.purge,
     t.omit || array(
       select a.attname::text
@@ -1679,24 +2363,31 @@ $$;
 -- column and the user column a ref is revoked for (null for the app).
 
 create or replace function "better_supabase"."data_lifecycle_credentials"()
-returns table (name text, tbl text, col text, user_col text)
-language sql
-immutable
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    name     text,
+    tbl      text,
+    col      text,
+    user_col text
+  )
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select null::text, null::text, null::text, null::text where false
 $$;
 
 -- The credential_refs in the rows a due purge deletes (service role), for
 -- the purger to revoke through its CredentialProvider first. in_tenant is
 -- false for a ref that doesn't carry the organization; those stay unrevoked.
-create or replace function "better_supabase"."organization_credential_refs"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."organization_credential_refs" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_entry record;
   v_type text;
@@ -1744,18 +2435,28 @@ begin
   return v_all;
 end;
 $$;
-revoke execute on function "better_supabase"."data_lifecycle_credentials"() from public, anon, authenticated;
-revoke execute on function "better_supabase"."organization_credential_refs"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."data_lifecycle_credentials"()
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."organization_credential_refs"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."data_lifecycle_credentials"() to service_role;
+
 grant execute on function "better_supabase"."organization_credential_refs"(uuid) to service_role;
 
-create or replace function "better_supabase"."data_export_object_allowed"(path text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."data_export_object_allowed" (
+  path text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   -- Files sit under <export id>/, so the primary key finds the one export.
   select exists (
     select 1 from "better_supabase"."data_exports" x
@@ -1767,22 +2468,30 @@ as $$
       and (x."requested_by" = auth.uid() or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'data_lifecycle.export'), false)))
   )
 $$;
+
 revoke execute on function "better_supabase"."data_export_object_allowed"(text) from public, anon;
-grant execute on function "better_supabase"."data_export_object_allowed"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."data_export_object_allowed"(text)
+  to authenticated, service_role;
 
 create policy bsb_data_exports_select on storage.objects
-  for select to authenticated
+  for select
+  to authenticated
   using (bucket_id = 'data-exports' and "better_supabase"."data_export_object_allowed"(name));
 
 -- The caller's own data (subject 'user') or a tenant's (needs the export
 -- permission). An open export for the same subject is returned instead
 -- of a second one.
-create or replace function "better_supabase"."request_data_export"(subject text default 'user', tenant uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_data_export" (
+  subject text default 'user',
+  tenant  uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."data_exports";
 begin
@@ -1799,7 +2508,14 @@ begin
     select * into v_row from "better_supabase"."data_exports" x where x."tenant_id" = request_data_export.tenant and x."subject" = 'organization' and x."status" in ('pending', 'running');
     if v_row."id" is null then
       insert into "better_supabase"."data_exports" ("subject", "tenant_id") values ('organization', request_data_export.tenant) returning * into v_row;
-      perform "better_supabase".emit_event('data_export.requested', jsonb_build_object('exportId', v_row."id", 'subject', v_row."subject", 'organizationId', v_row."tenant_id"::text, 'userId', v_row."user_id", 'requestedBy', v_row."requested_by", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'data-exports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
+      perform "better_supabase".emit_event(
+    'data_export.requested',
+    jsonb_build_object('exportId', v_row."id", 'subject', v_row."subject", 'organizationId', v_row."tenant_id"::text, 'userId', v_row."user_id", 'requestedBy', v_row."requested_by", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'data-exports/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'data_export.requested',
     category => 'data',
@@ -1813,7 +2529,14 @@ begin
     select * into v_row from "better_supabase"."data_exports" x where x."user_id" = auth.uid() and x."subject" = 'user' and x."status" in ('pending', 'running');
     if v_row."id" is null then
       insert into "better_supabase"."data_exports" ("subject", "user_id") values ('user', auth.uid()) returning * into v_row;
-      perform "better_supabase".emit_event('data_export.requested', jsonb_build_object('exportId', v_row."id", 'subject', v_row."subject", 'organizationId', v_row."tenant_id"::text, 'userId', v_row."user_id", 'requestedBy', v_row."requested_by", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'data-exports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
+      perform "better_supabase".emit_event(
+    'data_export.requested',
+    jsonb_build_object('exportId', v_row."id", 'subject', v_row."subject", 'organizationId', v_row."tenant_id"::text, 'userId', v_row."user_id", 'requestedBy', v_row."requested_by", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'data-exports/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'data_export.requested',
     category => 'data',
@@ -1833,11 +2556,16 @@ $$;
 -- A record export's rows, from request_subject_export until the export job
 -- writes them: parts maps each file name to its rows.
 create table "better_supabase"."data_export_contents" (
-  "export_id" uuid primary key references "better_supabase"."data_exports" ("id") on delete cascade,
-  "parts" jsonb not null default '{}'::jsonb
+  "export_id" uuid  primary key references "better_supabase"."data_exports" ("id")
+    on delete cascade,
+  "parts"     jsonb not null default '{}'::jsonb
 );
-alter table "better_supabase"."data_export_contents" enable row level security;
+
+alter table "better_supabase"."data_export_contents"
+  enable row level security;
+
 revoke all on "better_supabase"."data_export_contents" from public, anon, authenticated;
+
 grant all on "better_supabase"."data_export_contents" to service_role;
 
 -- One record's data (subject 'record'): its own row, decrypted through its
@@ -1845,12 +2573,16 @@ grant all on "better_supabase"."data_export_contents" to service_role;
 -- attached to it. Needs the export permission in the record's tenant or the
 -- record's manage action. An open export of the record by the caller is
 -- returned instead of a second one.
-create or replace function "better_supabase"."request_subject_export"(subject_type text, subject_id text, format text default 'ndjson')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_subject_export" (
+  subject_type text,
+  subject_id   text,
+  format       text default 'ndjson'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."data_exports";
   v_tenant uuid;
@@ -2028,7 +2760,14 @@ begin
   values ('record', v_tenant, request_subject_export.subject_type, request_subject_export.subject_id, request_subject_export.format)
   returning * into v_row;
   insert into "better_supabase"."data_export_contents" ("export_id", "parts") values (v_row."id", v_parts);
-  perform "better_supabase".emit_event('data_export.requested', jsonb_build_object('exportId', v_row."id", 'subject', v_row."subject", 'organizationId', v_row."tenant_id"::text, 'userId', v_row."user_id", 'requestedBy', v_row."requested_by", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'data-exports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'data_export.requested',
+    jsonb_build_object('exportId', v_row."id", 'subject', v_row."subject", 'organizationId', v_row."tenant_id"::text, 'userId', v_row."user_id", 'requestedBy', v_row."requested_by", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'data-exports/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'data_export.requested',
     category => 'data',
@@ -2040,16 +2779,24 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."request_subject_export"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."request_subject_export"(text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_data_exports"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."request_subject_export"(text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."request_subject_export"(text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_data_exports" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x.*) order by x."requested_at" desc, x."id"), '[]'::jsonb)
   from "better_supabase"."data_exports" x
   where case when list_data_exports.tenant is null
@@ -2058,24 +2805,28 @@ as $$
   end
 $$;
 
-create or replace function "better_supabase"."get_data_export"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_data_export" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x.*) from "better_supabase"."data_exports" x where x."id" = get_data_export.id
 $$;
 
 -- Starts a pending (or failed) export and returns it with the tables to
 -- read (service role).
-create or replace function "better_supabase"."claim_data_export"(id uuid)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_data_export" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."data_exports";
 begin
@@ -2100,12 +2851,17 @@ $$;
 
 -- A page of the subject's rows in one table, after the ctid `after`
 -- (service role): { rows, after }, with after null on the last page.
-create or replace function "better_supabase"."data_export_rows"(id uuid, table_name text, after text default null, page_size integer default 1000)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."data_export_rows" (
+  id         uuid,
+  table_name text,
+  after      text    default null,
+  page_size  integer default 1000
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."data_exports";
   v_table record;
@@ -2157,19 +2913,20 @@ begin
 end;
 $$;
 
-
 -- The columns of a running export's tables (service role). Each entry: name,
 -- columns (name, type, nullable and the labels of an enum, without the omitted
 -- ones), keyColumns (the primary key) and references (its foreign keys to other
 -- exported tables). A record export has no tables of its own, so its list is
 -- empty.
-create or replace function "better_supabase"."data_export_columns"(id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."data_export_columns" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."data_exports";
 begin
@@ -2233,15 +2990,22 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."data_export_columns"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."data_export_columns"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."data_export_columns"(uuid) to service_role;
 
-create or replace function "better_supabase"."complete_data_export"(id uuid, files text[])
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_data_export" (
+  id    uuid,
+  files text[]
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."data_exports";
 begin
@@ -2256,7 +3020,14 @@ begin
     raise exception 'No running export has this id' using errcode = 'P0002', hint = 'DATA_EXPORT_NOT_FOUND';
   end if;
   delete from "better_supabase"."data_export_contents" c where c."export_id" = v_row."id";
-  perform "better_supabase".emit_event('data_export.completed', jsonb_build_object('exportId', v_row."id", 'subject', v_row."subject", 'organizationId', v_row."tenant_id"::text, 'userId', v_row."user_id", 'requestedBy', v_row."requested_by", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'files', to_jsonb(v_row."files"), 'expiresAt', v_row."expires_at"), 'data-exports/' || v_row."id"::text, (v_row."tenant_id")::text, 'data_export.completed:' || v_row."id"::text || ':' || v_row."completed_at"::text, 'domain');
+  perform "better_supabase".emit_event(
+    'data_export.completed',
+    jsonb_build_object('exportId', v_row."id", 'subject', v_row."subject", 'organizationId', v_row."tenant_id"::text, 'userId', v_row."user_id", 'requestedBy', v_row."requested_by", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'files', to_jsonb(v_row."files"), 'expiresAt', v_row."expires_at"),
+    'data-exports/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    'data_export.completed:' || v_row."id"::text || ':' || v_row."completed_at"::text,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'data_export.completed',
     category => 'data',
@@ -2270,12 +3041,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."fail_data_export"(id uuid, error text)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."fail_data_export" (
+  id    uuid,
+  error text
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."data_exports";
 begin
@@ -2288,7 +3062,14 @@ begin
   if v_row."id" is null then
     return null;
   end if;
-  perform "better_supabase".emit_event('data_export.failed', jsonb_build_object('exportId', v_row."id", 'subject', v_row."subject", 'organizationId', v_row."tenant_id"::text, 'userId', v_row."user_id", 'requestedBy', v_row."requested_by", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'error', v_row."error"), 'data-exports/' || v_row."id"::text, (v_row."tenant_id")::text, 'data_export.failed:' || v_row."id"::text || ':' || v_row."completed_at"::text, 'domain');
+  perform "better_supabase".emit_event(
+    'data_export.failed',
+    jsonb_build_object('exportId', v_row."id", 'subject', v_row."subject", 'organizationId', v_row."tenant_id"::text, 'userId', v_row."user_id", 'requestedBy', v_row."requested_by", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'error', v_row."error"),
+    'data-exports/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    'data_export.failed:' || v_row."id"::text || ':' || v_row."completed_at"::text,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'data_export.failed',
     category => 'data',
@@ -2304,12 +3085,15 @@ $$;
 
 -- Schedules the purge after the grace period and disables the tenant.
 -- Needs the delete permission; requesting again moves the purge date.
-create or replace function "better_supabase"."request_organization_deletion"(tenant uuid, grace interval default '30 days'::interval)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_organization_deletion" (
+  tenant uuid,
+  grace  interval default '30 days'::interval
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."organization_deletions";
   v_disabled boolean;
@@ -2337,7 +3121,14 @@ begin
     "previously_disabled" = case when x."cancelled_at" is null then x."previously_disabled" else excluded."previously_disabled" end,
     "cancelled_at" = null
   returning * into v_row;
-  perform "better_supabase".emit_event('organization.deletion_requested', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'userId', auth.uid(), 'purgeAfter', v_row."purge_at"), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'organization.deletion_requested',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'userId', auth.uid(), 'purgeAfter', v_row."purge_at"),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.deletion_requested',
     category => 'data',
@@ -2353,12 +3144,14 @@ $$;
 -- The requester, a member holding the cancelDelete permission or the service
 -- role cancels a pending purge. The tenant is disabled meanwhile, so this
 -- asks member_can_while_deleting, which skips the disabled-tenant check.
-create or replace function "better_supabase"."cancel_organization_deletion"(tenant uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_organization_deletion" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."organization_deletions";
 begin
@@ -2380,7 +3173,14 @@ begin
   if not v_row."previously_disabled" then
     update "large_app"."organizations" set "disabled_at" = null where "id" = cancel_organization_deletion.tenant;
   end if;
-  perform "better_supabase".emit_event('organization.deletion_cancelled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'userId', auth.uid(), 'purgeAfter', v_row."purge_at"), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'organization.deletion_cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'userId', auth.uid(), 'purgeAfter', v_row."purge_at"),
+    'organizations/' || v_row."tenant_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.deletion_cancelled',
     category => 'data',
@@ -2394,13 +3194,15 @@ end;
 $$;
 
 -- The pending deletion, for the organization's members.
-create or replace function "better_supabase"."organization_deletion"(tenant uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."organization_deletion" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select to_jsonb(x.*) from "better_supabase"."organization_deletions" x
   where x."tenant_id" = organization_deletion.tenant
     and x."cancelled_at" is null
@@ -2412,26 +3214,30 @@ $$;
 -- one round trip per organization. At most 1000 organizations per call. It runs
 -- as the caller and asks organization_deletion for each one, which keeps that
 -- function's membership check.
-create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."organization_deletions_of" (
+  tenants uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
   from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
   cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
   where x.deletion is not null
 $$;
 
-create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."due_organization_deletions" (
+  max_rows integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x.*) order by x."purge_at"), '[]'::jsonb)
   from (
     select * from "better_supabase"."organization_deletions" y
@@ -2444,12 +3250,14 @@ $$;
 -- Deletes a due organization's rows (service role): the app's
 -- on_organization_purge(tenant) hook first, then each purged table, then
 -- the organization. Returns { organizationId, deleted: { table: rows } }.
-create or replace function "better_supabase"."purge_organization"(tenant uuid)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_organization" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."organization_deletions";
   v_table record;
@@ -2530,7 +3338,14 @@ begin
     raise exception 'Rows still reference the organization: %', sqlerrm
       using errcode = '23503', hint = 'ORGANIZATION_PURGE_BLOCKED';
   end;
-  perform "better_supabase".emit_event('organization.purged', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'userId', null::uuid, 'purgeAfter', v_row."purge_at"), 'organizations/' || v_row."tenant_id"::text, (null)::text, 'organization.purged:' || v_row."tenant_id"::text, 'domain');
+  perform "better_supabase".emit_event(
+    'organization.purged',
+    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'userId', null::uuid, 'purgeAfter', v_row."purge_at"),
+    'organizations/' || v_row."tenant_id"::text,
+    (null)::text,
+    'organization.purged:' || v_row."tenant_id"::text,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.purged',
     category => 'data',
@@ -2546,13 +3361,15 @@ $$;
 
 -- Exports past expires_at, oldest first, with their files, for the purger to
 -- remove from Storage before forget_data_exports drops the rows.
-create or replace function "better_supabase"."expired_data_exports"(max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."expired_data_exports" (
+  max_rows integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bucket', x."bucket", 'files', to_jsonb(x."files")) order by x."expires_at"), '[]'::jsonb)
   from (
     select * from "better_supabase"."data_exports" y
@@ -2563,31 +3380,41 @@ as $$
 $$;
 
 -- Deletes the export rows (their files are already gone); returns how many.
-create or replace function "better_supabase"."forget_data_exports"(ids uuid[])
-returns integer
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."forget_data_exports" (
+  ids uuid[]
+)
+  returns integer
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   with removed as (
     delete from "better_supabase"."data_exports" x where x."id" = any (forget_data_exports.ids) and x."expires_at" < now() returning 1
   )
   select count(*)::integer from removed
 $$;
 
-revoke execute on function "better_supabase"."expired_data_exports"(integer) from public, anon, authenticated;
-revoke execute on function "better_supabase"."forget_data_exports"(uuid[]) from public, anon, authenticated;
+revoke execute
+  on function "better_supabase"."expired_data_exports"(integer)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."forget_data_exports"(uuid[])
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."expired_data_exports"(integer) to service_role;
 
 -- Anonymizes the rows blocks.data-lifecycle.options.anonymize names once
 -- their time is up (service role): at most max_rows per rule, each row once,
 -- marked with the time. Returns { table: rows }.
-create or replace function "better_supabase"."anonymize_due"(max_rows integer default 1000)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."anonymize_due" (
+  max_rows integer default 1000
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_max integer := greatest(1, least(coalesce(max_rows, 1000), 10000));
   v_count bigint;
@@ -2615,37 +3442,97 @@ begin
   return v_done;
 end;
 $$;
-revoke execute on function "better_supabase"."anonymize_due"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."anonymize_due"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."anonymize_due"(integer) to service_role;
 
 grant execute on function "better_supabase"."forget_data_exports"(uuid[]) to service_role;
-revoke execute on function "better_supabase"."data_lifecycle_tables"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."data_lifecycle_tables"()
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."request_data_export"(text, uuid) from public, anon;
+
 revoke execute on function "better_supabase"."list_data_exports"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."get_data_export"(uuid) from public, anon;
-revoke execute on function "better_supabase"."claim_data_export"(uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."data_export_rows"(uuid, text, text, integer) from public, anon, authenticated;
-revoke execute on function "better_supabase"."complete_data_export"(uuid, text[]) from public, anon, authenticated;
-revoke execute on function "better_supabase"."fail_data_export"(uuid, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."request_organization_deletion"(uuid, interval) from public, anon;
+
+revoke execute
+  on function "better_supabase"."claim_data_export"(uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."data_export_rows"(uuid, text, text, integer)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."complete_data_export"(uuid, text[])
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."fail_data_export"(uuid, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."request_organization_deletion"(uuid, interval)
+  from public, anon;
+
 revoke execute on function "better_supabase"."cancel_organization_deletion"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."organization_deletion"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."organization_deletions_of"(uuid[]) from public, anon;
-revoke execute on function "better_supabase"."due_organization_deletions"(integer) from public, anon, authenticated;
-revoke execute on function "better_supabase"."purge_organization"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."due_organization_deletions"(integer)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_organization"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."data_lifecycle_tables"() to service_role;
-grant execute on function "better_supabase"."request_data_export"(text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."request_data_export"(text, uuid)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."list_data_exports"(uuid) to authenticated, service_role;
+
 grant execute on function "better_supabase"."get_data_export"(uuid) to authenticated, service_role;
+
 grant execute on function "better_supabase"."claim_data_export"(uuid) to service_role;
-grant execute on function "better_supabase"."data_export_rows"(uuid, text, text, integer) to service_role;
+
+grant execute
+  on function "better_supabase"."data_export_rows"(uuid, text, text, integer)
+  to service_role;
+
 grant execute on function "better_supabase"."complete_data_export"(uuid, text[]) to service_role;
+
 grant execute on function "better_supabase"."fail_data_export"(uuid, text) to service_role;
-grant execute on function "better_supabase"."request_organization_deletion"(uuid, interval) to authenticated, service_role;
-grant execute on function "better_supabase"."cancel_organization_deletion"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."organization_deletion"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."request_organization_deletion"(uuid, interval)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."cancel_organization_deletion"(uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."organization_deletion"(uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."organization_deletions_of"(uuid[])
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
+
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
 -- Evidence of retention bound to a record type: one row per record a rule of
@@ -2653,20 +3540,28 @@ grant execute on function "better_supabase"."purge_organization"(uuid) to servic
 -- the reference date, the period it kept the record for and what changed.
 -- A record with a row here is never processed again for the same kind.
 create table "better_supabase"."retention_log" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_retention_log_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "action" text not null constraint bsb_retention_log_action_check check ("action" in ('anonymized', 'deleted')),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "kind"         text        not null constraint bsb_retention_log_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "action"       text        not null constraint bsb_retention_log_action_check
+    check ("action" in ('anonymized', 'deleted')),
   "reference_at" timestamptz not null,
-  "keep" interval not null,
-  "details" jsonb not null default '{}'::jsonb,
-  "applied_at" timestamptz not null default now()
+  "keep"         interval    not null,
+  "details"      jsonb       not null default '{}'::jsonb,
+  "applied_at"   timestamptz not null default now()
 );
-create unique index retention_log_subject_idx on "better_supabase"."retention_log" ("tenant_id", "subject_type", "subject_id", "kind");
-alter table "better_supabase"."retention_log" enable row level security;
+
+create unique index retention_log_subject_idx
+  on "better_supabase"."retention_log" ("tenant_id", "subject_type", "subject_id", "kind");
+
+alter table "better_supabase"."retention_log"
+  enable row level security;
+
 revoke all on "better_supabase"."retention_log" from public, anon, authenticated;
+
 grant all on "better_supabase"."retention_log" to service_role;
 
 -- Applies blocks.data-lifecycle.options.recordRetention (service role): per
@@ -2675,12 +3570,14 @@ grant all on "better_supabase"."retention_log" to service_role;
 -- the kind, the record type's held column and a restriction of processing keep
 -- a record. Writes one retention_log row per record. Returns { applied: { type:
 -- records }, skipped: { type: records a constraint stopped } }.
-create or replace function "better_supabase"."apply_record_retention"(batch integer default 1000)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."apply_record_retention" (
+  batch integer default 1000
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_done jsonb := '{}'::jsonb;
   v_skipped jsonb := '{}'::jsonb;
@@ -2691,33 +3588,51 @@ begin
   return jsonb_build_object('applied', v_done, 'skipped', v_skipped);
 end;
 $$;
-revoke execute on function "better_supabase"."apply_record_retention"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."apply_record_retention"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."apply_record_retention"(integer) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."fiscal_archive" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."fiscal_archive"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "better_supabase"."fiscal_archive" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."fiscal_archive"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."fiscal_archive" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."fiscal_archive"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "data_exports_tenant_idx" on "better_supabase"."data_exports" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."retention_policies"
+create trigger bsb_updated_at
+  before update on "better_supabase"."retention_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."fiscal_retention_settings"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."fiscal_retention_settings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');

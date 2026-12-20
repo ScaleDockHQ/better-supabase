@@ -1,6 +1,6 @@
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:a267d53b3ce8f8bf75bdea2b397e87a9815b1023b22bc0ba6a7310d65fbe96d7
+-- @bsb-hash sha256:571800ac366781e2f1eeef8d10c9395292345e49ddff0c3d49331634f09055ef
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,75 +8,121 @@
 -- Consent per record and purpose: what an organization asks consent for, each
 -- decision with who made it and its evidence, withdrawals and expiry.
 create table "better_supabase"."consent_purposes" (
-  "id" uuid primary key default gen_random_uuid(),
+  "id"                 uuid        primary key default gen_random_uuid(),
   -- Null for a system purpose every organization uses.
   "tenant_id" uuid,
-  "key" text not null constraint bsb_consent_purposes_key_check check ("key" ~ '^[a-z][a-z0-9_.-]{0,62}$'),
-  "title" text not null constraint bsb_consent_purposes_title_check check (length("title") >= 1 and length("title") <= 200),
-  "description" text constraint bsb_consent_purposes_description_check check ("description" is null or length("description") <= 4000),
-  "legal_basis" text not null default 'consent' constraint bsb_consent_purposes_legal_basis_check check ("legal_basis" in ('consent', 'contract', 'legal_obligation', 'vital_interest', 'public_task', 'legitimate_interest')),
-  "version" text not null default '1' constraint bsb_consent_purposes_version_check check (length("version") >= 1 and length("version") <= 40),
-  "requires_signature" boolean not null default false,
-  "valid_months" integer constraint bsb_consent_purposes_valid_months_check check ("valid_months" is null or "valid_months" >= 1 and "valid_months" <= 1200),
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "key"                text        not null constraint bsb_consent_purposes_key_check
+    check ("key" ~ '^[a-z][a-z0-9_.-]{0,62}$'),
+  "title"              text        not null constraint bsb_consent_purposes_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "description"        text        constraint bsb_consent_purposes_description_check
+    check ("description" is null or length("description") <= 4000),
+  "legal_basis"        text        not null default 'consent'
+    constraint bsb_consent_purposes_legal_basis_check
+    check
+    ("legal_basis" in ('consent', 'contract', 'legal_obligation', 'vital_interest', 'public_task',
+    'legitimate_interest')),
+  "version"            text        not null default '1'
+    constraint bsb_consent_purposes_version_check
+    check (length("version") >= 1 and length("version") <= 40),
+  "requires_signature" boolean     not null default false,
+  "valid_months"       integer     constraint bsb_consent_purposes_valid_months_check
+    check ("valid_months" is null or "valid_months" >= 1 and "valid_months" <= 1200),
+  "archived_at"        timestamptz,
+  "created_at"         timestamptz not null default now(),
+  "updated_at"         timestamptz not null default now()
 );
-create unique index "consent_purposes_key_idx" on "better_supabase"."consent_purposes" ("tenant_id", "key", "version") nulls not distinct;
-alter table "better_supabase"."consent_purposes" enable row level security;
+
+create unique index "consent_purposes_key_idx"
+  on "better_supabase"."consent_purposes" ("tenant_id", "key", "version") nulls not distinct;
+
+alter table "better_supabase"."consent_purposes"
+  enable row level security;
+
 revoke all on "better_supabase"."consent_purposes" from public, anon, authenticated;
+
 grant select on "better_supabase"."consent_purposes" to authenticated;
+
 grant all on "better_supabase"."consent_purposes" to service_role;
+
 create policy bsb_consent_purposes_read on "better_supabase"."consent_purposes"
-  for select to authenticated
-  using ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" is null or "tenant_id" = any(array(select
+    better_supabase.member_organization_ids())));
+
 create table "better_supabase"."consents" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "purpose_id" uuid not null references "better_supabase"."consent_purposes" ("id") on delete restrict,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "given_by" text not null default 'self' constraint bsb_consents_given_by_check check ("given_by" in ('self', 'representative')),
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "purpose_id"       uuid        not null references "better_supabase"."consent_purposes" ("id")
+    on delete restrict,
+  "subject_type"     text        not null,
+  "subject_id"       text        not null,
+  "given_by"         text        not null default 'self' constraint bsb_consents_given_by_check
+    check ("given_by" in ('self', 'representative')),
   -- The contact person who decided for the record, when a representative did.
   "given_by_contact_id" uuid,
-  "grantor_id" uuid,
-  "status" text not null constraint bsb_consents_status_check check ("status" in ('granted', 'refused', 'withdrawn', 'expired')),
-  "scope" jsonb not null default '{}'::jsonb constraint bsb_consents_scope_check check (jsonb_typeof("scope") = 'object'),
+  "grantor_id"       uuid,
+  "status"           text        not null constraint bsb_consents_status_check
+    check ("status" in ('granted', 'refused', 'withdrawn', 'expired')),
+  "scope"            jsonb       not null default '{}'::jsonb constraint bsb_consents_scope_check
+    check (jsonb_typeof("scope") = 'object'),
   -- When the decision was made, for a refusal too.
   "granted_at" timestamptz not null default now(),
-  "expires_at" timestamptz,
-  "withdrawn_at" timestamptz,
-  "withdrawn_reason" text constraint bsb_consents_withdrawn_reason_check check ("withdrawn_reason" is null or length("withdrawn_reason") <= 1000),
-  "signature_id" uuid,
-  "submission_id" uuid,
-  "attachment_id" uuid,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  constraint bsb_consents_check check ("given_by" <> 'representative' or "given_by_contact_id" is not null),
+  "expires_at"       timestamptz,
+  "withdrawn_at"     timestamptz,
+  "withdrawn_reason" text        constraint bsb_consents_withdrawn_reason_check
+    check ("withdrawn_reason" is null or length("withdrawn_reason") <= 1000),
+  "signature_id"     uuid,
+  "submission_id"    uuid,
+  "attachment_id"    uuid,
+  "created_by"       uuid,
+  "created_at"       timestamptz not null default now(),
+  constraint bsb_consents_check check ("given_by" <> 'representative' or "given_by_contact_id" is
+    not null),
   constraint bsb_consents_check1 check ("status" <> 'withdrawn' or "withdrawn_at" is not null)
 );
+
 -- One grant in force per record and purpose version.
-create unique index "consents_granted_idx" on "better_supabase"."consents" ("subject_type", "subject_id", "purpose_id") where "status" = 'granted';
-create index "consents_subject_idx" on "better_supabase"."consents" ("tenant_id", "subject_type", "subject_id", "created_at" desc);
+create unique index "consents_granted_idx"
+  on "better_supabase"."consents" ("subject_type", "subject_id", "purpose_id")
+  where "status" = 'granted';
+
+create index "consents_subject_idx"
+  on "better_supabase"."consents" ("tenant_id", "subject_type", "subject_id", "created_at" desc);
+
 create index "consents_purpose_idx" on "better_supabase"."consents" ("purpose_id");
-create index "consents_expiry_idx" on "better_supabase"."consents" ("expires_at") where "status" = 'granted' and "expires_at" is not null;
-alter table "better_supabase"."consents" enable row level security;
+
+create index "consents_expiry_idx" on "better_supabase"."consents" ("expires_at")
+  where "status" = 'granted' and "expires_at" is not null;
+
+alter table "better_supabase"."consents"
+  enable row level security;
+
 revoke all on "better_supabase"."consents" from public, anon, authenticated;
+
 grant select on "better_supabase"."consents" to authenticated;
+
 grant all on "better_supabase"."consents" to service_role;
+
 -- Whether the caller may read the subject a row of consents names, apart from
 -- the permission of the types in the gate (ADR 1232): the subject row has to be
 -- visible to them (its own policies apply), with the record grants and team
 -- check of the types that have them. plpgsql, so a statement plans only the
 -- branch of the type it reads and a table a later module creates binds late.
-create or replace function "better_supabase"."consents_subject_readable"(subject_type text, subject_id text, tenant uuid)
-returns boolean
-language plpgsql
-stable
-security invoker
-cost 1000
-set search_path = ''
-as $$
+create or replace function "better_supabase"."consents_subject_readable" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  cost 1000
+  set search_path = ''
+  as $$
 begin
   case consents_subject_readable.subject_type
     when 'message' then return coalesce(exists (select 1 from "better_supabase"."messages" s where s."id" = (consents_subject_readable.subject_id)::uuid and s."tenant_id" = consents_subject_readable.tenant), false);
@@ -129,86 +175,253 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."consents_subject_readable"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."consents_subject_readable"(text, text, uuid) to authenticated, service_role;
-create policy bsb_consents_read on "better_supabase"."consents"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and case "better_supabase"."consents"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id") and ("better_supabase"."consents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."consents"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."tenant_id" = "better_supabase"."consents"."tenant_id" and (("better_supabase"."consents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."consents"."subject_id")))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."id" = "better_supabase"."consents"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id")
-    else (coalesce("better_supabase"."consents"."subject_type" = any(array['message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'expense_report', 'expense_line', 'donation_fund', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'form', 'tax_code', 'incident', 'content_entry', 'document', 'application']), false) = false or ("better_supabase"."consents"."tenant_id", "better_supabase"."consents"."subject_type") in (select t.tenant, g.type from better_supabase.tenant_ids_with('messages.read') as t(tenant) cross join unnest(array['message', 'conversation', 'channel']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join unnest(array['company', 'person']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join unnest(array['deal']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('courses.read') as t(tenant) cross join unnest(array['course']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('posts.read') as t(tenant) cross join unnest(array['post']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join unnest(array['activity']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join unnest(array['quote']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('employees.read') as t(tenant) cross join unnest(array['employee']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join unnest(array['ledger_account']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join unnest(array['invoice']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join unnest(array['product', 'product_variant']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join unnest(array['order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join unnest(array['calendar_event']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join unnest(array['booking']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('assets.read') as t(tenant) cross join unnest(array['asset', 'asset_location']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('leases.read') as t(tenant) cross join unnest(array['lease']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('expenses.read') as t(tenant) cross join unnest(array['expense_report', 'expense_line']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('donations.read') as t(tenant) cross join unnest(array['donation_fund']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('dispatch.read') as t(tenant) cross join unnest(array['work_order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('shipments.read') as t(tenant) cross join unnest(array['shipment']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('contracts.read') as t(tenant) cross join unnest(array['contract']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('compliance.read') as t(tenant) cross join unnest(array['control', 'compliance_policy']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('qualifications.read') as t(tenant) cross join unnest(array['qualification_type']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('risks.read') as t(tenant) cross join unnest(array['risk']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join unnest(array['case']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join unnest(array['form']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tax.read') as t(tenant) cross join unnest(array['tax_code']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('incidents.read') as t(tenant) cross join unnest(array['incident']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('content.read') as t(tenant) cross join unnest(array['content_entry']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join unnest(array['document']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join unnest(array['application']) as g(type))) and "better_supabase"."consents_subject_readable"("better_supabase"."consents"."subject_type", "better_supabase"."consents"."subject_id", "better_supabase"."consents"."tenant_id")
-  end) or "grantor_id" = (select auth.uid()));
 
+revoke execute
+  on function "better_supabase"."consents_subject_readable"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."consents_subject_readable"(text, text, uuid)
+  to authenticated, service_role;
+
+create policy bsb_consents_read on "better_supabase"."consents"
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and case
+    "better_supabase"."consents"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."consents"."tenant_id") and
+      ("better_supabase"."consents"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('customers.read'))) or
+      "better_supabase"."is_subject_member"('customer', "better_supabase"."consents"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."consents"."tenant_id" and
+      (("better_supabase"."consents"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or
+      "better_supabase"."is_subject_member"('drive_node',
+      "better_supabase"."consents"."subject_id")))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."id" =
+      "better_supabase"."consents"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."consents"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."consents"."tenant_id")
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."consents"."tenant_id")
+    else
+      (coalesce("better_supabase"."consents"."subject_type" = any(array['message', 'conversation',
+      'channel',
+      'company',
+      'person',
+      'deal',
+      'course',
+      'post',
+      'activity',
+      'quote',
+      'work_item',
+      'work_project',
+      'employee',
+      'ledger_account',
+      'invoice',
+      'product',
+      'product_variant',
+      'order',
+      'calendar_event',
+      'booking',
+      'asset',
+      'asset_location',
+      'lease',
+      'expense_report',
+      'expense_line',
+      'donation_fund',
+      'work_order',
+      'shipment',
+      'contract',
+      'control',
+      'compliance_policy',
+      'qualification_type',
+      'risk',
+      'case',
+      'form',
+      'tax_code',
+      'incident',
+      'content_entry',
+      'document',
+      'application']),
+      false) = false or
+      ("better_supabase"."consents"."tenant_id", "better_supabase"."consents"."subject_type") in
+      (select t.tenant, g.type from better_supabase.tenant_ids_with('messages.read') as t(tenant)
+      cross join unnest(array['message', 'conversation', 'channel']) as g(type) union all select
+      t.tenant,
+      g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join
+      unnest(array['company', 'person']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join
+      unnest(array['deal']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('courses.read') as t(tenant) cross join
+      unnest(array['course']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('posts.read') as t(tenant) cross join
+      unnest(array['post']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join
+      unnest(array['activity']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join
+      unnest(array['quote']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join
+      unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('employees.read') as t(tenant) cross join
+      unnest(array['employee']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join
+      unnest(array['ledger_account']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join
+      unnest(array['invoice']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join
+      unnest(array['product', 'product_variant']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join
+      unnest(array['order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join
+      unnest(array['calendar_event']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join
+      unnest(array['booking']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('assets.read') as t(tenant) cross join
+      unnest(array['asset', 'asset_location']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('leases.read') as t(tenant) cross join
+      unnest(array['lease']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('expenses.read') as t(tenant) cross join
+      unnest(array['expense_report', 'expense_line']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('donations.read') as t(tenant) cross join
+      unnest(array['donation_fund']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('dispatch.read') as t(tenant) cross join
+      unnest(array['work_order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('shipments.read') as t(tenant) cross join
+      unnest(array['shipment']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('contracts.read') as t(tenant) cross join
+      unnest(array['contract']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('compliance.read') as t(tenant) cross join
+      unnest(array['control', 'compliance_policy']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('qualifications.read') as t(tenant) cross join
+      unnest(array['qualification_type']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('risks.read') as t(tenant) cross join
+      unnest(array['risk']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join
+      unnest(array['case']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join
+      unnest(array['form']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tax.read') as t(tenant) cross join
+      unnest(array['tax_code']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('incidents.read') as t(tenant) cross join
+      unnest(array['incident']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('content.read') as t(tenant) cross join
+      unnest(array['content_entry']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join
+      unnest(array['document']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join
+      unnest(array['application']) as g(type))) and
+      "better_supabase"."consents_subject_readable"("better_supabase"."consents"."subject_type",
+      "better_supabase"."consents"."subject_id", "better_supabase"."consents"."tenant_id")
+  end) or "grantor_id" = (select auth.uid()));
 
 -- A signal a browser or consent platform sent for a record: the Sec-GPC header,
 -- an IAB TCF v2.2 TC string or a GPP string, with what was parsed from it.
 create table "better_supabase"."consent_signals" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "kind" text not null constraint bsb_consent_signals_kind_check check ("kind" in ('gpc', 'tcf', 'gpp')),
-  "raw" text not null constraint bsb_consent_signals_raw_check check (length("raw") >= 1 and length("raw") <= 8192),
-  "parsed" jsonb not null default '{}'::jsonb constraint bsb_consent_signals_parsed_check check (jsonb_typeof("parsed") = 'object'),
-  "consent_ids" uuid[] not null default '{}',
-  "created_by" uuid,
-  "received_at" timestamptz not null default now()
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "kind"         text        not null constraint bsb_consent_signals_kind_check
+    check ("kind" in ('gpc', 'tcf', 'gpp')),
+  "raw"          text        not null constraint bsb_consent_signals_raw_check
+    check (length("raw") >= 1 and length("raw") <= 8192),
+  "parsed"       jsonb       not null default '{}'::jsonb
+    constraint bsb_consent_signals_parsed_check check (jsonb_typeof("parsed") = 'object'),
+  "consent_ids"  uuid[]      not null default '{}',
+  "created_by"   uuid,
+  "received_at"  timestamptz not null default now()
 );
-create index "consent_signals_subject_idx" on "better_supabase"."consent_signals" ("tenant_id", "subject_type", "subject_id", "received_at" desc);
-alter table "better_supabase"."consent_signals" enable row level security;
+
+create index "consent_signals_subject_idx"
+  on "better_supabase"."consent_signals"
+  ("tenant_id", "subject_type", "subject_id", "received_at" desc);
+
+alter table "better_supabase"."consent_signals"
+  enable row level security;
+
 revoke all on "better_supabase"."consent_signals" from public, anon, authenticated;
+
 grant select on "better_supabase"."consent_signals" to authenticated;
+
 grant all on "better_supabase"."consent_signals" to service_role;
+
 create policy bsb_consent_signals_read on "better_supabase"."consent_signals"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read')) or "created_by" = (select auth.uid()));
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and
+    "better_supabase"."can_subject"("subject_type", "subject_id", 'read')) or "created_by" =
+    (select auth.uid()));
 
 -- A receipt for one consent decision: the document handed to the person, with
 -- the SHA-256 of its text. One receipt per consent and status, never changed.
 create table "better_supabase"."consent_receipts" (
-  "id" uuid primary key,
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "consent_id" uuid not null references "better_supabase"."consents" ("id") on delete cascade,
-  "status" text not null,
-  "receipt" jsonb not null constraint bsb_consent_receipts_receipt_check check (jsonb_typeof("receipt") = 'object'),
-  "digest" text not null constraint bsb_consent_receipts_digest_check check ("digest" ~ '^[0-9a-f]{64}$'),
-  "issued_at" timestamptz not null default now(),
+  "id"           uuid        primary key,
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "consent_id"   uuid        not null references "better_supabase"."consents" ("id")
+    on delete cascade,
+  "status"       text        not null,
+  "receipt"      jsonb       not null constraint bsb_consent_receipts_receipt_check
+    check (jsonb_typeof("receipt") = 'object'),
+  "digest"       text        not null constraint bsb_consent_receipts_digest_check
+    check ("digest" ~ '^[0-9a-f]{64}$'),
+  "issued_at"    timestamptz not null default now(),
   unique ("consent_id", "status")
 );
-create index "consent_receipts_tenant_idx" on "better_supabase"."consent_receipts" ("tenant_id", "issued_at" desc);
-alter table "better_supabase"."consent_receipts" enable row level security;
+
+create index "consent_receipts_tenant_idx"
+  on "better_supabase"."consent_receipts" ("tenant_id", "issued_at" desc);
+
+alter table "better_supabase"."consent_receipts"
+  enable row level security;
+
 revoke all on "better_supabase"."consent_receipts" from public, anon, authenticated;
+
 grant select on "better_supabase"."consent_receipts" to authenticated;
+
 grant all on "better_supabase"."consent_receipts" to service_role;
+
 create policy bsb_consent_receipts_read on "better_supabase"."consent_receipts"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and
+    "better_supabase"."can_subject"("subject_type", "subject_id", 'read'));
 
 -- Creates or changes the purpose with key and version: what the organization
 -- asks consent for, its lawful basis, whether it takes a signature and how many
 -- months a consent lasts. A null tenant saves a system purpose every
 -- organization uses, which takes the service role.
-create or replace function "better_supabase"."upsert_consent_purpose"(
-  tenant uuid,
-  key text,
-  title text,
-  version text default '1',
-  description text default null,
-  legal_basis text default 'consent',
+create or replace function "better_supabase"."upsert_consent_purpose" (
+  tenant             uuid,
+  key                text,
+  title              text,
+  version            text    default '1',
+  description        text    default null,
+  legal_basis        text    default 'consent',
   requires_signature boolean default false,
-  valid_months integer default null
+  valid_months       integer default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."consent_purposes";
@@ -264,7 +477,14 @@ begin
       "valid_months" = upsert_consent_purpose.valid_months
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('consent_purpose.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'purposeId', v_row."id", 'key', v_row."key", 'version', v_row."version"), 'consent-purposes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/consents');
+    perform "better_supabase".emit_event(
+    'consent_purpose.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'purposeId', v_row."id", 'key', v_row."key", 'version', v_row."version"),
+    'consent-purposes/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/consents'
+  );
   perform better_supabase.audit_event(
     event_type => 'consent_purpose.updated',
     category => 'data',
@@ -279,7 +499,14 @@ begin
     insert into "better_supabase"."consent_purposes" ("tenant_id", "key", "title", "description", "legal_basis", "version", "requires_signature", "valid_months")
     values (upsert_consent_purpose.tenant, v_key, v_title, v_description, v_basis, v_version, v_signature, upsert_consent_purpose.valid_months)
     returning * into v_row;
-    perform "better_supabase".emit_event('consent_purpose.created', jsonb_build_object('organizationId', v_row."tenant_id", 'purposeId', v_row."id", 'key', v_row."key", 'version', v_row."version"), 'consent-purposes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/consents');
+    perform "better_supabase".emit_event(
+    'consent_purpose.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'purposeId', v_row."id", 'key', v_row."key", 'version', v_row."version"),
+    'consent-purposes/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/consents'
+  );
   perform better_supabase.audit_event(
     event_type => 'consent_purpose.created',
     category => 'data',
@@ -294,17 +521,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'title', v_row."title", 'description', v_row."description", 'legalBasis', v_row."legal_basis", 'version', v_row."version", 'requiresSignature', v_row."requires_signature", 'validMonths', v_row."valid_months", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_consent_purpose"(uuid, text, text, text, text, text, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."upsert_consent_purpose"(uuid, text, text, text, text, text, boolean, integer) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_consent_purpose"(uuid, text, text, text, text, text, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_consent_purpose"(uuid, text, text, text, text, text, boolean, integer)
+  to authenticated, service_role;
 
 -- Archives a purpose: no new consent can be recorded for it, and the consents
 -- already given stay as they are.
-create or replace function "better_supabase"."archive_consent_purpose"(purpose_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_consent_purpose" (
+  purpose_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."consent_purposes";
@@ -334,7 +571,14 @@ begin
     "archived_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('consent_purpose.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'purposeId', v_row."id", 'key', v_row."key", 'version', v_row."version"), 'consent-purposes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/consents');
+  perform "better_supabase".emit_event(
+    'consent_purpose.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'purposeId', v_row."id", 'key', v_row."key", 'version', v_row."version"),
+    'consent-purposes/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/consents'
+  );
   perform better_supabase.audit_event(
     event_type => 'consent_purpose.updated',
     category => 'data',
@@ -348,16 +592,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'title', v_row."title", 'description', v_row."description", 'legalBasis', v_row."legal_basis", 'version', v_row."version", 'requiresSignature', v_row."requires_signature", 'validMonths', v_row."valid_months", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_consent_purpose"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_consent_purpose"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_consent_purpose"(uuid)
+  to authenticated, service_role;
 
 -- Restores an archived purpose: new consents can be recorded for it again.
-create or replace function "better_supabase"."restore_consent_purpose"(purpose_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_consent_purpose" (
+  purpose_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."consent_purposes";
@@ -387,7 +637,14 @@ begin
     "archived_at" = null
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('consent_purpose.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'purposeId', v_row."id", 'key', v_row."key", 'version', v_row."version"), 'consent-purposes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/consents');
+  perform "better_supabase".emit_event(
+    'consent_purpose.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'purposeId', v_row."id", 'key', v_row."key", 'version', v_row."version"),
+    'consent-purposes/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/consents'
+  );
   perform better_supabase.audit_event(
     event_type => 'consent_purpose.updated',
     category => 'data',
@@ -401,18 +658,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'title', v_row."title", 'description', v_row."description", 'legalBasis', v_row."legal_basis", 'version', v_row."version", 'requiresSignature', v_row."requires_signature", 'validMonths', v_row."valid_months", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_consent_purpose"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_consent_purpose"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_consent_purpose"(uuid)
+  to authenticated, service_role;
 
 -- The purposes an organization asks consent for: its own and the system ones,
 -- by key, the newest version first.
-create or replace function "better_supabase"."list_consent_purposes"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_consent_purposes" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_consent_purposes.tenant in (select better_supabase.member_organization_ids())) then
@@ -426,17 +690,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_consent_purposes"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_consent_purposes"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_consent_purposes"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_consent_purposes"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The purposes as a keyset page: the organization's own and the system ones, by key, the newest version first (ADR 1077). filters is { key, legalBasis (each a value or a list), archived, search (key and title), sort (key, createdAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_consent_purposes"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_consent_purposes" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_consent_purposes.filters, '{}'::jsonb);
@@ -470,9 +743,58 @@ begin
       select (case v_facet when 'legalBasis' then (x."legal_basis"::text)::text end) as v
       from "better_supabase"."consent_purposes" x
       where (x."tenant_id" = page_consent_purposes.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
-        and (not (v_filters -> 'legalBasis' is not null and jsonb_typeof(v_filters -> 'legalBasis') <> 'null' and not (jsonb_typeof(v_filters -> 'legalBasis') = 'array' and jsonb_array_length(v_filters -> 'legalBasis') = 0)) or x."legal_basis"::text = any((case when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalBasis')) else array[v_filters ->> 'legalBasis'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'key' is not null
+        and jsonb_typeof(v_filters -> 'key') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'key') = 'array'
+          and jsonb_array_length(v_filters -> 'key') = 0
+        )
+      )
+      or (x."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'key') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'key'))
+        else array[v_filters ->> 'key']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'legalBasis' is not null
+        and jsonb_typeof(v_filters -> 'legalBasis') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'legalBasis') = 'array'
+          and jsonb_array_length(v_filters -> 'legalBasis') = 0
+        )
+      )
+      or x."legal_basis"::text = any((case
+        when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'legalBasis'))
+        else array[v_filters ->> 'legalBasis']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."key" ilike v_search or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -488,9 +810,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."consent_purposes" x
       where (x."tenant_id" = page_consent_purposes.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
-        and (not (v_filters -> 'legalBasis' is not null and jsonb_typeof(v_filters -> 'legalBasis') <> 'null' and not (jsonb_typeof(v_filters -> 'legalBasis') = 'array' and jsonb_array_length(v_filters -> 'legalBasis') = 0)) or x."legal_basis"::text = any((case when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalBasis')) else array[v_filters ->> 'legalBasis'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'key' is not null
+        and jsonb_typeof(v_filters -> 'key') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'key') = 'array'
+          and jsonb_array_length(v_filters -> 'key') = 0
+        )
+      )
+      or (x."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'key') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'key'))
+        else array[v_filters ->> 'key']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'legalBasis' is not null
+        and jsonb_typeof(v_filters -> 'legalBasis') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'legalBasis') = 'array'
+          and jsonb_array_length(v_filters -> 'legalBasis') = 0
+        )
+      )
+      or x."legal_basis"::text = any((case
+        when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'legalBasis'))
+        else array[v_filters ->> 'legalBasis']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."key" ilike v_search or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -515,11 +886,67 @@ begin
     from (
       select * from "better_supabase"."consent_purposes" x
       where (x."tenant_id" = page_consent_purposes.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
-        and (not (v_filters -> 'legalBasis' is not null and jsonb_typeof(v_filters -> 'legalBasis') <> 'null' and not (jsonb_typeof(v_filters -> 'legalBasis') = 'array' and jsonb_array_length(v_filters -> 'legalBasis') = 0)) or x."legal_basis"::text = any((case when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalBasis')) else array[v_filters ->> 'legalBasis'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'key' is not null
+        and jsonb_typeof(v_filters -> 'key') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'key') = 'array'
+          and jsonb_array_length(v_filters -> 'key') = 0
+        )
+      )
+      or (x."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'key') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'key'))
+        else array[v_filters ->> 'key']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'legalBasis' is not null
+        and jsonb_typeof(v_filters -> 'legalBasis') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'legalBasis') = 'array'
+          and jsonb_array_length(v_filters -> 'legalBasis') = 0
+        )
+      )
+      or x."legal_basis"::text = any((case
+        when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'legalBasis'))
+        else array[v_filters ->> 'legalBasis']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."key" ilike v_search or x."title" ilike v_search)
-        and (v_after is null or (x."key" >= (v_after ->> 0)::text and ((x."key" > (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."created_at" < (v_after ->> 1)::timestamptz) or (x."key" = (v_after ->> 0)::text and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."key" >= (v_after ->> 0)::text
+          and (
+            (x."key" > (v_after ->> 0)::text)
+            or (x."key" = (v_after ->> 0)::text and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."key" = (v_after ->> 0)::text and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."key" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -537,11 +964,67 @@ begin
     from (
       select * from "better_supabase"."consent_purposes" x
       where (x."tenant_id" = page_consent_purposes.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
-        and (not (v_filters -> 'legalBasis' is not null and jsonb_typeof(v_filters -> 'legalBasis') <> 'null' and not (jsonb_typeof(v_filters -> 'legalBasis') = 'array' and jsonb_array_length(v_filters -> 'legalBasis') = 0)) or x."legal_basis"::text = any((case when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalBasis')) else array[v_filters ->> 'legalBasis'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'key' is not null
+        and jsonb_typeof(v_filters -> 'key') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'key') = 'array'
+          and jsonb_array_length(v_filters -> 'key') = 0
+        )
+      )
+      or (x."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'key') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'key'))
+        else array[v_filters ->> 'key']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'legalBasis' is not null
+        and jsonb_typeof(v_filters -> 'legalBasis') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'legalBasis') = 'array'
+          and jsonb_array_length(v_filters -> 'legalBasis') = 0
+        )
+      )
+      or x."legal_basis"::text = any((case
+        when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'legalBasis'))
+        else array[v_filters ->> 'legalBasis']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."key" ilike v_search or x."title" ilike v_search)
-        and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."created_at" < (v_after ->> 1)::timestamptz) or (x."key" = (v_after ->> 0)::text and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."key" <= (v_after ->> 0)::text
+          and (
+            (x."key" < (v_after ->> 0)::text)
+            or (x."key" = (v_after ->> 0)::text and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."key" = (v_after ->> 0)::text and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."key" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -559,11 +1042,67 @@ begin
     from (
       select * from "better_supabase"."consent_purposes" x
       where (x."tenant_id" = page_consent_purposes.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
-        and (not (v_filters -> 'legalBasis' is not null and jsonb_typeof(v_filters -> 'legalBasis') <> 'null' and not (jsonb_typeof(v_filters -> 'legalBasis') = 'array' and jsonb_array_length(v_filters -> 'legalBasis') = 0)) or x."legal_basis"::text = any((case when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalBasis')) else array[v_filters ->> 'legalBasis'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'key' is not null
+        and jsonb_typeof(v_filters -> 'key') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'key') = 'array'
+          and jsonb_array_length(v_filters -> 'key') = 0
+        )
+      )
+      or (x."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'key') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'key'))
+        else array[v_filters ->> 'key']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'legalBasis' is not null
+        and jsonb_typeof(v_filters -> 'legalBasis') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'legalBasis') = 'array'
+          and jsonb_array_length(v_filters -> 'legalBasis') = 0
+        )
+      )
+      or x."legal_basis"::text = any((case
+        when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'legalBasis'))
+        else array[v_filters ->> 'legalBasis']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."key" ilike v_search or x."title" ilike v_search)
-        and (v_after is null or (x."key" >= (v_after ->> 0)::text and ((x."key" > (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."created_at" < (v_after ->> 1)::timestamptz) or (x."key" = (v_after ->> 0)::text and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."key" >= (v_after ->> 0)::text
+          and (
+            (x."key" > (v_after ->> 0)::text)
+            or (x."key" = (v_after ->> 0)::text and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."key" = (v_after ->> 0)::text and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."key" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -581,11 +1120,67 @@ begin
     from (
       select * from "better_supabase"."consent_purposes" x
       where (x."tenant_id" = page_consent_purposes.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
-        and (not (v_filters -> 'legalBasis' is not null and jsonb_typeof(v_filters -> 'legalBasis') <> 'null' and not (jsonb_typeof(v_filters -> 'legalBasis') = 'array' and jsonb_array_length(v_filters -> 'legalBasis') = 0)) or x."legal_basis"::text = any((case when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalBasis')) else array[v_filters ->> 'legalBasis'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'key' is not null
+        and jsonb_typeof(v_filters -> 'key') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'key') = 'array'
+          and jsonb_array_length(v_filters -> 'key') = 0
+        )
+      )
+      or (x."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'key') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'key'))
+        else array[v_filters ->> 'key']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'legalBasis' is not null
+        and jsonb_typeof(v_filters -> 'legalBasis') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'legalBasis') = 'array'
+          and jsonb_array_length(v_filters -> 'legalBasis') = 0
+        )
+      )
+      or x."legal_basis"::text = any((case
+        when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'legalBasis'))
+        else array[v_filters ->> 'legalBasis']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."key" ilike v_search or x."title" ilike v_search)
-        and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."created_at" < (v_after ->> 1)::timestamptz) or (x."key" = (v_after ->> 0)::text and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."key" <= (v_after ->> 0)::text
+          and (
+            (x."key" < (v_after ->> 0)::text)
+            or (x."key" = (v_after ->> 0)::text and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x."key" = (v_after ->> 0)::text and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."key" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -603,9 +1198,58 @@ begin
     from (
       select * from "better_supabase"."consent_purposes" x
       where (x."tenant_id" = page_consent_purposes.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
-        and (not (v_filters -> 'legalBasis' is not null and jsonb_typeof(v_filters -> 'legalBasis') <> 'null' and not (jsonb_typeof(v_filters -> 'legalBasis') = 'array' and jsonb_array_length(v_filters -> 'legalBasis') = 0)) or x."legal_basis"::text = any((case when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalBasis')) else array[v_filters ->> 'legalBasis'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'key' is not null
+        and jsonb_typeof(v_filters -> 'key') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'key') = 'array'
+          and jsonb_array_length(v_filters -> 'key') = 0
+        )
+      )
+      or (x."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'key') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'key'))
+        else array[v_filters ->> 'key']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'legalBasis' is not null
+        and jsonb_typeof(v_filters -> 'legalBasis') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'legalBasis') = 'array'
+          and jsonb_array_length(v_filters -> 'legalBasis') = 0
+        )
+      )
+      or x."legal_basis"::text = any((case
+        when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'legalBasis'))
+        else array[v_filters ->> 'legalBasis']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."key" ilike v_search or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -625,11 +1269,66 @@ begin
     from (
       select * from "better_supabase"."consent_purposes" x
       where (x."tenant_id" = page_consent_purposes.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
-        and (not (v_filters -> 'legalBasis' is not null and jsonb_typeof(v_filters -> 'legalBasis') <> 'null' and not (jsonb_typeof(v_filters -> 'legalBasis') = 'array' and jsonb_array_length(v_filters -> 'legalBasis') = 0)) or x."legal_basis"::text = any((case when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalBasis')) else array[v_filters ->> 'legalBasis'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'key' is not null
+        and jsonb_typeof(v_filters -> 'key') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'key') = 'array'
+          and jsonb_array_length(v_filters -> 'key') = 0
+        )
+      )
+      or (x."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'key') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'key'))
+        else array[v_filters ->> 'key']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'legalBasis' is not null
+        and jsonb_typeof(v_filters -> 'legalBasis') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'legalBasis') = 'array'
+          and jsonb_array_length(v_filters -> 'legalBasis') = 0
+        )
+      )
+      or x."legal_basis"::text = any((case
+        when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'legalBasis'))
+        else array[v_filters ->> 'legalBasis']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."key" ilike v_search or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -642,9 +1341,58 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."consent_purposes" x
       where (x."tenant_id" = page_consent_purposes.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
-        and (not (v_filters -> 'legalBasis' is not null and jsonb_typeof(v_filters -> 'legalBasis') <> 'null' and not (jsonb_typeof(v_filters -> 'legalBasis') = 'array' and jsonb_array_length(v_filters -> 'legalBasis') = 0)) or x."legal_basis"::text = any((case when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalBasis')) else array[v_filters ->> 'legalBasis'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'key' is not null
+        and jsonb_typeof(v_filters -> 'key') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'key') = 'array'
+          and jsonb_array_length(v_filters -> 'key') = 0
+        )
+      )
+      or (x."key")::text = any((case
+        when jsonb_typeof(v_filters -> 'key') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'key'))
+        else array[v_filters ->> 'key']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'legalBasis' is not null
+        and jsonb_typeof(v_filters -> 'legalBasis') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'legalBasis') = 'array'
+          and jsonb_array_length(v_filters -> 'legalBasis') = 0
+        )
+      )
+      or x."legal_basis"::text = any((case
+        when jsonb_typeof(v_filters -> 'legalBasis') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'legalBasis'))
+        else array[v_filters ->> 'legalBasis']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."key" ilike v_search or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -654,17 +1402,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_consent_purposes"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_consent_purposes"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_consent_purposes"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One purpose, or a not-found error. Any member of the organization reads its own and the system purposes.
-create or replace function "better_supabase"."get_consent_purpose"(purpose_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_consent_purpose" (
+  purpose_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."consent_purposes"%rowtype;
@@ -681,30 +1435,34 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'title', v_row."title", 'description', v_row."description", 'legalBasis', v_row."legal_basis", 'version', v_row."version", 'requiresSignature', v_row."requires_signature", 'validMonths', v_row."valid_months", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_consent_purpose"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_consent_purpose"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_consent_purpose"(uuid)
+  to authenticated, service_role;
 
 -- Records a decision on a purpose for record subject_type/subject_id: status
 -- granted or refused. A representative names the contact who decided. The
 -- decision ends the grant it replaces. evidence is { signatureId,
 -- submissionId, attachmentId }; a purpose that requires a signature needs
 -- signatureId to grant.
-create or replace function "better_supabase"."record_consent"(
-  subject_type text,
-  subject_id text,
-  purpose_key text,
-  status text,
-  given_by text default 'self',
-  given_by_contact_id uuid default null,
-  expires_at timestamptz default null,
-  scope jsonb default '{}'::jsonb,
-  evidence jsonb default '{}'::jsonb
+create or replace function "better_supabase"."record_consent" (
+  subject_type        text,
+  subject_id          text,
+  purpose_key         text,
+  status              text,
+  given_by            text        default 'self',
+  given_by_contact_id uuid        default null,
+  expires_at          timestamptz default null,
+  scope               jsonb       default '{}'::jsonb,
+  evidence            jsonb       default '{}'::jsonb
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -945,7 +1703,14 @@ begin
   values (v_tenant, v_purpose."id", record_consent.subject_type, record_consent.subject_id, v_given_by, v_contact, auth.uid(), record_consent.status, v_scope, v_until, v_signature, v_submission, v_attachment, auth.uid())
   returning * into v_row;
   if record_consent.status = 'granted' then
-    perform "better_supabase".emit_event('consent.granted', jsonb_build_object('organizationId', v_row."tenant_id", 'consentId', v_row."id", 'purposeId', v_row."purpose_id", 'purposeKey', v_purpose."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'givenBy', v_row."given_by"), 'consents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/consents');
+    perform "better_supabase".emit_event(
+    'consent.granted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'consentId', v_row."id", 'purposeId', v_row."purpose_id", 'purposeKey', v_purpose."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'givenBy', v_row."given_by"),
+    'consents/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/consents'
+  );
   perform better_supabase.audit_event(
     event_type => 'consent.granted',
     category => 'data',
@@ -957,7 +1722,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'consentId', v_row."id", 'purposeId', v_row."purpose_id", 'purposeKey', v_purpose."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'givenBy', v_row."given_by")
   );
   else
-    perform "better_supabase".emit_event('consent.refused', jsonb_build_object('organizationId', v_row."tenant_id", 'consentId', v_row."id", 'purposeId', v_row."purpose_id", 'purposeKey', v_purpose."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'givenBy', v_row."given_by"), 'consents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/consents');
+    perform "better_supabase".emit_event(
+    'consent.refused',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'consentId', v_row."id", 'purposeId', v_row."purpose_id", 'purposeKey', v_purpose."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'givenBy', v_row."given_by"),
+    'consents/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/consents'
+  );
   perform better_supabase.audit_event(
     event_type => 'consent.refused',
     category => 'data',
@@ -980,18 +1752,31 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'purposeId', v_row."purpose_id", 'purposeKey', v_purpose."key", 'purposeTitle', v_purpose."title", 'purposeVersion', v_purpose."version", 'legalBasis', v_purpose."legal_basis", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'givenBy', v_row."given_by", 'givenByContactId', v_row."given_by_contact_id", 'givenByUserId', v_row."grantor_id", 'status', v_row."status", 'scope', coalesce(v_row."scope", '{}'::jsonb), 'grantedAt', v_row."granted_at", 'validUntil', v_row."expires_at", 'withdrawnAt', v_row."withdrawn_at", 'withdrawnReason', v_row."withdrawn_reason", 'signatureId', v_row."signature_id", 'submissionId', v_row."submission_id", 'attachmentId', v_row."attachment_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'active', (v_row."status" = 'granted' and (v_row."expires_at" is null or v_row."expires_at" > now())));
 end;
 $$;
-revoke execute on function "better_supabase"."record_consent"(text, text, text, text, text, uuid, timestamptz, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_consent"(text, text, text, text, text, uuid, timestamptz, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_consent"(text, text, text, text, text, uuid, timestamptz, jsonb,
+    jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."record_consent"(text, text, text, text, text, uuid, timestamptz, jsonb,
+    jsonb)
+  to authenticated, service_role;
 
 -- Withdraws a granted consent. The service role, members with
 -- consents.record who read the record, the record's own guest, a
 -- representative with authority to act and whoever recorded it may withdraw.
-create or replace function "better_supabase"."withdraw_consent"(consent_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."withdraw_consent" (
+  consent_id uuid,
+  reason     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."consents";
@@ -1062,7 +1847,14 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   select * into v_purpose from "better_supabase"."consent_purposes" x where x."id" = v_row."purpose_id";
-  perform "better_supabase".emit_event('consent.withdrawn', jsonb_build_object('organizationId', v_row."tenant_id", 'consentId', v_row."id", 'purposeId', v_row."purpose_id", 'purposeKey', v_purpose."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'givenBy', v_row."given_by"), 'consents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/consents');
+  perform "better_supabase".emit_event(
+    'consent.withdrawn',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'consentId', v_row."id", 'purposeId', v_row."purpose_id", 'purposeKey', v_purpose."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'givenBy', v_row."given_by"),
+    'consents/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/consents'
+  );
   perform better_supabase.audit_event(
     event_type => 'consent.withdrawn',
     category => 'data',
@@ -1084,19 +1876,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'purposeId', v_row."purpose_id", 'purposeKey', v_purpose."key", 'purposeTitle', v_purpose."title", 'purposeVersion', v_purpose."version", 'legalBasis', v_purpose."legal_basis", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'givenBy', v_row."given_by", 'givenByContactId', v_row."given_by_contact_id", 'givenByUserId', v_row."grantor_id", 'status', v_row."status", 'scope', coalesce(v_row."scope", '{}'::jsonb), 'grantedAt', v_row."granted_at", 'validUntil', v_row."expires_at", 'withdrawnAt', v_row."withdrawn_at", 'withdrawnReason', v_row."withdrawn_reason", 'signatureId', v_row."signature_id", 'submissionId', v_row."submission_id", 'attachmentId', v_row."attachment_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'active', (v_row."status" = 'granted' and (v_row."expires_at" is null or v_row."expires_at" > now())));
 end;
 $$;
+
 revoke execute on function "better_supabase"."withdraw_consent"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."withdraw_consent"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."withdraw_consent"(uuid, text)
+  to authenticated, service_role;
 
 -- Whether record subject_type/subject_id has a consent in force for the
 -- current version of purpose_key: granted and not past expires_at. False for
 -- a caller who can't read the record's consents.
-create or replace function "better_supabase"."consent_active"(subject_type text, subject_id text, purpose_key text)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."consent_active" (
+  subject_type text,
+  subject_id   text,
+  purpose_key  text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid := ((case consent_active.subject_type
@@ -1204,18 +2004,26 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."consent_active"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."consent_active"(text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."consent_active"(text, text, text)
+  to authenticated, service_role;
 
 -- The consents of a record: the latest decision per purpose key, or with
 -- include_history every decision, the newest first.
-create or replace function "better_supabase"."list_consents"(subject_type text, subject_id text, include_history boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_consents" (
+  subject_type    text,
+  subject_id      text,
+  include_history boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid := ((case list_consents.subject_type
@@ -1322,17 +2130,21 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_consents"(text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."list_consents"(text, text, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_consents"(text, text, boolean)
+  to authenticated, service_role;
 
 -- Marks every granted consent past expires_at expired and records
 -- consent.expired for each. Run it on a schedule; returns how many expired.
 create or replace function "better_supabase"."expire_consents"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."consents";
   v_purpose "better_supabase"."consent_purposes";
@@ -1344,7 +2156,14 @@ begin
     returning x.*
   loop
     select * into v_purpose from "better_supabase"."consent_purposes" y where y."id" = v_row."purpose_id";
-    perform "better_supabase".emit_event('consent.expired', jsonb_build_object('organizationId', v_row."tenant_id", 'consentId', v_row."id", 'purposeId', v_row."purpose_id", 'purposeKey', v_purpose."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'givenBy', v_row."given_by"), 'consents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/consents');
+    perform "better_supabase".emit_event(
+    'consent.expired',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'consentId', v_row."id", 'purposeId', v_row."purpose_id", 'purposeKey', v_purpose."key", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'givenBy', v_row."given_by"),
+    'consents/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/consents'
+  );
   perform better_supabase.audit_event(
     event_type => 'consent.expired',
     category => 'data',
@@ -1360,16 +2179,20 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."expire_consents"() from public, anon, authenticated;
+
 grant execute on function "better_supabase"."expire_consents"() to service_role;
 
 -- Parses the core and Disclosed Vendors segments of an IAB TCF v2 TC string.
-create or replace function "better_supabase"."parse_tc_string"(tc_string text)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."parse_tc_string" (
+  tc_string text
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_core text := split_part(coalesce(tc_string, ''), '.', 1);
   v_bits text := '';
@@ -1465,15 +2288,20 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."parse_tc_string"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."parse_tc_string"(text)
+  from public, anon, authenticated;
 
 -- Reads the header of a GPP string and keeps its sections.
-create or replace function "better_supabase"."parse_gpp_string"(gpp_string text)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."parse_gpp_string" (
+  gpp_string text
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_header text := split_part(coalesce(gpp_string, ''), '~', 1);
   v_bits text := '';
@@ -1499,26 +2327,29 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."parse_gpp_string"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."parse_gpp_string"(text)
+  from public, anon, authenticated;
 
 -- Records a signal for record subject_type/subject_id as consent evidence.
 -- kind gpc: value is the Sec-GPC header value, 1, and purpose_keys names the
 -- purposes it opts out of; each gets a refused consent. kind tcf or gpp: value
 -- is the string, parsed and kept; consent_id optionally ties it to a consent
 -- of the same record. The raw value is kept either way.
-create or replace function "better_supabase"."record_consent_signal"(
+create or replace function "better_supabase"."record_consent_signal" (
   subject_type text,
-  subject_id text,
-  kind text,
-  value text,
+  subject_id   text,
+  kind         text,
+  value        text,
   purpose_keys text[] default '{}',
-  consent_id uuid default null
+  consent_id   uuid   default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid := ((case record_consent_signal.subject_type
@@ -1663,21 +2494,37 @@ begin
   insert into "better_supabase"."consent_signals" ("tenant_id", "subject_type", "subject_id", "kind", "raw", "parsed", "consent_ids", "created_by")
   values (v_tenant, record_consent_signal.subject_type, record_consent_signal.subject_id, record_consent_signal.kind, v_value, v_parsed, v_ids, auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('consent_signal.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'signalId', v_row."id", 'kind', v_row."kind", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'consent-signals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/consents');
+  perform "better_supabase".emit_event(
+    'consent_signal.recorded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'signalId', v_row."id", 'kind', v_row."kind", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'consent-signals/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/consents'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'kind', v_row."kind", 'raw', v_row."raw", 'parsed', v_row."parsed", 'consentIds', to_jsonb(v_row."consent_ids"), 'receivedAt', v_row."received_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_consent_signal"(text, text, text, text, text[], uuid) from public, anon;
-grant execute on function "better_supabase"."record_consent_signal"(text, text, text, text, text[], uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_consent_signal"(text, text, text, text, text[], uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_consent_signal"(text, text, text, text, text[], uuid)
+  to authenticated, service_role;
 
 -- The signals recorded for a record, the newest first.
-create or replace function "better_supabase"."list_consent_signals"(subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_consent_signals" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid := ((case list_consent_signals.subject_type
@@ -1778,19 +2625,25 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_consent_signals"(text, text) from public, anon;
-grant execute on function "better_supabase"."list_consent_signals"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_consent_signals"(text, text)
+  to authenticated, service_role;
 
 -- Issues the receipt for a consent decision: who, what, when, on which
 -- purpose version and with which evidence, plus the SHA-256 of its text. The
 -- same consent and status give the same receipt back; a withdrawal is a
 -- second receipt.
-create or replace function "better_supabase"."issue_consent_receipt"(consent_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."issue_consent_receipt" (
+  consent_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."consents";
@@ -1844,21 +2697,35 @@ begin
   insert into "better_supabase"."consent_receipts" ("id", "tenant_id", "subject_type", "subject_id", "consent_id", "status", "receipt", "digest", "issued_at")
   values (v_id, v_row."tenant_id", v_row."subject_type", v_row."subject_id", v_row."id", v_row."status", v_doc, encode(sha256(convert_to(v_doc::text, 'UTF8')), 'hex'), v_issued)
   returning * into v_receipt;
-  perform "better_supabase".emit_event('consent_receipt.issued', jsonb_build_object('organizationId', v_receipt."tenant_id", 'receiptId', v_receipt."id", 'consentId', v_receipt."consent_id", 'status', v_receipt."status", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'consent-receipts/' || v_receipt."id"::text, (v_receipt."tenant_id")::text, null, 'better-supabase/consents');
+  perform "better_supabase".emit_event(
+    'consent_receipt.issued',
+    jsonb_build_object('organizationId', v_receipt."tenant_id", 'receiptId', v_receipt."id", 'consentId', v_receipt."consent_id", 'status', v_receipt."status", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'consent-receipts/' || v_receipt."id"::text,
+    (v_receipt."tenant_id")::text,
+    null,
+    'better-supabase/consents'
+  );
   return (v_receipt."receipt" || jsonb_build_object('digest', v_receipt."digest"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."issue_consent_receipt"(uuid) from public, anon;
-grant execute on function "better_supabase"."issue_consent_receipt"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."issue_consent_receipt"(uuid)
+  to authenticated, service_role;
 
 -- The receipts of a record's consents, the newest first.
-create or replace function "better_supabase"."list_consent_receipts"(subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_consent_receipts" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid := ((case list_consent_receipts.subject_type
@@ -1959,22 +2826,30 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_consent_receipts"(text, text) from public, anon;
-grant execute on function "better_supabase"."list_consent_receipts"(text, text) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."list_consent_receipts"(text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_consent_receipts"(text, text)
+  to authenticated, service_role;
 
 -- Whether a send for purpose_key to record subject_type/subject_id of tenant
 -- has to wait: the purpose is a current purpose of the organization (or a
 -- system purpose) whose lawful basis is consent, and no consent is in force.
 -- False for an unknown or archived purpose and for any other lawful basis.
 -- Called by the sends of other blocks, so it is not part of the Data API.
-create or replace function "better_supabase"."consent_missing"(tenant uuid, subject_type text, subject_id text, purpose_key text)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."consent_missing" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  purpose_key  text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_purpose uuid;
@@ -2000,19 +2875,29 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."consent_missing"(uuid, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."consent_missing"(uuid, text, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."consent_missing"(uuid, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."consent_missing"(uuid, text, text, text)
+  to service_role;
 
 -- Whether a send for purpose_key to record subject_type/subject_id has to wait
 -- for consent (see consent_missing). True for a caller who can't read the
 -- record's consents, so a gate never opens by mistake.
-create or replace function "better_supabase"."requires_consent"(subject_type text, subject_id text, purpose_key text)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."requires_consent" (
+  subject_type text,
+  subject_id   text,
+  purpose_key  text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid := ((case requires_consent.subject_type
@@ -2108,242 +2993,419 @@ begin
   return "better_supabase"."consent_missing"(v_tenant, subject_type, subject_id, purpose_key);
 end;
 $$;
+
 revoke execute on function "better_supabase"."requires_consent"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."requires_consent"(text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."requires_consent"(text, text, text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."consent_purposes" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."consent_purposes"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
+    or
+      ("tenant_id" is null or "tenant_id" = any(array(select
+      better_supabase.member_organization_ids())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."consent_purposes" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."consent_purposes"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."consent_purposes" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."consent_purposes"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."consent_purposes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."consent_purposes"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."consents" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."consents"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))))
     or ("grantor_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."consents" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."consents"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."consents" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."consents"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."consents" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."consents"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."consent_signals" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."consent_signals"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))))
     or ("created_by" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."consent_signals" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."consent_signals"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."consent_signals" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."consent_signals"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."consent_signals" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."consent_signals"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."consent_receipts" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."consent_receipts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."consent_receipts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."consent_receipts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."consent_receipts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."consent_receipts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."consent_receipts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."consent_receipts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."consent_purposes"
+create trigger bsb_updated_at
+  before update on "better_supabase"."consent_purposes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.consents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"consent","event_prefix":"consent"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.consent_purposes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"consent_purpose","event_prefix":"consent_purpose","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.consents deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"consent","event_prefix":"consent"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.consent_purposes deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"consent_purpose","event_prefix":"consent_purpose","archive_column":"archived_at"}');
 
 -- blocks.consents.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."upsert_consent_purpose"(tenant uuid, key text, title text, version text default '1', description text default null, legal_basis text default 'consent', requires_signature boolean default false, valid_months integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_consent_purpose"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."upsert_consent_purpose"(uuid, text, text, text, text, text, boolean, integer) from public, anon;
-grant execute on function "api"."upsert_consent_purpose"(uuid, text, text, text, text, text, boolean, integer) to authenticated, service_role;
+create or replace function "api"."upsert_consent_purpose" (
+  tenant             uuid,
+  key                text,
+  title              text,
+  version            text    default '1',
+  description        text    default null,
+  legal_basis        text    default 'consent',
+  requires_signature boolean default false,
+  valid_months       integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_consent_purpose"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."archive_consent_purpose"(purpose_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_consent_purpose"($1) $$;
+revoke execute
+  on function "api"."upsert_consent_purpose"(uuid, text, text, text, text, text, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_consent_purpose"(uuid, text, text, text, text, text, boolean, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_consent_purpose" (
+  purpose_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_consent_purpose"($1) $$;
+
 revoke execute on function "api"."archive_consent_purpose"(uuid) from public, anon;
+
 grant execute on function "api"."archive_consent_purpose"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_consent_purpose"(purpose_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_consent_purpose"($1) $$;
+create or replace function "api"."restore_consent_purpose" (
+  purpose_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_consent_purpose"($1) $$;
+
 revoke execute on function "api"."restore_consent_purpose"(uuid) from public, anon;
+
 grant execute on function "api"."restore_consent_purpose"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_consent_purposes"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_consent_purposes"($1, $2) $$;
-revoke execute on function "api"."list_consent_purposes"(uuid, boolean) from public, anon;
-grant execute on function "api"."list_consent_purposes"(uuid, boolean) to authenticated, service_role;
+create or replace function "api"."list_consent_purposes" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_consent_purposes"($1, $2) $$;
 
-create or replace function "api"."page_consent_purposes"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_consent_purposes"($1, $2) $$;
+revoke execute on function "api"."list_consent_purposes"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "api"."list_consent_purposes"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."page_consent_purposes" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_consent_purposes"($1, $2) $$;
+
 revoke execute on function "api"."page_consent_purposes"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_consent_purposes"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_consent_purpose"(purpose_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_consent_purpose"($1) $$;
+create or replace function "api"."get_consent_purpose" (
+  purpose_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_consent_purpose"($1) $$;
+
 revoke execute on function "api"."get_consent_purpose"(uuid) from public, anon;
+
 grant execute on function "api"."get_consent_purpose"(uuid) to authenticated, service_role;
 
-create or replace function "api"."record_consent"(subject_type text, subject_id text, purpose_key text, status text, given_by text default 'self', given_by_contact_id uuid default null, expires_at timestamptz default null, scope jsonb default '{}'::jsonb, evidence jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_consent"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."record_consent"(text, text, text, text, text, uuid, timestamptz, jsonb, jsonb) from public, anon;
-grant execute on function "api"."record_consent"(text, text, text, text, text, uuid, timestamptz, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."record_consent" (
+  subject_type        text,
+  subject_id          text,
+  purpose_key         text,
+  status              text,
+  given_by            text        default 'self',
+  given_by_contact_id uuid        default null,
+  expires_at          timestamptz default null,
+  scope               jsonb       default '{}'::jsonb,
+  evidence            jsonb       default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_consent"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."withdraw_consent"(consent_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."withdraw_consent"($1, $2) $$;
+revoke execute
+  on function "api"."record_consent"(text, text, text, text, text, uuid, timestamptz, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."record_consent"(text, text, text, text, text, uuid, timestamptz, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."withdraw_consent" (
+  consent_id uuid,
+  reason     text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."withdraw_consent"($1, $2) $$;
+
 revoke execute on function "api"."withdraw_consent"(uuid, text) from public, anon;
+
 grant execute on function "api"."withdraw_consent"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."consent_active"(subject_type text, subject_id text, purpose_key text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."consent_active"($1, $2, $3) $$;
+create or replace function "api"."consent_active" (
+  subject_type text,
+  subject_id   text,
+  purpose_key  text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."consent_active"($1, $2, $3) $$;
+
 revoke execute on function "api"."consent_active"(text, text, text) from public, anon;
+
 grant execute on function "api"."consent_active"(text, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_consents"(subject_type text, subject_id text, include_history boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_consents"($1, $2, $3) $$;
+create or replace function "api"."list_consents" (
+  subject_type    text,
+  subject_id      text,
+  include_history boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_consents"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_consents"(text, text, boolean) from public, anon;
+
 grant execute on function "api"."list_consents"(text, text, boolean) to authenticated, service_role;
 
 create or replace function "api"."expire_consents"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."expire_consents"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."expire_consents"() $$;
+
 revoke execute on function "api"."expire_consents"() from public, anon, authenticated;
+
 grant execute on function "api"."expire_consents"() to service_role;
 
-create or replace function "api"."record_consent_signal"(subject_type text, subject_id text, kind text, value text, purpose_keys text[] default '{}', consent_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_consent_signal"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."record_consent_signal"(text, text, text, text, text[], uuid) from public, anon;
-grant execute on function "api"."record_consent_signal"(text, text, text, text, text[], uuid) to authenticated, service_role;
+create or replace function "api"."record_consent_signal" (
+  subject_type text,
+  subject_id   text,
+  kind         text,
+  value        text,
+  purpose_keys text[] default '{}',
+  consent_id   uuid   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_consent_signal"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."list_consent_signals"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_consent_signals"($1, $2) $$;
+revoke execute
+  on function "api"."record_consent_signal"(text, text, text, text, text[], uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."record_consent_signal"(text, text, text, text, text[], uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_consent_signals" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_consent_signals"($1, $2) $$;
+
 revoke execute on function "api"."list_consent_signals"(text, text) from public, anon;
+
 grant execute on function "api"."list_consent_signals"(text, text) to authenticated, service_role;
 
-create or replace function "api"."issue_consent_receipt"(consent_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."issue_consent_receipt"($1) $$;
+create or replace function "api"."issue_consent_receipt" (
+  consent_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."issue_consent_receipt"($1) $$;
+
 revoke execute on function "api"."issue_consent_receipt"(uuid) from public, anon;
+
 grant execute on function "api"."issue_consent_receipt"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_consent_receipts"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_consent_receipts"($1, $2) $$;
+create or replace function "api"."list_consent_receipts" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_consent_receipts"($1, $2) $$;
+
 revoke execute on function "api"."list_consent_receipts"(text, text) from public, anon;
+
 grant execute on function "api"."list_consent_receipts"(text, text) to authenticated, service_role;
 
-create or replace function "api"."requires_consent"(subject_type text, subject_id text, purpose_key text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."requires_consent"($1, $2, $3) $$;
+create or replace function "api"."requires_consent" (
+  subject_type text,
+  subject_id   text,
+  purpose_key  text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."requires_consent"($1, $2, $3) $$;
+
 revoke execute on function "api"."requires_consent"(text, text, text) from public, anon;
+
 grant execute on function "api"."requires_consent"(text, text, text) to authenticated, service_role;

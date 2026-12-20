@@ -877,7 +877,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:9f7a30fb80c0ad6992c1d6c63489604bb5a7ca1b2fab302b2700a7a77d9979e9
+-- @bsb-hash sha256:65f96b9ba651a3efe5612561824dcb53fe97f6560f499b403b06eaa65e0b335f
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1598,7 +1598,14 @@ begin
     values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, lower(v_order.email),
       v_order.currency, (v_entry ->> 'amount')::bigint)
     returning "id" into v_id;
-    perform "better_supabase".emit_event('promotion.redeemed', jsonb_build_object('organizationId', v_order.tenant, 'id', v_id, 'promotionId', v_promo.id, 'code', v_entry ->> 'code', 'orderId', v_order.id, 'currency', v_order.currency, 'amount', v_entry ->> 'amount'), 'promotion-redemptions/' || v_id::text, (v_order.tenant)::text, null, 'better-supabase/promotions');
+    perform "better_supabase".emit_event(
+    'promotion.redeemed',
+    jsonb_build_object('organizationId', v_order.tenant, 'id', v_id, 'promotionId', v_promo.id, 'code', v_entry ->> 'code', 'orderId', v_order.id, 'currency', v_order.currency, 'amount', v_entry ->> 'amount'),
+    'promotion-redemptions/' || v_id::text,
+    (v_order.tenant)::text,
+    null,
+    'better-supabase/promotions'
+  );
     v_count := v_count + 1;
   end loop;
   return v_count;

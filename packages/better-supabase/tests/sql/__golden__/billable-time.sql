@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:d2fb4a7e902637a744d06504c33da5948b8429aa7c2df96691ed9903f617ee06
+-- @bsb-hash sha256:ba62f614c17ed45741d85b0fb141aa2d59e60f8867a28735fa26068f04f570f9
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -417,10 +417,66 @@ begin
       select (case v_facet when 'currency' then (x."currency")::text when 'subjectType' then (coalesce(x."subject_type", ''))::text end) as v
       from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     )
@@ -436,10 +492,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -464,10 +576,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -487,12 +655,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -510,10 +740,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -533,12 +819,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -556,10 +904,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."rate", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."rate" asc, x."id" asc
@@ -579,12 +983,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."rate" <= (v_after ->> 0)::bigint and ((x."rate" < (v_after ->> 0)::bigint) or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rate" <= (v_after ->> 0)::bigint
+          and (
+            (x."rate" < (v_after ->> 0)::bigint)
+            or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rate" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -597,10 +1063,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1938,7 +2460,15 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'approved>invoiced' then 'invoice' when 'invoiced>approved' then 'release' when 'pending>voided' then 'void' when 'approved>voided' then 'void' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'approved>invoiced' then 'invoice'
+        when 'invoiced>approved' then 'release'
+        when 'pending>voided' then 'void'
+        when 'approved>voided' then 'void'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve') then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -1984,7 +2514,12 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'pending>rejected' then 'reject'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve', 'reject') or (v_move is null and v_to in ('approved', 'rejected')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -2167,7 +2702,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:cc0183d7d99a6c47744f6eed66a36d02992edcf07f2e5245ac64e2587bdd9edd
+-- @bsb-hash sha256:76611c4010b7ffd370b73ec7f75609c99fa6690581e8ce91d28bdbcc599560af
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2583,10 +3118,66 @@ begin
       select (case v_facet when 'currency' then (x."currency")::text when 'subjectType' then (coalesce(x."subject_type", ''))::text end) as v
       from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2602,10 +3193,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2630,10 +3277,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -2653,12 +3356,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2676,10 +3441,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -2699,12 +3520,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2722,10 +3605,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."rate", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."rate" asc, x."id" asc
@@ -2745,12 +3684,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."rate" <= (v_after ->> 0)::bigint and ((x."rate" < (v_after ->> 0)::bigint) or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rate" <= (v_after ->> 0)::bigint
+          and (
+            (x."rate" < (v_after ->> 0)::bigint)
+            or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rate" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2763,10 +3764,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3119,7 +4176,14 @@ begin
   for v_entry in select jsonb_array_elements_text(v_entries) loop
     perform "better_supabase"."record_document_flow"(invoice_from_time.tenant, 'time_entry', v_entry, 'invoice', v_invoice ->> 'id', null, 'lineage', null);
   end loop;
-  perform "better_supabase".emit_event('time_entry.invoiced', jsonb_build_object('organizationId', invoice_from_time.tenant, 'invoiceId', v_invoice ->> 'id', 'entryIds', v_entries, 'currency', v_currency, 'total', v_total::text), 'invoices/' || (v_invoice ->> 'id'), (invoice_from_time.tenant::text)::text, null, 'better-supabase/billable-time');
+  perform "better_supabase".emit_event(
+    'time_entry.invoiced',
+    jsonb_build_object('organizationId', invoice_from_time.tenant, 'invoiceId', v_invoice ->> 'id', 'entryIds', v_entries, 'currency', v_currency, 'total', v_total::text),
+    'invoices/' || (v_invoice ->> 'id'),
+    (invoice_from_time.tenant::text)::text,
+    null,
+    'better-supabase/billable-time'
+  );
   perform better_supabase.audit_event(
     event_type => 'time_entry.invoiced',
     category => 'billing',
@@ -3651,7 +4715,14 @@ begin
     returning *
   loop
     v_done := v_done || v_row."id";
-    perform "better_supabase".emit_event('billing_charge.approved', jsonb_build_object('organizationId', v_row."tenant_id", 'chargeId', v_row."id", 'ruleId', v_row."rule_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id"), 'charges/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+    perform "better_supabase".emit_event(
+    'billing_charge.approved',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'chargeId', v_row."id", 'ruleId', v_row."rule_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id"),
+    'charges/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/billable-time'
+  );
   perform better_supabase.audit_event(
     event_type => 'billing_charge.approved',
     category => 'billing',
@@ -3760,7 +4831,14 @@ begin
     where x."id" = any(v_ids)
     returning *
   loop
-    perform "better_supabase".emit_event('billing_charge.invoiced', jsonb_build_object('organizationId', v_row."tenant_id", 'chargeId', v_row."id", 'ruleId', v_row."rule_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id"), 'charges/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+    perform "better_supabase".emit_event(
+    'billing_charge.invoiced',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'chargeId', v_row."id", 'ruleId', v_row."rule_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id"),
+    'charges/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/billable-time'
+  );
   perform better_supabase.audit_event(
     event_type => 'billing_charge.invoiced',
     category => 'billing',
@@ -3932,7 +5010,14 @@ begin
   end if;
   insert into "better_supabase"."hours_card_debits" ("entry_id", "tenant_id", "card_id", "seconds")
   select x."id", v_row."tenant_id", v_row."id", round(extract(epoch from x."ended_at" - x."started_at"))::bigint from "better_supabase"."time_entries" x where x."id" = any(v_ids);
-  perform "better_supabase".emit_event('hours_card.debited', jsonb_build_object('organizationId', v_row."tenant_id", 'cardId', v_row."id", 'entries', cardinality(v_ids)), 'hours-cards/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+  perform "better_supabase".emit_event(
+    'hours_card.debited',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'cardId', v_row."id", 'entries', cardinality(v_ids)),
+    'hours-cards/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/billable-time'
+  );
   perform better_supabase.audit_event(
     event_type => 'hours_card.debited',
     category => 'billing',
@@ -3976,7 +5061,14 @@ begin
       delete from "better_supabase"."hours_card_debits" y where y."card_id" = v_card and y."entry_id" = any(v_ids) returning y."entry_id")
     select count(*) into v_count from gone;
     select * into v_row from "better_supabase"."hours_cards" x where x."id" = v_card;
-    perform "better_supabase".emit_event('hours_card.credited', jsonb_build_object('organizationId', v_row."tenant_id", 'cardId', v_row."id", 'entries', v_count), 'hours-cards/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+    perform "better_supabase".emit_event(
+    'hours_card.credited',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'cardId', v_row."id", 'entries', v_count),
+    'hours-cards/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/billable-time'
+  );
   perform better_supabase.audit_event(
     event_type => 'hours_card.credited',
     category => 'billing',
@@ -4041,7 +5133,14 @@ begin
   returning * into v_row;
   insert into "better_supabase"."hours_approval_entries" ("entry_id", "tenant_id", "approval_id", "seconds")
   select x."id", v_row."tenant_id", v_row."id", round(extract(epoch from x."ended_at" - x."started_at"))::bigint from "better_supabase"."time_entries" x where x."id" = any(v_ids);
-  perform "better_supabase".emit_event('hours_approval.requested', jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'hours-approvals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+  perform "better_supabase".emit_event(
+    'hours_approval.requested',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'hours-approvals/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/billable-time'
+  );
   perform better_supabase.audit_event(
     event_type => 'hours_approval.requested',
     category => 'billing',
@@ -4088,7 +5187,14 @@ begin
   update "better_supabase"."hours_approvals" x set "status" = decide_hours_approval.decision, "decided_by" = auth.uid(), "decided_at" = now(), "decision_note" = decide_hours_approval.note
   where x."id" = v_row."id" returning * into v_row;
   if v_row."status" = 'approved' then
-    perform "better_supabase".emit_event('hours_approval.approved', jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'hours-approvals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+    perform "better_supabase".emit_event(
+    'hours_approval.approved',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'hours-approvals/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/billable-time'
+  );
   perform better_supabase.audit_event(
     event_type => 'hours_approval.approved',
     category => 'billing',
@@ -4099,7 +5205,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id")
   );
   else
-    perform "better_supabase".emit_event('hours_approval.rejected', jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'hours-approvals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/billable-time');
+    perform "better_supabase".emit_event(
+    'hours_approval.rejected',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'approvalId', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
+    'hours-approvals/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/billable-time'
+  );
   perform better_supabase.audit_event(
     event_type => 'hours_approval.rejected',
     category => 'billing',
@@ -4454,7 +5567,15 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'approved>invoiced' then 'invoice' when 'invoiced>approved' then 'release' when 'pending>voided' then 'void' when 'approved>voided' then 'void' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'approved>invoiced' then 'invoice'
+        when 'invoiced>approved' then 'release'
+        when 'pending>voided' then 'void'
+        when 'approved>voided' then 'void'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve') then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -4492,7 +5613,31 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('billing_charge.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'billing_charge', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'approved>invoiced' then 'invoice' when 'invoiced>approved' then 'release' when 'pending>voided' then 'void' when 'approved>voided' then 'void' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'charges/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/billable-time');
+  perform "better_supabase".emit_event(
+    'billing_charge.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'billing_charge',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'approved>invoiced' then 'invoice'
+        when 'invoiced>approved' then 'release'
+        when 'pending>voided' then 'void'
+        when 'approved>voided' then 'void'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'charges/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/billable-time'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'billing_charge', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
@@ -4524,7 +5669,12 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'pending>rejected' then 'reject'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve', 'reject') or (v_move is null and v_to in ('approved', 'rejected')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -4565,7 +5715,28 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('hours_approval.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'hours_approval', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'hours-approvals/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/billable-time');
+  perform "better_supabase".emit_event(
+    'hours_approval.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'hours_approval',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'pending>rejected' then 'reject'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'hours-approvals/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/billable-time'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'hours_approval', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
@@ -4736,7 +5907,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:308cf93abb219267a7528b5a7c3fd52e2c2e6a9b6a56243d3f3cf1a98bb29c43
+-- @bsb-hash sha256:1b1b0ddd5001c5c27d0e8ee95738d5f91651b662bb514247678c14dc7a4c48e2
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5157,10 +6328,66 @@ begin
       select (case v_facet when 'currency' then (x."currency")::text when 'subjectType' then (coalesce(x."subject_type", ''))::text end) as v
       from "app_private"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5176,10 +6403,66 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5204,10 +6487,66 @@ begin
     from (
       select * from "app_private"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -5227,12 +6566,74 @@ begin
     from (
       select * from "app_private"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5250,10 +6651,66 @@ begin
     from (
       select * from "app_private"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -5273,12 +6730,74 @@ begin
     from (
       select * from "app_private"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5296,10 +6815,66 @@ begin
     from (
       select * from "app_private"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."rate", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."rate" asc, x."id" asc
@@ -5319,12 +6894,74 @@ begin
     from (
       select * from "app_private"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."rate" <= (v_after ->> 0)::bigint and ((x."rate" < (v_after ->> 0)::bigint) or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rate" <= (v_after ->> 0)::bigint
+          and (
+            (x."rate" < (v_after ->> 0)::bigint)
+            or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rate" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5337,10 +6974,66 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6678,7 +8371,15 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'approved>invoiced' then 'invoice' when 'invoiced>approved' then 'release' when 'pending>voided' then 'void' when 'approved>voided' then 'void' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'approved>invoiced' then 'invoice'
+        when 'invoiced>approved' then 'release'
+        when 'pending>voided' then 'void'
+        when 'approved>voided' then 'void'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve') then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -6724,7 +8425,12 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'pending>rejected' then 'reject'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve', 'reject') or (v_move is null and v_to in ('approved', 'rejected')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -6907,7 +8613,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:a9b7ad38e3a901e18067df259491b9dca35a341779b55b62b98a4d69d9e73ce0
+-- @bsb-hash sha256:5fed065010948f95f2dedb74701c36491f7be05cbd24bac79418ff6689fa4498
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7323,10 +9029,66 @@ begin
       select (case v_facet when 'currency' then (x."currency")::text when 'subjectType' then (coalesce(x."subject_type", ''))::text end) as v
       from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     )
@@ -7342,10 +9104,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7370,10 +9188,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -7393,12 +9267,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7416,10 +9352,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -7439,12 +9431,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7462,10 +9516,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."rate", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."rate" asc, x."id" asc
@@ -7485,12 +9595,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."rate" <= (v_after ->> 0)::bigint and ((x."rate" < (v_after ->> 0)::bigint) or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rate" <= (v_after ->> 0)::bigint
+          and (
+            (x."rate" < (v_after ->> 0)::bigint)
+            or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rate" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7503,10 +9675,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8844,7 +11072,15 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'approved>invoiced' then 'invoice' when 'invoiced>approved' then 'release' when 'pending>voided' then 'void' when 'approved>voided' then 'void' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'approved>invoiced' then 'invoice'
+        when 'invoiced>approved' then 'release'
+        when 'pending>voided' then 'void'
+        when 'approved>voided' then 'void'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve') then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -8890,7 +11126,12 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'pending>rejected' then 'reject'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve', 'reject') or (v_move is null and v_to in ('approved', 'rejected')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -9341,7 +11582,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:d8c7beb2eb5ce7b4229dafa1d790caa29652ca6c76394064c04eff6a523f8df5
+-- @bsb-hash sha256:c54b3db7c6fd366fe2bcdbc0a89f6b80e4d5af5b4be9071db3080c756c3c128e
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9730,10 +11971,66 @@ begin
       select (case v_facet when 'currency' then (x."currency")::text when 'subjectType' then (coalesce(x."subject_type", ''))::text end) as v
       from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     )
@@ -9749,10 +12046,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9777,10 +12130,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -9800,12 +12209,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9823,10 +12294,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -9846,12 +12373,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9869,10 +12458,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."rate", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."rate" asc, x."id" asc
@@ -9892,12 +12537,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."rate" <= (v_after ->> 0)::bigint and ((x."rate" < (v_after ->> 0)::bigint) or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rate" <= (v_after ->> 0)::bigint
+          and (
+            (x."rate" < (v_after ->> 0)::bigint)
+            or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rate" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9910,10 +12617,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."time_rates" x
       where x."tenant_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -11251,7 +14014,15 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'approved>invoiced' then 'invoice' when 'invoiced>approved' then 'release' when 'pending>voided' then 'void' when 'approved>voided' then 'void' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'approved>invoiced' then 'invoice'
+        when 'invoiced>approved' then 'release'
+        when 'pending>voided' then 'void'
+        when 'approved>voided' then 'void'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve') then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -11287,7 +14058,12 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'pending>rejected' then 'reject'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve', 'reject') or (v_move is null and v_to in ('approved', 'rejected')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -11460,7 +14236,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:46534a05fd09d0e343299aa02348050bbcbf986e3d201dd9f609707f7e145901
+-- @bsb-hash sha256:5318f0361c7f5dc87643f20fc166c27497869bbd1749748be16f167eb7c1f68d
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11876,10 +14652,66 @@ begin
       select (case v_facet when 'currency' then (x."currency")::text when 'subjectType' then (coalesce(x."subject_type", ''))::text end) as v
       from "better_supabase"."time_rates" x
       where x."org_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     )
@@ -11895,10 +14727,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."time_rates" x
       where x."org_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -11923,10 +14811,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."org_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -11946,12 +14890,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."org_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11969,10 +14975,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."org_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
@@ -11992,12 +15054,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."org_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."effective_from" <= (v_after ->> 0)::date
+          and (
+            (x."effective_from" < (v_after ->> 0)::date)
+            or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."effective_from" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12015,10 +15139,66 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."org_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."rate", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."rate" asc, x."id" asc
@@ -12038,12 +15218,74 @@ begin
     from (
       select * from "better_supabase"."time_rates" x
       where x."org_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
-        and (v_after is null or (x."rate" <= (v_after ->> 0)::bigint and ((x."rate" < (v_after ->> 0)::bigint) or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."rate" <= (v_after ->> 0)::bigint
+          and (
+            (x."rate" < (v_after ->> 0)::bigint)
+            or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."rate" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12056,10 +15298,66 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."time_rates" x
       where x."org_id" = page_time_rates.tenant
-        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
-        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
-        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'userId' is not null
+        and jsonb_typeof(v_filters -> 'userId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'userId') = 'array'
+          and jsonb_array_length(v_filters -> 'userId') = 0
+        )
+      )
+      or x."user_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'userId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'userId'))
+        else array[v_filters ->> 'userId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectType' is not null
+        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectType') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectType') = 0
+        )
+      )
+      or (x."subject_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
+        else array[v_filters ->> 'subjectType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'subjectId' is not null
+        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'subjectId') = 'array'
+          and jsonb_array_length(v_filters -> 'subjectId') = 0
+        )
+      )
+      or (x."subject_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
+        else array[v_filters ->> 'subjectId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -13397,7 +16695,15 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'approved>invoiced' then 'invoice' when 'invoiced>approved' then 'release' when 'pending>voided' then 'void' when 'approved>voided' then 'void' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'approved>invoiced' then 'invoice'
+        when 'invoiced>approved' then 'release'
+        when 'pending>voided' then 'void'
+        when 'approved>voided' then 'void'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve') then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -13443,7 +16749,12 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'pending>rejected' then 'reject'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve', 'reject') or (v_move is null and v_to in ('approved', 'rejected')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then

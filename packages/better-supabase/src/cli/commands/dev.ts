@@ -500,7 +500,15 @@ async function develop(
       result = await runTasks(run, {
         ...options,
         staged,
-        ...(polled?.snapshot ? { snapshot: polled.snapshot } : {}),
+        ...(polled?.snapshot
+          ? {
+              snapshot: polled.snapshot,
+              source:
+                snapshotFile(options.config, options) === undefined
+                  ? "live"
+                  : "snapshot",
+            }
+          : {}),
       });
     } finally {
       selfWrites.record(staged.keys());

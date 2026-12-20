@@ -88,6 +88,22 @@ consent first, the connection fails with `forbidden`, the hint
 `CONNECTOR_AUTHORIZATION_REQUIRED` and the consent URL in `details`, so the
 chat can show the user a link.
 
+For credential providers that key user tokens by issuer (including Connect),
+pass `supabaseUrl` so the user subject carries `<supabaseUrl>/auth/v1` as its
+`issuer`, or pass `subjectIssuer` to set a custom issuer (`subjectIssuer`
+always wins over `supabaseUrl`):
+
+```ts
+await connectAll(servers, {
+  connectors,
+  userId,
+  vault,
+  credentials,
+  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  // subjectIssuer: "https://auth.example.com",
+});
+```
+
 With `chatKey`, the MCP session id and initialize result are stored per
 chat and reused on the next request. A server that is disabled, has no
 grant for the user or can't be reached fails with the hint

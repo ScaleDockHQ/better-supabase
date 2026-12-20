@@ -1104,6 +1104,7 @@ const FLAT = {
   sql: v.optional(
     v.strictObject({
       workflow: v.optional(v.picklist(["pg-delta", "migra", "migrations"])),
+      layout: v.optional(v.picklist(["flat", "structured"])),
       dir: v.optional(v.string()),
       prefix: v.optional(v.string()),
       testsDir: v.optional(v.string()),

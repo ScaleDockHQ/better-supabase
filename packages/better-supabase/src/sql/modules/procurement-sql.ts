@@ -37,8 +37,12 @@ export function partyRows(
       )
       .join(", ");
 
-    return `select ${picked} from ${contacts.table(table)} p where p.${c("id")} = better_supabase.try_column_type(${id}, (null::${contacts.table(table)}).${c("id")}) and p.${c("tenant")} = ${tenant} and p.${c("mergedInto")} is null`;
-  }).join(" union all ");
+    return `select ${picked}
+    from ${contacts.table(table)} p
+    where p.${c("id")} = better_supabase.try_column_type(${id}, (null::${contacts.table(table)}).${c("id")})
+      and p.${c("tenant")} = ${tenant}
+      and p.${c("mergedInto")} is null`;
+  }).join("\n    union all\n    ");
 }
 
 /**
@@ -56,7 +60,13 @@ export function supplierBlockedSql(
   return rows === undefined
     ? ""
     : `
-  if ${id} is not null and exists (select 1 from (${rows}) s(status) where s.status = 'blocked') then
+  if ${id} is not null and exists (
+    select 1
+    from (
+      ${rows}
+    ) s(status)
+    where s.status = 'blocked'
+  ) then
     ${fail("PURCHASE_ORDER_SUPPLIER_BLOCKED", "the supplier is blocked and can't get a purchase order", "55000")}
   end if;`;
 }

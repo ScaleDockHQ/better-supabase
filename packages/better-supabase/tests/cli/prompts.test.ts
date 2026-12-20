@@ -131,7 +131,9 @@ describe("init prompts", () => {
     );
 
     expect(config).toContain("casing: 'camel'");
-    expect(config).toContain("database: { sql: { api: 'api' } },");
+    expect(config).toContain(
+      "database: { sql: { layout: 'structured', api: 'api' } },",
+    );
     expect(config).toContain(
       "blocks: [{ block: 'permissions', idType: 'text' }, { block: 'memberships', names: { organization: 'workspace' } }, 'rls-guard'],",
     );

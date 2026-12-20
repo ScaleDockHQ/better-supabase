@@ -212,6 +212,15 @@ export function resolveApiEntity(
   needsSchema("create", input, "input");
   needsSchema("update", change, "change");
 
+  if (
+    operations.some((operation) => operation !== "delete") &&
+    output === undefined
+  ) {
+    throw invalid(
+      `${options.entity}: read and write responses need the entity's public \`output\` projection (schemas.${entityKey}.output in the block manifest).`,
+    );
+  }
+
   const declaredList = manifest.entityLists?.[entityKey];
 
   if (operations.includes("list") && declaredList === undefined) {

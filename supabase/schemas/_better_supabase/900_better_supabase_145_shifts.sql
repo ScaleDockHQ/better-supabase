@@ -1,6 +1,6 @@
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:e48b9889126020f315e38d260b4b4126b1aee9f277a2bcf692a4b8952621f3fd
+-- @bsb-hash sha256:6529ebe2d46477ded41d38c6e8c844664e654ed0ae3c755cb3de28a6cdf289d0
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,164 +12,266 @@
 create extension if not exists btree_gist with schema extensions;
 
 create table "better_supabase"."shift_templates" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_shift_templates_name_check check (length("name") >= 1 and length("name") <= 200),
-  "team_id" uuid references "better_supabase"."teams" ("id") on delete set null,
-  "location_id" uuid references "better_supabase"."assets" ("id") on delete set null,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "name"          text        not null constraint bsb_shift_templates_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "team_id"       uuid        references "better_supabase"."teams" ("id") on delete set null,
+  "location_id"   uuid        references "better_supabase"."assets" ("id") on delete set null,
   -- An end at or before the start runs into the next day.
   "starts_time" time not null,
-  "ends_time" time not null,
-  "break_minutes" integer not null default 0 constraint bsb_shift_templates_break_minutes_check check ("break_minutes" >= 0 and "break_minutes" <= 720),
-  "headcount" integer not null default 1 constraint bsb_shift_templates_headcount_check check ("headcount" >= 1 and "headcount" <= 500),
+  "ends_time"     time        not null,
+  "break_minutes" integer     not null default 0 constraint bsb_shift_templates_break_minutes_check
+    check ("break_minutes" >= 0 and "break_minutes" <= 720),
+  "headcount"     integer     not null default 1 constraint bsb_shift_templates_headcount_check
+    check ("headcount" >= 1 and "headcount" <= 500),
   -- Qualification type keys (qualifications block) everyone on the shift holds.
   "required_qualifications" text[] not null default '{}',
   -- ISO weekdays, 1 (Monday) to 7 (Sunday), generate_shifts creates shifts on.
-  "weekdays" integer[] not null default '{1,2,3,4,5}' constraint bsb_shift_templates_weekdays_check check ("weekdays" <@ array[1, 2, 3, 4, 5, 6, 7]),
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "weekdays" integer[] not null default '{1,2,3,4,5}' constraint bsb_shift_templates_weekdays_check
+    check ("weekdays" <@ array[1, 2, 3, 4, 5, 6, 7]),
+  "archived_at"   timestamptz,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   unique ("tenant_id", "id")
 );
-create index "shift_templates_tenant_idx" on "better_supabase"."shift_templates" ("tenant_id", "name");
-create index "shift_templates_team_idx" on "better_supabase"."shift_templates" ("team_id") where "team_id" is not null;
-create index "shift_templates_location_idx" on "better_supabase"."shift_templates" ("location_id") where "location_id" is not null;
-alter table "better_supabase"."shift_templates" enable row level security;
+
+create index "shift_templates_tenant_idx"
+  on "better_supabase"."shift_templates" ("tenant_id", "name");
+
+create index "shift_templates_team_idx" on "better_supabase"."shift_templates" ("team_id")
+  where "team_id" is not null;
+
+create index "shift_templates_location_idx" on "better_supabase"."shift_templates" ("location_id")
+  where "location_id" is not null;
+
+alter table "better_supabase"."shift_templates"
+  enable row level security;
+
 revoke all on "better_supabase"."shift_templates" from public, anon, authenticated;
+
 grant select on "better_supabase"."shift_templates" to authenticated;
+
 grant all on "better_supabase"."shift_templates" to service_role;
+
 create policy bsb_shift_templates_read on "better_supabase"."shift_templates"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.read'))));
 
 create table "better_supabase"."shifts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "template_id" uuid,
-  "team_id" uuid references "better_supabase"."teams" ("id") on delete set null,
-  "location_id" uuid references "better_supabase"."assets" ("id") on delete set null,
-  "starts_at" timestamptz not null,
-  "ends_at" timestamptz not null,
-  "break_minutes" integer not null default 0 constraint bsb_shifts_break_minutes_check check ("break_minutes" >= 0 and "break_minutes" <= 720),
-  "headcount" integer not null default 1 constraint bsb_shifts_headcount_check check ("headcount" >= 1 and "headcount" <= 500),
-  "required_qualifications" text[] not null default '{}',
+  "id"                      uuid        primary key default gen_random_uuid(),
+  "tenant_id"               uuid        not null,
+  "template_id"             uuid,
+  "team_id"                 uuid        references "better_supabase"."teams" ("id") on delete
+    set null,
+  "location_id"             uuid        references "better_supabase"."assets" ("id") on delete
+    set null,
+  "starts_at"               timestamptz not null,
+  "ends_at"                 timestamptz not null,
+  "break_minutes"           integer     not null default 0 constraint bsb_shifts_break_minutes_check
+    check ("break_minutes" >= 0 and "break_minutes" <= 720),
+  "headcount"               integer     not null default 1 constraint bsb_shifts_headcount_check
+    check ("headcount" >= 1 and "headcount" <= 500),
+  "required_qualifications" text[]      not null default '{}',
   -- draft: planners see it; published: everyone with shifts.read does.
-  "status" text not null default 'draft' constraint bsb_shifts_status_check check ("status" in ('draft', 'published', 'canceled')),
-  "note" text constraint bsb_shifts_note_check check ("note" is null or length("note") <= 2000),
-  "published_at" timestamptz,
-  "canceled_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "status" text not null default 'draft' constraint bsb_shifts_status_check
+    check ("status" in ('draft', 'published', 'canceled')),
+  "note"                    text        constraint bsb_shifts_note_check
+    check ("note" is null or length("note") <= 2000),
+  "published_at"            timestamptz,
+  "canceled_at"             timestamptz,
+  "created_by"              uuid,
+  "created_at"              timestamptz not null default now(),
+  "updated_at"              timestamptz not null default now(),
   constraint bsb_shifts_check check ("ends_at" > "starts_at"),
   constraint bsb_shifts_check1 check ("ends_at" - "starts_at" <= interval '24 hours'),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "template_id") references "better_supabase"."shift_templates" ("tenant_id", "id") on delete set null ("template_id")
+  foreign key ("tenant_id", "template_id")
+    references "better_supabase"."shift_templates" ("tenant_id", "id") on delete
+    set null ("template_id")
 );
+
 create index "shifts_tenant_idx" on "better_supabase"."shifts" ("tenant_id", "starts_at");
-create index "shifts_template_idx" on "better_supabase"."shifts" ("tenant_id", "template_id") where "template_id" is not null;
-create index "shifts_team_idx" on "better_supabase"."shifts" ("team_id") where "team_id" is not null;
-create index "shifts_location_idx" on "better_supabase"."shifts" ("location_id") where "location_id" is not null;
-alter table "better_supabase"."shifts" enable row level security;
+
+create index "shifts_template_idx" on "better_supabase"."shifts" ("tenant_id", "template_id")
+  where "template_id" is not null;
+
+create index "shifts_team_idx" on "better_supabase"."shifts" ("team_id")
+  where "team_id" is not null;
+
+create index "shifts_location_idx" on "better_supabase"."shifts" ("location_id")
+  where "location_id" is not null;
+
+alter table "better_supabase"."shifts"
+  enable row level security;
+
 revoke all on "better_supabase"."shifts" from public, anon, authenticated;
+
 grant select on "better_supabase"."shifts" to authenticated;
+
 grant all on "better_supabase"."shifts" to service_role;
+
 create policy bsb_shifts_read on "better_supabase"."shifts"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.write'))) or ("status" <> 'draft' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.read')))));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.write'))) or ("status"
+    <> 'draft' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.read')))));
 
 create table "better_supabase"."shift_assignments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "shift_id" uuid not null,
-  "user_id" uuid not null,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "shift_id"    uuid        not null,
+  "user_id"     uuid        not null,
   -- requested: the member asked for an open shift; released: no longer on it.
-  "status" text not null default 'assigned' constraint bsb_shift_assignments_status_check check ("status" in ('assigned', 'requested', 'released')),
+  "status" text not null default 'assigned' constraint bsb_shift_assignments_status_check
+    check ("status" in ('assigned', 'requested', 'released')),
   -- The shift's times, copied so the exclusion constraint can read them.
   "starts_at" timestamptz not null,
-  "ends_at" timestamptz not null,
+  "ends_at"     timestamptz not null,
   "assigned_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("shift_id", "user_id"),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "shift_id") references "better_supabase"."shifts" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "shift_id") references "better_supabase"."shifts" ("tenant_id", "id")
+    on delete cascade,
   constraint "shift_assignments_no_overlap_excl" exclude using gist (
     "tenant_id" with =,
     "user_id" with =,
     tstzrange("starts_at", "ends_at") with &&
   ) where ("status" = 'assigned')
 );
-create index "shift_assignments_tenant_idx" on "better_supabase"."shift_assignments" ("tenant_id", "shift_id");
-create index "shift_assignments_user_idx" on "better_supabase"."shift_assignments" ("user_id", "starts_at");
-alter table "better_supabase"."shift_assignments" enable row level security;
+
+create index "shift_assignments_tenant_idx"
+  on "better_supabase"."shift_assignments" ("tenant_id", "shift_id");
+
+create index "shift_assignments_user_idx"
+  on "better_supabase"."shift_assignments" ("user_id", "starts_at");
+
+alter table "better_supabase"."shift_assignments"
+  enable row level security;
+
 revoke all on "better_supabase"."shift_assignments" from public, anon, authenticated;
+
 grant select on "better_supabase"."shift_assignments" to authenticated;
+
 grant all on "better_supabase"."shift_assignments" to service_role;
+
 create policy bsb_shift_assignments_read on "better_supabase"."shift_assignments"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.read'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('shifts.read'))));
 
 create table "better_supabase"."shift_swaps" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "assignment_id" uuid not null,
-  "from_id" uuid not null,
-  "to_id" uuid not null,
-  "status" text not null default 'pending' constraint bsb_shift_swaps_status_check check ("status" in ('pending', 'approved', 'rejected', 'canceled')),
-  "approval_id" uuid references "better_supabase"."approval_requests" ("id") on delete set null,
-  "note" text constraint bsb_shift_swaps_note_check check ("note" is null or length("note") <= 2000),
-  "decided_by" uuid,
-  "decided_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "assignment_id" uuid        not null,
+  "from_id"       uuid        not null,
+  "to_id"         uuid        not null,
+  "status"        text        not null default 'pending' constraint bsb_shift_swaps_status_check
+    check ("status" in ('pending', 'approved', 'rejected', 'canceled')),
+  "approval_id"   uuid        references "better_supabase"."approval_requests" ("id") on delete
+    set null,
+  "note"          text        constraint bsb_shift_swaps_note_check
+    check ("note" is null or length("note") <= 2000),
+  "decided_by"    uuid,
+  "decided_at"    timestamptz,
+  "created_at"    timestamptz not null default now(),
   constraint bsb_shift_swaps_check check ("to_id" <> "from_id"),
-  foreign key ("tenant_id", "assignment_id") references "better_supabase"."shift_assignments" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "assignment_id")
+    references "better_supabase"."shift_assignments" ("tenant_id", "id") on delete cascade
 );
-create index "shift_swaps_tenant_idx" on "better_supabase"."shift_swaps" ("tenant_id", "assignment_id");
-create unique index "shift_swaps_pending_idx" on "better_supabase"."shift_swaps" ("assignment_id") where "status" = 'pending';
+
+create index "shift_swaps_tenant_idx"
+  on "better_supabase"."shift_swaps" ("tenant_id", "assignment_id");
+
+create unique index "shift_swaps_pending_idx" on "better_supabase"."shift_swaps" ("assignment_id")
+  where "status" = 'pending';
+
 create index "shift_swaps_to_user_idx" on "better_supabase"."shift_swaps" ("to_id");
-create index "shift_swaps_approval_idx" on "better_supabase"."shift_swaps" ("approval_id") where "approval_id" is not null;
-alter table "better_supabase"."shift_swaps" enable row level security;
+
+create index "shift_swaps_approval_idx" on "better_supabase"."shift_swaps" ("approval_id")
+  where "approval_id" is not null;
+
+alter table "better_supabase"."shift_swaps"
+  enable row level security;
+
 revoke all on "better_supabase"."shift_swaps" from public, anon, authenticated;
+
 grant select on "better_supabase"."shift_swaps" to authenticated;
+
 grant all on "better_supabase"."shift_swaps" to service_role;
+
 create policy bsb_shift_swaps_read on "better_supabase"."shift_swaps"
-  for select to authenticated
-  using ("from_id" = (select auth.uid()) or "to_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.manage'))));
+  for select
+  to authenticated
+  using
+    ("from_id" = (select auth.uid()) or "to_id" = (select auth.uid()) or "tenant_id" =
+    any(array(select better_supabase.tenant_ids_with('shifts.manage'))));
 
 create table "better_supabase"."shift_availability" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid not null,
-  "on_date" date not null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "user_id"    uuid        not null,
+  "on_date"    date        not null,
   -- Both null: the whole day.
   "from_time" time,
   "until_time" time,
-  "kind" text not null constraint bsb_shift_availability_kind_check check ("kind" in ('available', 'unavailable', 'preferred')),
-  "note" text constraint bsb_shift_availability_note_check check ("note" is null or length("note") <= 500),
+  "kind"       text        not null constraint bsb_shift_availability_kind_check
+    check ("kind" in ('available', 'unavailable', 'preferred')),
+  "note"       text        constraint bsb_shift_availability_note_check
+    check ("note" is null or length("note") <= 500),
   "created_at" timestamptz not null default now(),
   constraint bsb_shift_availability_check check (("from_time" is null) = ("until_time" is null)),
-  constraint bsb_shift_availability_check1 check ("until_time" is null or "until_time" > "from_time"),
+  constraint bsb_shift_availability_check1
+    check ("until_time" is null or "until_time" > "from_time"),
   unique ("tenant_id", "user_id", "on_date")
 );
-create index "shift_availability_day_idx" on "better_supabase"."shift_availability" ("tenant_id", "on_date");
-alter table "better_supabase"."shift_availability" enable row level security;
+
+create index "shift_availability_day_idx"
+  on "better_supabase"."shift_availability" ("tenant_id", "on_date");
+
+alter table "better_supabase"."shift_availability"
+  enable row level security;
+
 revoke all on "better_supabase"."shift_availability" from public, anon, authenticated;
+
 grant select on "better_supabase"."shift_availability" to authenticated;
+
 grant all on "better_supabase"."shift_availability" to service_role;
+
 create policy bsb_shift_availability_read on "better_supabase"."shift_availability"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.write'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('shifts.write'))));
 
 -- Creates a shift template, or changes one (template_id). An end at or before
 -- the start runs into the next day. weekdays are ISO weekdays (1 is Monday)
 -- generate_shifts creates shifts on.
-create or replace function "better_supabase"."upsert_shift_template"(tenant uuid, name text, starts_time time, ends_time time, weekdays integer[] default '{1,2,3,4,5}', team_id uuid default null, location_id uuid default null, break_minutes integer default 0, headcount integer default 1, required_qualifications text[] default '{}', template_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_shift_template" (
+  tenant                  uuid,
+  name                    text,
+  starts_time             time,
+  ends_time               time,
+  weekdays                integer[] default '{1,2,3,4,5}',
+  team_id                 uuid      default null,
+  location_id             uuid      default null,
+  break_minutes           integer   default 0,
+  headcount               integer   default 1,
+  required_qualifications text[]    default '{}',
+  template_id             uuid      default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."shift_templates"%rowtype;
@@ -243,16 +345,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'teamId', v_row."team_id", 'locationId', v_row."location_id", 'startsTime', to_char(v_row."starts_time", 'HH24:MI'), 'endsTime', to_char(v_row."ends_time", 'HH24:MI'), 'breakMinutes', v_row."break_minutes", 'headcount', v_row."headcount", 'requiredQualifications', to_jsonb(v_row."required_qualifications"), 'weekdays', to_jsonb(v_row."weekdays"), 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_shift_template"(uuid, text, time, time, integer[], uuid, uuid, integer, integer, text[], uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_shift_template"(uuid, text, time, time, integer[], uuid, uuid, integer, integer, text[], uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_shift_template"(uuid, text, time, time, integer[], uuid, uuid,
+    integer, integer, text[], uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_shift_template"(uuid, text, time, time, integer[], uuid, uuid,
+    integer, integer, text[], uuid)
+  to authenticated, service_role;
 
 -- Archives a template: generate_shifts no longer takes it; its shifts stay.
-create or replace function "better_supabase"."archive_shift_template"(template_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_shift_template" (
+  template_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."shift_templates"%rowtype;
@@ -276,7 +390,14 @@ begin
   update "better_supabase"."shift_templates" x set "archived_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning x.* into v_row;
-  perform "better_supabase".emit_event('shift_template.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftTemplateId', v_row."id", 'name', v_row."name"), 'shifts/templates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+  perform "better_supabase".emit_event(
+    'shift_template.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftTemplateId', v_row."id", 'name', v_row."name"),
+    'shifts/templates/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift_template.archived',
     category => 'data',
@@ -289,16 +410,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'teamId', v_row."team_id", 'locationId', v_row."location_id", 'startsTime', to_char(v_row."starts_time", 'HH24:MI'), 'endsTime', to_char(v_row."ends_time", 'HH24:MI'), 'breakMinutes', v_row."break_minutes", 'headcount', v_row."headcount", 'requiredQualifications', to_jsonb(v_row."required_qualifications"), 'weekdays', to_jsonb(v_row."weekdays"), 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_shift_template"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_shift_template"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_shift_template"(uuid)
+  to authenticated, service_role;
 
 -- Restores an archived template: shifts can be planned from it again.
-create or replace function "better_supabase"."restore_shift_template"(template_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_shift_template" (
+  template_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."shift_templates"%rowtype;
@@ -322,7 +449,14 @@ begin
   update "better_supabase"."shift_templates" x set "archived_at" = null, "updated_at" = now()
   where x."id" = v_row."id"
   returning x.* into v_row;
-  perform "better_supabase".emit_event('shift_template.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftTemplateId', v_row."id", 'name', v_row."name"), 'shifts/templates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+  perform "better_supabase".emit_event(
+    'shift_template.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftTemplateId', v_row."id", 'name', v_row."name"),
+    'shifts/templates/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift_template.restored',
     category => 'data',
@@ -335,34 +469,50 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'teamId', v_row."team_id", 'locationId', v_row."location_id", 'startsTime', to_char(v_row."starts_time", 'HH24:MI'), 'endsTime', to_char(v_row."ends_time", 'HH24:MI'), 'breakMinutes', v_row."break_minutes", 'headcount', v_row."headcount", 'requiredQualifications', to_jsonb(v_row."required_qualifications"), 'weekdays', to_jsonb(v_row."weekdays"), 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."restore_shift_template"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_shift_template"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_shift_templates"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."restore_shift_template"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."restore_shift_template"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_shift_templates" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'teamId', x."team_id", 'locationId', x."location_id", 'startsTime', to_char(x."starts_time", 'HH24:MI'), 'endsTime', to_char(x."ends_time", 'HH24:MI'), 'breakMinutes', x."break_minutes", 'headcount', x."headcount", 'requiredQualifications', to_jsonb(x."required_qualifications"), 'weekdays', to_jsonb(x."weekdays"), 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name", x."id"), '[]'::jsonb)
   from "better_supabase"."shift_templates" x
   where x."tenant_id" = list_shift_templates.tenant
     and (coalesce(list_shift_templates.include_archived, false) or x."archived_at" is null)
 $$;
+
 revoke execute on function "better_supabase"."list_shift_templates"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_shift_templates"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_shift_templates"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Creates draft shifts from a template on each of its weekdays from from_date
 -- until_date (at most 92 days), in the block's time zone. A day that
 -- already has the template's shift at the same start is skipped. Returns the
 -- shifts it created.
-create or replace function "better_supabase"."generate_shifts"(tenant uuid, template_id uuid, from_date date, until_date date)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."generate_shifts" (
+  tenant      uuid,
+  template_id uuid,
+  from_date   date,
+  until_date  date
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_template "better_supabase"."shift_templates"%rowtype;
@@ -400,7 +550,14 @@ begin
     insert into "better_supabase"."shifts" ("tenant_id", "template_id", "team_id", "location_id", "starts_at", "ends_at", "break_minutes", "headcount", "required_qualifications", "created_by")
     values (v_template."tenant_id", v_template."id", v_template."team_id", v_template."location_id", v_starts, v_ends, v_template."break_minutes", v_template."headcount", v_template."required_qualifications", (select auth.uid()))
     returning * into v_row;
-    perform "better_supabase".emit_event('shift.created', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+    perform "better_supabase".emit_event(
+    'shift.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"),
+    'shifts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift.created',
     category => 'data',
@@ -415,19 +572,36 @@ begin
   return v_created;
 end;
 $$;
-revoke execute on function "better_supabase"."generate_shifts"(uuid, uuid, date, date) from public, anon;
-grant execute on function "better_supabase"."generate_shifts"(uuid, uuid, date, date) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."generate_shifts"(uuid, uuid, date, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."generate_shifts"(uuid, uuid, date, date)
+  to authenticated, service_role;
 
 -- Creates a draft shift, or changes one (shift_id). Changing the times moves
 -- its assignments with it; a move that overlaps another shift of an assigned
 -- member is refused.
 
-create or replace function "better_supabase"."upsert_shift"(tenant uuid, starts_at timestamptz, ends_at timestamptz, team_id uuid default null, location_id uuid default null, break_minutes integer default 0, headcount integer default 1, required_qualifications text[] default '{}', note text default null, shift_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_shift" (
+  tenant                  uuid,
+  starts_at               timestamptz,
+  ends_at                 timestamptz,
+  team_id                 uuid        default null,
+  location_id             uuid        default null,
+  break_minutes           integer     default 0,
+  headcount               integer     default 1,
+  required_qualifications text[]      default '{}',
+  note                    text        default null,
+  shift_id                uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."shifts"%rowtype;
@@ -485,7 +659,14 @@ begin
     insert into "better_supabase"."shifts" ("tenant_id", "team_id", "location_id", "starts_at", "ends_at", "break_minutes", "headcount", "required_qualifications", "note", "created_by")
     values (upsert_shift.tenant, upsert_shift.team_id, upsert_shift.location_id, upsert_shift.starts_at, upsert_shift.ends_at, coalesce(upsert_shift.break_minutes, 0), coalesce(upsert_shift.headcount, 1), v_required, nullif(trim(upsert_shift.note), ''), (select auth.uid()))
     returning * into v_row;
-    perform "better_supabase".emit_event('shift.created', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+    perform "better_supabase".emit_event(
+    'shift.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"),
+    'shifts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift.created',
     category => 'data',
@@ -523,7 +704,14 @@ begin
     exception when exclusion_violation then
       raise exception 'an assigned member has another shift at the new time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
-    perform "better_supabase".emit_event('shift.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+    perform "better_supabase".emit_event(
+    'shift.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"),
+    'shifts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift.updated',
     category => 'data',
@@ -545,17 +733,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'templateId', v_row."template_id", 'teamId', v_row."team_id", 'locationId', v_row."location_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'breakMinutes', v_row."break_minutes", 'headcount', v_row."headcount", 'requiredQualifications', to_jsonb(v_row."required_qualifications"), 'status', v_row."status", 'note', v_row."note", 'publishedAt', v_row."published_at", 'canceledAt', v_row."canceled_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_shift"(uuid, timestamptz, timestamptz, uuid, uuid, integer, integer, text[], text, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_shift"(uuid, timestamptz, timestamptz, uuid, uuid, integer, integer, text[], text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_shift"(uuid, timestamptz, timestamptz, uuid, uuid, integer, integer,
+    text[], text, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_shift"(uuid, timestamptz, timestamptz, uuid, uuid, integer, integer,
+    text[], text, uuid)
+  to authenticated, service_role;
 
 -- Cancels a shift and releases its assignments. Assigned members are
 -- notified. Canceling one already canceled changes nothing.
-create or replace function "better_supabase"."cancel_shift"(shift_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_shift" (
+  shift_id uuid,
+  reason   text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."shifts"%rowtype;
@@ -594,7 +795,14 @@ begin
       where x."shift_id" = v_row."id" and x."status" <> 'released'
       returning x.*
     loop
-      perform "better_supabase".emit_event('shift_assignment.released', jsonb_build_object('organizationId', v_assignment."tenant_id", 'shiftId', v_assignment."shift_id", 'assignmentId', v_assignment."id", 'userId', v_assignment."user_id", 'startsAt', v_assignment."starts_at", 'endsAt', v_assignment."ends_at", 'reason', 'shift_canceled'), 'shifts/' || v_assignment."shift_id"::text, (v_assignment."tenant_id")::text, null, 'better-supabase/shifts');
+      perform "better_supabase".emit_event(
+    'shift_assignment.released',
+    jsonb_build_object('organizationId', v_assignment."tenant_id", 'shiftId', v_assignment."shift_id", 'assignmentId', v_assignment."id", 'userId', v_assignment."user_id", 'startsAt', v_assignment."starts_at", 'endsAt', v_assignment."ends_at", 'reason', 'shift_canceled'),
+    'shifts/' || v_assignment."shift_id"::text,
+    (v_assignment."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.released',
     category => 'data',
@@ -605,7 +813,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_assignment."tenant_id", 'shiftId', v_assignment."shift_id", 'assignmentId', v_assignment."id", 'userId', v_assignment."user_id", 'startsAt', v_assignment."starts_at", 'endsAt', v_assignment."ends_at", 'reason', 'shift_canceled')
   );
     end loop;
-    perform "better_supabase".emit_event('shift.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', nullif(trim(cancel_shift.reason), '')), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+    perform "better_supabase".emit_event(
+    'shift.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', nullif(trim(cancel_shift.reason), '')),
+    'shifts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift.cancelled',
     category => 'data',
@@ -645,18 +860,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'templateId', v_row."template_id", 'teamId', v_row."team_id", 'locationId', v_row."location_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'breakMinutes', v_row."break_minutes", 'headcount', v_row."headcount", 'requiredQualifications', to_jsonb(v_row."required_qualifications"), 'status', v_row."status", 'note', v_row."note", 'publishedAt', v_row."published_at", 'canceledAt', v_row."canceled_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_shift"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."cancel_shift"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."cancel_shift"(uuid, text)
+  to authenticated, service_role;
 
 -- Publishes the draft shifts that start from from_date to until_date (days in the
 -- block's time zone), for one team or all. Members then see them, and the
 -- assigned members are notified. Returns how many it published.
-create or replace function "better_supabase"."publish_shifts"(tenant uuid, from_date date, until_date date, team_id uuid default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_shifts" (
+  tenant     uuid,
+  from_date  date,
+  until_date date,
+  team_id    uuid default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."shifts"%rowtype;
@@ -682,7 +906,14 @@ begin
     returning x.*
   loop
     v_count := v_count + 1;
-    perform "better_supabase".emit_event('shift.published', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+    perform "better_supabase".emit_event(
+    'shift.published',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"),
+    'shifts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift.published',
     category => 'data',
@@ -714,19 +945,29 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."publish_shifts"(uuid, date, date, uuid) from public, anon;
-grant execute on function "better_supabase"."publish_shifts"(uuid, date, date, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."publish_shifts"(uuid, date, date, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."publish_shifts"(uuid, date, date, uuid)
+  to authenticated, service_role;
 
 -- Checks that a member may work a shift: no other assigned shift overlaps,
 -- no approved leave falls on its day, they hold its required qualifications
 -- and they keep the minimum rest between shifts. Returns warnings (with
 -- qualificationCheck "warn") and raises otherwise.
-create or replace function "better_supabase"."shift_assignment_check"(shift_id uuid, user_id uuid, assignment_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."shift_assignment_check" (
+  shift_id      uuid,
+  user_id       uuid,
+  assignment_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_shift "better_supabase"."shifts"%rowtype;
@@ -774,16 +1015,22 @@ begin
   return v_warnings;
 end;
 $$;
-revoke execute on function "better_supabase"."shift_assignment_check"(uuid, uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."shift_assignment_check"(uuid, uuid, uuid)
+  from public, anon, authenticated;
 
 -- Assigns a member to a shift. Returns the assignment with its warnings.
 -- Assigning someone already on the shift changes nothing.
-create or replace function "better_supabase"."assign_shift"(shift_id uuid, user_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assign_shift" (
+  shift_id uuid,
+  user_id  uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_shift "better_supabase"."shifts"%rowtype;
@@ -831,7 +1078,14 @@ begin
   exception when exclusion_violation then
     raise exception 'the member has another shift at that time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
   end;
-  perform "better_supabase".emit_event('shift_assignment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+  perform "better_supabase".emit_event(
+    'shift_assignment.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"),
+    'shifts/' || v_row."shift_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.created',
     category => 'data',
@@ -870,16 +1124,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'userId', v_row."user_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'assignedBy', v_row."assigned_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('warnings', v_warnings);
 end;
 $$;
+
 revoke execute on function "better_supabase"."assign_shift"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."assign_shift"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."assign_shift"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Takes a member off a shift, or turns down their request for it.
-create or replace function "better_supabase"."unassign_shift"(assignment_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unassign_shift" (
+  assignment_id uuid,
+  reason        text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_shift "better_supabase"."shifts"%rowtype;
@@ -906,7 +1167,14 @@ begin
     update "better_supabase"."shift_assignments" x set "status" = 'released', "updated_at" = now()
     where x."id" = v_row."id"
     returning x.* into v_row;
-    perform "better_supabase".emit_event('shift_assignment.released', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', nullif(trim(unassign_shift.reason), '')), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+    perform "better_supabase".emit_event(
+    'shift_assignment.released',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', nullif(trim(unassign_shift.reason), '')),
+    'shifts/' || v_row."shift_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.released',
     category => 'data',
@@ -938,17 +1206,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'userId', v_row."user_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'assignedBy', v_row."assigned_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."unassign_shift"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."unassign_shift"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."unassign_shift"(uuid, text)
+  to authenticated, service_role;
 
 -- Asks for a place on a published open shift that hasn't started. A planner
 -- decides with decide_shift_request.
-create or replace function "better_supabase"."request_open_shift"(shift_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_open_shift" (
+  shift_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_shift "better_supabase"."shifts"%rowtype;
@@ -986,17 +1260,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'userId', v_row."user_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'assignedBy', v_row."assigned_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."request_open_shift"(uuid) from public, anon;
-grant execute on function "better_supabase"."request_open_shift"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."request_open_shift"(uuid)
+  to authenticated, service_role;
 
 -- Approves a request for an open shift (the member is assigned after the
 -- same checks as assign_shift) or turns it down.
-create or replace function "better_supabase"."decide_shift_request"(assignment_id uuid, approve boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_shift_request" (
+  assignment_id uuid,
+  approve       boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_shift "better_supabase"."shifts"%rowtype;
@@ -1047,7 +1328,14 @@ begin
     exception when exclusion_violation then
       raise exception 'the member has another shift at that time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
-    perform "better_supabase".emit_event('shift_assignment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+    perform "better_supabase".emit_event(
+    'shift_assignment.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"),
+    'shifts/' || v_row."shift_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.created',
     category => 'data',
@@ -1085,7 +1373,14 @@ begin
     update "better_supabase"."shift_assignments" x set "status" = 'released', "updated_at" = now()
     where x."id" = v_row."id"
     returning x.* into v_row;
-    perform "better_supabase".emit_event('shift_assignment.released', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', 'request_rejected'), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+    perform "better_supabase".emit_event(
+    'shift_assignment.released',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', 'request_rejected'),
+    'shifts/' || v_row."shift_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.released',
     category => 'data',
@@ -1115,17 +1410,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'userId', v_row."user_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'assignedBy', v_row."assigned_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('warnings', v_warnings);
 end;
 $$;
+
 revoke execute on function "better_supabase"."decide_shift_request"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."decide_shift_request"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."decide_shift_request"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Offers an assigned shift that hasn't started to another member. A manager
 -- decides with decide_shift_swap; the member who asked may withdraw it there.
-create or replace function "better_supabase"."request_shift_swap"(assignment_id uuid, to_id uuid, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_shift_swap" (
+  assignment_id uuid,
+  to_id         uuid,
+  note          text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_shift "better_supabase"."shifts"%rowtype;
@@ -1162,7 +1465,14 @@ begin
   insert into "better_supabase"."shift_swaps" ("tenant_id", "assignment_id", "from_id", "to_id", "note")
   values (v_row."tenant_id", v_row."id", v_row."user_id", request_shift_swap.to_id, nullif(trim(request_shift_swap.note), ''))
   returning * into v_swap;
-  perform "better_supabase".emit_event('shift_swap.requested', jsonb_build_object('organizationId', v_swap."tenant_id", 'swapId', v_swap."id", 'assignmentId', v_swap."assignment_id", 'shiftId', v_shift."id", 'fromUserId', v_swap."from_id", 'toUserId', v_swap."to_id"), 'shifts/' || v_shift."id"::text, (v_swap."tenant_id")::text, null, 'better-supabase/shifts');
+  perform "better_supabase".emit_event(
+    'shift_swap.requested',
+    jsonb_build_object('organizationId', v_swap."tenant_id", 'swapId', v_swap."id", 'assignmentId', v_swap."assignment_id", 'shiftId', v_shift."id", 'fromUserId', v_swap."from_id", 'toUserId', v_swap."to_id"),
+    'shifts/' || v_shift."id"::text,
+    (v_swap."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift_swap.requested',
     category => 'data',
@@ -1191,18 +1501,28 @@ begin
   return jsonb_build_object('id', v_swap."id", 'organizationId', v_swap."tenant_id", 'assignmentId', v_swap."assignment_id", 'fromUserId', v_swap."from_id", 'toUserId', v_swap."to_id", 'status', v_swap."status", 'approvalId', v_swap."approval_id", 'note', v_swap."note", 'decidedBy', v_swap."decided_by", 'decidedAt', v_swap."decided_at", 'createdAt', v_swap."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."request_shift_swap"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."request_shift_swap"(uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."request_shift_swap"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."request_shift_swap"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Approves a pending swap (the other member takes the shift after the same
 -- checks as assign_shift) or rejects it. The member who asked may withdraw it
 -- (approve false). approval_id links an approvals request.
-create or replace function "better_supabase"."decide_shift_swap"(swap_id uuid, approve boolean, approval_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_shift_swap" (
+  swap_id     uuid,
+  approve     boolean,
+  approval_id uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_shift "better_supabase"."shifts"%rowtype;
@@ -1246,7 +1566,14 @@ begin
     update "better_supabase"."shift_assignments" x set "status" = 'released', "updated_at" = now()
     where x."id" = v_row."id"
     returning x.* into v_row;
-    perform "better_supabase".emit_event('shift_assignment.released', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', 'swapped'), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+    perform "better_supabase".emit_event(
+    'shift_assignment.released',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', 'swapped'),
+    'shifts/' || v_row."shift_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.released',
     category => 'data',
@@ -1264,7 +1591,14 @@ begin
     exception when exclusion_violation then
       raise exception 'the member has another shift at that time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
-    perform "better_supabase".emit_event('shift_assignment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+    perform "better_supabase".emit_event(
+    'shift_assignment.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"),
+    'shifts/' || v_row."shift_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.created',
     category => 'data',
@@ -1278,7 +1612,14 @@ begin
   update "better_supabase"."shift_swaps" x set "status" = v_status, "decided_at" = now(), "decided_by" = (select auth.uid()), "approval_id" = coalesce(decide_shift_swap.approval_id, x."approval_id")
   where x."id" = v_swap."id"
   returning x.* into v_swap;
-  perform "better_supabase".emit_event('shift_swap.decided', jsonb_build_object('organizationId', v_swap."tenant_id", 'swapId', v_swap."id", 'assignmentId', v_swap."assignment_id", 'shiftId', v_shift."id", 'fromUserId', v_swap."from_id", 'toUserId', v_swap."to_id", 'status', v_swap."status"), 'shifts/' || v_shift."id"::text, (v_swap."tenant_id")::text, null, 'better-supabase/shifts');
+  perform "better_supabase".emit_event(
+    'shift_swap.decided',
+    jsonb_build_object('organizationId', v_swap."tenant_id", 'swapId', v_swap."id", 'assignmentId', v_swap."assignment_id", 'shiftId', v_shift."id", 'fromUserId', v_swap."from_id", 'toUserId', v_swap."to_id", 'status', v_swap."status"),
+    'shifts/' || v_shift."id"::text,
+    (v_swap."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   perform better_supabase.audit_event(
     event_type => 'shift_swap.decided',
     category => 'data',
@@ -1327,18 +1668,32 @@ begin
   return jsonb_build_object('id', v_swap."id", 'organizationId', v_swap."tenant_id", 'assignmentId', v_swap."assignment_id", 'fromUserId', v_swap."from_id", 'toUserId', v_swap."to_id", 'status', v_swap."status", 'approvalId', v_swap."approval_id", 'note', v_swap."note", 'decidedBy', v_swap."decided_by", 'decidedAt', v_swap."decided_at", 'createdAt', v_swap."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."decide_shift_swap"(uuid, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."decide_shift_swap"(uuid, boolean, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."decide_shift_swap"(uuid, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decide_shift_swap"(uuid, boolean, uuid)
+  to authenticated, service_role;
 
 -- Sets a member's availability on a day: available, unavailable or
 -- preferred, for the whole day or from_time to until_time. kind null clears
 -- the day. Planners (shifts.write) set it for others with user_id.
-create or replace function "better_supabase"."set_shift_availability"(tenant uuid, on_date date, kind text, from_time time default null, until_time time default null, note text default null, user_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_shift_availability" (
+  tenant     uuid,
+  on_date    date,
+  kind       text,
+  from_time  time default null,
+  until_time time default null,
+  note       text default null,
+  user_id    uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."shift_availability"%rowtype;
@@ -1386,37 +1741,59 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'onDate', v_row."on_date", 'fromTime', to_char(v_row."from_time", 'HH24:MI'), 'untilTime', to_char(v_row."until_time", 'HH24:MI'), 'kind', v_row."kind", 'note', v_row."note", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_shift_availability"(uuid, date, text, time, time, text, uuid) from public, anon;
-grant execute on function "better_supabase"."set_shift_availability"(uuid, date, text, time, time, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_shift_availability"(uuid, date, text, time, time, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_shift_availability"(uuid, date, text, time, time, text, uuid)
+  to authenticated, service_role;
 
 -- The availability the caller may read from from_date to until_date: their own,
 -- or everyone's (or one member's) with shifts.write.
-create or replace function "better_supabase"."list_shift_availability"(tenant uuid, from_date date, until_date date, user_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_shift_availability" (
+  tenant     uuid,
+  from_date  date,
+  until_date date,
+  user_id    uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'onDate', x."on_date", 'fromTime', to_char(x."from_time", 'HH24:MI'), 'untilTime', to_char(x."until_time", 'HH24:MI'), 'kind', x."kind", 'note', x."note", 'createdAt', x."created_at") order by x."on_date", x."user_id"), '[]'::jsonb)
   from "better_supabase"."shift_availability" x
   where x."tenant_id" = list_shift_availability.tenant
     and x."on_date" between list_shift_availability.from_date and list_shift_availability.until_date
     and (list_shift_availability.user_id is null or x."user_id" = list_shift_availability.user_id)
 $$;
-revoke execute on function "better_supabase"."list_shift_availability"(uuid, date, date, uuid) from public, anon;
-grant execute on function "better_supabase"."list_shift_availability"(uuid, date, date, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_shift_availability"(uuid, date, date, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_shift_availability"(uuid, date, date, uuid)
+  to authenticated, service_role;
 
 -- The shifts the caller may read that start from from_date to until_date (days in
 -- the block's time zone), for one team or all, each with its assigned and
 -- requested members. Members see published shifts; planners also drafts.
-create or replace function "better_supabase"."roster"(tenant uuid, from_date date, until_date date, team_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."roster" (
+  tenant     uuid,
+  from_date  date,
+  until_date date,
+  team_id    uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'templateId', x."template_id", 'teamId', x."team_id", 'locationId', x."location_id", 'startsAt', x."starts_at", 'endsAt', x."ends_at", 'breakMinutes', x."break_minutes", 'headcount', x."headcount", 'requiredQualifications', to_jsonb(x."required_qualifications"), 'status', x."status", 'note', x."note", 'publishedAt', x."published_at", 'canceledAt', x."canceled_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('assignments', coalesce((
     select jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'shiftId', y."shift_id", 'userId', y."user_id", 'status', y."status", 'startsAt', y."starts_at", 'endsAt', y."ends_at", 'assignedBy', y."assigned_by", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."status", y."user_id")
     from "better_supabase"."shift_assignments" y
@@ -1428,18 +1805,25 @@ as $$
     and x."starts_at" < (roster.until_date + 1)::timestamp at time zone 'UTC'
     and (roster.team_id is null or x."team_id" = roster.team_id)
 $$;
+
 revoke execute on function "better_supabase"."roster"(uuid, date, date, uuid) from public, anon;
-grant execute on function "better_supabase"."roster"(uuid, date, date, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."roster"(uuid, date, date, uuid)
+  to authenticated, service_role;
 
 -- The caller's shifts (assigned or requested) that start from since to until,
 -- in every organization, each with its assignment.
-create or replace function "better_supabase"."my_shifts"(since timestamptz default now(), until timestamptz default now() + interval '30 days')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."my_shifts" (
+  since timestamptz default now(),
+  until timestamptz default now() + interval '30 days'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'templateId', x."template_id", 'teamId', x."team_id", 'locationId', x."location_id", 'startsAt', x."starts_at", 'endsAt', x."ends_at", 'breakMinutes', x."break_minutes", 'headcount', x."headcount", 'requiredQualifications', to_jsonb(x."required_qualifications"), 'status', x."status", 'note', x."note", 'publishedAt', x."published_at", 'canceledAt', x."canceled_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('assignment', jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'shiftId', y."shift_id", 'userId', y."user_id", 'status', y."status", 'startsAt', y."starts_at", 'endsAt', y."ends_at", 'assignedBy', y."assigned_by", 'createdAt', y."created_at", 'updatedAt', y."updated_at")) order by x."starts_at"), '[]'::jsonb)
   from "better_supabase"."shift_assignments" y
   join "better_supabase"."shifts" x on x."id" = y."shift_id"
@@ -1449,19 +1833,26 @@ as $$
     and x."starts_at" >= coalesce(my_shifts.since, now())
     and x."starts_at" < coalesce(my_shifts.until, now() + interval '30 days')
 $$;
+
 revoke execute on function "better_supabase"."my_shifts"(timestamptz, timestamptz) from public, anon;
-grant execute on function "better_supabase"."my_shifts"(timestamptz, timestamptz) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."my_shifts"(timestamptz, timestamptz)
+  to authenticated, service_role;
 
 -- The hours each member is planned for in the week from week_start (shifts
 -- not canceled, breaks taken off), next to their contract hours when the
 -- employees block keeps contracts.
-create or replace function "better_supabase"."shift_hours"(tenant uuid, week_start date)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."shift_hours" (
+  tenant     uuid,
+  week_start date
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', shift_hours.tenant, 'shifts.manage'), false)) then
@@ -1500,19 +1891,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."shift_hours"(uuid, date) from public, anon;
+
 grant execute on function "better_supabase"."shift_hours"(uuid, date) to authenticated, service_role;
 
 -- Writes a time entry for every assigned shift of the tenant that ended
 -- before until and has none yet: its start to its end less the break, with
 -- subject shift_assignment. Weeks whose timesheet is submitted and entries
 -- that overlap one already there are skipped. Returns how many it wrote.
-create or replace function "better_supabase"."shifts_to_time_entries"(tenant uuid, until timestamptz default now())
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."shifts_to_time_entries" (
+  tenant uuid,
+  until  timestamptz default now()
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_item record;
@@ -1545,17 +1941,23 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."shifts_to_time_entries"(uuid, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."shifts_to_time_entries"(uuid, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."shifts_to_time_entries"(uuid, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."shifts_to_time_entries"(uuid, timestamptz)
+  to service_role;
 
 -- The shift status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_shift_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -1563,7 +1965,13 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>published' then 'publish' when 'draft>canceled' then 'cancel' when 'published>canceled' then 'cancel' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>published' then 'publish'
+        when 'draft>canceled' then 'cancel'
+        when 'published>canceled' then 'cancel'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -1577,17 +1985,22 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."guard_shift_status"() from public, anon, authenticated;
-create trigger "bsb_shift_status_guard" after update on "better_supabase"."shifts"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_shift_status"();
+
+create trigger "bsb_shift_status_guard"
+  after update on "better_supabase"."shifts"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_shift_status"();
+
 -- Records each shift status change. An import records none.
 create or replace function "better_supabase"."record_shift_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -1595,25 +2008,53 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('shift.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'shift', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>published' then 'publish' when 'draft>canceled' then 'cancel' when 'published>canceled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'shifts/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/shifts');
+  perform "better_supabase".emit_event(
+    'shift.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'shift',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'draft>published' then 'publish'
+        when 'draft>canceled' then 'cancel'
+        when 'published>canceled' then 'cancel'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'shifts/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'shift', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_shift_status"() from public, anon, authenticated;
-create trigger "bsb_shift_status_record" after update on "better_supabase"."shifts"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_shift_status"();
+
+revoke execute
+  on function "better_supabase"."record_shift_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_shift_status_record"
+  after update on "better_supabase"."shifts"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_shift_status"();
 
 -- The shift_assignment status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_shift_assignment_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -1621,7 +2062,15 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'requested>assigned' then 'assign' when 'released>assigned' then 'assign' when 'released>requested' then 'request' when 'assigned>released' then 'release' when 'requested>released' then 'release' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'requested>assigned' then 'assign'
+        when 'released>assigned' then 'assign'
+        when 'released>requested' then 'request'
+        when 'assigned>released' then 'release'
+        when 'requested>released' then 'release'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -1635,17 +2084,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_shift_assignment_status"() from public, anon, authenticated;
-create trigger "bsb_shift_assignment_status_guard" after update on "better_supabase"."shift_assignments"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_shift_assignment_status"();
+
+revoke execute
+  on function "better_supabase"."guard_shift_assignment_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_shift_assignment_status_guard"
+  after update on "better_supabase"."shift_assignments"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_shift_assignment_status"();
+
 -- Records each shift_assignment status change. An import records none.
 create or replace function "better_supabase"."record_shift_assignment_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -1653,25 +2109,55 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('shift_assignment.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'shift_assignment', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'requested>assigned' then 'assign' when 'released>assigned' then 'assign' when 'released>requested' then 'request' when 'assigned>released' then 'release' when 'requested>released' then 'release' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'shift-assignments/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/shifts');
+  perform "better_supabase".emit_event(
+    'shift_assignment.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'shift_assignment',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'requested>assigned' then 'assign'
+        when 'released>assigned' then 'assign'
+        when 'released>requested' then 'request'
+        when 'assigned>released' then 'release'
+        when 'requested>released' then 'release'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'shift-assignments/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'shift_assignment', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_shift_assignment_status"() from public, anon, authenticated;
-create trigger "bsb_shift_assignment_status_record" after update on "better_supabase"."shift_assignments"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_shift_assignment_status"();
+
+revoke execute
+  on function "better_supabase"."record_shift_assignment_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_shift_assignment_status_record"
+  after update on "better_supabase"."shift_assignments"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_shift_assignment_status"();
 
 -- The shift_swap status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_shift_swap_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -1685,7 +2171,13 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'pending>canceled' then 'cancel' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'pending>rejected' then 'reject'
+        when 'pending>canceled' then 'cancel'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve', 'reject', 'cancel') or (v_move is null and v_to in ('approved', 'rejected', 'canceled')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -1705,20 +2197,30 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_shift_swap_status"() from public, anon, authenticated;
-create trigger "bsb_shift_swap_status_guard" after update on "better_supabase"."shift_swaps"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_shift_swap_status"();
-create trigger "bsb_shift_swap_status_insert_guard" after insert on "better_supabase"."shift_swaps"
-for each row when (new."status"::text in ('approved', 'rejected', 'canceled'))
-execute function "better_supabase"."guard_shift_swap_status"();
+
+revoke execute
+  on function "better_supabase"."guard_shift_swap_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_shift_swap_status_guard"
+  after update on "better_supabase"."shift_swaps"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_shift_swap_status"();
+
+create trigger "bsb_shift_swap_status_insert_guard"
+  after insert on "better_supabase"."shift_swaps"
+  for each row
+  when (new."status"::text in ('approved', 'rejected', 'canceled'))
+  execute function "better_supabase"."guard_shift_swap_status"();
+
 -- Records each shift_swap status change. An import records none.
 create or replace function "better_supabase"."record_shift_swap_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -1726,304 +2228,605 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('shift_swap.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'shift_swap', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'pending>canceled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'shift-swaps/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/shifts');
+  perform "better_supabase".emit_event(
+    'shift_swap.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'shift_swap',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'pending>approved' then 'approve'
+        when 'pending>rejected' then 'reject'
+        when 'pending>canceled' then 'cancel'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'shift-swaps/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/shifts'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'shift_swap', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_shift_swap_status"() from public, anon, authenticated;
-create trigger "bsb_shift_swap_status_record" after update on "better_supabase"."shift_swaps"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_shift_swap_status"();
+
+revoke execute
+  on function "better_supabase"."record_shift_swap_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_shift_swap_status_record"
+  after update on "better_supabase"."shift_swaps"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_shift_swap_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."shift_templates" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."shift_templates"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."shift_templates" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."shift_templates"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."shift_templates" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."shift_templates"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."shift_templates" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."shift_templates"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."shifts" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."shifts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.write'))))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."shifts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."shifts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."shifts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."shifts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."shifts" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."shift_assignments" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."shift_assignments" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."shift_assignments" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."shift_assignments" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."shift_swaps" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("from_id" = (select auth.uid()) or "to_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.manage'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."shift_swaps" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."shift_swaps" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."shift_swaps" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."shift_availability" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.write'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."shift_availability" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."shift_availability" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."shift_availability" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."shifts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."shift_templates"
+create policy bsb_tenant_scope_select on "better_supabase"."shift_assignments"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('shifts.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."shift_assignments"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."shift_assignments"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."shift_assignments"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."shift_swaps"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("from_id" = (select auth.uid()) or "to_id" = (select auth.uid()) or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('shifts.manage'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."shift_swaps"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."shift_swaps"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."shift_swaps"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."shift_availability"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('shifts.write'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."shift_availability"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."shift_availability"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."shift_availability"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."shift_templates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."shifts"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."shifts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."shift_assignments"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."shift_assignments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.shifts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift","event_prefix":"shift"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.shift_templates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_template","event_prefix":"shift_template","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.shift_assignments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_assignment","event_prefix":"shift_assignment"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.shift_swaps deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_swap","event_prefix":"shift_swap"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.shift_availability deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_availability","event_prefix":"shift_availability"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.shifts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift","event_prefix":"shift"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.shift_templates deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_template","event_prefix":"shift_template","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.shift_assignments deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_assignment","event_prefix":"shift_assignment"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.shift_swaps deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_swap","event_prefix":"shift_swap"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.shift_availability deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_availability","event_prefix":"shift_availability"}');
 
 -- blocks.shifts.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_shift_template"(tenant uuid, name text, starts_time time, ends_time time, weekdays integer[] default '{1,2,3,4,5}', team_id uuid default null, location_id uuid default null, break_minutes integer default 0, headcount integer default 1, required_qualifications text[] default '{}', template_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_shift_template"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
-revoke execute on function "api"."upsert_shift_template"(uuid, text, time, time, integer[], uuid, uuid, integer, integer, text[], uuid) from public, anon;
-grant execute on function "api"."upsert_shift_template"(uuid, text, time, time, integer[], uuid, uuid, integer, integer, text[], uuid) to authenticated, service_role;
+create or replace function "api"."upsert_shift_template" (
+  tenant                  uuid,
+  name                    text,
+  starts_time             time,
+  ends_time               time,
+  weekdays                integer[] default '{1,2,3,4,5}',
+  team_id                 uuid      default null,
+  location_id             uuid      default null,
+  break_minutes           integer   default 0,
+  headcount               integer   default 1,
+  required_qualifications text[]    default '{}',
+  template_id             uuid      default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_shift_template"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
 
-create or replace function "api"."archive_shift_template"(template_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_shift_template"($1) $$;
+revoke execute
+  on function
+    "api"."upsert_shift_template"(uuid, text, time, time, integer[], uuid, uuid, integer, integer,
+    text[], uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."upsert_shift_template"(uuid, text, time, time, integer[], uuid, uuid, integer, integer,
+    text[], uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_shift_template" (
+  template_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_shift_template"($1) $$;
+
 revoke execute on function "api"."archive_shift_template"(uuid) from public, anon;
+
 grant execute on function "api"."archive_shift_template"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_shift_template"(template_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_shift_template"($1) $$;
+create or replace function "api"."restore_shift_template" (
+  template_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_shift_template"($1) $$;
+
 revoke execute on function "api"."restore_shift_template"(uuid) from public, anon;
+
 grant execute on function "api"."restore_shift_template"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_shift_templates"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_shift_templates"($1, $2) $$;
+create or replace function "api"."list_shift_templates" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_shift_templates"($1, $2) $$;
+
 revoke execute on function "api"."list_shift_templates"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."list_shift_templates"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."generate_shifts"(tenant uuid, template_id uuid, from_date date, until_date date)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."generate_shifts"($1, $2, $3, $4) $$;
+create or replace function "api"."generate_shifts" (
+  tenant      uuid,
+  template_id uuid,
+  from_date   date,
+  until_date  date
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."generate_shifts"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."generate_shifts"(uuid, uuid, date, date) from public, anon;
-grant execute on function "api"."generate_shifts"(uuid, uuid, date, date) to authenticated, service_role;
 
-create or replace function "api"."upsert_shift"(tenant uuid, starts_at timestamptz, ends_at timestamptz, team_id uuid default null, location_id uuid default null, break_minutes integer default 0, headcount integer default 1, required_qualifications text[] default '{}', note text default null, shift_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_shift"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."upsert_shift"(uuid, timestamptz, timestamptz, uuid, uuid, integer, integer, text[], text, uuid) from public, anon;
-grant execute on function "api"."upsert_shift"(uuid, timestamptz, timestamptz, uuid, uuid, integer, integer, text[], text, uuid) to authenticated, service_role;
+grant execute
+  on function "api"."generate_shifts"(uuid, uuid, date, date)
+  to authenticated, service_role;
 
-create or replace function "api"."cancel_shift"(shift_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_shift"($1, $2) $$;
+create or replace function "api"."upsert_shift" (
+  tenant                  uuid,
+  starts_at               timestamptz,
+  ends_at                 timestamptz,
+  team_id                 uuid        default null,
+  location_id             uuid        default null,
+  break_minutes           integer     default 0,
+  headcount               integer     default 1,
+  required_qualifications text[]      default '{}',
+  note                    text        default null,
+  shift_id                uuid        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_shift"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
+
+revoke execute
+  on function
+    "api"."upsert_shift"(uuid, timestamptz, timestamptz, uuid, uuid, integer, integer, text[], text,
+    uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."upsert_shift"(uuid, timestamptz, timestamptz, uuid, uuid, integer, integer, text[], text,
+    uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."cancel_shift" (
+  shift_id uuid,
+  reason   text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_shift"($1, $2) $$;
+
 revoke execute on function "api"."cancel_shift"(uuid, text) from public, anon;
+
 grant execute on function "api"."cancel_shift"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."publish_shifts"(tenant uuid, from_date date, until_date date, team_id uuid default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_shifts"($1, $2, $3, $4) $$;
-revoke execute on function "api"."publish_shifts"(uuid, date, date, uuid) from public, anon;
-grant execute on function "api"."publish_shifts"(uuid, date, date, uuid) to authenticated, service_role;
+create or replace function "api"."publish_shifts" (
+  tenant     uuid,
+  from_date  date,
+  until_date date,
+  team_id    uuid default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_shifts"($1, $2, $3, $4) $$;
 
-create or replace function "api"."assign_shift"(shift_id uuid, user_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."assign_shift"($1, $2) $$;
+revoke execute on function "api"."publish_shifts"(uuid, date, date, uuid) from public, anon;
+
+grant execute
+  on function "api"."publish_shifts"(uuid, date, date, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."assign_shift" (
+  shift_id uuid,
+  user_id  uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."assign_shift"($1, $2) $$;
+
 revoke execute on function "api"."assign_shift"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."assign_shift"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."unassign_shift"(assignment_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unassign_shift"($1, $2) $$;
+create or replace function "api"."unassign_shift" (
+  assignment_id uuid,
+  reason        text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unassign_shift"($1, $2) $$;
+
 revoke execute on function "api"."unassign_shift"(uuid, text) from public, anon;
+
 grant execute on function "api"."unassign_shift"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."request_open_shift"(shift_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."request_open_shift"($1) $$;
+create or replace function "api"."request_open_shift" (
+  shift_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."request_open_shift"($1) $$;
+
 revoke execute on function "api"."request_open_shift"(uuid) from public, anon;
+
 grant execute on function "api"."request_open_shift"(uuid) to authenticated, service_role;
 
-create or replace function "api"."decide_shift_request"(assignment_id uuid, approve boolean)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decide_shift_request"($1, $2) $$;
+create or replace function "api"."decide_shift_request" (
+  assignment_id uuid,
+  approve       boolean
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_shift_request"($1, $2) $$;
+
 revoke execute on function "api"."decide_shift_request"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."decide_shift_request"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."request_shift_swap"(assignment_id uuid, to_id uuid, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."request_shift_swap"($1, $2, $3) $$;
+create or replace function "api"."request_shift_swap" (
+  assignment_id uuid,
+  to_id         uuid,
+  note          text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."request_shift_swap"($1, $2, $3) $$;
+
 revoke execute on function "api"."request_shift_swap"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."request_shift_swap"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."decide_shift_swap"(swap_id uuid, approve boolean, approval_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decide_shift_swap"($1, $2, $3) $$;
+grant execute
+  on function "api"."request_shift_swap"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."decide_shift_swap" (
+  swap_id     uuid,
+  approve     boolean,
+  approval_id uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_shift_swap"($1, $2, $3) $$;
+
 revoke execute on function "api"."decide_shift_swap"(uuid, boolean, uuid) from public, anon;
-grant execute on function "api"."decide_shift_swap"(uuid, boolean, uuid) to authenticated, service_role;
 
-create or replace function "api"."set_shift_availability"(tenant uuid, on_date date, kind text, from_time time default null, until_time time default null, note text default null, user_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_shift_availability"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."set_shift_availability"(uuid, date, text, time, time, text, uuid) from public, anon;
-grant execute on function "api"."set_shift_availability"(uuid, date, text, time, time, text, uuid) to authenticated, service_role;
+grant execute
+  on function "api"."decide_shift_swap"(uuid, boolean, uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."list_shift_availability"(tenant uuid, from_date date, until_date date, user_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_shift_availability"($1, $2, $3, $4) $$;
+create or replace function "api"."set_shift_availability" (
+  tenant     uuid,
+  on_date    date,
+  kind       text,
+  from_time  time default null,
+  until_time time default null,
+  note       text default null,
+  user_id    uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_shift_availability"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."set_shift_availability"(uuid, date, text, time, time, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."set_shift_availability"(uuid, date, text, time, time, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_shift_availability" (
+  tenant     uuid,
+  from_date  date,
+  until_date date,
+  user_id    uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_shift_availability"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."list_shift_availability"(uuid, date, date, uuid) from public, anon;
-grant execute on function "api"."list_shift_availability"(uuid, date, date, uuid) to authenticated, service_role;
 
-create or replace function "api"."roster"(tenant uuid, from_date date, until_date date, team_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."roster"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."list_shift_availability"(uuid, date, date, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."roster" (
+  tenant     uuid,
+  from_date  date,
+  until_date date,
+  team_id    uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."roster"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."roster"(uuid, date, date, uuid) from public, anon;
+
 grant execute on function "api"."roster"(uuid, date, date, uuid) to authenticated, service_role;
 
-create or replace function "api"."my_shifts"(since timestamptz default now(), until timestamptz default now() + interval '30 days')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."my_shifts"($1, $2) $$;
+create or replace function "api"."my_shifts" (
+  since timestamptz default now(),
+  until timestamptz default now() + interval '30 days'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."my_shifts"($1, $2) $$;
+
 revoke execute on function "api"."my_shifts"(timestamptz, timestamptz) from public, anon;
+
 grant execute on function "api"."my_shifts"(timestamptz, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."shift_hours"(tenant uuid, week_start date)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."shift_hours"($1, $2) $$;
+create or replace function "api"."shift_hours" (
+  tenant     uuid,
+  week_start date
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."shift_hours"($1, $2) $$;
+
 revoke execute on function "api"."shift_hours"(uuid, date) from public, anon;
+
 grant execute on function "api"."shift_hours"(uuid, date) to authenticated, service_role;
 
-create or replace function "api"."shifts_to_time_entries"(tenant uuid, until timestamptz default now())
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."shifts_to_time_entries"($1, $2) $$;
-revoke execute on function "api"."shifts_to_time_entries"(uuid, timestamptz) from public, anon, authenticated;
+create or replace function "api"."shifts_to_time_entries" (
+  tenant uuid,
+  until  timestamptz default now()
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."shifts_to_time_entries"($1, $2) $$;
+
+revoke execute
+  on function "api"."shifts_to_time_entries"(uuid, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "api"."shifts_to_time_entries"(uuid, timestamptz) to service_role;

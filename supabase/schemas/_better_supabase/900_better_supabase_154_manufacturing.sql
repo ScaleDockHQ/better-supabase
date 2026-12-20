@@ -1,6 +1,6 @@
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:7d6b5faccacf11998b6a937d99b0296a31217cd5468fdd65b42d5400c1cd5d6a
+-- @bsb-hash sha256:e6f5811c07bf9246fdf7635e697ee1da004551f0ae45dbb6bf7b515e6a36caa2
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,272 +10,441 @@
 -- inventory block's stock movements, and lot genealogy.
 
 create table "better_supabase"."work_centers" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_work_centers_name_check check (length("name") >= 1 and length("name") <= 200),
+  "id"            uuid          primary key default gen_random_uuid(),
+  "tenant_id"     uuid          not null,
+  "name"          text          not null constraint bsb_work_centers_name_check
+    check (length("name") >= 1 and length("name") <= 200),
   -- The machine or line, an asset of the assets block.
   "asset_id" uuid references "better_supabase"."assets" ("id") on delete set null,
-  "hours_per_day" numeric(5, 2) not null default 8 constraint bsb_work_centers_hours_per_day_check check ("hours_per_day" > 0 and "hours_per_day" <= 24),
+  "hours_per_day" numeric(5, 2) not null default 8 constraint bsb_work_centers_hours_per_day_check
+    check ("hours_per_day" > 0 and "hours_per_day" <= 24),
   -- Minor units per hour of work, in currency.
-  "cost_rate" bigint not null default 0 constraint bsb_work_centers_cost_rate_check check ("cost_rate" >= 0),
-  "currency" char(3) constraint bsb_work_centers_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "cost_rate" bigint not null default 0 constraint bsb_work_centers_cost_rate_check
+    check ("cost_rate" >= 0),
+  "currency"      char(3)       constraint bsb_work_centers_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "archived_at"   timestamptz,
+  "created_at"    timestamptz   not null default now(),
+  "updated_at"    timestamptz   not null default now(),
   unique ("tenant_id", "id"),
   constraint bsb_work_centers_check check ("cost_rate" = 0 or "currency" is not null)
 );
+
 create index "work_centers_tenant_idx" on "better_supabase"."work_centers" ("tenant_id", "name");
-create index "work_centers_asset_idx" on "better_supabase"."work_centers" ("asset_id") where "asset_id" is not null;
-alter table "better_supabase"."work_centers" enable row level security;
+
+create index "work_centers_asset_idx" on "better_supabase"."work_centers" ("asset_id")
+  where "asset_id" is not null;
+
+alter table "better_supabase"."work_centers"
+  enable row level security;
+
 revoke all on "better_supabase"."work_centers" from public, anon, authenticated;
+
 grant select on "better_supabase"."work_centers" to authenticated;
+
 grant all on "better_supabase"."work_centers" to service_role;
+
 create policy bsb_work_centers_read on "better_supabase"."work_centers"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))));
 
 create table "better_supabase"."boms" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
   -- The variant the bill of materials makes.
-  "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete restrict,
+  "variant_id" uuid not null references "better_supabase"."product_variants" ("id")
+    on delete restrict,
   -- 1, 2, 3 per variant; a production order pins one version.
   "version" integer not null constraint bsb_boms_version_check check ("version" > 0),
-  "status" text not null default 'draft' constraint bsb_boms_status_check check ("status" in ('draft', 'active', 'archived')),
+  "status"       text        not null default 'draft' constraint bsb_boms_status_check
+    check ("status" in ('draft', 'active', 'archived')),
   -- How much of the variant one run of the components makes.
-  "quantity" numeric(20, 6) not null default 1 constraint bsb_boms_quantity_check check ("quantity" > 0),
-  "note" text constraint bsb_boms_note_check check ("note" is null or length("note") <= 10000),
+  "quantity" numeric(20, 6) not null default 1 constraint bsb_boms_quantity_check
+    check ("quantity" > 0),
+  "note"         text        constraint bsb_boms_note_check
+    check ("note" is null or length("note") <= 10000),
   "activated_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique ("tenant_id", "id"),
   unique ("variant_id", "version")
 );
+
 -- One active version per variant.
-create unique index "boms_active_key" on "better_supabase"."boms" ("variant_id") where "status" = 'active';
+create unique index "boms_active_key" on "better_supabase"."boms" ("variant_id")
+  where "status" = 'active';
+
 create index "boms_tenant_idx" on "better_supabase"."boms" ("tenant_id", "status");
-alter table "better_supabase"."boms" enable row level security;
+
+alter table "better_supabase"."boms"
+  enable row level security;
+
 revoke all on "better_supabase"."boms" from public, anon, authenticated;
+
 grant select on "better_supabase"."boms" to authenticated;
+
 grant all on "better_supabase"."boms" to service_role;
+
 create policy bsb_boms_read on "better_supabase"."boms"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))));
 
 create table "better_supabase"."bom_operations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "bom_id" uuid not null,
+  "id"                   uuid           primary key default gen_random_uuid(),
+  "tenant_id"            uuid           not null,
+  "bom_id"               uuid           not null,
   -- 10, 20, 30: the order operations run in.
   "sequence" integer not null constraint bsb_bom_operations_sequence_check check ("sequence" > 0),
-  "work_center_id" uuid not null,
-  "title" text not null constraint bsb_bom_operations_title_check check (length("title") >= 1 and length("title") <= 200),
-  "setup_minutes" numeric(10, 2) not null default 0 constraint bsb_bom_operations_setup_minutes_check check ("setup_minutes" >= 0),
-  "run_minutes_per_unit" numeric(10, 4) not null default 0 constraint bsb_bom_operations_run_minutes_per_unit_check check ("run_minutes_per_unit" >= 0),
+  "work_center_id"       uuid           not null,
+  "title"                text           not null constraint bsb_bom_operations_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "setup_minutes"        numeric(10, 2) not null default 0
+    constraint bsb_bom_operations_setup_minutes_check check ("setup_minutes" >= 0),
+  "run_minutes_per_unit" numeric(10, 4) not null default 0
+    constraint bsb_bom_operations_run_minutes_per_unit_check check ("run_minutes_per_unit" >= 0),
   -- A drive node with the work instructions.
   "instructions_node_id" uuid references "better_supabase"."drive_nodes" ("id") on delete set null,
   -- An inspection kind; starting the operation schedules one.
-  "inspection_template" text constraint bsb_bom_operations_inspection_template_check check ("inspection_template" is null or length("inspection_template") >= 1 and length("inspection_template") <= 63),
+  "inspection_template" text constraint bsb_bom_operations_inspection_template_check
+    check
+    ("inspection_template" is null or length("inspection_template") >= 1 and
+    length("inspection_template") <= 63),
   unique ("bom_id", "sequence"),
-  foreign key ("tenant_id", "bom_id") references "better_supabase"."boms" ("tenant_id", "id") on delete cascade,
-  foreign key ("tenant_id", "work_center_id") references "better_supabase"."work_centers" ("tenant_id", "id") on delete restrict
+  foreign key ("tenant_id", "bom_id") references "better_supabase"."boms" ("tenant_id", "id")
+    on delete cascade,
+  foreign key ("tenant_id", "work_center_id")
+    references "better_supabase"."work_centers" ("tenant_id", "id") on delete restrict
 );
-create index "bom_operations_parent_idx" on "better_supabase"."bom_operations" ("tenant_id", "bom_id", "sequence");
-create index "bom_operations_center_idx" on "better_supabase"."bom_operations" ("tenant_id", "work_center_id");
-create index "bom_operations_instructions_idx" on "better_supabase"."bom_operations" ("instructions_node_id") where "instructions_node_id" is not null;
-alter table "better_supabase"."bom_operations" enable row level security;
+
+create index "bom_operations_parent_idx"
+  on "better_supabase"."bom_operations" ("tenant_id", "bom_id", "sequence");
+
+create index "bom_operations_center_idx"
+  on "better_supabase"."bom_operations" ("tenant_id", "work_center_id");
+
+create index "bom_operations_instructions_idx"
+  on "better_supabase"."bom_operations" ("instructions_node_id")
+  where "instructions_node_id" is not null;
+
+alter table "better_supabase"."bom_operations"
+  enable row level security;
+
 revoke all on "better_supabase"."bom_operations" from public, anon, authenticated;
+
 grant select on "better_supabase"."bom_operations" to authenticated;
+
 grant all on "better_supabase"."bom_operations" to service_role;
+
 create policy bsb_bom_operations_read on "better_supabase"."bom_operations"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))));
 
 create table "better_supabase"."bom_components" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "bom_id" uuid not null,
-  "position" integer not null default 0,
-  "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete restrict,
+  "id"         uuid    primary key default gen_random_uuid(),
+  "tenant_id"  uuid    not null,
+  "bom_id"     uuid    not null,
+  "position"   integer not null default 0,
+  "variant_id" uuid    not null references "better_supabase"."product_variants" ("id")
+    on delete restrict,
   -- Per bom quantity of the made variant, in the component's unit.
-  "quantity" numeric(20, 6) not null constraint bsb_bom_components_quantity_check check ("quantity" > 0),
+  "quantity" numeric(20, 6) not null constraint bsb_bom_components_quantity_check
+    check ("quantity" > 0),
   -- Expected loss in basis points: 250 plans 2.5% more.
-  "scrap_bps" integer not null default 0 constraint bsb_bom_components_scrap_bps_check check ("scrap_bps" >= 0 and "scrap_bps" <= 10000),
+  "scrap_bps" integer not null default 0 constraint bsb_bom_components_scrap_bps_check
+    check ("scrap_bps" >= 0 and "scrap_bps" <= 10000),
   -- The operation that uses it, or null for the start of the run.
   "operation_id" uuid references "better_supabase"."bom_operations" ("id") on delete set null,
-  foreign key ("tenant_id", "bom_id") references "better_supabase"."boms" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "bom_id") references "better_supabase"."boms" ("tenant_id", "id")
+    on delete cascade
 );
-create index "bom_components_parent_idx" on "better_supabase"."bom_components" ("tenant_id", "bom_id", "position");
-create index "bom_components_parent_lookup_idx" on "better_supabase"."bom_components" ("bom_id", "position");
+
+create index "bom_components_parent_idx"
+  on "better_supabase"."bom_components" ("tenant_id", "bom_id", "position");
+
+create index "bom_components_parent_lookup_idx"
+  on "better_supabase"."bom_components" ("bom_id", "position");
+
 create index "bom_components_variant_idx" on "better_supabase"."bom_components" ("variant_id");
-create index "bom_components_operation_idx" on "better_supabase"."bom_components" ("operation_id") where "operation_id" is not null;
-alter table "better_supabase"."bom_components" enable row level security;
+
+create index "bom_components_operation_idx" on "better_supabase"."bom_components" ("operation_id")
+  where "operation_id" is not null;
+
+alter table "better_supabase"."bom_components"
+  enable row level security;
+
 revoke all on "better_supabase"."bom_components" from public, anon, authenticated;
+
 grant select on "better_supabase"."bom_components" to authenticated;
+
 grant all on "better_supabase"."bom_components" to service_role;
+
 create policy bsb_bom_components_read on "better_supabase"."bom_components"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))));
 
 create table "better_supabase"."production_orders" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"                uuid           primary key default gen_random_uuid(),
+  "tenant_id"         uuid           not null,
   -- MO-2026-0001, from the numbering block when it numbers production orders.
-  "number" text not null constraint bsb_production_orders_number_check check (length("number") >= 1 and length("number") <= 100),
-  "sequence" bigint not null,
-  "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete restrict,
+  "number" text not null constraint bsb_production_orders_number_check
+    check (length("number") >= 1 and length("number") <= 100),
+  "sequence"          bigint         not null,
+  "variant_id"        uuid           not null references "better_supabase"."product_variants" ("id")
+    on delete restrict,
   -- The bill of materials version the order was planned with.
   "bom_id" uuid not null,
-  "quantity" numeric(20, 6) not null constraint bsb_production_orders_quantity_check check ("quantity" > 0),
+  "quantity"          numeric(20, 6) not null constraint bsb_production_orders_quantity_check
+    check ("quantity" > 0),
   -- The inventory location the components come from and the output goes to.
-  "location_id" uuid not null references "better_supabase"."inventory_locations" ("id") on delete restrict,
-  "due_on" date,
-  "status" text not null default 'draft' constraint bsb_production_orders_status_check check ("status" in ('draft', 'released', 'in_progress', 'done', 'canceled')),
-  "produced_quantity" numeric(20, 6) not null default 0 constraint bsb_production_orders_produced_quantity_check check ("produced_quantity" >= 0),
-  "scrap_quantity" numeric(20, 6) not null default 0 constraint bsb_production_orders_scrap_quantity_check check ("scrap_quantity" >= 0),
-  "output_lot_id" uuid references "better_supabase"."stock_lots" ("id") on delete set null,
+  "location_id" uuid not null references "better_supabase"."inventory_locations" ("id")
+    on delete restrict,
+  "due_on"            date,
+  "status"            text           not null default 'draft'
+    constraint bsb_production_orders_status_check
+    check ("status" in ('draft', 'released', 'in_progress', 'done', 'canceled')),
+  "produced_quantity" numeric(20, 6) not null default 0
+    constraint bsb_production_orders_produced_quantity_check check ("produced_quantity" >= 0),
+  "scrap_quantity"    numeric(20, 6) not null default 0
+    constraint bsb_production_orders_scrap_quantity_check check ("scrap_quantity" >= 0),
+  "output_lot_id"     uuid           references "better_supabase"."stock_lots" ("id") on delete
+    set null,
   -- What completion valued the output at, in minor units of currency: the
   -- consumed components' stock value and the work centers' labor.
   "material_cost" bigint not null default 0,
-  "labor_cost" bigint not null default 0 constraint bsb_production_orders_labor_cost_check check ("labor_cost" >= 0),
-  "currency" char(3),
-  "note" text constraint bsb_production_orders_note_check check ("note" is null or length("note") <= 10000),
-  "released_at" timestamptz,
-  "started_at" timestamptz,
-  "completed_at" timestamptz,
-  "canceled_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "labor_cost"        bigint         not null default 0
+    constraint bsb_production_orders_labor_cost_check check ("labor_cost" >= 0),
+  "currency"          char(3),
+  "note"              text           constraint bsb_production_orders_note_check
+    check ("note" is null or length("note") <= 10000),
+  "released_at"       timestamptz,
+  "started_at"        timestamptz,
+  "completed_at"      timestamptz,
+  "canceled_at"       timestamptz,
+  "created_by"        uuid,
+  "created_at"        timestamptz    not null default now(),
+  "updated_at"        timestamptz    not null default now(),
   unique ("tenant_id", "number"),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "bom_id") references "better_supabase"."boms" ("tenant_id", "id") on delete restrict
+  foreign key ("tenant_id", "bom_id") references "better_supabase"."boms" ("tenant_id", "id")
+    on delete restrict
 );
-create index "production_orders_tenant_idx" on "better_supabase"."production_orders" ("tenant_id", "status", "due_on");
-create index "production_orders_version_idx" on "better_supabase"."production_orders" ("tenant_id", "bom_id");
-create index "production_orders_variant_idx" on "better_supabase"."production_orders" ("variant_id", "status");
-create index "production_orders_location_idx" on "better_supabase"."production_orders" ("location_id");
-create index "production_orders_output_lot_idx" on "better_supabase"."production_orders" ("output_lot_id") where "output_lot_id" is not null;
-alter table "better_supabase"."production_orders" enable row level security;
+
+create index "production_orders_tenant_idx"
+  on "better_supabase"."production_orders" ("tenant_id", "status", "due_on");
+
+create index "production_orders_version_idx"
+  on "better_supabase"."production_orders" ("tenant_id", "bom_id");
+
+create index "production_orders_variant_idx"
+  on "better_supabase"."production_orders" ("variant_id", "status");
+
+create index "production_orders_location_idx"
+  on "better_supabase"."production_orders" ("location_id");
+
+create index "production_orders_output_lot_idx"
+  on "better_supabase"."production_orders" ("output_lot_id")
+  where "output_lot_id" is not null;
+
+alter table "better_supabase"."production_orders"
+  enable row level security;
+
 revoke all on "better_supabase"."production_orders" from public, anon, authenticated;
+
 grant select on "better_supabase"."production_orders" to authenticated;
+
 grant all on "better_supabase"."production_orders" to service_role;
+
 create policy bsb_production_orders_read on "better_supabase"."production_orders"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))));
 
 create table "better_supabase"."production_order_operations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "order_id" uuid not null,
-  "operation_id" uuid references "better_supabase"."bom_operations" ("id") on delete set null,
-  "sequence" integer not null constraint bsb_production_order_operations_sequence_check check ("sequence" > 0),
-  "work_center_id" uuid not null,
-  "title" text not null constraint bsb_production_order_operations_title_check check (length("title") >= 1 and length("title") <= 200),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "order_id"       uuid        not null,
+  "operation_id"   uuid        references "better_supabase"."bom_operations" ("id") on delete
+    set null,
+  "sequence"       integer     not null constraint bsb_production_order_operations_sequence_check
+    check ("sequence" > 0),
+  "work_center_id" uuid        not null,
+  "title"          text        not null constraint bsb_production_order_operations_title_check
+    check (length("title") >= 1 and length("title") <= 200),
   -- Setup plus run time for the order's quantity.
-  "planned_minutes" numeric(12, 2) not null default 0 constraint bsb_production_order_operations_planned_minutes_check check ("planned_minutes" >= 0),
-  "status" text not null default 'pending' constraint bsb_production_order_operations_status_check check ("status" in ('pending', 'in_progress', 'done')),
-  "started_at" timestamptz,
-  "finished_at" timestamptz,
-  "operator_id" uuid,
+  "planned_minutes" numeric(12, 2) not null default 0
+    constraint bsb_production_order_operations_planned_minutes_check check ("planned_minutes" >= 0),
+  "status"         text        not null default 'pending'
+    constraint bsb_production_order_operations_status_check
+    check ("status" in ('pending', 'in_progress', 'done')),
+  "started_at"     timestamptz,
+  "finished_at"    timestamptz,
+  "operator_id"    uuid,
   -- The minutes worked, set when the operation finishes.
-  "minutes" numeric(12, 2) constraint bsb_production_order_operations_minutes_check check ("minutes" is null or "minutes" >= 0),
+  "minutes" numeric(12, 2) constraint bsb_production_order_operations_minutes_check
+    check ("minutes" is null or "minutes" >= 0),
   -- The inspection its inspection template scheduled.
   "inspection_id" uuid references "better_supabase"."inspections" ("id") on delete set null,
   unique ("order_id", "sequence"),
-  foreign key ("tenant_id", "order_id") references "better_supabase"."production_orders" ("tenant_id", "id") on delete cascade,
-  foreign key ("tenant_id", "work_center_id") references "better_supabase"."work_centers" ("tenant_id", "id") on delete restrict
+  foreign key ("tenant_id", "order_id")
+    references "better_supabase"."production_orders" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "work_center_id")
+    references "better_supabase"."work_centers" ("tenant_id", "id") on delete restrict
 );
-create index "production_order_operations_parent_idx" on "better_supabase"."production_order_operations" ("tenant_id", "order_id", "sequence");
-create index "production_order_operations_center_idx" on "better_supabase"."production_order_operations" ("tenant_id", "work_center_id", "status");
-create index "production_order_operations_operation_idx" on "better_supabase"."production_order_operations" ("operation_id") where "operation_id" is not null;
-create index "production_order_operations_inspection_idx" on "better_supabase"."production_order_operations" ("inspection_id") where "inspection_id" is not null;
-alter table "better_supabase"."production_order_operations" enable row level security;
+
+create index "production_order_operations_parent_idx"
+  on "better_supabase"."production_order_operations" ("tenant_id", "order_id", "sequence");
+
+create index "production_order_operations_center_idx"
+  on "better_supabase"."production_order_operations" ("tenant_id", "work_center_id", "status");
+
+create index "production_order_operations_operation_idx"
+  on "better_supabase"."production_order_operations" ("operation_id")
+  where "operation_id" is not null;
+
+create index "production_order_operations_inspection_idx"
+  on "better_supabase"."production_order_operations" ("inspection_id")
+  where "inspection_id" is not null;
+
+alter table "better_supabase"."production_order_operations"
+  enable row level security;
+
 revoke all on "better_supabase"."production_order_operations" from public, anon, authenticated;
+
 grant select on "better_supabase"."production_order_operations" to authenticated;
+
 grant all on "better_supabase"."production_order_operations" to service_role;
-create policy bsb_production_order_operations_read on "better_supabase"."production_order_operations"
-  for select to authenticated
+
+create policy bsb_production_order_operations_read
+  on "better_supabase"."production_order_operations"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))));
 
 create table "better_supabase"."production_consumptions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "order_id" uuid not null,
-  "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete restrict,
-  "lot_id" uuid references "better_supabase"."stock_lots" ("id") on delete restrict,
-  "serial" text constraint bsb_production_consumptions_serial_check check ("serial" is null or length("serial") >= 1 and length("serial") <= 100),
-  "quantity" numeric(20, 6) not null constraint bsb_production_consumptions_quantity_check check ("quantity" > 0),
+  "id"         uuid           primary key default gen_random_uuid(),
+  "tenant_id"  uuid           not null,
+  "order_id"   uuid           not null,
+  "variant_id" uuid           not null references "better_supabase"."product_variants" ("id")
+    on delete restrict,
+  "lot_id"     uuid           references "better_supabase"."stock_lots" ("id") on delete restrict,
+  "serial"     text           constraint bsb_production_consumptions_serial_check
+    check ("serial" is null or length("serial") >= 1 and length("serial") <= 100),
+  "quantity"   numeric(20, 6) not null constraint bsb_production_consumptions_quantity_check
+    check ("quantity" > 0),
   -- The stock value it took, in minor units of currency; 0 without costing.
   "cost" bigint not null default 0,
-  "currency" char(3),
+  "currency"   char(3),
   -- The stock movement, a ledger transaction.
   "movement_id" uuid not null,
   "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "order_id") references "better_supabase"."production_orders" ("tenant_id", "id") on delete cascade
+  "created_at" timestamptz    not null default now(),
+  foreign key ("tenant_id", "order_id")
+    references "better_supabase"."production_orders" ("tenant_id", "id") on delete cascade
 );
-create index "production_consumptions_parent_idx" on "better_supabase"."production_consumptions" ("tenant_id", "order_id", "created_at");
-create index "production_consumptions_parent_lookup_idx" on "better_supabase"."production_consumptions" ("order_id", "variant_id");
-create index "production_consumptions_variant_idx" on "better_supabase"."production_consumptions" ("variant_id");
-create index "production_consumptions_lot_idx" on "better_supabase"."production_consumptions" ("lot_id") where "lot_id" is not null;
-create index "production_consumptions_movement_idx" on "better_supabase"."production_consumptions" ("movement_id");
-alter table "better_supabase"."production_consumptions" enable row level security;
+
+create index "production_consumptions_parent_idx"
+  on "better_supabase"."production_consumptions" ("tenant_id", "order_id", "created_at");
+
+create index "production_consumptions_parent_lookup_idx"
+  on "better_supabase"."production_consumptions" ("order_id", "variant_id");
+
+create index "production_consumptions_variant_idx"
+  on "better_supabase"."production_consumptions" ("variant_id");
+
+create index "production_consumptions_lot_idx"
+  on "better_supabase"."production_consumptions" ("lot_id")
+  where "lot_id" is not null;
+
+create index "production_consumptions_movement_idx"
+  on "better_supabase"."production_consumptions" ("movement_id");
+
+alter table "better_supabase"."production_consumptions"
+  enable row level security;
+
 revoke all on "better_supabase"."production_consumptions" from public, anon, authenticated;
+
 grant select on "better_supabase"."production_consumptions" to authenticated;
+
 grant all on "better_supabase"."production_consumptions" to service_role;
+
 create policy bsb_production_consumptions_read on "better_supabase"."production_consumptions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))));
 
 -- Lot genealogy: the output lot of a production order (parent) and each lot
 -- it consumed (child).
 create table "better_supabase"."stock_lot_links" (
-  "tenant_id" uuid not null,
-  "parent_lot_id" uuid not null references "better_supabase"."stock_lots" ("id") on delete cascade,
-  "child_lot_id" uuid not null references "better_supabase"."stock_lots" ("id") on delete cascade,
-  "order_id" uuid not null,
+  "tenant_id"     uuid        not null,
+  "parent_lot_id" uuid        not null references "better_supabase"."stock_lots" ("id")
+    on delete cascade,
+  "child_lot_id"  uuid        not null references "better_supabase"."stock_lots" ("id")
+    on delete cascade,
+  "order_id"      uuid        not null,
   -- How much of the child lot went into the parent.
-  "quantity" numeric(20, 6) not null constraint bsb_stock_lot_links_quantity_check check ("quantity" > 0),
-  "created_at" timestamptz not null default now(),
+  "quantity" numeric(20, 6) not null constraint bsb_stock_lot_links_quantity_check
+    check ("quantity" > 0),
+  "created_at"    timestamptz not null default now(),
   primary key ("parent_lot_id", "child_lot_id", "order_id"),
-  foreign key ("tenant_id", "order_id") references "better_supabase"."production_orders" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "order_id")
+    references "better_supabase"."production_orders" ("tenant_id", "id") on delete cascade
 );
-create index "stock_lot_links_child_idx" on "better_supabase"."stock_lot_links" ("child_lot_id");
-create index "stock_lot_links_order_idx" on "better_supabase"."stock_lot_links" ("tenant_id", "order_id");
-alter table "better_supabase"."stock_lot_links" enable row level security;
-revoke all on "better_supabase"."stock_lot_links" from public, anon, authenticated;
-grant select on "better_supabase"."stock_lot_links" to authenticated;
-grant all on "better_supabase"."stock_lot_links" to service_role;
-create policy bsb_stock_lot_links_read on "better_supabase"."stock_lot_links"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))));
 
+create index "stock_lot_links_child_idx" on "better_supabase"."stock_lot_links" ("child_lot_id");
+
+create index "stock_lot_links_order_idx"
+  on "better_supabase"."stock_lot_links" ("tenant_id", "order_id");
+
+alter table "better_supabase"."stock_lot_links"
+  enable row level security;
+
+revoke all on "better_supabase"."stock_lot_links" from public, anon, authenticated;
+
+grant select on "better_supabase"."stock_lot_links" to authenticated;
+
+grant all on "better_supabase"."stock_lot_links" to service_role;
+
+create policy bsb_stock_lot_links_read on "better_supabase"."stock_lot_links"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))));
 
 -- A quantity of a variant rounded up to the variant's stock scale, so planned
 -- component quantities are quantities stock can move.
-create or replace function "better_supabase"."production_quantity"(variant uuid, quantity numeric)
-returns numeric
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."production_quantity" (
+  variant  uuid,
+  quantity numeric
+)
+  returns numeric
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select round(ceil(production_quantity.quantity * power(10::numeric, s.scale)) / power(10::numeric, s.scale), s.scale)
   from (select coalesce((select x."scale" from "better_supabase"."stock_items" x where x."variant_id" = production_quantity.variant), 0) as scale) s;
 $$;
-revoke execute on function "better_supabase"."production_quantity"(uuid, numeric) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."production_quantity"(uuid, numeric)
+  from public, anon, authenticated;
 
 -- Whether the active bills of materials of variant reach target, at any level.
-create or replace function "better_supabase"."bom_reaches"(variant uuid, target uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bom_reaches" (
+  variant uuid,
+  target  uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with recursive walk(variant, depth) as (
     select bom_reaches.variant, 0
     union
@@ -287,7 +456,10 @@ as $$
   )
   select exists (select 1 from walk where walk.variant = bom_reaches.target and walk.depth > 0);
 $$;
-revoke execute on function "better_supabase"."bom_reaches"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."bom_reaches"(uuid, uuid)
+  from public, anon, authenticated;
 
 -- Creates a draft version of a variant's bill of materials (bom_id null) or
 -- replaces a draft's. input is { quantity, note, operations: [{ sequence,
@@ -295,12 +467,17 @@ revoke execute on function "better_supabase"."bom_reaches"(uuid, uuid) from publ
 -- inspectionTemplate }], components: [{ variantId, quantity, scrapBps,
 -- operation }] }; a component's operation is the sequence of the operation
 -- that uses it.
-create or replace function "better_supabase"."upsert_bom"(tenant uuid, variant uuid, input jsonb, bom_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_bom" (
+  tenant  uuid,
+  variant uuid,
+  input   jsonb,
+  bom_id  uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."boms";
@@ -412,18 +589,24 @@ begin
       from "better_supabase"."bom_operations" y where y."bom_id" = v_row."id"), '[]'::jsonb)));
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_bom"(uuid, uuid, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_bom"(uuid, uuid, jsonb, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_bom"(uuid, uuid, jsonb, uuid)
+  to authenticated, service_role;
 
 -- Makes a version its variant's active bill of materials; the version that was
 -- active is archived. Refuses with MANUFACTURING_BOM_CYCLE when the variant would end up in
 -- its own components.
-create or replace function "better_supabase"."activate_bom"(bom_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activate_bom" (
+  bom_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."boms";
@@ -460,7 +643,14 @@ begin
   update "better_supabase"."boms" x set "status" = 'active', "activated_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('bom.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'variantId', v_row."variant_id", 'version', v_row."version", 'status', v_row."status"), 'boms/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/manufacturing');
+  perform "better_supabase".emit_event(
+    'bom.activated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'variantId', v_row."variant_id", 'version', v_row."version", 'status', v_row."status"),
+    'boms/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/manufacturing'
+  );
   perform better_supabase.audit_event(
     event_type => 'bom.activated',
     category => 'data',
@@ -481,17 +671,21 @@ begin
       from "better_supabase"."bom_operations" y where y."bom_id" = v_row."id"), '[]'::jsonb)));
 end;
 $$;
+
 revoke execute on function "better_supabase"."activate_bom"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."activate_bom"(uuid) to authenticated, service_role;
 
 -- A bill of materials version with its components and operations.
-create or replace function "better_supabase"."get_bom"(bom_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_bom" (
+  bom_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."boms";
 begin
@@ -509,18 +703,23 @@ begin
       from "better_supabase"."bom_operations" y where y."bom_id" = v_row."id"), '[]'::jsonb)));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_bom"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_bom"(uuid) to authenticated, service_role;
 
 -- The organization's bill of materials versions, of one variant when variant
 -- isn't null, the latest version first.
-create or replace function "better_supabase"."list_boms"(tenant uuid, variant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_boms" (
+  tenant  uuid,
+  variant uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_boms.tenant is not null and coalesce(better_supabase.can('tenant', list_boms.tenant, 'manufacturing.read'), false))) then
     raise exception 'not allowed to read bills of materials' using errcode = '42501', hint = 'MANUFACTURING_FORBIDDEN';
@@ -530,20 +729,25 @@ begin
       and (list_boms.variant is null or x."variant_id" = list_boms.variant)), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_boms"(uuid, uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_boms"(uuid, uuid) to authenticated, service_role;
 
 -- The organization's bill of materials versions as a keyset page, by variant
 -- and the latest version first unless sort says otherwise (ADR 1077). filters
 -- may hold variantId and status (a value or a list), search, sort (variant,
 -- createdAt, activatedAt), direction, facet, count, limit and after.
-create or replace function "better_supabase"."page_boms"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_boms" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_boms.filters, '{}'::jsonb);
@@ -577,8 +781,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."boms" x
       where x."tenant_id" = page_boms.tenant
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -594,8 +826,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."boms" x
       where x."tenant_id" = page_boms.tenant
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -620,10 +880,45 @@ begin
     from (
       select * from "better_supabase"."boms" x
       where x."tenant_id" = page_boms.tenant
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (x."variant_id" >= (v_after ->> 0)::uuid and ((x."variant_id" > (v_after ->> 0)::uuid) or (x."variant_id" = (v_after ->> 0)::uuid and x."version" < (v_after ->> 1)::integer) or (x."variant_id" = (v_after ->> 0)::uuid and x."version" = (v_after ->> 1)::integer and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."variant_id" >= (v_after ->> 0)::uuid
+          and (
+            (x."variant_id" > (v_after ->> 0)::uuid)
+            or (x."variant_id" = (v_after ->> 0)::uuid and x."version" < (v_after ->> 1)::integer)
+            or (x."variant_id" = (v_after ->> 0)::uuid and x."version" = (v_after ->> 1)::integer and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."variant_id" asc, x."version" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -641,10 +936,45 @@ begin
     from (
       select * from "better_supabase"."boms" x
       where x."tenant_id" = page_boms.tenant
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (x."variant_id" <= (v_after ->> 0)::uuid and ((x."variant_id" < (v_after ->> 0)::uuid) or (x."variant_id" = (v_after ->> 0)::uuid and x."version" < (v_after ->> 1)::integer) or (x."variant_id" = (v_after ->> 0)::uuid and x."version" = (v_after ->> 1)::integer and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."variant_id" <= (v_after ->> 0)::uuid
+          and (
+            (x."variant_id" < (v_after ->> 0)::uuid)
+            or (x."variant_id" = (v_after ->> 0)::uuid and x."version" < (v_after ->> 1)::integer)
+            or (x."variant_id" = (v_after ->> 0)::uuid and x."version" = (v_after ->> 1)::integer and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."variant_id" desc, x."version" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -662,10 +992,45 @@ begin
     from (
       select * from "better_supabase"."boms" x
       where x."tenant_id" = page_boms.tenant
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (x."variant_id" >= (v_after ->> 0)::uuid and ((x."variant_id" > (v_after ->> 0)::uuid) or (x."variant_id" = (v_after ->> 0)::uuid and x."version" < (v_after ->> 1)::integer) or (x."variant_id" = (v_after ->> 0)::uuid and x."version" = (v_after ->> 1)::integer and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."variant_id" >= (v_after ->> 0)::uuid
+          and (
+            (x."variant_id" > (v_after ->> 0)::uuid)
+            or (x."variant_id" = (v_after ->> 0)::uuid and x."version" < (v_after ->> 1)::integer)
+            or (x."variant_id" = (v_after ->> 0)::uuid and x."version" = (v_after ->> 1)::integer and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."variant_id" asc, x."version" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -683,10 +1048,45 @@ begin
     from (
       select * from "better_supabase"."boms" x
       where x."tenant_id" = page_boms.tenant
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (x."variant_id" <= (v_after ->> 0)::uuid and ((x."variant_id" < (v_after ->> 0)::uuid) or (x."variant_id" = (v_after ->> 0)::uuid and x."version" < (v_after ->> 1)::integer) or (x."variant_id" = (v_after ->> 0)::uuid and x."version" = (v_after ->> 1)::integer and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."variant_id" <= (v_after ->> 0)::uuid
+          and (
+            (x."variant_id" < (v_after ->> 0)::uuid)
+            or (x."variant_id" = (v_after ->> 0)::uuid and x."version" < (v_after ->> 1)::integer)
+            or (x."variant_id" = (v_after ->> 0)::uuid and x."version" = (v_after ->> 1)::integer and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."variant_id" desc, x."version" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -704,8 +1104,36 @@ begin
     from (
       select * from "better_supabase"."boms" x
       where x."tenant_id" = page_boms.tenant
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -725,10 +1153,44 @@ begin
     from (
       select * from "better_supabase"."boms" x
       where x."tenant_id" = page_boms.tenant
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -746,8 +1208,36 @@ begin
     from (
       select * from "better_supabase"."boms" x
       where x."tenant_id" = page_boms.tenant
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (coalesce(x."activated_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."activated_at", '-infinity'::timestamptz) asc, x."id" asc
@@ -767,10 +1257,44 @@ begin
     from (
       select * from "better_supabase"."boms" x
       where x."tenant_id" = page_boms.tenant
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (coalesce(x."activated_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."activated_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."activated_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."activated_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."activated_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."activated_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."activated_at", '-infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -783,8 +1307,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."boms" x
       where x."tenant_id" = page_boms.tenant
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -794,7 +1346,9 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_boms"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."page_boms"(uuid, jsonb) to authenticated, service_role;
 
 -- What making quantity of a variant takes, through the active bills of
@@ -803,13 +1357,16 @@ grant execute on function "better_supabase"."page_boms"(uuid, jsonb) to authenti
 -- variantId, quantity }] }. Planned scrap counts; materials are the lines no
 -- active bill of materials makes. Refuses with MANUFACTURING_BOM_NOT_ACTIVE when the
 -- variant has no active bill of materials.
-create or replace function "better_supabase"."explode_bom"(variant_id uuid, quantity numeric)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."explode_bom" (
+  variant_id uuid,
+  quantity   numeric
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (select cv."tenant_id" from "better_supabase"."product_variants" cv where cv."id" = explode_bom.variant_id);
   v_lines jsonb;
@@ -849,19 +1406,25 @@ begin
         from jsonb_array_elements(v_lines) e where not (e ->> 'made')::boolean group by 1) m), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."explode_bom"(uuid, numeric) from public, anon;
-grant execute on function "better_supabase"."explode_bom"(uuid, numeric) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."explode_bom"(uuid, numeric)
+  to authenticated, service_role;
 
 -- The bills of materials a variant goes into: directly in any version that
 -- isn't archived (level 1), then up through active versions. Each row is {
 -- level, bomId, variantId, version, status, quantity }.
-create or replace function "better_supabase"."bom_where_used"(variant_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bom_where_used" (
+  variant_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (select cv."tenant_id" from "better_supabase"."product_variants" cv where cv."id" = bom_where_used.variant_id);
 begin
@@ -883,18 +1446,24 @@ begin
     'status', u.status, 'quantity', u.quantity::text) order by u.level, u.variant, u.version desc) from used u), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."bom_where_used"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."bom_where_used"(uuid) to authenticated, service_role;
 
 -- Creates a work center (work_center_id null) or changes one. input is {
 -- name, assetId, hoursPerDay, costRate (minor units per hour), currency,
 -- archived }; keys left out keep their value.
-create or replace function "better_supabase"."upsert_work_center"(tenant uuid, input jsonb, work_center_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_work_center" (
+  tenant         uuid,
+  input          jsonb,
+  work_center_id uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."work_centers";
@@ -943,17 +1512,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'assetId', v_row."asset_id", 'hoursPerDay', v_row."hours_per_day"::text, 'costRate', v_row."cost_rate"::text, 'currency', v_row."currency", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_work_center"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_work_center"(uuid, jsonb, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_work_center"(uuid, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_work_center"(uuid, jsonb, uuid)
+  to authenticated, service_role;
 
 -- The organization's work centers by name, archived ones included.
-create or replace function "better_supabase"."list_work_centers"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_work_centers" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_work_centers.tenant is not null and coalesce(better_supabase.can('tenant', list_work_centers.tenant, 'manufacturing.read'), false))) then
     raise exception 'not allowed to read work centers' using errcode = '42501', hint = 'MANUFACTURING_FORBIDDEN';
@@ -962,20 +1539,25 @@ begin
     from "better_supabase"."work_centers" x where x."tenant_id" = list_work_centers.tenant), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_work_centers"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_work_centers"(uuid) to authenticated, service_role;
 
 -- The organization's work centers as a keyset page, by name unless sort says
 -- otherwise (ADR 1077). filters may hold currency (a value or a list),
 -- includeArchived, search, sort (name, createdAt), direction, facet, count,
 -- limit and after.
-create or replace function "better_supabase"."page_work_centers"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_work_centers" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_work_centers.filters, '{}'::jsonb);
@@ -1009,7 +1591,21 @@ begin
       select (case v_facet when 'currency' then (x."currency")::text end) as v
       from "better_supabase"."work_centers" x
       where x."tenant_id" = page_work_centers.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -1026,7 +1622,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."work_centers" x
       where x."tenant_id" = page_work_centers.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -1052,7 +1662,21 @@ begin
     from (
       select * from "better_supabase"."work_centers" x
       where x."tenant_id" = page_work_centers.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -1073,10 +1697,30 @@ begin
     from (
       select * from "better_supabase"."work_centers" x
       where x."tenant_id" = page_work_centers.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1094,7 +1738,21 @@ begin
     from (
       select * from "better_supabase"."work_centers" x
       where x."tenant_id" = page_work_centers.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -1115,10 +1773,30 @@ begin
     from (
       select * from "better_supabase"."work_centers" x
       where x."tenant_id" = page_work_centers.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1136,7 +1814,21 @@ begin
     from (
       select * from "better_supabase"."work_centers" x
       where x."tenant_id" = page_work_centers.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1157,10 +1849,30 @@ begin
     from (
       select * from "better_supabase"."work_centers" x
       where x."tenant_id" = page_work_centers.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1173,7 +1885,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."work_centers" x
       where x."tenant_id" = page_work_centers.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -1184,17 +1910,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_work_centers"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_work_centers"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_work_centers"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One work center the caller may read, or null.
-create or replace function "better_supabase"."get_work_center"(work_center_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_work_center" (
+  work_center_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -1213,20 +1945,26 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."get_work_center"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_work_center"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."get_work_center"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."get_work_center"(uuid) to authenticated, service_role;
 
 -- Takes quantity of a component out of stock for a production order, from
 -- the order's open allocation of the variant when it has one, and records
 -- the consumption per lot (or serial) at its stock value. The caller checks
 -- permissions and the order's status. Returns the stock movement.
-create or replace function "better_supabase"."production_consume"(order_id uuid, variant uuid, quantity numeric, detail jsonb)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."production_consume" (
+  order_id uuid,
+  variant  uuid,
+  quantity numeric,
+  detail   jsonb
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_order "better_supabase"."production_orders";
@@ -1277,18 +2015,24 @@ begin
   return v_movement;
 end;
 $$;
-revoke execute on function "better_supabase"."production_consume"(uuid, uuid, numeric, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."production_consume"(uuid, uuid, numeric, jsonb)
+  from public, anon, authenticated;
 
 -- Creates a draft production order: input is { variantId, quantity,
 -- locationId, dueOn, bomId, note, fields }. It pins the variant's active
 -- bill of materials (or bomId, which must be active) and takes its number
 -- from the numbering block. locationId defaults to the first active location.
-create or replace function "better_supabase"."create_production_order"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_production_order" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."production_orders";
@@ -1365,20 +2109,29 @@ begin
       from "better_supabase"."production_consumptions" z where z."order_id" = v_row."id"), '[]'::jsonb)));
 end;
 $$;
-revoke execute on function "better_supabase"."create_production_order"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_production_order"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_production_order"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_production_order"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Releases a draft production order to the floor: it copies the bill of
 -- materials' operations with their planned minutes and allocates each
 -- component's quantity (planned scrap included) at the order's location.
 -- Refuses with PRODUCTION_ORDER_SHORTAGE when a component would go on
 -- backorder, unless allow_shortage is true.
-create or replace function "better_supabase"."release_production_order"(order_id uuid, allow_shortage boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_production_order" (
+  order_id       uuid,
+  allow_shortage boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."production_orders";
@@ -1440,7 +2193,14 @@ begin
   update "better_supabase"."production_orders" x set "status" = 'released', "released_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('production_order.released', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'variantId', v_row."variant_id", 'quantity', v_row."quantity"::text, 'status', v_row."status"), 'production-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/manufacturing');
+  perform "better_supabase".emit_event(
+    'production_order.released',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'variantId', v_row."variant_id", 'quantity', v_row."quantity"::text, 'status', v_row."status"),
+    'production-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/manufacturing'
+  );
   perform better_supabase.audit_event(
     event_type => 'production_order.released',
     category => 'data',
@@ -1479,18 +2239,26 @@ begin
       from "better_supabase"."production_consumptions" z where z."order_id" = v_row."id"), '[]'::jsonb)));
 end;
 $$;
-revoke execute on function "better_supabase"."release_production_order"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."release_production_order"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."release_production_order"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."release_production_order"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Starts an operation of a released production order; the order moves to
 -- in progress. An operation with an inspection template schedules an
 -- inspection of that kind with the order as its auditee.
-create or replace function "better_supabase"."start_production_operation"(operation_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_production_operation" (
+  operation_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."production_order_operations";
@@ -1557,17 +2325,24 @@ begin
       from "better_supabase"."production_consumptions" z where z."order_id" = v_order."id"), '[]'::jsonb)));
 end;
 $$;
+
 revoke execute on function "better_supabase"."start_production_operation"(uuid) from public, anon;
-grant execute on function "better_supabase"."start_production_operation"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."start_production_operation"(uuid)
+  to authenticated, service_role;
 
 -- Finishes a started operation. minutes is the time worked; null takes the
 -- time since it started.
-create or replace function "better_supabase"."finish_production_operation"(operation_id uuid, minutes numeric default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."finish_production_operation" (
+  operation_id uuid,
+  minutes      numeric default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."production_order_operations";
@@ -1616,18 +2391,29 @@ begin
       from "better_supabase"."production_consumptions" z where z."order_id" = v_order."id"), '[]'::jsonb)));
 end;
 $$;
-revoke execute on function "better_supabase"."finish_production_operation"(uuid, numeric) from public, anon;
-grant execute on function "better_supabase"."finish_production_operation"(uuid, numeric) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."finish_production_operation"(uuid, numeric)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."finish_production_operation"(uuid, numeric)
+  to authenticated, service_role;
 
 -- Records quantity of a component taken for a released production order.
 -- detail picks the bin, lot or serial numbers, as for move_stock; without
 -- one, stock leaves first-expiry-first-out.
-create or replace function "better_supabase"."record_production_consumption"(order_id uuid, variant uuid, quantity numeric, detail jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_production_consumption" (
+  order_id uuid,
+  variant  uuid,
+  quantity numeric,
+  detail   jsonb   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."production_orders";
@@ -1678,8 +2464,14 @@ begin
       from "better_supabase"."production_consumptions" z where z."order_id" = v_row."id"), '[]'::jsonb)));
 end;
 $$;
-revoke execute on function "better_supabase"."record_production_consumption"(uuid, uuid, numeric, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_production_consumption"(uuid, uuid, numeric, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_production_consumption"(uuid, uuid, numeric, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_production_consumption"(uuid, uuid, numeric, jsonb)
+  to authenticated, service_role;
 
 -- Completes a production order: produced goes into stock at the order's
 -- location and scrap is recorded. Components with nothing recorded are
@@ -1689,12 +2481,17 @@ grant execute on function "better_supabase"."record_production_consumption"(uuid
 -- labor. lot is { code, expiresOn } or { lotId }; a lot-tracked variant
 -- without one gets a lot named after the order. The output lot links to
 -- every lot the order consumed.
-create or replace function "better_supabase"."complete_production_order"(order_id uuid, produced numeric, scrap numeric default 0, lot jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_production_order" (
+  order_id uuid,
+  produced numeric,
+  scrap    numeric default 0,
+  lot      jsonb   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."production_orders";
@@ -1793,7 +2590,14 @@ begin
     perform "better_supabase"."accounting_post_source"('production_order', v_row."id"::text);
   end if;
   end if;
-  perform "better_supabase".emit_event('production_order.completed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'variantId', v_row."variant_id", 'quantity', v_row."quantity"::text, 'status', v_row."status", 'producedQuantity', v_row."produced_quantity"::text, 'scrapQuantity', v_row."scrap_quantity"::text, 'outputLotId', v_row."output_lot_id"), 'production-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/manufacturing');
+  perform "better_supabase".emit_event(
+    'production_order.completed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'variantId', v_row."variant_id", 'quantity', v_row."quantity"::text, 'status', v_row."status", 'producedQuantity', v_row."produced_quantity"::text, 'scrapQuantity', v_row."scrap_quantity"::text, 'outputLotId', v_row."output_lot_id"),
+    'production-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/manufacturing'
+  );
   perform better_supabase.audit_event(
     event_type => 'production_order.completed',
     category => 'data',
@@ -1832,18 +2636,27 @@ begin
       from "better_supabase"."production_consumptions" z where z."order_id" = v_row."id"), '[]'::jsonb)));
 end;
 $$;
-revoke execute on function "better_supabase"."complete_production_order"(uuid, numeric, numeric, jsonb) from public, anon;
-grant execute on function "better_supabase"."complete_production_order"(uuid, numeric, numeric, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."complete_production_order"(uuid, numeric, numeric, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."complete_production_order"(uuid, numeric, numeric, jsonb)
+  to authenticated, service_role;
 
 -- Cancels a production order that isn't done: its allocations are released
 -- and the components it consumed go back into stock, the same lots and
 -- serial numbers at the value they left at.
-create or replace function "better_supabase"."cancel_production_order"(order_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_production_order" (
+  order_id uuid,
+  reason   text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."production_orders";
@@ -1887,7 +2700,14 @@ begin
   update "better_supabase"."production_orders" x set "status" = 'canceled', "canceled_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('production_order.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'variantId', v_row."variant_id", 'quantity', v_row."quantity"::text, 'status', v_row."status", 'reason', cancel_production_order.reason), 'production-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/manufacturing');
+  perform "better_supabase".emit_event(
+    'production_order.cancelled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'variantId', v_row."variant_id", 'quantity', v_row."quantity"::text, 'status', v_row."status", 'reason', cancel_production_order.reason),
+    'production-orders/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/manufacturing'
+  );
   perform better_supabase.audit_event(
     event_type => 'production_order.cancelled',
     category => 'data',
@@ -1918,17 +2738,23 @@ begin
       from "better_supabase"."production_consumptions" z where z."order_id" = v_row."id"), '[]'::jsonb)));
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_production_order"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."cancel_production_order"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."cancel_production_order"(uuid, text)
+  to authenticated, service_role;
 
 -- A production order with its operations, components and consumptions.
-create or replace function "better_supabase"."get_production_order"(order_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_production_order" (
+  order_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."production_orders";
 begin
@@ -1956,20 +2782,27 @@ begin
       from "better_supabase"."production_consumptions" z where z."order_id" = v_row."id"), '[]'::jsonb)));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_production_order"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_production_order"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_production_order"(uuid)
+  to authenticated, service_role;
 
 -- The organization's production orders, due first: filters is { status (a value
 -- or a list), variantId (a value or a list), search, sort, direction, facet, count,
 -- limit, after, paged, total, totalCap } (ADR 0749; limit 1 to 500,
 -- default 100).
-create or replace function "better_supabase"."list_production_orders"(tenant uuid, filters jsonb default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_production_orders" (
+  tenant  uuid,
+  filters jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_production_orders.filters, '{}'::jsonb);
@@ -2003,8 +2836,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."production_orders" x
       where x."tenant_id" = list_production_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
         and (v_search is null or x."number" ilike v_search or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -2020,8 +2881,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."production_orders" x
       where x."tenant_id" = list_production_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
         and (v_search is null or x."number" ilike v_search or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2046,10 +2935,45 @@ begin
     from (
       select * from "better_supabase"."production_orders" x
       where x."tenant_id" = list_production_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
         and (v_search is null or x."number" ilike v_search or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date)
+            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint)
+            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", 'infinity'::date) asc, x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2067,10 +2991,45 @@ begin
     from (
       select * from "better_supabase"."production_orders" x
       where x."tenant_id" = list_production_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
         and (v_search is null or x."number" ilike v_search or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", 'infinity'::date) <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", 'infinity'::date) < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint)
+            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", 'infinity'::date) desc, x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2088,10 +3047,45 @@ begin
     from (
       select * from "better_supabase"."production_orders" x
       where x."tenant_id" = list_production_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
         and (v_search is null or x."number" ilike v_search or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date)
+            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint)
+            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", 'infinity'::date) asc, x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2109,10 +3103,45 @@ begin
     from (
       select * from "better_supabase"."production_orders" x
       where x."tenant_id" = list_production_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
         and (v_search is null or x."number" ilike v_search or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", 'infinity'::date) <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", 'infinity'::date) < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint)
+            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", 'infinity'::date) desc, x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2130,8 +3159,36 @@ begin
     from (
       select * from "better_supabase"."production_orders" x
       where x."tenant_id" = list_production_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
         and (v_search is null or x."number" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2151,10 +3208,44 @@ begin
     from (
       select * from "better_supabase"."production_orders" x
       where x."tenant_id" = list_production_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
         and (v_search is null or x."number" ilike v_search or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2172,8 +3263,36 @@ begin
     from (
       select * from "better_supabase"."production_orders" x
       where x."tenant_id" = list_production_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
         and (v_search is null or x."number" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."sequence", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."sequence" asc, x."id" asc
@@ -2193,10 +3312,44 @@ begin
     from (
       select * from "better_supabase"."production_orders" x
       where x."tenant_id" = list_production_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
         and (v_search is null or x."number" ilike v_search or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (x."sequence" <= (v_after ->> 0)::bigint and ((x."sequence" < (v_after ->> 0)::bigint) or (x."sequence" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."sequence" <= (v_after ->> 0)::bigint
+          and (
+            (x."sequence" < (v_after ->> 0)::bigint)
+            or (x."sequence" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2209,8 +3362,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."production_orders" x
       where x."tenant_id" = list_production_orders.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'variantId' is not null
+        and jsonb_typeof(v_filters -> 'variantId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'variantId') = 'array'
+          and jsonb_array_length(v_filters -> 'variantId') = 0
+        )
+      )
+      or x."variant_id" = any((case
+        when jsonb_typeof(v_filters -> 'variantId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'variantId'))
+        else array[v_filters ->> 'variantId']
+      end)::uuid[])
+    )
         and (v_search is null or x."number" ilike v_search or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2220,20 +3401,26 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."list_production_orders"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_production_orders"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."list_production_orders"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_production_orders"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The lots a lot was made from (direction down) or the lots made from it
 -- (direction up), at every level: { lotId, direction, lots: [{ level,
 -- lotId, code, variantId, expiresOn, fromLotId, orderId, quantity }] }.
-create or replace function "better_supabase"."lot_genealogy"(lot_id uuid, direction text default 'down')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."lot_genealogy" (
+  lot_id    uuid,
+  direction text default 'down'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -2264,19 +3451,25 @@ begin
     from tree t join "better_supabase"."stock_lots" l on l."id" = t.lot), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."lot_genealogy"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."lot_genealogy"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."lot_genealogy"(uuid, text)
+  to authenticated, service_role;
 
 -- What a recall of a lot reaches: the lot and every lot made from it, the
 -- stock of those lots still on hand, the documents they left stock for (a
 -- sale's order or shipment) and the production orders that consumed them.
-create or replace function "better_supabase"."lot_recall"(lot_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."lot_recall" (
+  lot_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_lots uuid[];
@@ -2316,7 +3509,9 @@ begin
         and exists (select 1 from "better_supabase"."production_consumptions" z where z."order_id" = o."id" and z."lot_id" = any (v_lots))), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."lot_recall"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."lot_recall"(uuid) to authenticated, service_role;
 
 -- One netting pass of material requirements: per variant the demand
@@ -2326,13 +3521,17 @@ grant execute on function "better_supabase"."lot_recall"(uuid) to authenticated,
 -- whose projected stock ends below its reorder point (or zero) gets a
 -- suggestion: produce when it has an active bill of materials, else
 -- purchase.
-create or replace function "better_supabase"."requirements_pass"(tenant uuid, horizon_days integer, extra jsonb)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."requirements_pass" (
+  tenant       uuid,
+  horizon_days integer,
+  extra        jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with horizon as (select current_date + greatest(coalesce(requirements_pass.horizon_days, 30), 0) as until),
   levels as (
     select x."variant_id" as variant, sum(x."available") as available, sum(x."incoming") as incoming,
@@ -2390,20 +3589,26 @@ as $$
   from net n
   where coalesce(n.reorder_point, 0) - (n.available + n.incoming + n.planned - n.demand) > 0;
 $$;
-revoke execute on function "better_supabase"."requirements_pass"(uuid, integer, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."requirements_pass"(uuid, integer, jsonb)
+  from public, anon, authenticated;
 
 -- What the organization has to produce or buy to cover its demand within
 -- horizon_days: { organizationId, horizonDays, items: [{ variantId, action,
 -- bomId, quantity, available, incoming, planned, demand, reorderPoint }] }.
 -- A produce suggestion adds its components' quantities to their demand, so
 -- every level of the bills of materials is netted.
-create or replace function "better_supabase"."material_requirements"(tenant uuid, horizon_days integer default 30)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."material_requirements" (
+  tenant       uuid,
+  horizon_days integer default 30
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_items jsonb;
   v_extra jsonb := '{}'::jsonb;
@@ -2434,8 +3639,14 @@ begin
     'horizonDays', coalesce(material_requirements.horizon_days, 30), 'items', v_items);
 end;
 $$;
-revoke execute on function "better_supabase"."material_requirements"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."material_requirements"(uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."material_requirements"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."material_requirements"(uuid, integer)
+  to authenticated, service_role;
 
 -- Turns material requirement suggestions into documents: items is [{
 -- variantId, action, quantity, dueOn, locationId }]; a produce item becomes
@@ -2443,12 +3654,15 @@ grant execute on function "better_supabase"."material_requirements"(uuid, intege
 -- the inventory block, one per location, supplier ({ supplierType,
 -- supplierId }) and currency, at unitCost or the variant's average cost.
 -- Returns { productionOrders, purchaseOrders, purchaseRequisitions }.
-create or replace function "better_supabase"."create_from_requirements"(tenant uuid, items jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_from_requirements" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_item jsonb;
@@ -2508,19 +3722,26 @@ begin
   return jsonb_build_object('productionOrders', v_orders, 'purchaseOrders', v_purchases, 'purchaseRequisitions', '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."create_from_requirements"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_from_requirements"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."create_from_requirements"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_from_requirements"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The entry of a completed production order's labor for accounting: work in
 -- progress against expense.
-create or replace function "better_supabase"."accounting_production_order_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_production_order_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', x."tenant_id",
     'entryDate', (x."completed_at" at time zone 'UTC')::date,
@@ -2534,403 +3755,724 @@ as $$
   from "better_supabase"."production_orders" x
   where x."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."production_orders")."id") and x."status" = 'done' and x."labor_cost" > 0
 $$;
-revoke execute on function "better_supabase"."accounting_production_order_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_production_order_lines"(text)
+  from public, anon, authenticated;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."boms" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."boms"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."boms" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."boms"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."boms" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."boms"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."boms" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."work_centers" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_centers" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_centers" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_centers" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."bom_operations" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."bom_operations" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bom_operations" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bom_operations" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."bom_components" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."bom_components" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bom_components" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bom_components" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."production_orders" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."production_orders" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."production_orders" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."production_orders" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."production_order_operations" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."production_order_operations" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."production_order_operations" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."production_order_operations" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."production_consumptions" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."production_consumptions" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."production_consumptions" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."production_consumptions" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."stock_lot_links" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."stock_lot_links" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."stock_lot_links" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."stock_lot_links" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."boms"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."boms"
+create policy bsb_tenant_scope_select on "better_supabase"."work_centers"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_centers"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_centers"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_centers"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."bom_operations"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."bom_operations"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."bom_operations"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."bom_operations"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."bom_components"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."bom_components"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."bom_components"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."bom_components"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."production_orders"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."production_orders"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."production_orders"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."production_orders"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."production_order_operations"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."production_order_operations"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."production_order_operations"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."production_order_operations"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."production_consumptions"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."production_consumptions"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."production_consumptions"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."production_consumptions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."stock_lot_links"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('manufacturing.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."stock_lot_links"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."stock_lot_links"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."stock_lot_links"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."boms"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."work_centers"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."work_centers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."production_orders"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."production_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_production_order_index"
   after insert or delete on "better_supabase"."production_orders"
-  for each row execute function "better_supabase"."search_index_row"('production_order', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('production_order', 'id');
+
 create trigger "bsb_search_production_order_index_u"
   after update of "id", "tenant_id", "number", "note" on "better_supabase"."production_orders"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."number" is distinct from new."number" or old."note" is distinct from new."note")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."number" is distinct from new."number" or old."note" is distinct from new."note")
   execute function "better_supabase"."search_index_row"('production_order', 'id');
+
 create trigger "bsb_search_work_center_index"
   after insert or delete on "better_supabase"."work_centers"
-  for each row execute function "better_supabase"."search_index_row"('work_center', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('work_center', 'id');
+
 create trigger "bsb_search_work_center_index_u"
   after update of "id", "tenant_id", "name", "archived_at" on "better_supabase"."work_centers"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."archived_at" is distinct from new."archived_at")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."archived_at" is distinct from new."archived_at")
   execute function "better_supabase"."search_index_row"('work_center', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.production_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"production_order","event_prefix":"production_order"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.boms deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bom","event_prefix":"bom"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.bom_components deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bom_component","event_prefix":"bom_component"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.bom_operations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bom_operation","event_prefix":"bom_operation"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.work_centers deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_center","event_prefix":"work_center","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.production_order_operations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"production_order_operation","event_prefix":"production_order_operation"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.production_consumptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"production_consumption","event_prefix":"production_consumption"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.stock_lot_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"stock_lot_link","event_prefix":"stock_lot_link"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.production_orders deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"production_order","event_prefix":"production_order"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.boms deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bom","event_prefix":"bom"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.bom_components deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bom_component","event_prefix":"bom_component"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.bom_operations deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bom_operation","event_prefix":"bom_operation"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.work_centers deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_center","event_prefix":"work_center","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.production_order_operations deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"production_order_operation","event_prefix":"production_order_operation"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.production_consumptions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"production_consumption","event_prefix":"production_consumption"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.stock_lot_links deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"stock_lot_link","event_prefix":"stock_lot_link"}');
 
 -- blocks.manufacturing.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_bom"(tenant uuid, variant uuid, input jsonb, bom_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_bom"($1, $2, $3, $4) $$;
+create or replace function "api"."upsert_bom" (
+  tenant  uuid,
+  variant uuid,
+  input   jsonb,
+  bom_id  uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_bom"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."upsert_bom"(uuid, uuid, jsonb, uuid) from public, anon;
+
 grant execute on function "api"."upsert_bom"(uuid, uuid, jsonb, uuid) to authenticated, service_role;
 
-create or replace function "api"."activate_bom"(bom_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activate_bom"($1) $$;
+create or replace function "api"."activate_bom" (
+  bom_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activate_bom"($1) $$;
+
 revoke execute on function "api"."activate_bom"(uuid) from public, anon;
+
 grant execute on function "api"."activate_bom"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_bom"(bom_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_bom"($1) $$;
+create or replace function "api"."get_bom" (
+  bom_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_bom"($1) $$;
+
 revoke execute on function "api"."get_bom"(uuid) from public, anon;
+
 grant execute on function "api"."get_bom"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_boms"(tenant uuid, variant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_boms"($1, $2) $$;
+create or replace function "api"."list_boms" (
+  tenant  uuid,
+  variant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_boms"($1, $2) $$;
+
 revoke execute on function "api"."list_boms"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."list_boms"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."page_boms"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_boms"($1, $2) $$;
+create or replace function "api"."page_boms" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_boms"($1, $2) $$;
+
 revoke execute on function "api"."page_boms"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_boms"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."explode_bom"(variant_id uuid, quantity numeric)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."explode_bom"($1, $2) $$;
+create or replace function "api"."explode_bom" (
+  variant_id uuid,
+  quantity   numeric
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."explode_bom"($1, $2) $$;
+
 revoke execute on function "api"."explode_bom"(uuid, numeric) from public, anon;
+
 grant execute on function "api"."explode_bom"(uuid, numeric) to authenticated, service_role;
 
-create or replace function "api"."bom_where_used"(variant_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bom_where_used"($1) $$;
+create or replace function "api"."bom_where_used" (
+  variant_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bom_where_used"($1) $$;
+
 revoke execute on function "api"."bom_where_used"(uuid) from public, anon;
+
 grant execute on function "api"."bom_where_used"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_work_center"(tenant uuid, input jsonb, work_center_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_work_center"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_work_center"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "api"."upsert_work_center"(uuid, jsonb, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_work_center" (
+  tenant         uuid,
+  input          jsonb,
+  work_center_id uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_work_center"($1, $2, $3) $$;
 
-create or replace function "api"."list_work_centers"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_work_centers"($1) $$;
+revoke execute on function "api"."upsert_work_center"(uuid, jsonb, uuid) from public, anon;
+
+grant execute
+  on function "api"."upsert_work_center"(uuid, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_work_centers" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_work_centers"($1) $$;
+
 revoke execute on function "api"."list_work_centers"(uuid) from public, anon;
+
 grant execute on function "api"."list_work_centers"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_work_centers"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_work_centers"($1, $2) $$;
+create or replace function "api"."page_work_centers" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_work_centers"($1, $2) $$;
+
 revoke execute on function "api"."page_work_centers"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_work_centers"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_work_center"(work_center_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_work_center"($1) $$;
+create or replace function "api"."get_work_center" (
+  work_center_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_work_center"($1) $$;
+
 revoke execute on function "api"."get_work_center"(uuid) from public, anon;
+
 grant execute on function "api"."get_work_center"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_production_order"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_production_order"($1, $2) $$;
+create or replace function "api"."create_production_order" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_production_order"($1, $2) $$;
+
 revoke execute on function "api"."create_production_order"(uuid, jsonb) from public, anon;
-grant execute on function "api"."create_production_order"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."release_production_order"(order_id uuid, allow_shortage boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_production_order"($1, $2) $$;
+grant execute
+  on function "api"."create_production_order"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."release_production_order" (
+  order_id       uuid,
+  allow_shortage boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_production_order"($1, $2) $$;
+
 revoke execute on function "api"."release_production_order"(uuid, boolean) from public, anon;
-grant execute on function "api"."release_production_order"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."start_production_operation"(operation_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_production_operation"($1) $$;
+grant execute
+  on function "api"."release_production_order"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."start_production_operation" (
+  operation_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_production_operation"($1) $$;
+
 revoke execute on function "api"."start_production_operation"(uuid) from public, anon;
+
 grant execute on function "api"."start_production_operation"(uuid) to authenticated, service_role;
 
-create or replace function "api"."finish_production_operation"(operation_id uuid, minutes numeric default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."finish_production_operation"($1, $2) $$;
+create or replace function "api"."finish_production_operation" (
+  operation_id uuid,
+  minutes      numeric default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."finish_production_operation"($1, $2) $$;
+
 revoke execute on function "api"."finish_production_operation"(uuid, numeric) from public, anon;
-grant execute on function "api"."finish_production_operation"(uuid, numeric) to authenticated, service_role;
 
-create or replace function "api"."record_production_consumption"(order_id uuid, variant uuid, quantity numeric, detail jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_production_consumption"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_production_consumption"(uuid, uuid, numeric, jsonb) from public, anon;
-grant execute on function "api"."record_production_consumption"(uuid, uuid, numeric, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."finish_production_operation"(uuid, numeric)
+  to authenticated, service_role;
 
-create or replace function "api"."complete_production_order"(order_id uuid, produced numeric, scrap numeric default 0, lot jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_production_order"($1, $2, $3, $4) $$;
-revoke execute on function "api"."complete_production_order"(uuid, numeric, numeric, jsonb) from public, anon;
-grant execute on function "api"."complete_production_order"(uuid, numeric, numeric, jsonb) to authenticated, service_role;
+create or replace function "api"."record_production_consumption" (
+  order_id uuid,
+  variant  uuid,
+  quantity numeric,
+  detail   jsonb   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_production_consumption"($1, $2, $3, $4) $$;
 
-create or replace function "api"."cancel_production_order"(order_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_production_order"($1, $2) $$;
+revoke execute
+  on function "api"."record_production_consumption"(uuid, uuid, numeric, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."record_production_consumption"(uuid, uuid, numeric, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."complete_production_order" (
+  order_id uuid,
+  produced numeric,
+  scrap    numeric default 0,
+  lot      jsonb   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_production_order"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."complete_production_order"(uuid, numeric, numeric, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."complete_production_order"(uuid, numeric, numeric, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."cancel_production_order" (
+  order_id uuid,
+  reason   text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_production_order"($1, $2) $$;
+
 revoke execute on function "api"."cancel_production_order"(uuid, text) from public, anon;
+
 grant execute on function "api"."cancel_production_order"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."get_production_order"(order_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_production_order"($1) $$;
+create or replace function "api"."get_production_order" (
+  order_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_production_order"($1) $$;
+
 revoke execute on function "api"."get_production_order"(uuid) from public, anon;
+
 grant execute on function "api"."get_production_order"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_production_orders"(tenant uuid, filters jsonb default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_production_orders"($1, $2) $$;
+create or replace function "api"."list_production_orders" (
+  tenant  uuid,
+  filters jsonb default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_production_orders"($1, $2) $$;
+
 revoke execute on function "api"."list_production_orders"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_production_orders"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."lot_genealogy"(lot_id uuid, direction text default 'down')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."lot_genealogy"($1, $2) $$;
+create or replace function "api"."lot_genealogy" (
+  lot_id    uuid,
+  direction text default 'down'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."lot_genealogy"($1, $2) $$;
+
 revoke execute on function "api"."lot_genealogy"(uuid, text) from public, anon;
+
 grant execute on function "api"."lot_genealogy"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."lot_recall"(lot_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."lot_recall"($1) $$;
+create or replace function "api"."lot_recall" (
+  lot_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."lot_recall"($1) $$;
+
 revoke execute on function "api"."lot_recall"(uuid) from public, anon;
+
 grant execute on function "api"."lot_recall"(uuid) to authenticated, service_role;
 
-create or replace function "api"."material_requirements"(tenant uuid, horizon_days integer default 30)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."material_requirements"($1, $2) $$;
-revoke execute on function "api"."material_requirements"(uuid, integer) from public, anon;
-grant execute on function "api"."material_requirements"(uuid, integer) to authenticated, service_role;
+create or replace function "api"."material_requirements" (
+  tenant       uuid,
+  horizon_days integer default 30
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."material_requirements"($1, $2) $$;
 
-create or replace function "api"."create_from_requirements"(tenant uuid, items jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_from_requirements"($1, $2) $$;
+revoke execute on function "api"."material_requirements"(uuid, integer) from public, anon;
+
+grant execute
+  on function "api"."material_requirements"(uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."create_from_requirements" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_from_requirements"($1, $2) $$;
+
 revoke execute on function "api"."create_from_requirements"(uuid, jsonb) from public, anon;
-grant execute on function "api"."create_from_requirements"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "api"."create_from_requirements"(uuid, jsonb)
+  to authenticated, service_role;

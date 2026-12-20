@@ -1,6 +1,6 @@
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:fe21b0f8fb181398b1be0a9196dde864d00a94ae9aec35efb3d3f25af39ae152
+-- @bsb-hash sha256:ab088a2e5a2dc2f7b1207daa273403026530da9080dfe242cff3b154bbae99df
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,57 +11,85 @@
 -- What a laboratory measures: a key, a unit and the specification limits a
 -- result must stay within. form_id names the form that captures the readings.
 create table "better_supabase"."lims_methods" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_lims_methods_key_check check ("key" ~ '^[a-z][a-z0-9_]{0,40}$'),
-  "name" text not null constraint bsb_lims_methods_name_check check (length("name") >= 1 and length("name") <= 200),
-  "unit" text constraint bsb_lims_methods_unit_check check ("unit" is null or length("unit") <= 40),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "key"         text        not null constraint bsb_lims_methods_key_check
+    check ("key" ~ '^[a-z][a-z0-9_]{0,40}$'),
+  "name"        text        not null constraint bsb_lims_methods_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "unit"        text        constraint bsb_lims_methods_unit_check
+    check ("unit" is null or length("unit") <= 40),
   "lower_limit" numeric,
   "upper_limit" numeric,
-  "form_id" uuid,
+  "form_id"     uuid,
   "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "key"),
-  constraint bsb_lims_methods_check check ("lower_limit" is null or "upper_limit" is null or "lower_limit" <= "upper_limit")
+  constraint bsb_lims_methods_check
+    check ("lower_limit" is null or "upper_limit" is null or "lower_limit" <= "upper_limit")
 );
-alter table "better_supabase"."lims_methods" enable row level security;
+
+alter table "better_supabase"."lims_methods"
+  enable row level security;
+
 revoke all on "better_supabase"."lims_methods" from public, anon, authenticated;
+
 grant select on "better_supabase"."lims_methods" to authenticated;
+
 grant all on "better_supabase"."lims_methods" to service_role;
+
 create policy bsb_lims_methods_read on "better_supabase"."lims_methods"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))));
 
 -- A sample received for testing. The number is SMP-1, SMP-2 and so on, or the
 -- numbering block's format.
 create table "better_supabase"."lims_samples" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "number" text not null,
-  "sequence" bigint not null,
-  "title" text not null constraint bsb_lims_samples_title_check check (length("title") >= 1 and length("title") <= 200),
-  "kind" text constraint bsb_lims_samples_kind_check check ("kind" is null or length("kind") <= 100),
-  "lot" text constraint bsb_lims_samples_lot_check check ("lot" is null or length("lot") <= 100),
-  "received_on" date not null default current_date,
-  "status" text not null default 'registered' constraint bsb_lims_samples_status_check check ("status" in ('registered', 'in_testing', 'completed', 'released', 'rejected')),
-  "notes" text constraint bsb_lims_samples_notes_check check ("notes" is null or length("notes") <= 4000),
-  "rejection_reason" text constraint bsb_lims_samples_rejection_reason_check check ("rejection_reason" is null or length("rejection_reason") <= 500),
-  "completed_at" timestamptz,
-  "released_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "number"           text        not null,
+  "sequence"         bigint      not null,
+  "title"            text        not null constraint bsb_lims_samples_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "kind"             text        constraint bsb_lims_samples_kind_check
+    check ("kind" is null or length("kind") <= 100),
+  "lot"              text        constraint bsb_lims_samples_lot_check
+    check ("lot" is null or length("lot") <= 100),
+  "received_on"      date        not null default current_date,
+  "status"           text        not null default 'registered'
+    constraint bsb_lims_samples_status_check
+    check ("status" in ('registered', 'in_testing', 'completed', 'released', 'rejected')),
+  "notes"            text        constraint bsb_lims_samples_notes_check
+    check ("notes" is null or length("notes") <= 4000),
+  "rejection_reason" text        constraint bsb_lims_samples_rejection_reason_check
+    check ("rejection_reason" is null or length("rejection_reason") <= 500),
+  "completed_at"     timestamptz,
+  "released_at"      timestamptz,
+  "created_by"       uuid,
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now(),
   unique ("tenant_id", "sequence")
 );
-create index "lims_samples_list_idx" on "better_supabase"."lims_samples" ("tenant_id", "sequence" desc, "id");
+
+create index "lims_samples_list_idx"
+  on "better_supabase"."lims_samples" ("tenant_id", "sequence" desc, "id");
+
 create index "lims_samples_status_idx" on "better_supabase"."lims_samples" ("tenant_id", "status");
-alter table "better_supabase"."lims_samples" enable row level security;
+
+alter table "better_supabase"."lims_samples"
+  enable row level security;
+
 revoke all on "better_supabase"."lims_samples" from public, anon, authenticated;
+
 grant select on "better_supabase"."lims_samples" to authenticated;
+
 grant all on "better_supabase"."lims_samples" to service_role;
+
 create policy bsb_lims_samples_read on "better_supabase"."lims_samples"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))));
 
 -- One measurement of a method on a sample. outcome is decided from the
@@ -70,29 +98,39 @@ create policy bsb_lims_samples_read on "better_supabase"."lims_samples"
 -- submission with the readings, case_id the nonconformity an out of
 -- specification result raised.
 create table "better_supabase"."lims_results" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "sample_id" uuid not null,
-  "method_id" uuid not null,
-  "value" numeric not null,
-  "outcome" text not null constraint bsb_lims_results_outcome_check check ("outcome" in ('in_spec', 'out_of_spec')),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "sample_id"     uuid        not null,
+  "method_id"     uuid        not null,
+  "value"         numeric     not null,
+  "outcome"       text        not null constraint bsb_lims_results_outcome_check
+    check ("outcome" in ('in_spec', 'out_of_spec')),
   "instrument_id" uuid,
   "submission_id" uuid,
-  "case_id" uuid,
-  "note" text constraint bsb_lims_results_note_check check ("note" is null or length("note") <= 2000),
-  "tested_by" uuid,
-  "tested_at" timestamptz not null default now(),
-  "created_at" timestamptz not null default now()
+  "case_id"       uuid,
+  "note"          text        constraint bsb_lims_results_note_check
+    check ("note" is null or length("note") <= 2000),
+  "tested_by"     uuid,
+  "tested_at"     timestamptz not null default now(),
+  "created_at"    timestamptz not null default now()
 );
-create index "lims_results_sample_idx" on "better_supabase"."lims_results" ("sample_id", "method_id", "tested_at" desc);
-alter table "better_supabase"."lims_results" enable row level security;
-revoke all on "better_supabase"."lims_results" from public, anon, authenticated;
-grant select on "better_supabase"."lims_results" to authenticated;
-grant all on "better_supabase"."lims_results" to service_role;
-create policy bsb_lims_results_read on "better_supabase"."lims_results"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))));
 
+create index "lims_results_sample_idx"
+  on "better_supabase"."lims_results" ("sample_id", "method_id", "tested_at" desc);
+
+alter table "better_supabase"."lims_results"
+  enable row level security;
+
+revoke all on "better_supabase"."lims_results" from public, anon, authenticated;
+
+grant select on "better_supabase"."lims_results" to authenticated;
+
+grant all on "better_supabase"."lims_results" to service_role;
+
+create policy bsb_lims_results_read on "better_supabase"."lims_results"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))));
 
 -- Creates or updates a test method: what is measured, its unit and its specification limits.
 -- input is { key, name, unit, lowerLimit, upperLimit, formId }; key is
@@ -100,12 +138,16 @@ create policy bsb_lims_results_read on "better_supabase"."lims_results"
 -- A result below lowerLimit or above upperLimit is out of specification. formId
 -- names the form that captures the raw readings. Pass method_id to update.
 -- Needs lims.manage.
-create or replace function "better_supabase"."upsert_lims_method"(tenant uuid, input jsonb, method_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_lims_method" (
+  tenant    uuid,
+  input     jsonb,
+  method_id uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."lims_methods";
@@ -150,24 +192,46 @@ begin
     raise exception 'this organization already has a method with that key' using errcode = '22023', hint = 'LIMS_INVALID';
   end;
   if v_created then
-    perform "better_supabase".emit_event('lims_method.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"), 'lims-methods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/lims');
+    perform "better_supabase".emit_event(
+    'lims_method.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"),
+    'lims-methods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/lims'
+  );
   else
-    perform "better_supabase".emit_event('lims_method.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"), 'lims-methods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/lims');
+    perform "better_supabase".emit_event(
+    'lims_method.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"),
+    'lims-methods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/lims'
+  );
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'unit', v_row."unit", 'lowerLimit', v_row."lower_limit", 'upperLimit', v_row."upper_limit", 'formId', v_row."form_id", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_lims_method"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_lims_method"(uuid, jsonb, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_lims_method"(uuid, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_lims_method"(uuid, jsonb, uuid)
+  to authenticated, service_role;
 
 -- Archives a method so no new result can use it. Its results stay. Needs
 -- lims.manage.
-create or replace function "better_supabase"."archive_lims_method"(method_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_lims_method" (
+  method_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."lims_methods";
@@ -184,20 +248,33 @@ begin
   end if;
   update "better_supabase"."lims_methods" x set "archived_at" = coalesce(x."archived_at", now()), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('lims_method.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"), 'lims-methods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/lims');
+  perform "better_supabase".emit_event(
+    'lims_method.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"),
+    'lims-methods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/lims'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'unit', v_row."unit", 'lowerLimit', v_row."lower_limit", 'upperLimit', v_row."upper_limit", 'formId', v_row."form_id", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_lims_method"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_lims_method"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_lims_method"(uuid)
+  to authenticated, service_role;
 
 -- Restores an archived method: results can name it again.
-create or replace function "better_supabase"."restore_lims_method"(method_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_lims_method" (
+  method_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."lims_methods";
@@ -215,23 +292,37 @@ begin
   if v_row."archived_at" is not null then
     update "better_supabase"."lims_methods" x set "archived_at" = null, "updated_at" = now()
     where x."id" = v_row."id" returning * into v_row;
-    perform "better_supabase".emit_event('lims_method.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"), 'lims-methods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/lims');
+    perform "better_supabase".emit_event(
+    'lims_method.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"),
+    'lims-methods/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/lims'
+  );
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'unit', v_row."unit", 'lowerLimit', v_row."lower_limit", 'upperLimit', v_row."upper_limit", 'formId', v_row."form_id", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_lims_method"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_lims_method"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_lims_method"(uuid)
+  to authenticated, service_role;
 
 -- The organization's test methods by key; archived ones only with
 -- include_archived.
-create or replace function "better_supabase"."list_lims_methods"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_lims_methods" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_lims_methods.tenant is not null and coalesce(better_supabase.can('tenant', list_lims_methods.tenant, 'lims.read'), false))) then
@@ -245,20 +336,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_lims_methods"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_lims_methods"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_lims_methods"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The organization's test methods as a keyset page, by key unless sort says
 -- otherwise (ADR 1077). filters may hold unit (a value or a list),
 -- includeArchived, search, sort (key, name, createdAt), direction, facet,
 -- count, limit and after.
-create or replace function "better_supabase"."page_lims_methods"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_lims_methods" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_lims_methods.filters, '{}'::jsonb);
@@ -292,7 +390,21 @@ begin
       select (case v_facet when 'unit' then (coalesce(x."unit", ''))::text end) as v
       from "better_supabase"."lims_methods" x
       where x."tenant_id" = page_lims_methods.tenant
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (coalesce(x."unit", ''))::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (coalesce(x."unit", ''))::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."key" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -309,7 +421,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."lims_methods" x
       where x."tenant_id" = page_lims_methods.tenant
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (coalesce(x."unit", ''))::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (coalesce(x."unit", ''))::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."key" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -335,7 +461,21 @@ begin
     from (
       select * from "better_supabase"."lims_methods" x
       where x."tenant_id" = page_lims_methods.tenant
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (coalesce(x."unit", ''))::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (coalesce(x."unit", ''))::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."key" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."key"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -356,10 +496,30 @@ begin
     from (
       select * from "better_supabase"."lims_methods" x
       where x."tenant_id" = page_lims_methods.tenant
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (coalesce(x."unit", ''))::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (coalesce(x."unit", ''))::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."key" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (lower(x."key") <= (v_after ->> 0)::text and ((lower(x."key") < (v_after ->> 0)::text) or (lower(x."key") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."key") <= (v_after ->> 0)::text
+          and (
+            (lower(x."key") < (v_after ->> 0)::text)
+            or (lower(x."key") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."key") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -377,7 +537,21 @@ begin
     from (
       select * from "better_supabase"."lims_methods" x
       where x."tenant_id" = page_lims_methods.tenant
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (coalesce(x."unit", ''))::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (coalesce(x."unit", ''))::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."key" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."key"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -398,10 +572,30 @@ begin
     from (
       select * from "better_supabase"."lims_methods" x
       where x."tenant_id" = page_lims_methods.tenant
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (coalesce(x."unit", ''))::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (coalesce(x."unit", ''))::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."key" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (lower(x."key") <= (v_after ->> 0)::text and ((lower(x."key") < (v_after ->> 0)::text) or (lower(x."key") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."key") <= (v_after ->> 0)::text
+          and (
+            (lower(x."key") < (v_after ->> 0)::text)
+            or (lower(x."key") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."key") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -419,7 +613,21 @@ begin
     from (
       select * from "better_supabase"."lims_methods" x
       where x."tenant_id" = page_lims_methods.tenant
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (coalesce(x."unit", ''))::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (coalesce(x."unit", ''))::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."key" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -440,10 +648,30 @@ begin
     from (
       select * from "better_supabase"."lims_methods" x
       where x."tenant_id" = page_lims_methods.tenant
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (coalesce(x."unit", ''))::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (coalesce(x."unit", ''))::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."key" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -461,7 +689,21 @@ begin
     from (
       select * from "better_supabase"."lims_methods" x
       where x."tenant_id" = page_lims_methods.tenant
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (coalesce(x."unit", ''))::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (coalesce(x."unit", ''))::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."key" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -482,10 +724,30 @@ begin
     from (
       select * from "better_supabase"."lims_methods" x
       where x."tenant_id" = page_lims_methods.tenant
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (coalesce(x."unit", ''))::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (coalesce(x."unit", ''))::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."key" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -498,7 +760,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."lims_methods" x
       where x."tenant_id" = page_lims_methods.tenant
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (coalesce(x."unit", ''))::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (coalesce(x."unit", ''))::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."key" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -509,17 +785,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_lims_methods"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_lims_methods"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_lims_methods"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One test method the caller may read, or null.
-create or replace function "better_supabase"."get_lims_method"(method_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_lims_method" (
+  method_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -538,18 +820,23 @@ begin
   return v_row;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_lims_method"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_lims_method"(uuid) to authenticated, service_role;
 
 -- Registers a sample as received and numbers it (SMP-1, or the numbering
 -- block's format for lims_sample). input is { title, kind, lot, receivedOn,
 -- notes }. Needs lims.write.
-create or replace function "better_supabase"."register_sample"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."register_sample" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."lims_samples";
@@ -603,7 +890,14 @@ begin
   exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
     raise exception 'a sample needs a title of 1 to 200 characters, a kind and lot of up to 100 and notes of up to 4000' using errcode = '22023', hint = 'LIMS_INVALID';
   end;
-  perform "better_supabase".emit_event('lims_sample.registered', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'status', v_row."status"), 'lims-samples/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/lims');
+  perform "better_supabase".emit_event(
+    'lims_sample.registered',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'status', v_row."status"),
+    'lims-samples/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/lims'
+  );
   perform better_supabase.audit_event(
     event_type => 'lims_sample.registered',
     category => 'data',
@@ -625,17 +919,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'title', v_row."title", 'kind', v_row."kind", 'lot', v_row."lot", 'receivedOn', v_row."received_on", 'status', v_row."status", 'notes', v_row."notes", 'rejectionReason', v_row."rejection_reason", 'completedAt', v_row."completed_at", 'releasedAt', v_row."released_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."register_sample"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."register_sample"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."register_sample"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One sample with its results, newest first.
-create or replace function "better_supabase"."get_sample"(sample_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_sample" (
+  sample_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."lims_samples";
@@ -650,19 +950,24 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_sample"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_sample"(uuid) to authenticated, service_role;
 
 -- Samples, newest first. filters is { status, kind (each a value or a list of
 -- them), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_samples"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_samples" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_samples.filters, '{}'::jsonb);
@@ -696,8 +1001,36 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'kind' then (x."kind")::text end) as v
       from "better_supabase"."lims_samples" x
       where x."tenant_id" = list_samples.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."number" ilike v_search or x."title" ilike v_search or coalesce(x."lot", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -713,8 +1046,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."lims_samples" x
       where x."tenant_id" = list_samples.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."number" ilike v_search or x."title" ilike v_search or coalesce(x."lot", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -739,8 +1100,36 @@ begin
     from (
       select * from "better_supabase"."lims_samples" x
       where x."tenant_id" = list_samples.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."number" ilike v_search or x."title" ilike v_search or coalesce(x."lot", '') ilike v_search)
         and (v_after is null or (x."sequence", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."sequence" asc, x."id" asc
@@ -760,10 +1149,44 @@ begin
     from (
       select * from "better_supabase"."lims_samples" x
       where x."tenant_id" = list_samples.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."number" ilike v_search or x."title" ilike v_search or coalesce(x."lot", '') ilike v_search)
-        and (v_after is null or (x."sequence" <= (v_after ->> 0)::bigint and ((x."sequence" < (v_after ->> 0)::bigint) or (x."sequence" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."sequence" <= (v_after ->> 0)::bigint
+          and (
+            (x."sequence" < (v_after ->> 0)::bigint)
+            or (x."sequence" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -781,8 +1204,36 @@ begin
     from (
       select * from "better_supabase"."lims_samples" x
       where x."tenant_id" = list_samples.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."number" ilike v_search or x."title" ilike v_search or coalesce(x."lot", '') ilike v_search)
         and (v_after is null or (x."sequence", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."sequence" asc, x."id" asc
@@ -802,10 +1253,44 @@ begin
     from (
       select * from "better_supabase"."lims_samples" x
       where x."tenant_id" = list_samples.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."number" ilike v_search or x."title" ilike v_search or coalesce(x."lot", '') ilike v_search)
-        and (v_after is null or (x."sequence" <= (v_after ->> 0)::bigint and ((x."sequence" < (v_after ->> 0)::bigint) or (x."sequence" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."sequence" <= (v_after ->> 0)::bigint
+          and (
+            (x."sequence" < (v_after ->> 0)::bigint)
+            or (x."sequence" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -823,10 +1308,45 @@ begin
     from (
       select * from "better_supabase"."lims_samples" x
       where x."tenant_id" = list_samples.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."number" ilike v_search or x."title" ilike v_search or coalesce(x."lot", '') ilike v_search)
-        and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (x."received_on" = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."received_on" >= (v_after ->> 0)::date
+          and (
+            (x."received_on" > (v_after ->> 0)::date)
+            or (x."received_on" = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint)
+            or (x."received_on" = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."received_on" asc, x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -844,10 +1364,45 @@ begin
     from (
       select * from "better_supabase"."lims_samples" x
       where x."tenant_id" = list_samples.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."number" ilike v_search or x."title" ilike v_search or coalesce(x."lot", '') ilike v_search)
-        and (v_after is null or (x."received_on" <= (v_after ->> 0)::date and ((x."received_on" < (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (x."received_on" = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."received_on" <= (v_after ->> 0)::date
+          and (
+            (x."received_on" < (v_after ->> 0)::date)
+            or (x."received_on" = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint)
+            or (x."received_on" = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."received_on" desc, x."sequence" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -860,8 +1415,36 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."lims_samples" x
       where x."tenant_id" = list_samples.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."number" ilike v_search or x."title" ilike v_search or coalesce(x."lot", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -871,17 +1454,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_samples"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_samples"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_samples"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Marks testing as done. The sample needs a result and must be in testing.
 -- Needs lims.write.
-create or replace function "better_supabase"."complete_sample"(sample_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_sample" (
+  sample_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."lims_samples";
@@ -901,7 +1490,14 @@ begin
   end if;
   update "better_supabase"."lims_samples" x set "status" = 'completed', "completed_at" = now(), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('lims_sample.completed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'status', v_row."status"), 'lims-samples/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/lims');
+  perform "better_supabase".emit_event(
+    'lims_sample.completed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'status', v_row."status"),
+    'lims-samples/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/lims'
+  );
   perform better_supabase.audit_event(
     event_type => 'lims_sample.completed',
     category => 'data',
@@ -915,18 +1511,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'title', v_row."title", 'kind', v_row."kind", 'lot', v_row."lot", 'receivedOn', v_row."received_on", 'status', v_row."status", 'notes', v_row."notes", 'rejectionReason', v_row."rejection_reason", 'completedAt', v_row."completed_at", 'releasedAt', v_row."released_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."complete_sample"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."complete_sample"(uuid) to authenticated, service_role;
 
 -- Releases a completed sample. Refused while the latest result of any method is
 -- out of specification: record a passing retest first. Needs lims.manage.
 -- @bsb-human-only
-create or replace function "better_supabase"."release_sample"(sample_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_sample" (
+  sample_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."lims_samples";
@@ -958,7 +1558,14 @@ begin
   end if;
   update "better_supabase"."lims_samples" x set "status" = 'released', "released_at" = now(), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('lims_sample.released', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'status', v_row."status"), 'lims-samples/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/lims');
+  perform "better_supabase".emit_event(
+    'lims_sample.released',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'status', v_row."status"),
+    'lims-samples/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/lims'
+  );
   perform better_supabase.audit_event(
     event_type => 'lims_sample.released',
     category => 'data',
@@ -972,17 +1579,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'title', v_row."title", 'kind', v_row."kind", 'lot', v_row."lot", 'receivedOn', v_row."received_on", 'status', v_row."status", 'notes', v_row."notes", 'rejectionReason', v_row."rejection_reason", 'completedAt', v_row."completed_at", 'releasedAt', v_row."released_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."release_sample"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."release_sample"(uuid) to authenticated, service_role;
 
 -- Rejects a sample that is not released yet, with a reason of up to 500
 -- characters. Needs lims.manage.
-create or replace function "better_supabase"."reject_sample"(sample_id uuid, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reject_sample" (
+  sample_id uuid,
+  reason    text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."lims_samples";
@@ -1009,7 +1621,14 @@ begin
   end if;
   update "better_supabase"."lims_samples" x set "status" = 'rejected', "rejection_reason" = v_reason, "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('lims_sample.rejected', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'status', v_row."status"), 'lims-samples/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/lims');
+  perform "better_supabase".emit_event(
+    'lims_sample.rejected',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'status', v_row."status"),
+    'lims-samples/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/lims'
+  );
   perform better_supabase.audit_event(
     event_type => 'lims_sample.rejected',
     category => 'data',
@@ -1023,8 +1642,12 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'title', v_row."title", 'kind', v_row."kind", 'lot', v_row."lot", 'receivedOn', v_row."received_on", 'status', v_row."status", 'notes', v_row."notes", 'rejectionReason', v_row."rejection_reason", 'completedAt', v_row."completed_at", 'releasedAt', v_row."released_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."reject_sample"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."reject_sample"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."reject_sample"(uuid, text)
+  to authenticated, service_role;
 
 -- Records a result of a test method on a sample, as input { value, instrumentId,
 -- submissionId, testedAt, note }. The result is checked against the method's
@@ -1033,12 +1656,16 @@ grant execute on function "better_supabase"."reject_sample"(uuid, text) to authe
 -- result moves the sample into testing. With options.instrumentQualification
 -- the instrument must hold that qualification on the test date. Retests add
 -- results; the latest per method counts. Needs lims.write.
-create or replace function "better_supabase"."record_lims_result"(sample_id uuid, method_id uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_lims_result" (
+  sample_id uuid,
+  method_id uuid,
+  input     jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_sample "better_supabase"."lims_samples";
@@ -1136,7 +1763,14 @@ begin
   if v_sample."status" = 'registered' then
     update "better_supabase"."lims_samples" x set "status" = 'in_testing', "updated_at" = now() where x."id" = v_sample."id";
   end if;
-  perform "better_supabase".emit_event('lims_result.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'sampleId', v_row."sample_id", 'methodId', v_row."method_id", 'value', v_row."value", 'outcome', v_row."outcome", 'caseId', v_row."case_id"), 'lims-samples/' || v_row."sample_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/lims');
+  perform "better_supabase".emit_event(
+    'lims_result.recorded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'sampleId', v_row."sample_id", 'methodId', v_row."method_id", 'value', v_row."value", 'outcome', v_row."outcome", 'caseId', v_row."case_id"),
+    'lims-samples/' || v_row."sample_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/lims'
+  );
   perform better_supabase.audit_event(
     event_type => 'lims_result.recorded',
     category => 'data',
@@ -1166,7 +1800,14 @@ begin
       ), auth.uid());
       update "better_supabase"."lims_results" x set "case_id" = v_case."id" where x."id" = v_row."id" returning * into v_row;
     end if;
-    perform "better_supabase".emit_event('lims_result.flagged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'sampleId', v_row."sample_id", 'methodId', v_row."method_id", 'value', v_row."value", 'outcome', v_row."outcome", 'caseId', v_row."case_id"), 'lims-samples/' || v_row."sample_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/lims');
+    perform "better_supabase".emit_event(
+    'lims_result.flagged',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'sampleId', v_row."sample_id", 'methodId', v_row."method_id", 'value', v_row."value", 'outcome', v_row."outcome", 'caseId', v_row."case_id"),
+    'lims-samples/' || v_row."sample_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/lims'
+  );
   perform better_supabase.audit_event(
     event_type => 'lims_result.flagged',
     category => 'data',
@@ -1189,19 +1830,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sampleId', v_row."sample_id", 'methodId', v_row."method_id", 'value', v_row."value", 'outcome', v_row."outcome", 'instrumentId', v_row."instrument_id", 'submissionId', v_row."submission_id", 'caseId', v_row."case_id", 'note', v_row."note", 'testedBy', v_row."tested_by", 'testedAt', v_row."tested_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_lims_result"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_lims_result"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_lims_result"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_lims_result"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Whether an instrument (an asset) may be used on a day. Without
 -- options.instrumentQualification every instrument may. Returns { instrumentId,
 -- required, qualified }.
-create or replace function "better_supabase"."instrument_status"(tenant uuid, asset_id uuid, on_date date default current_date)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."instrument_status" (
+  tenant   uuid,
+  asset_id uuid,
+  on_date  date default current_date
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (instrument_status.tenant is not null and coalesce(better_supabase.can('tenant', instrument_status.tenant, 'lims.read'), false))) then
@@ -1211,20 +1862,27 @@ begin
     'qualified', "better_supabase"."qualified_holders"(instrument_status.tenant, 'calibration', 'asset', coalesce(instrument_status.on_date, current_date)) @> to_jsonb(instrument_status.asset_id::text));
 end;
 $$;
+
 revoke execute on function "better_supabase"."instrument_status"(uuid, uuid, date) from public, anon;
-grant execute on function "better_supabase"."instrument_status"(uuid, uuid, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."instrument_status"(uuid, uuid, date)
+  to authenticated, service_role;
 
 -- The instruments (asset ids) that may be used on a day: the holders of
 -- options.instrumentQualification, or an empty array without the option. The
 -- list that a result form offers, in one call instead of one instrument_status
 -- per asset.
-create or replace function "better_supabase"."list_qualified_instruments"(tenant uuid, on_date date default current_date)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_qualified_instruments" (
+  tenant  uuid,
+  on_date date default current_date
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_qualified_instruments.tenant is not null and coalesce(better_supabase.can('tenant', list_qualified_instruments.tenant, 'lims.read'), false))) then
@@ -1233,226 +1891,378 @@ begin
   return "better_supabase"."qualified_holders"(list_qualified_instruments.tenant, 'calibration', 'asset', coalesce(list_qualified_instruments.on_date, current_date));
 end;
 $$;
-revoke execute on function "better_supabase"."list_qualified_instruments"(uuid, date) from public, anon;
-grant execute on function "better_supabase"."list_qualified_instruments"(uuid, date) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_qualified_instruments"(uuid, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_qualified_instruments"(uuid, date)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."lims_methods" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."lims_methods"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."lims_methods" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."lims_methods"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."lims_methods" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."lims_methods"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."lims_methods" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."lims_methods"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."lims_samples" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."lims_samples"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."lims_samples" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."lims_samples"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."lims_samples" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."lims_samples"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."lims_samples" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."lims_samples"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."lims_results" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."lims_results"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."lims_results" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."lims_results"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."lims_results" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."lims_results"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."lims_results" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."lims_results"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "lims_results_tenant_idx" on "better_supabase"."lims_results" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."lims_methods"
+create trigger bsb_updated_at
+  before update on "better_supabase"."lims_methods"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."lims_samples"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."lims_samples"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_lims_sample_index"
   after insert or delete on "better_supabase"."lims_samples"
-  for each row execute function "better_supabase"."search_index_row"('lims_sample', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('lims_sample', 'id');
+
 create trigger "bsb_search_lims_sample_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."lims_samples"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('lims_sample', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.lims_samples deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lims_sample","event_prefix":"lims_sample"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.lims_methods deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lims_method","event_prefix":"lims_method","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.lims_results deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lims_result","event_prefix":"lims_result"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.lims_samples deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lims_sample","event_prefix":"lims_sample"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.lims_methods deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lims_method","event_prefix":"lims_method","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.lims_results deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lims_result","event_prefix":"lims_result"}');
 
 -- blocks.lims.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_lims_method"(tenant uuid, input jsonb, method_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_lims_method"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_lims_method"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "api"."upsert_lims_method"(uuid, jsonb, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_lims_method" (
+  tenant    uuid,
+  input     jsonb,
+  method_id uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_lims_method"($1, $2, $3) $$;
 
-create or replace function "api"."archive_lims_method"(method_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_lims_method"($1) $$;
+revoke execute on function "api"."upsert_lims_method"(uuid, jsonb, uuid) from public, anon;
+
+grant execute
+  on function "api"."upsert_lims_method"(uuid, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_lims_method" (
+  method_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_lims_method"($1) $$;
+
 revoke execute on function "api"."archive_lims_method"(uuid) from public, anon;
+
 grant execute on function "api"."archive_lims_method"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_lims_method"(method_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_lims_method"($1) $$;
+create or replace function "api"."restore_lims_method" (
+  method_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_lims_method"($1) $$;
+
 revoke execute on function "api"."restore_lims_method"(uuid) from public, anon;
+
 grant execute on function "api"."restore_lims_method"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_lims_methods"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_lims_methods"($1, $2) $$;
+create or replace function "api"."list_lims_methods" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_lims_methods"($1, $2) $$;
+
 revoke execute on function "api"."list_lims_methods"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."list_lims_methods"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."page_lims_methods"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_lims_methods"($1, $2) $$;
+create or replace function "api"."page_lims_methods" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_lims_methods"($1, $2) $$;
+
 revoke execute on function "api"."page_lims_methods"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_lims_methods"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_lims_method"(method_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_lims_method"($1) $$;
+create or replace function "api"."get_lims_method" (
+  method_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_lims_method"($1) $$;
+
 revoke execute on function "api"."get_lims_method"(uuid) from public, anon;
+
 grant execute on function "api"."get_lims_method"(uuid) to authenticated, service_role;
 
-create or replace function "api"."register_sample"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."register_sample"($1, $2) $$;
+create or replace function "api"."register_sample" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."register_sample"($1, $2) $$;
+
 revoke execute on function "api"."register_sample"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."register_sample"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_sample"(sample_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_sample"($1) $$;
+create or replace function "api"."get_sample" (
+  sample_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_sample"($1) $$;
+
 revoke execute on function "api"."get_sample"(uuid) from public, anon;
+
 grant execute on function "api"."get_sample"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_samples"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_samples"($1, $2) $$;
+create or replace function "api"."list_samples" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_samples"($1, $2) $$;
+
 revoke execute on function "api"."list_samples"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_samples"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."complete_sample"(sample_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_sample"($1) $$;
+create or replace function "api"."complete_sample" (
+  sample_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_sample"($1) $$;
+
 revoke execute on function "api"."complete_sample"(uuid) from public, anon;
+
 grant execute on function "api"."complete_sample"(uuid) to authenticated, service_role;
 
-create or replace function "api"."release_sample"(sample_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_sample"($1) $$;
+create or replace function "api"."release_sample" (
+  sample_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_sample"($1) $$;
+
 revoke execute on function "api"."release_sample"(uuid) from public, anon;
+
 grant execute on function "api"."release_sample"(uuid) to authenticated, service_role;
 
-create or replace function "api"."reject_sample"(sample_id uuid, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reject_sample"($1, $2) $$;
+create or replace function "api"."reject_sample" (
+  sample_id uuid,
+  reason    text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reject_sample"($1, $2) $$;
+
 revoke execute on function "api"."reject_sample"(uuid, text) from public, anon;
+
 grant execute on function "api"."reject_sample"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."record_lims_result"(sample_id uuid, method_id uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_lims_result"($1, $2, $3) $$;
-revoke execute on function "api"."record_lims_result"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."record_lims_result"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."record_lims_result" (
+  sample_id uuid,
+  method_id uuid,
+  input     jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_lims_result"($1, $2, $3) $$;
 
-create or replace function "api"."instrument_status"(tenant uuid, asset_id uuid, on_date date default current_date)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."instrument_status"($1, $2, $3) $$;
+revoke execute on function "api"."record_lims_result"(uuid, uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."record_lims_result"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."instrument_status" (
+  tenant   uuid,
+  asset_id uuid,
+  on_date  date default current_date
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."instrument_status"($1, $2, $3) $$;
+
 revoke execute on function "api"."instrument_status"(uuid, uuid, date) from public, anon;
+
 grant execute on function "api"."instrument_status"(uuid, uuid, date) to authenticated, service_role;
 
-create or replace function "api"."list_qualified_instruments"(tenant uuid, on_date date default current_date)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_qualified_instruments"($1, $2) $$;
+create or replace function "api"."list_qualified_instruments" (
+  tenant  uuid,
+  on_date date default current_date
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_qualified_instruments"($1, $2) $$;
+
 revoke execute on function "api"."list_qualified_instruments"(uuid, date) from public, anon;
-grant execute on function "api"."list_qualified_instruments"(uuid, date) to authenticated, service_role;
+
+grant execute
+  on function "api"."list_qualified_instruments"(uuid, date)
+  to authenticated, service_role;

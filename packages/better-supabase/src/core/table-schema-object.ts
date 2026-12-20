@@ -288,7 +288,12 @@ function applyValue(
       return value;
     }
 
-    const element: FieldSpec = { ...field, array: false };
+    const element: FieldSpec = {
+      ...field,
+      array: false,
+      nullable: field.elementNotNull === false,
+      ...field.elementBounds,
+    };
 
     return value.map((item, index) =>
       applyValue(element, item, [...path, index], issues, pending, unknownKeys),

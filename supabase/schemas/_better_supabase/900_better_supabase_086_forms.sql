@@ -1,105 +1,167 @@
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:af79c74e8a882fdc2b26f329bcacb4d58773df2bed7b12b9f7c0a896840834ae
+-- @bsb-hash sha256:981f0b6e27ae7cf723ce778c5f7b1b2347a1d2a25e2245fce1f32e6c174aaff9
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."forms" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_forms_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "title" text not null constraint bsb_forms_title_check check (length("title") >= 1 and length("title") <= 200),
-  "description" text constraint bsb_forms_description_check check ("description" is null or length("description") <= 2000),
-  "status" text not null default 'draft' constraint bsb_forms_status_check check ("status" in ('draft', 'open', 'closed', 'archived')),
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "key"                text        not null constraint bsb_forms_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "title"              text        not null constraint bsb_forms_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "description"        text        constraint bsb_forms_description_check
+    check ("description" is null or length("description") <= 2000),
+  "status"             text        not null default 'draft' constraint bsb_forms_status_check
+    check ("status" in ('draft', 'open', 'closed', 'archived')),
   "current_version_id" uuid,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_by"         uuid,
+  "created_at"         timestamptz not null default now(),
+  "updated_at"         timestamptz not null default now(),
   unique ("tenant_id", "key")
 );
-alter table "better_supabase"."forms" enable row level security;
+
+alter table "better_supabase"."forms"
+  enable row level security;
+
 revoke all on "better_supabase"."forms" from public, anon, authenticated;
+
 grant select on "better_supabase"."forms" to authenticated;
+
 grant all on "better_supabase"."forms" to service_role;
+
 create policy bsb_forms_read on "better_supabase"."forms"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read'))));
 
 create table "better_supabase"."form_versions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "form_id" uuid not null references "better_supabase"."forms" ("id") on delete cascade,
-  "number" integer not null constraint bsb_form_versions_number_check check ("number" > 0),
-  "definition" jsonb not null,
-  "schema" jsonb not null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "form_id"    uuid        not null references "better_supabase"."forms" ("id") on delete cascade,
+  "number"     integer     not null constraint bsb_form_versions_number_check check ("number" > 0),
+  "definition" jsonb       not null,
+  "schema"     jsonb       not null,
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
   unique ("form_id", "number")
 );
-alter table "better_supabase"."form_versions" enable row level security;
+
+alter table "better_supabase"."form_versions"
+  enable row level security;
+
 revoke all on "better_supabase"."form_versions" from public, anon, authenticated;
+
 grant select on "better_supabase"."form_versions" to authenticated;
+
 grant all on "better_supabase"."form_versions" to service_role;
+
 create policy bsb_form_versions_read on "better_supabase"."form_versions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read'))));
 
 create table "better_supabase"."form_submissions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "form_id" uuid not null references "better_supabase"."forms" ("id") on delete cascade,
-  "version_id" uuid not null references "better_supabase"."form_versions" ("id") on delete cascade,
-  "subject_type" text,
-  "subject_id" text,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "form_id"       uuid        not null references "better_supabase"."forms" ("id")
+    on delete cascade,
+  "version_id"    uuid        not null references "better_supabase"."form_versions" ("id")
+    on delete cascade,
+  "subject_type"  text,
+  "subject_id"    text,
   "respondent_id" uuid,
-  "answers" jsonb not null default '{}'::jsonb constraint bsb_form_submissions_answers_check check (jsonb_typeof("answers") = 'object' and octet_length("answers"::text) <= 1048576),
-  "status" text not null default 'submitted' constraint bsb_form_submissions_status_check check ("status" in ('draft', 'submitted', 'accepted', 'rejected')),
-  "source" text not null default 'member' constraint bsb_form_submissions_source_check check ("source" in ('member', 'public', 'service')),
-  "reviewed_by" uuid,
-  "reviewed_at" timestamptz,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "submitted_at" timestamptz,
-  "updated_at" timestamptz not null default now(),
+  "answers"       jsonb       not null default '{}'::jsonb
+    constraint bsb_form_submissions_answers_check
+    check (jsonb_typeof("answers") = 'object' and octet_length("answers"::text) <= 1048576),
+  "status"        text        not null default 'submitted'
+    constraint bsb_form_submissions_status_check
+    check ("status" in ('draft', 'submitted', 'accepted', 'rejected')),
+  "source"        text        not null default 'member' constraint bsb_form_submissions_source_check
+    check ("source" in ('member', 'public', 'service')),
+  "reviewed_by"   uuid,
+  "reviewed_at"   timestamptz,
+  "archived_at"   timestamptz,
+  "created_at"    timestamptz not null default now(),
+  "submitted_at"  timestamptz,
+  "updated_at"    timestamptz not null default now(),
   constraint bsb_form_submissions_check check (("subject_type" is null) = ("subject_id" is null))
 );
-create index "form_submissions_form_idx" on "better_supabase"."form_submissions" ("form_id", "created_at" desc, "id" desc);
-create index "form_submissions_tenant_idx" on "better_supabase"."form_submissions" ("tenant_id", "created_at" desc);
+
+create index "form_submissions_form_idx"
+  on "better_supabase"."form_submissions" ("form_id", "created_at" desc, "id" desc);
+
+create index "form_submissions_tenant_idx"
+  on "better_supabase"."form_submissions" ("tenant_id", "created_at" desc);
+
 create index "form_submissions_version_idx" on "better_supabase"."form_submissions" ("version_id");
-create index "form_submissions_respondent_idx" on "better_supabase"."form_submissions" ("respondent_id") where "respondent_id" is not null;
-create index "form_submissions_subject_idx" on "better_supabase"."form_submissions" ("subject_type", "subject_id") where "subject_type" is not null;
-alter table "better_supabase"."form_submissions" enable row level security;
+
+create index "form_submissions_respondent_idx"
+  on "better_supabase"."form_submissions" ("respondent_id")
+  where "respondent_id" is not null;
+
+create index "form_submissions_subject_idx"
+  on "better_supabase"."form_submissions" ("subject_type", "subject_id")
+  where "subject_type" is not null;
+
+alter table "better_supabase"."form_submissions"
+  enable row level security;
+
 revoke all on "better_supabase"."form_submissions" from public, anon, authenticated;
+
 grant select on "better_supabase"."form_submissions" to authenticated;
+
 grant all on "better_supabase"."form_submissions" to service_role;
+
 create policy bsb_form_submissions_read on "better_supabase"."form_submissions"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.review'))) or "respondent_id" = (select auth.uid()));
-alter table "better_supabase"."form_submissions" add column "score" numeric;
-alter table "better_supabase"."form_submissions" add column "max_score" numeric;
-alter table "better_supabase"."form_submissions" add column "passed" boolean;
-alter table "better_supabase"."form_submissions" add column "attribution" jsonb constraint bsb_form_submissions_attribution_check check (jsonb_typeof("attribution") = 'object' and octet_length("attribution"::text) <= 8192);
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.review'))) or
+    "respondent_id" = (select auth.uid()));
+
+alter table "better_supabase"."form_submissions"
+  add column "score" numeric;
+
+alter table "better_supabase"."form_submissions"
+  add column "max_score" numeric;
+
+alter table "better_supabase"."form_submissions"
+  add column "passed" boolean;
+
+alter table "better_supabase"."form_submissions"
+  add column "attribution" jsonb constraint bsb_form_submissions_attribution_check
+    check (jsonb_typeof("attribution") = 'object' and octet_length("attribution"::text) <= 8192);
 
 -- The correct answers of a scored version, which only definer functions read.
 create table "better_supabase"."form_answer_keys" (
-  "version_id" uuid primary key references "better_supabase"."form_versions" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "answers" jsonb not null constraint bsb_form_answer_keys_answers_check check (jsonb_typeof("answers") = 'object'),
+  "version_id" uuid        primary key references "better_supabase"."form_versions" ("id")
+    on delete cascade,
+  "tenant_id"  uuid        not null,
+  "answers"    jsonb       not null constraint bsb_form_answer_keys_answers_check
+    check (jsonb_typeof("answers") = 'object'),
   "created_at" timestamptz not null default now()
 );
-alter table "better_supabase"."form_answer_keys" enable row level security;
+
+alter table "better_supabase"."form_answer_keys"
+  enable row level security;
+
 revoke all on "better_supabase"."form_answer_keys" from public, anon, authenticated;
+
 grant all on "better_supabase"."form_answer_keys" to service_role;
 
 -- The schema of one field's answer. Mirrors fieldSchema in
 -- core/contracts/form-definition.ts.
-create or replace function "better_supabase"."form_field_schema"(field jsonb)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_field_schema" (
+  field jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_type text := field ->> 'type';
   -- required only asks for the key, so an empty answer needs its own floor.
@@ -137,15 +199,20 @@ begin
   return v_out || jsonb_strip_nulls(jsonb_build_object('title', field -> 'label', 'description', field -> 'help'));
 end;
 $$;
-revoke execute on function "better_supabase"."form_field_schema"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."form_field_schema"(jsonb)
+  from public, anon, authenticated;
 
 -- The schema a showIf condition holds under, as an if.
-create or replace function "better_supabase"."form_condition_schema"(condition jsonb)
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_condition_schema" (
+  condition jsonb
+)
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'properties', jsonb_build_object(condition ->> 'field',
       case
@@ -155,17 +222,22 @@ as $$
       end),
     'required', jsonb_build_array(condition ->> 'field'))
 $$;
-revoke execute on function "better_supabase"."form_condition_schema"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."form_condition_schema"(jsonb)
+  from public, anon, authenticated;
 
 -- The draft-07 JSON Schema a version's answers validate against. Mirrors
 -- formSchema in core/contracts/form-definition.ts: a required field with a
 -- showIf (its own or its step's) is required only while the condition holds.
-create or replace function "better_supabase"."form_schema"(definition jsonb)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_schema" (
+  definition jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_properties jsonb := '{}'::jsonb;
   v_required jsonb := '[]'::jsonb;
@@ -199,17 +271,21 @@ begin
     || case when jsonb_array_length(v_conditional) > 0 then jsonb_build_object('allOf', v_conditional) else '{}'::jsonb end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."form_schema"(jsonb) from public, anon, authenticated;
 
 -- Checks a definition (its shape, then what the shape can't say, as
 -- formDefinitionProblems does) and copies each customField's definition in.
-create or replace function "better_supabase"."form_resolve"(tenant uuid, definition jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_resolve" (
+  tenant     uuid,
+  definition jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_errors text[];
   v_problem text;
@@ -327,16 +403,21 @@ begin
     || case when definition ? 'timeLimit' then jsonb_build_object('timeLimit', definition -> 'timeLimit') else '{}'::jsonb end;
 end;
 $$;
-revoke execute on function "better_supabase"."form_resolve"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."form_resolve"(uuid, jsonb)
+  from public, anon, authenticated;
 
 -- Whether a field's correct answer is one it takes. Mirrors correctFits in
 -- core/contracts/form-definition.ts.
-create or replace function "better_supabase"."form_correct_fits"(field jsonb)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_correct_fits" (
+  field jsonb
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case field ->> 'type'
     when 'text' then jsonb_typeof(field -> 'correct') = 'string'
     when 'textarea' then jsonb_typeof(field -> 'correct') = 'string'
@@ -362,16 +443,22 @@ as $$
     else false
   end
 $$;
-revoke execute on function "better_supabase"."form_correct_fits"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."form_correct_fits"(jsonb)
+  from public, anon, authenticated;
 
 -- Whether a showIf condition holds for the answers. Mirrors conditionHolds in
 -- blocks/forms/questionnaire.ts.
-create or replace function "better_supabase"."form_condition_holds"(condition jsonb, answers jsonb)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_condition_holds" (
+  condition jsonb,
+  answers   jsonb
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case
     when not answers ? (condition ->> 'field') then false
     when condition ? 'equals' then answers -> (condition ->> 'field') = condition -> 'equals'
@@ -379,16 +466,23 @@ as $$
     else not (answers -> (condition ->> 'field') in ('null'::jsonb, '""'::jsonb, '[]'::jsonb))
   end
 $$;
-revoke execute on function "better_supabase"."form_condition_holds"(jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."form_condition_holds"(jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- Whether an answer earns a field's points: text without case and surrounding
 -- spaces, a multi answer as a set, anything else as the same JSON value.
-create or replace function "better_supabase"."form_answer_matches"(type text, answer jsonb, correct jsonb)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_answer_matches" (
+  type    text,
+  answer  jsonb,
+  correct jsonb
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case
     when type in ('text', 'textarea', 'email', 'url') then jsonb_typeof(answer) = 'string' and jsonb_typeof(correct) = 'string'
       and lower(btrim(answer #>> '{}', ' ')) = lower(btrim(correct #>> '{}', ' '))
@@ -397,18 +491,25 @@ as $$
     else coalesce(answer = correct, false)
   end
 $$;
-revoke execute on function "better_supabase"."form_answer_matches"(text, jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."form_answer_matches"(text, jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- A submission's grade: { score, maxScore, passed } against the answer key
 -- (field key to correct answer), or null for a form without one. A field its
 -- showIf (or its step's) hides counts toward neither score; passed is null
 -- without scoring.passMark. Mirrors formScore in blocks/forms/scoring.ts.
-create or replace function "better_supabase"."form_score"(definition jsonb, answer_key jsonb, answers jsonb)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_score" (
+  definition jsonb,
+  answer_key jsonb,
+  answers    jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_step jsonb;
   v_field jsonb;
@@ -437,16 +538,21 @@ begin
     'passed', case when v_pass is null then null else v_score * 100 >= v_pass * v_max end);
 end;
 $$;
-revoke execute on function "better_supabase"."form_score"(jsonb, jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."form_score"(jsonb, jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- The definition without its correct answers, and the answer key they make
 -- (field key to correct answer), as { definition, key }.
-create or replace function "better_supabase"."form_answer_split"(definition jsonb)
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_answer_split" (
+  definition jsonb
+)
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'definition', jsonb_set(definition, '{steps}', coalesce((
       select jsonb_agg(jsonb_set(s.step, '{fields}', (
@@ -459,15 +565,21 @@ as $$
       cross join lateral jsonb_array_elements(s.step -> 'fields') f(field)
       where f.field ? 'correct'), '{}'::jsonb))
 $$;
-revoke execute on function "better_supabase"."form_answer_split"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."form_answer_split"(jsonb)
+  from public, anon, authenticated;
 
 -- A stored definition with its answer key put back, for the form's managers.
-create or replace function "better_supabase"."form_answer_merge"(definition jsonb, answer_key jsonb)
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_answer_merge" (
+  definition jsonb,
+  answer_key jsonb
+)
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case when answer_key is null or answer_key = '{}'::jsonb then definition
   else jsonb_set(definition, '{steps}', coalesce((
     select jsonb_agg(jsonb_set(s.step, '{fields}', (
@@ -476,16 +588,25 @@ as $$
     from jsonb_array_elements(definition -> 'steps') with ordinality as s(step, ord)), '[]'::jsonb))
   end
 $$;
-revoke execute on function "better_supabase"."form_answer_merge"(jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."form_answer_merge"(jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- Creates a draft form. fields sets the extra columns by name.
 
-create or replace function "better_supabase"."create_form"(tenant uuid, key text, title text, description text default null, fields jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_form" (
+  tenant      uuid,
+  key         text,
+  title       text,
+  description text  default null,
+  fields      jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."forms"%rowtype;
 begin
@@ -504,7 +625,14 @@ begin
   insert into "better_supabase"."forms" ("tenant_id", "key", "title", "description", "created_by")
   values (create_form.tenant, create_form.key, create_form.title, create_form.description, auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('form.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"), 'forms/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/forms');
+  perform "better_supabase".emit_event(
+    'form.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"),
+    'forms/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/forms'
+  );
   perform better_supabase.audit_event(
     event_type => 'form.created',
     category => 'configuration',
@@ -517,18 +645,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'title', v_row."title", 'description', v_row."description", 'status', v_row."status", 'currentVersionId', v_row."current_version_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_form"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_form"(uuid, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_form"(uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_form"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
 
 -- Changes the title, description, status or the extra columns in fields.
 -- A form opens for submissions once it has a published version.
 
-create or replace function "better_supabase"."update_form"(form_id uuid, title text default null, description text default null, status text default null, fields jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_form" (
+  form_id     uuid,
+  title       text  default null,
+  description text  default null,
+  status      text  default null,
+  fields      jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."forms"%rowtype;
 begin
@@ -561,17 +701,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'title', v_row."title", 'description', v_row."description", 'status', v_row."status", 'currentVersionId', v_row."current_version_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_form"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_form"(uuid, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_form"(uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_form"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
 
 -- Publishes a new version: checks the definition, copies custom fields in,
 -- builds the version's JSON Schema and makes it current. A draft form opens.
-create or replace function "better_supabase"."publish_form_version"(form_id uuid, definition jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_form_version" (
+  form_id    uuid,
+  definition jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_form "better_supabase"."forms"%rowtype;
   v_resolved jsonb;
@@ -618,7 +767,14 @@ begin
     "status" = case when x."status" = 'draft' then 'open' else x."status" end,
     "updated_at" = now()
   where x."id" = v_form."id";
-  perform "better_supabase".emit_event('form_version.published', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'formId', v_row."form_id", 'number', v_row."number"), 'forms/' || v_row."form_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/forms');
+  perform "better_supabase".emit_event(
+    'form_version.published',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'formId', v_row."form_id", 'number', v_row."number"),
+    'forms/' || v_row."form_id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/forms'
+  );
   perform better_supabase.audit_event(
     event_type => 'form_version.published',
     category => 'configuration',
@@ -642,16 +798,22 @@ begin
         else v_row."definition" end, 'schema', v_row."schema", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."publish_form_version"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."publish_form_version"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_form"(form_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."publish_form_version"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."publish_form_version"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_form" (
+  form_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."forms"%rowtype;
   v_version "better_supabase"."form_versions"%rowtype;
@@ -669,16 +831,20 @@ begin
         else v_version."definition" end, 'schema', v_version."schema", 'createdBy', v_version."created_by", 'createdAt', v_version."created_at") end);
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_form"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_form"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_form_version"(version_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_form_version" (
+  version_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."form_versions"%rowtype;
 begin
@@ -694,18 +860,23 @@ begin
         else v_row."definition" end, 'schema', v_row."schema", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_form_version"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_form_version"(uuid) to authenticated, service_role;
 
 -- Newest first. filters is { status (a value or a list), search, sort, direction,
 -- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_forms"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_forms" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_forms.filters, '{}'::jsonb);
@@ -739,7 +910,21 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."forms" x
       where x."tenant_id" = list_forms.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -755,7 +940,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."forms" x
       where x."tenant_id" = list_forms.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -780,9 +979,29 @@ begin
     from (
       select * from "better_supabase"."forms" x
       where x."tenant_id" = list_forms.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -800,7 +1019,21 @@ begin
     from (
       select * from "better_supabase"."forms" x
       where x."tenant_id" = list_forms.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -820,9 +1053,29 @@ begin
     from (
       select * from "better_supabase"."forms" x
       where x."tenant_id" = list_forms.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -840,7 +1093,21 @@ begin
     from (
       select * from "better_supabase"."forms" x
       where x."tenant_id" = list_forms.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -860,7 +1127,21 @@ begin
     from (
       select * from "better_supabase"."forms" x
       where x."tenant_id" = list_forms.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
@@ -880,9 +1161,29 @@ begin
     from (
       select * from "better_supabase"."forms" x
       where x."tenant_id" = list_forms.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."title" <= (v_after ->> 0)::text
+          and (
+            (x."title" < (v_after ->> 0)::text)
+            or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."title" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -900,7 +1201,21 @@ begin
     from (
       select * from "better_supabase"."forms" x
       where x."tenant_id" = list_forms.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
@@ -920,9 +1235,29 @@ begin
     from (
       select * from "better_supabase"."forms" x
       where x."tenant_id" = list_forms.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."key" <= (v_after ->> 0)::text
+          and (
+            (x."key" < (v_after ->> 0)::text)
+            or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."key" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -935,7 +1270,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."forms" x
       where x."tenant_id" = list_forms.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_search is null or x."title" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -945,20 +1294,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_forms"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."list_forms"(uuid, jsonb) to authenticated, service_role;
 
 -- Newest first. Reviewers see every submission; others see their own.
 -- filters is { formId, status, respondentId (each a value or a list), includeArchived, search
 -- (a text match in the answers), sort (createdAt, submittedAt), direction,
 -- facet, count, limit, after, paged, total, totalCap } (ADR 1077).
-create or replace function "better_supabase"."page_form_submissions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_form_submissions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_form_submissions.filters, '{}'::jsonb);
@@ -990,9 +1344,51 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'formId' then (x."form_id"::text)::text end) as v
       from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
-        and (not (v_filters -> 'formId' is not null and jsonb_typeof(v_filters -> 'formId') <> 'null' and not (jsonb_typeof(v_filters -> 'formId') = 'array' and jsonb_array_length(v_filters -> 'formId') = 0)) or x."form_id" = any((case when jsonb_typeof(v_filters -> 'formId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'formId')) else array[v_filters ->> 'formId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'respondentId' is not null and jsonb_typeof(v_filters -> 'respondentId') <> 'null' and not (jsonb_typeof(v_filters -> 'respondentId') = 'array' and jsonb_array_length(v_filters -> 'respondentId') = 0)) or x."respondent_id" = any((case when jsonb_typeof(v_filters -> 'respondentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'respondentId')) else array[v_filters ->> 'respondentId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'formId' is not null
+        and jsonb_typeof(v_filters -> 'formId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'formId') = 'array'
+          and jsonb_array_length(v_filters -> 'formId') = 0
+        )
+      )
+      or x."form_id" = any((case
+        when jsonb_typeof(v_filters -> 'formId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'formId'))
+        else array[v_filters ->> 'formId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'respondentId' is not null
+        and jsonb_typeof(v_filters -> 'respondentId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'respondentId') = 'array'
+          and jsonb_array_length(v_filters -> 'respondentId') = 0
+        )
+      )
+      or x."respondent_id" = any((case
+        when jsonb_typeof(v_filters -> 'respondentId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'respondentId'))
+        else array[v_filters ->> 'respondentId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."answers"::text ilike v_search)
         and (v_all or x."respondent_id" = auth.uid())
@@ -1010,9 +1406,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
-        and (not (v_filters -> 'formId' is not null and jsonb_typeof(v_filters -> 'formId') <> 'null' and not (jsonb_typeof(v_filters -> 'formId') = 'array' and jsonb_array_length(v_filters -> 'formId') = 0)) or x."form_id" = any((case when jsonb_typeof(v_filters -> 'formId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'formId')) else array[v_filters ->> 'formId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'respondentId' is not null and jsonb_typeof(v_filters -> 'respondentId') <> 'null' and not (jsonb_typeof(v_filters -> 'respondentId') = 'array' and jsonb_array_length(v_filters -> 'respondentId') = 0)) or x."respondent_id" = any((case when jsonb_typeof(v_filters -> 'respondentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'respondentId')) else array[v_filters ->> 'respondentId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'formId' is not null
+        and jsonb_typeof(v_filters -> 'formId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'formId') = 'array'
+          and jsonb_array_length(v_filters -> 'formId') = 0
+        )
+      )
+      or x."form_id" = any((case
+        when jsonb_typeof(v_filters -> 'formId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'formId'))
+        else array[v_filters ->> 'formId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'respondentId' is not null
+        and jsonb_typeof(v_filters -> 'respondentId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'respondentId') = 'array'
+          and jsonb_array_length(v_filters -> 'respondentId') = 0
+        )
+      )
+      or x."respondent_id" = any((case
+        when jsonb_typeof(v_filters -> 'respondentId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'respondentId'))
+        else array[v_filters ->> 'respondentId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."answers"::text ilike v_search)
         and (v_all or x."respondent_id" = auth.uid())
@@ -1039,13 +1477,61 @@ begin
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
-        and (not (v_filters -> 'formId' is not null and jsonb_typeof(v_filters -> 'formId') <> 'null' and not (jsonb_typeof(v_filters -> 'formId') = 'array' and jsonb_array_length(v_filters -> 'formId') = 0)) or x."form_id" = any((case when jsonb_typeof(v_filters -> 'formId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'formId')) else array[v_filters ->> 'formId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'respondentId' is not null and jsonb_typeof(v_filters -> 'respondentId') <> 'null' and not (jsonb_typeof(v_filters -> 'respondentId') = 'array' and jsonb_array_length(v_filters -> 'respondentId') = 0)) or x."respondent_id" = any((case when jsonb_typeof(v_filters -> 'respondentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'respondentId')) else array[v_filters ->> 'respondentId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'formId' is not null
+        and jsonb_typeof(v_filters -> 'formId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'formId') = 'array'
+          and jsonb_array_length(v_filters -> 'formId') = 0
+        )
+      )
+      or x."form_id" = any((case
+        when jsonb_typeof(v_filters -> 'formId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'formId'))
+        else array[v_filters ->> 'formId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'respondentId' is not null
+        and jsonb_typeof(v_filters -> 'respondentId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'respondentId') = 'array'
+          and jsonb_array_length(v_filters -> 'respondentId') = 0
+        )
+      )
+      or x."respondent_id" = any((case
+        when jsonb_typeof(v_filters -> 'respondentId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'respondentId'))
+        else array[v_filters ->> 'respondentId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."answers"::text ilike v_search)
         and (v_all or x."respondent_id" = auth.uid())
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1063,9 +1549,51 @@ begin
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
-        and (not (v_filters -> 'formId' is not null and jsonb_typeof(v_filters -> 'formId') <> 'null' and not (jsonb_typeof(v_filters -> 'formId') = 'array' and jsonb_array_length(v_filters -> 'formId') = 0)) or x."form_id" = any((case when jsonb_typeof(v_filters -> 'formId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'formId')) else array[v_filters ->> 'formId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'respondentId' is not null and jsonb_typeof(v_filters -> 'respondentId') <> 'null' and not (jsonb_typeof(v_filters -> 'respondentId') = 'array' and jsonb_array_length(v_filters -> 'respondentId') = 0)) or x."respondent_id" = any((case when jsonb_typeof(v_filters -> 'respondentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'respondentId')) else array[v_filters ->> 'respondentId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'formId' is not null
+        and jsonb_typeof(v_filters -> 'formId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'formId') = 'array'
+          and jsonb_array_length(v_filters -> 'formId') = 0
+        )
+      )
+      or x."form_id" = any((case
+        when jsonb_typeof(v_filters -> 'formId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'formId'))
+        else array[v_filters ->> 'formId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'respondentId' is not null
+        and jsonb_typeof(v_filters -> 'respondentId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'respondentId') = 'array'
+          and jsonb_array_length(v_filters -> 'respondentId') = 0
+        )
+      )
+      or x."respondent_id" = any((case
+        when jsonb_typeof(v_filters -> 'respondentId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'respondentId'))
+        else array[v_filters ->> 'respondentId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."answers"::text ilike v_search)
         and (v_all or x."respondent_id" = auth.uid())
@@ -1087,13 +1615,61 @@ begin
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
-        and (not (v_filters -> 'formId' is not null and jsonb_typeof(v_filters -> 'formId') <> 'null' and not (jsonb_typeof(v_filters -> 'formId') = 'array' and jsonb_array_length(v_filters -> 'formId') = 0)) or x."form_id" = any((case when jsonb_typeof(v_filters -> 'formId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'formId')) else array[v_filters ->> 'formId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'respondentId' is not null and jsonb_typeof(v_filters -> 'respondentId') <> 'null' and not (jsonb_typeof(v_filters -> 'respondentId') = 'array' and jsonb_array_length(v_filters -> 'respondentId') = 0)) or x."respondent_id" = any((case when jsonb_typeof(v_filters -> 'respondentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'respondentId')) else array[v_filters ->> 'respondentId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'formId' is not null
+        and jsonb_typeof(v_filters -> 'formId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'formId') = 'array'
+          and jsonb_array_length(v_filters -> 'formId') = 0
+        )
+      )
+      or x."form_id" = any((case
+        when jsonb_typeof(v_filters -> 'formId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'formId'))
+        else array[v_filters ->> 'formId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'respondentId' is not null
+        and jsonb_typeof(v_filters -> 'respondentId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'respondentId') = 'array'
+          and jsonb_array_length(v_filters -> 'respondentId') = 0
+        )
+      )
+      or x."respondent_id" = any((case
+        when jsonb_typeof(v_filters -> 'respondentId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'respondentId'))
+        else array[v_filters ->> 'respondentId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."answers"::text ilike v_search)
         and (v_all or x."respondent_id" = auth.uid())
-        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" >= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" > (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1111,9 +1687,51 @@ begin
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
-        and (not (v_filters -> 'formId' is not null and jsonb_typeof(v_filters -> 'formId') <> 'null' and not (jsonb_typeof(v_filters -> 'formId') = 'array' and jsonb_array_length(v_filters -> 'formId') = 0)) or x."form_id" = any((case when jsonb_typeof(v_filters -> 'formId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'formId')) else array[v_filters ->> 'formId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'respondentId' is not null and jsonb_typeof(v_filters -> 'respondentId') <> 'null' and not (jsonb_typeof(v_filters -> 'respondentId') = 'array' and jsonb_array_length(v_filters -> 'respondentId') = 0)) or x."respondent_id" = any((case when jsonb_typeof(v_filters -> 'respondentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'respondentId')) else array[v_filters ->> 'respondentId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'formId' is not null
+        and jsonb_typeof(v_filters -> 'formId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'formId') = 'array'
+          and jsonb_array_length(v_filters -> 'formId') = 0
+        )
+      )
+      or x."form_id" = any((case
+        when jsonb_typeof(v_filters -> 'formId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'formId'))
+        else array[v_filters ->> 'formId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'respondentId' is not null
+        and jsonb_typeof(v_filters -> 'respondentId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'respondentId') = 'array'
+          and jsonb_array_length(v_filters -> 'respondentId') = 0
+        )
+      )
+      or x."respondent_id" = any((case
+        when jsonb_typeof(v_filters -> 'respondentId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'respondentId'))
+        else array[v_filters ->> 'respondentId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."answers"::text ilike v_search)
         and (v_all or x."respondent_id" = auth.uid())
@@ -1135,13 +1753,61 @@ begin
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
-        and (not (v_filters -> 'formId' is not null and jsonb_typeof(v_filters -> 'formId') <> 'null' and not (jsonb_typeof(v_filters -> 'formId') = 'array' and jsonb_array_length(v_filters -> 'formId') = 0)) or x."form_id" = any((case when jsonb_typeof(v_filters -> 'formId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'formId')) else array[v_filters ->> 'formId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'respondentId' is not null and jsonb_typeof(v_filters -> 'respondentId') <> 'null' and not (jsonb_typeof(v_filters -> 'respondentId') = 'array' and jsonb_array_length(v_filters -> 'respondentId') = 0)) or x."respondent_id" = any((case when jsonb_typeof(v_filters -> 'respondentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'respondentId')) else array[v_filters ->> 'respondentId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'formId' is not null
+        and jsonb_typeof(v_filters -> 'formId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'formId') = 'array'
+          and jsonb_array_length(v_filters -> 'formId') = 0
+        )
+      )
+      or x."form_id" = any((case
+        when jsonb_typeof(v_filters -> 'formId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'formId'))
+        else array[v_filters ->> 'formId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'respondentId' is not null
+        and jsonb_typeof(v_filters -> 'respondentId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'respondentId') = 'array'
+          and jsonb_array_length(v_filters -> 'respondentId') = 0
+        )
+      )
+      or x."respondent_id" = any((case
+        when jsonb_typeof(v_filters -> 'respondentId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'respondentId'))
+        else array[v_filters ->> 'respondentId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."answers"::text ilike v_search)
         and (v_all or x."respondent_id" = auth.uid())
-        and (v_after is null or (coalesce(x."submitted_at", timestamptz '-infinity') >= (v_after ->> 0)::timestamptz and ((coalesce(x."submitted_at", timestamptz '-infinity') > (v_after ->> 0)::timestamptz) or (coalesce(x."submitted_at", timestamptz '-infinity') = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."submitted_at", timestamptz '-infinity') >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."submitted_at", timestamptz '-infinity') > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."submitted_at", timestamptz '-infinity') = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."submitted_at", timestamptz '-infinity') asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1159,9 +1825,51 @@ begin
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
-        and (not (v_filters -> 'formId' is not null and jsonb_typeof(v_filters -> 'formId') <> 'null' and not (jsonb_typeof(v_filters -> 'formId') = 'array' and jsonb_array_length(v_filters -> 'formId') = 0)) or x."form_id" = any((case when jsonb_typeof(v_filters -> 'formId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'formId')) else array[v_filters ->> 'formId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'respondentId' is not null and jsonb_typeof(v_filters -> 'respondentId') <> 'null' and not (jsonb_typeof(v_filters -> 'respondentId') = 'array' and jsonb_array_length(v_filters -> 'respondentId') = 0)) or x."respondent_id" = any((case when jsonb_typeof(v_filters -> 'respondentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'respondentId')) else array[v_filters ->> 'respondentId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'formId' is not null
+        and jsonb_typeof(v_filters -> 'formId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'formId') = 'array'
+          and jsonb_array_length(v_filters -> 'formId') = 0
+        )
+      )
+      or x."form_id" = any((case
+        when jsonb_typeof(v_filters -> 'formId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'formId'))
+        else array[v_filters ->> 'formId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'respondentId' is not null
+        and jsonb_typeof(v_filters -> 'respondentId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'respondentId') = 'array'
+          and jsonb_array_length(v_filters -> 'respondentId') = 0
+        )
+      )
+      or x."respondent_id" = any((case
+        when jsonb_typeof(v_filters -> 'respondentId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'respondentId'))
+        else array[v_filters ->> 'respondentId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."answers"::text ilike v_search)
         and (v_all or x."respondent_id" = auth.uid())
@@ -1178,9 +1886,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
-        and (not (v_filters -> 'formId' is not null and jsonb_typeof(v_filters -> 'formId') <> 'null' and not (jsonb_typeof(v_filters -> 'formId') = 'array' and jsonb_array_length(v_filters -> 'formId') = 0)) or x."form_id" = any((case when jsonb_typeof(v_filters -> 'formId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'formId')) else array[v_filters ->> 'formId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'respondentId' is not null and jsonb_typeof(v_filters -> 'respondentId') <> 'null' and not (jsonb_typeof(v_filters -> 'respondentId') = 'array' and jsonb_array_length(v_filters -> 'respondentId') = 0)) or x."respondent_id" = any((case when jsonb_typeof(v_filters -> 'respondentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'respondentId')) else array[v_filters ->> 'respondentId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'formId' is not null
+        and jsonb_typeof(v_filters -> 'formId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'formId') = 'array'
+          and jsonb_array_length(v_filters -> 'formId') = 0
+        )
+      )
+      or x."form_id" = any((case
+        when jsonb_typeof(v_filters -> 'formId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'formId'))
+        else array[v_filters ->> 'formId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'respondentId' is not null
+        and jsonb_typeof(v_filters -> 'respondentId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'respondentId') = 'array'
+          and jsonb_array_length(v_filters -> 'respondentId') = 0
+        )
+      )
+      or x."respondent_id" = any((case
+        when jsonb_typeof(v_filters -> 'respondentId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'respondentId'))
+        else array[v_filters ->> 'respondentId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."answers"::text ilike v_search)
         and (v_all or x."respondent_id" = auth.uid())
@@ -1192,21 +1942,27 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_form_submissions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_form_submissions"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."page_form_submissions"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."page_form_submissions"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Turns submission_id into a lead: a person of the contacts block (matched by
 -- email, then phone, when config.dedupe is on), the company it works at, and,
 -- with those blocks, a deal, an owner and a timeline entry. Returns the person
 -- as { subjectType, subjectId }, or null when the answers name nobody. Only
 -- definer functions of this module call it.
-create or replace function "better_supabase"."form_submission_lead"(submission_id uuid, lead_config jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_submission_lead" (
+  submission_id uuid,
+  lead_config   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_sub "better_supabase"."form_submissions"%rowtype;
   v_form "better_supabase"."forms"%rowtype;
@@ -1369,7 +2125,14 @@ begin
         || case when v_company is null then '[]'::jsonb else jsonb_build_array(jsonb_build_object('type', 'company', 'id', v_company::text)) end);
   end if;
   perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
-  perform "better_supabase".emit_event('form_submission.converted', jsonb_build_object('organizationId', v_tenant, 'subjectType', 'person', 'subjectId', v_person::text, 'id', v_sub."id", 'formId', v_sub."form_id", 'personId', v_person, 'companyId', v_company, 'dealId', v_deal, 'matched', v_matched), 'form-submissions/' || v_sub."id"::text, (v_tenant)::text, null, 'better-supabase/forms');
+  perform "better_supabase".emit_event(
+    'form_submission.converted',
+    jsonb_build_object('organizationId', v_tenant, 'subjectType', 'person', 'subjectId', v_person::text, 'id', v_sub."id", 'formId', v_sub."form_id", 'personId', v_person, 'companyId', v_company, 'dealId', v_deal, 'matched', v_matched),
+    'form-submissions/' || v_sub."id"::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/forms'
+  );
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_form_submission_convert"(uuid, uuid)');
   begin
@@ -1381,17 +2144,30 @@ begin
   return jsonb_build_object('subjectType', 'person', 'subjectId', v_person::text);
 end;
 $$;
-revoke execute on function "better_supabase"."form_submission_lead"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."form_submission_lead"(uuid, jsonb)
+  from public, anon, authenticated;
 
 -- Writes a submission against the form's current version, validating the
 -- answers unless it is a draft. Only definer functions of this module call it.
 
-create or replace function "better_supabase"."form_submission_save"(form_id uuid, answers jsonb, subject_type text, subject_id text, respondent uuid, source text, draft boolean, submission_id uuid, attribution jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_submission_save" (
+  form_id       uuid,
+  answers       jsonb,
+  subject_type  text,
+  subject_id    text,
+  respondent    uuid,
+  source        text,
+  draft         boolean,
+  submission_id uuid,
+  attribution   jsonb   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_form "better_supabase"."forms"%rowtype;
   v_schema jsonb;
@@ -1479,7 +2255,14 @@ begin
           returning * into v_row;
       end if;
     end if;
-    perform "better_supabase".emit_event('form_submission.submitted', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'source', v_row."source", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed"), 'form-submissions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/forms');
+    perform "better_supabase".emit_event(
+    'form_submission.submitted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'source', v_row."source", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed"),
+    'form-submissions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/forms'
+  );
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_form_submission"(uuid)');
   begin
@@ -1492,17 +2275,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
 end;
 $$;
-revoke execute on function "better_supabase"."form_submission_save"(uuid, jsonb, text, text, uuid, text, boolean, uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."form_submission_save"(uuid, jsonb, text, text, uuid, text, boolean, uuid,
+    jsonb)
+  from public, anon, authenticated;
 
 -- Submits answers as the caller, or saves them as a draft to finish later
 -- (submission_id continues one). A subject links the submission to a record
 -- the caller can read.
-create or replace function "better_supabase"."submit_form"(form_id uuid, answers jsonb, subject_type text default null, subject_id text default null, submission_id uuid default null, draft boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."submit_form" (
+  form_id       uuid,
+  answers       jsonb,
+  subject_type  text    default null,
+  subject_id    text    default null,
+  submission_id uuid    default null,
+  draft         boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1597,18 +2392,26 @@ begin
     case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then 'service' else 'member' end, coalesce(submit_form.draft, false), submit_form.submission_id);
 end;
 $$;
-revoke execute on function "better_supabase"."submit_form"(uuid, jsonb, text, text, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."submit_form"(uuid, jsonb, text, text, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."submit_form"(uuid, jsonb, text, text, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."submit_form"(uuid, jsonb, text, text, uuid, boolean)
+  to authenticated, service_role;
 
 -- The open form a public link (a share link to subject type 'form' with
 -- role 'respond') points at, with its current version.
-create or replace function "better_supabase"."get_public_form"(token text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_public_form" (
+  token text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_form_id uuid;
   v_row "better_supabase"."forms"%rowtype;
@@ -1635,8 +2438,12 @@ begin
   return jsonb_build_object('id', v_row."id", 'title', v_row."title", 'description', v_row."description", 'version', jsonb_build_object('id', v_version."id", 'formId', v_version."form_id", 'number', v_version."number", 'definition', v_version."definition", 'schema', v_version."schema", 'createdBy', v_version."created_by", 'createdAt', v_version."created_at") - 'createdBy');
 end;
 $$;
+
 revoke all on function "better_supabase"."get_public_form"(text) from public;
-grant execute on function "better_supabase"."get_public_form"(text) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_public_form"(text)
+  to anon, authenticated, service_role;
 
 -- Submits answers through a public link. Each caller (the user, else the
 -- right-most x-forwarded-for hop) gets options.publicLimit submissions per
@@ -1645,12 +2452,18 @@ grant execute on function "better_supabase"."get_public_form"(text) to anon, aut
 -- UTM parameters, click ids, referrer and landing page, at most 500
 -- characters each; other keys are dropped.
 
-create or replace function "better_supabase"."submit_public_form"(token text, answers jsonb, bot_token text default null, submission_id uuid default null, attribution jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."submit_public_form" (
+  token         text,
+  answers       jsonb,
+  bot_token     text  default null,
+  submission_id uuid  default null,
+  attribution   jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_form_id uuid;
   v_headers jsonb;
@@ -1705,20 +2518,28 @@ begin
   return jsonb_build_object('id', v_result -> 'id', 'status', v_result -> 'status', 'submittedAt', v_result -> 'submittedAt');
 end;
 $$;
-revoke all on function "better_supabase"."submit_public_form"(text, jsonb, text, uuid, jsonb) from public;
-grant execute on function "better_supabase"."submit_public_form"(text, jsonb, text, uuid, jsonb) to anon, authenticated, service_role;
+
+revoke all
+  on function "better_supabase"."submit_public_form"(text, jsonb, text, uuid, jsonb)
+  from public;
+
+grant execute
+  on function "better_supabase"."submit_public_form"(text, jsonb, text, uuid, jsonb)
+  to anon, authenticated, service_role;
 
 -- Starts a public respondent's attempt: saves an empty draft and returns its
 -- id, when it started and the form's time limit in seconds (null when the
 -- form is untimed). A timed form takes a submission only from such a draft,
 -- through submit_public_form's submission_id, within the limit. Counts
 -- against the same rate limit as a submission.
-create or replace function "better_supabase"."start_public_form"(token text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_public_form" (
+  token text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_form_id uuid;
   v_headers jsonb;
@@ -1765,16 +2586,22 @@ begin
   return jsonb_build_object('id', v_result -> 'id', 'startedAt', v_result -> 'createdAt', 'timeLimit', v_definition -> 'timeLimit');
 end;
 $$;
-revoke all on function "better_supabase"."start_public_form"(text) from public;
-grant execute on function "better_supabase"."start_public_form"(text) to anon, authenticated, service_role;
 
-create or replace function "better_supabase"."get_form_submission"(submission_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke all on function "better_supabase"."start_public_form"(text) from public;
+
+grant execute
+  on function "better_supabase"."start_public_form"(text)
+  to anon, authenticated, service_role;
+
+create or replace function "better_supabase"."get_form_submission" (
+  submission_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."form_submissions"%rowtype;
 begin
@@ -1788,20 +2615,31 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_form_submission"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_form_submission"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_form_submission"(uuid)
+  to authenticated, service_role;
 
 -- Newest first; before and before_id (the last row's createdAt and id) page
 -- back. Reviewers see every submission; others see their own.
 -- Archived submissions stay out unless include_archived is true.
 
-create or replace function "better_supabase"."list_form_submissions"(form_id uuid, status text default null, page_size integer default 50, before timestamptz default null, include_archived boolean default false, before_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_form_submissions" (
+  form_id          uuid,
+  status           text        default null,
+  page_size        integer     default 50,
+  before           timestamptz default null,
+  include_archived boolean     default false,
+  before_id        uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_all boolean;
@@ -1826,20 +2664,33 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_form_submissions"(uuid, text, integer, timestamptz, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."list_form_submissions"(uuid, text, integer, timestamptz, boolean, uuid) to authenticated, service_role;
 
+revoke execute
+  on function
+    "better_supabase"."list_form_submissions"(uuid, text, integer, timestamptz, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_form_submissions"(uuid, text, integer, timestamptz, boolean, uuid)
+  to authenticated, service_role;
 
 -- The Net Promoter Score of an nps field (the current version's first one by
 -- default) over the submitted and accepted answers between since and until,
 -- with a row per day, week, month, quarter or year (UTC) when bucket is set.
-create or replace function "better_supabase"."form_nps"(form_id uuid, field text default null, since timestamptz default null, until timestamptz default null, bucket text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_nps" (
+  form_id uuid,
+  field   text        default null,
+  since   timestamptz default null,
+  until   timestamptz default null,
+  bucket  text        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_form "better_supabase"."forms"%rowtype;
   v_field text := form_nps.field;
@@ -1897,9 +2748,14 @@ begin
   return jsonb_build_object('field', v_field) || v_total || jsonb_build_object('periods', v_periods);
 end;
 $$;
-revoke execute on function "better_supabase"."form_nps"(uuid, text, timestamptz, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."form_nps"(uuid, text, timestamptz, timestamptz, text) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."form_nps"(uuid, text, timestamptz, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."form_nps"(uuid, text, timestamptz, timestamptz, text)
+  to authenticated, service_role;
 
 -- The survey results of the form's current version over the submitted and
 -- accepted answers between since and until: { submissions, passed,
@@ -1907,13 +2763,17 @@ grant execute on function "better_supabase"."form_nps"(uuid, text, timestamptz, 
 -- average?, min?, max? }] }. Choice fields count each value, multi fields each
 -- chosen value, matrix fields the chosen column per row, and numeric fields add
 -- an average, a minimum and a maximum. Needs forms.review.
-create or replace function "better_supabase"."form_results"(form_id uuid, since timestamptz default null, until timestamptz default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."form_results" (
+  form_id uuid,
+  since   timestamptz default null,
+  until   timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_form "better_supabase"."forms"%rowtype;
   v_result jsonb;
@@ -1980,17 +2840,25 @@ begin
   return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."form_results"(uuid, timestamptz, timestamptz) from public, anon;
-grant execute on function "better_supabase"."form_results"(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."form_results"(uuid, timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."form_results"(uuid, timestamptz, timestamptz)
+  to authenticated, service_role;
 
 -- @bsb-human-only
-create or replace function "better_supabase"."review_form_submission"(submission_id uuid, status text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."review_form_submission" (
+  submission_id uuid,
+  status        text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."form_submissions"%rowtype;
 begin
@@ -2023,7 +2891,14 @@ begin
     "updated_at" = now()
   where x."id" = review_form_submission.submission_id
   returning * into v_row;
-  perform "better_supabase".emit_event('form_submission.reviewed', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id", 'status', v_row."status"), 'form-submissions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/forms');
+  perform "better_supabase".emit_event(
+    'form_submission.reviewed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id", 'status', v_row."status"),
+    'form-submissions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/forms'
+  );
   perform better_supabase.audit_event(
     event_type => 'form_submission.reviewed',
     category => 'data',
@@ -2035,17 +2910,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
 end;
 $$;
-revoke execute on function "better_supabase"."review_form_submission"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."review_form_submission"(uuid, text) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."review_form_submission"(uuid, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."review_form_submission"(uuid, text)
+  to authenticated, service_role;
 
 -- Archives a submission: it leaves list_form_submissions and form_nps and keeps its answers, score and review.
-create or replace function "better_supabase"."archive_form_submission"(submission_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_form_submission" (
+  submission_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."form_submissions"%rowtype;
 begin
@@ -2073,7 +2953,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('form_submission.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id"), 'form-submissions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/forms');
+  perform "better_supabase".emit_event(
+    'form_submission.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id"),
+    'form-submissions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/forms'
+  );
   perform better_supabase.audit_event(
     event_type => 'form_submission.archived',
     category => 'data',
@@ -2085,16 +2972,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_form_submission"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_form_submission"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_form_submission"(uuid)
+  to authenticated, service_role;
 
 -- Restores an archived submission to the lists.
-create or replace function "better_supabase"."restore_form_submission"(submission_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_form_submission" (
+  submission_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."form_submissions"%rowtype;
 begin
@@ -2119,7 +3012,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('form_submission.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id"), 'form-submissions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/forms');
+  perform "better_supabase".emit_event(
+    'form_submission.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id"),
+    'form-submissions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/forms'
+  );
   perform better_supabase.audit_event(
     event_type => 'form_submission.restored',
     category => 'data',
@@ -2131,19 +3031,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_form_submission"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_form_submission"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_form_submission"(uuid)
+  to authenticated, service_role;
 
 -- Removes a submission for good: a reviewer (or the key set as
 -- permissions.purge) any submission, a respondent their own draft. Archive
 -- keeps the row.
 
-create or replace function "better_supabase"."purge_form_submission"(submission_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_form_submission" (
+  submission_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."form_submissions"%rowtype;
 begin
@@ -2162,7 +3068,14 @@ begin
     raise exception 'not allowed to purge this submission' using errcode = '42501', hint = 'FORM_FORBIDDEN';
   end if;
   delete from "better_supabase"."form_submissions" x where x."id" = purge_form_submission.submission_id;
-  perform "better_supabase".emit_event('form_submission.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id"), 'form-submissions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/forms');
+  perform "better_supabase".emit_event(
+    'form_submission.purged',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id"),
+    'form-submissions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/forms'
+  );
   perform better_supabase.audit_event(
     event_type => 'form_submission.purged',
     category => 'data',
@@ -2174,262 +3087,448 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_form_submission"(uuid) from public, anon;
-grant execute on function "better_supabase"."purge_form_submission"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."purge_form_submission"(uuid)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."forms" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."forms"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."forms" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."forms"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."forms" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."forms"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."forms" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."forms"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."form_versions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."form_versions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."form_versions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."form_versions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."form_versions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."form_versions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."form_versions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."form_versions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."form_submissions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."form_submissions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.review'))) or "respondent_id" = (select auth.uid()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.review'))) or
+      "respondent_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."form_submissions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."form_submissions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."form_submissions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."form_submissions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."form_submissions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."form_submissions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "form_versions_tenant_idx" on "better_supabase"."form_versions" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."forms"
+create trigger bsb_updated_at
+  before update on "better_supabase"."forms"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."form_submissions"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."form_submissions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_form_index"
   after insert or delete on "better_supabase"."forms"
-  for each row execute function "better_supabase"."search_index_row"('form', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('form', 'id');
+
 create trigger "bsb_search_form_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."forms"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('form', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.forms deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"form","event_prefix":"form"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.forms deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"form","event_prefix":"form"}');
 
 -- blocks.forms.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_form"(tenant uuid, key text, title text, description text default null, fields jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_form"($1, $2, $3, $4, $5) $$;
+create or replace function "api"."create_form" (
+  tenant      uuid,
+  key         text,
+  title       text,
+  description text  default null,
+  fields      jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_form"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."create_form"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."create_form"(uuid, text, text, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_form"(form_id uuid, title text default null, description text default null, status text default null, fields jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_form"($1, $2, $3, $4, $5) $$;
+grant execute
+  on function "api"."create_form"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."update_form" (
+  form_id     uuid,
+  title       text  default null,
+  description text  default null,
+  status      text  default null,
+  fields      jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_form"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."update_form"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."update_form"(uuid, text, text, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."publish_form_version"(form_id uuid, definition jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_form_version"($1, $2) $$;
+grant execute
+  on function "api"."update_form"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."publish_form_version" (
+  form_id    uuid,
+  definition jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_form_version"($1, $2) $$;
+
 revoke execute on function "api"."publish_form_version"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."publish_form_version"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_form"(form_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_form"($1) $$;
+create or replace function "api"."get_form" (
+  form_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_form"($1) $$;
+
 revoke execute on function "api"."get_form"(uuid) from public, anon;
+
 grant execute on function "api"."get_form"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_form_version"(version_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_form_version"($1) $$;
+create or replace function "api"."get_form_version" (
+  version_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_form_version"($1) $$;
+
 revoke execute on function "api"."get_form_version"(uuid) from public, anon;
+
 grant execute on function "api"."get_form_version"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_forms"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_forms"($1, $2) $$;
+create or replace function "api"."list_forms" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_forms"($1, $2) $$;
+
 revoke execute on function "api"."list_forms"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_forms"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_form_submissions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_form_submissions"($1, $2) $$;
+create or replace function "api"."page_form_submissions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_form_submissions"($1, $2) $$;
+
 revoke execute on function "api"."page_form_submissions"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_form_submissions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."submit_form"(form_id uuid, answers jsonb, subject_type text default null, subject_id text default null, submission_id uuid default null, draft boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."submit_form"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."submit_form"(uuid, jsonb, text, text, uuid, boolean) from public, anon;
-grant execute on function "api"."submit_form"(uuid, jsonb, text, text, uuid, boolean) to authenticated, service_role;
+create or replace function "api"."submit_form" (
+  form_id       uuid,
+  answers       jsonb,
+  subject_type  text    default null,
+  subject_id    text    default null,
+  submission_id uuid    default null,
+  draft         boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."submit_form"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."get_public_form"(token text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_public_form"($1) $$;
+revoke execute
+  on function "api"."submit_form"(uuid, jsonb, text, text, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."submit_form"(uuid, jsonb, text, text, uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."get_public_form" (
+  token text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_public_form"($1) $$;
+
 revoke execute on function "api"."get_public_form"(text) from public;
+
 grant execute on function "api"."get_public_form"(text) to anon, authenticated, service_role;
 
-create or replace function "api"."submit_public_form"(token text, answers jsonb, bot_token text default null, submission_id uuid default null, attribution jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."submit_public_form"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."submit_public_form"(text, jsonb, text, uuid, jsonb) from public;
-grant execute on function "api"."submit_public_form"(text, jsonb, text, uuid, jsonb) to anon, authenticated, service_role;
+create or replace function "api"."submit_public_form" (
+  token         text,
+  answers       jsonb,
+  bot_token     text  default null,
+  submission_id uuid  default null,
+  attribution   jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."submit_public_form"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."start_public_form"(token text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_public_form"($1) $$;
+revoke execute on function "api"."submit_public_form"(text, jsonb, text, uuid, jsonb) from public;
+
+grant execute
+  on function "api"."submit_public_form"(text, jsonb, text, uuid, jsonb)
+  to anon, authenticated, service_role;
+
+create or replace function "api"."start_public_form" (
+  token text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_public_form"($1) $$;
+
 revoke execute on function "api"."start_public_form"(text) from public;
+
 grant execute on function "api"."start_public_form"(text) to anon, authenticated, service_role;
 
-create or replace function "api"."get_form_submission"(submission_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_form_submission"($1) $$;
+create or replace function "api"."get_form_submission" (
+  submission_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_form_submission"($1) $$;
+
 revoke execute on function "api"."get_form_submission"(uuid) from public, anon;
+
 grant execute on function "api"."get_form_submission"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_form_submissions"(form_id uuid, status text default null, page_size integer default 50, before timestamptz default null, include_archived boolean default false, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_form_submissions"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."list_form_submissions"(uuid, text, integer, timestamptz, boolean, uuid) from public, anon;
-grant execute on function "api"."list_form_submissions"(uuid, text, integer, timestamptz, boolean, uuid) to authenticated, service_role;
+create or replace function "api"."list_form_submissions" (
+  form_id          uuid,
+  status           text        default null,
+  page_size        integer     default 50,
+  before           timestamptz default null,
+  include_archived boolean     default false,
+  before_id        uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_form_submissions"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."form_nps"(form_id uuid, field text default null, since timestamptz default null, until timestamptz default null, bucket text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."form_nps"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."form_nps"(uuid, text, timestamptz, timestamptz, text) from public, anon;
-grant execute on function "api"."form_nps"(uuid, text, timestamptz, timestamptz, text) to authenticated, service_role;
+revoke execute
+  on function "api"."list_form_submissions"(uuid, text, integer, timestamptz, boolean, uuid)
+  from public, anon;
 
-create or replace function "api"."form_results"(form_id uuid, since timestamptz default null, until timestamptz default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."form_results"($1, $2, $3) $$;
+grant execute
+  on function "api"."list_form_submissions"(uuid, text, integer, timestamptz, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."form_nps" (
+  form_id uuid,
+  field   text        default null,
+  since   timestamptz default null,
+  until   timestamptz default null,
+  bucket  text        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."form_nps"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."form_nps"(uuid, text, timestamptz, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "api"."form_nps"(uuid, text, timestamptz, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "api"."form_results" (
+  form_id uuid,
+  since   timestamptz default null,
+  until   timestamptz default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."form_results"($1, $2, $3) $$;
+
 revoke execute on function "api"."form_results"(uuid, timestamptz, timestamptz) from public, anon;
-grant execute on function "api"."form_results"(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."review_form_submission"(submission_id uuid, status text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."review_form_submission"($1, $2) $$;
+grant execute
+  on function "api"."form_results"(uuid, timestamptz, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."review_form_submission" (
+  submission_id uuid,
+  status        text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."review_form_submission"($1, $2) $$;
+
 revoke execute on function "api"."review_form_submission"(uuid, text) from public, anon;
+
 grant execute on function "api"."review_form_submission"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."archive_form_submission"(submission_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_form_submission"($1) $$;
+create or replace function "api"."archive_form_submission" (
+  submission_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_form_submission"($1) $$;
+
 revoke execute on function "api"."archive_form_submission"(uuid) from public, anon;
+
 grant execute on function "api"."archive_form_submission"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_form_submission"(submission_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_form_submission"($1) $$;
+create or replace function "api"."restore_form_submission" (
+  submission_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_form_submission"($1) $$;
+
 revoke execute on function "api"."restore_form_submission"(uuid) from public, anon;
+
 grant execute on function "api"."restore_form_submission"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_form_submission"(submission_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_form_submission"($1) $$;
+create or replace function "api"."purge_form_submission" (
+  submission_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_form_submission"($1) $$;
+
 revoke execute on function "api"."purge_form_submission"(uuid) from public, anon;
+
 grant execute on function "api"."purge_form_submission"(uuid) to authenticated, service_role;

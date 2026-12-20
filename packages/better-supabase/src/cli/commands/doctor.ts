@@ -437,6 +437,10 @@ export async function runDoctor(
   const dbUrl = options.dbUrl;
   const projectRef = args["project-ref"];
 
+  const configProjectRef =
+    projectRef ??
+    (dbUrl || config.source.dbUrl ? undefined : config.source.projectRef);
+
   const source: SnapshotSource = {
     // Statistics, plans, hook calls and fixes need the database, not the saved snapshot.
     ...(stats || planning || hookUser || args.yes === true
@@ -542,7 +546,10 @@ export async function runDoctor(
     Promise.all(ENV_FILES.map((path) => getText(config.root, path))).then(
       (files) => files.filter((file): file is TextFile => file !== undefined),
     ),
-    readSupabaseConfig(config.root).then(
+    readSupabaseConfig(
+      config.root,
+      configProjectRef ? { projectRef: configProjectRef } : {},
+    ).then(
       async (toml) =>
         [
           toml,

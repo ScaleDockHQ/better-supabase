@@ -1,6 +1,6 @@
 -- better-supabase module: grants
 -- @bsb-block grants@1 managed
--- @bsb-hash sha256:64206717b1ad6bc28c4f7b2fd8667132eb9bfdb6c3a9eb55f8c77436ecd56617
+-- @bsb-hash sha256:f0a7ac001bffadc1acad4060c4ebc62dac389d1ffe261ecb67790c4fbb0b3d0b
 -- Writes the complete Data API privileges of the tables and functions in the `expose` config for anon, authenticated and service_role, or derives table grants from the policies. A project with default privileges turned off grants new tables to no Data API role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,36 +11,73 @@
 
 -- config.expose
 revoke all on table "public"."customers" from public, anon, authenticated, service_role;
+
 grant select, insert, update, delete on table "public"."customers" to authenticated;
+
 grant select, insert, update, delete on table "public"."customers" to service_role;
+
 revoke all on table "public"."contacts" from public, anon, authenticated, service_role;
+
 grant select, insert, update, delete on table "public"."contacts" to authenticated;
+
 grant select, insert, update, delete on table "public"."contacts" to service_role;
+
 revoke all on table "public"."locations" from public, anon, authenticated, service_role;
+
 grant select, insert, update, delete on table "public"."locations" to authenticated;
+
 grant select, insert, update, delete on table "public"."locations" to service_role;
+
 revoke all on table "public"."notes" from public, anon, authenticated, service_role;
+
 grant select, insert, update, delete on table "public"."notes" to authenticated;
+
 grant select, insert, update, delete on table "public"."notes" to service_role;
+
 revoke all on table "public"."tags" from public, anon, authenticated, service_role;
+
 grant select, insert, update, delete on table "public"."tags" to authenticated;
+
 grant select, insert, update, delete on table "public"."tags" to service_role;
+
 revoke all on table "public"."customer_tags" from public, anon, authenticated, service_role;
+
 grant select, insert, update, delete on table "public"."customer_tags" to authenticated;
+
 grant select, insert, update, delete on table "public"."customer_tags" to service_role;
+
 revoke all on table "public"."organizations" from public, anon, authenticated, service_role;
+
 grant select on table "public"."organizations" to authenticated;
+
 grant select, insert, update, delete on table "public"."organizations" to service_role;
+
 revoke all on table "public"."plans" from public, anon, authenticated, service_role;
+
 grant select on table "public"."plans" to anon;
+
 grant select on table "public"."plans" to authenticated;
+
 grant select, insert, update, delete on table "public"."plans" to service_role;
+
 revoke all on table "public"."plan_features" from public, anon, authenticated, service_role;
+
 grant select on table "public"."plan_features" to anon;
+
 grant select on table "public"."plan_features" to authenticated;
+
 grant select, insert, update, delete on table "public"."plan_features" to service_role;
+
 revoke all on table "public"."subscriptions" from public, anon, authenticated, service_role;
+
 grant select on table "public"."subscriptions" to authenticated;
+
 grant select, insert, update, delete on table "public"."subscriptions" to service_role;
-revoke execute on function "public"."work_bulk_state"(uuid, text, text, jsonb) from public, anon, authenticated, service_role;
-grant execute on function "public"."work_bulk_state"(uuid, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "public"."work_bulk_state"(uuid, text, text, jsonb)
+  from public, anon, authenticated, service_role;
+
+grant execute
+  on function "public"."work_bulk_state"(uuid, text, text, jsonb)
+  to authenticated, service_role;

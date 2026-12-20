@@ -1,6 +1,6 @@
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:2e601b64790e0f44e2ecac9221e5c4ae926edf77b341afd7b0c5a13acc4e11be
+-- @bsb-hash sha256:0aeb85d21ac2fa438ad000ad42536fc2c2ffd648d23340f4945c37835c02c300
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18,18 +18,22 @@
 -- never the code. The balance lives in the lots; the ledger mirrors it on
 -- one account per wallet.
 create table "better_supabase"."value_wallets" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
   "party_type" text,
-  "party_id" text,
-  "kind" text not null constraint bsb_value_wallets_kind_check check ("kind" in ('credit', 'pack', 'gift_card')),
+  "party_id"   text,
+  "kind"       text        not null constraint bsb_value_wallets_kind_check
+    check ("kind" in ('credit', 'pack', 'gift_card')),
   -- A currency (EUR, minor units) or, for a pack, a lowercase unit key (lesson).
-  "unit" text not null constraint bsb_value_wallets_unit_check check ("unit" ~ '^[A-Z]{3}$' or "unit" ~ '^[a-z][a-z0-9_.-]{0,40}$'),
-  "name" text not null constraint bsb_value_wallets_name_check check (length("name") >= 1 and length("name") <= 200),
-  "status" text not null default 'active' constraint bsb_value_wallets_status_check check ("status" in ('active', 'closed')),
-  "code_hash" text,
-  "code_hint" text,
-  "metadata" jsonb not null default '{}'::jsonb,
+  "unit" text not null constraint bsb_value_wallets_unit_check
+    check ("unit" ~ '^[A-Z]{3}$' or "unit" ~ '^[a-z][a-z0-9_.-]{0,40}$'),
+  "name"       text        not null constraint bsb_value_wallets_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "status"     text        not null default 'active' constraint bsb_value_wallets_status_check
+    check ("status" in ('active', 'closed')),
+  "code_hash"  text,
+  "code_hint"  text,
+  "metadata"   jsonb       not null default '{}'::jsonb,
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -39,15 +43,30 @@ create table "better_supabase"."value_wallets" (
   constraint bsb_value_wallets_check2 check (("kind" = 'gift_card') = ("code_hash" is not null)),
   constraint bsb_value_wallets_check3 check ("kind" = 'pack' or "unit" ~ '^[A-Z]{3}$')
 );
-create unique index "value_wallets_party_key" on "better_supabase"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id") where "kind" <> 'gift_card';
-create unique index "value_wallets_code_key" on "better_supabase"."value_wallets" ("tenant_id", "code_hash") where "code_hash" is not null;
-create index "value_wallets_party_idx" on "better_supabase"."value_wallets" ("tenant_id", "party_type", "party_id");
-alter table "better_supabase"."value_wallets" enable row level security;
+
+create unique index "value_wallets_party_key"
+  on "better_supabase"."value_wallets" ("tenant_id", "kind", "unit", "party_type", "party_id")
+  where "kind" <> 'gift_card';
+
+create unique index "value_wallets_code_key"
+  on "better_supabase"."value_wallets" ("tenant_id", "code_hash")
+  where "code_hash" is not null;
+
+create index "value_wallets_party_idx"
+  on "better_supabase"."value_wallets" ("tenant_id", "party_type", "party_id");
+
+alter table "better_supabase"."value_wallets"
+  enable row level security;
+
 revoke all on "better_supabase"."value_wallets" from public, anon, authenticated;
+
 grant select on "better_supabase"."value_wallets" to authenticated;
+
 grant all on "better_supabase"."value_wallets" to service_role;
+
 create policy bsb_value_wallets_read on "better_supabase"."value_wallets"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))));
 
 -- One issue of value into a wallet. quantity is minor units for money and
@@ -56,38 +75,62 @@ create policy bsb_value_wallets_read on "better_supabase"."value_wallets"
 -- refunded add up to it as the lot is used, expires or is refunded. Lots are
 -- spent earliest expiry first.
 create table "better_supabase"."value_lots" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "wallet_id" uuid not null,
-  "quantity" bigint not null constraint bsb_value_lots_quantity_check check ("quantity" > 0),
-  "remaining" bigint not null constraint bsb_value_lots_remaining_check check ("remaining" >= 0),
-  "paid" bigint not null default 0 constraint bsb_value_lots_paid_check check ("paid" >= 0),
-  "funding_currency" char(3) constraint bsb_value_lots_funding_currency_check check ("funding_currency" is null or "funding_currency" ~ '^[A-Z]{3}$'),
-  "released" bigint not null default 0 constraint bsb_value_lots_released_check check ("released" >= 0),
-  "refunded" bigint not null default 0 constraint bsb_value_lots_refunded_check check ("refunded" >= 0),
-  "expires_at" timestamptz,
-  "status" text not null default 'active' constraint bsb_value_lots_status_check check ("status" in ('active', 'exhausted', 'expired')),
-  "source" text not null default 'grant' constraint bsb_value_lots_source_check check ("source" in ('purchase', 'grant', 'adjustment', 'migration')),
-  "reference_type" text constraint bsb_value_lots_reference_type_check check ("reference_type" is null or length("reference_type") <= 100),
-  "reference_id" text constraint bsb_value_lots_reference_id_check check ("reference_id" is null or length("reference_id") <= 200),
-  "note" text constraint bsb_value_lots_note_check check ("note" is null or length("note") <= 2000),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "wallet_id") references "better_supabase"."value_wallets" ("tenant_id", "id") on delete cascade,
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "wallet_id"        uuid        not null,
+  "quantity"         bigint      not null constraint bsb_value_lots_quantity_check
+    check ("quantity" > 0),
+  "remaining"        bigint      not null constraint bsb_value_lots_remaining_check
+    check ("remaining" >= 0),
+  "paid"             bigint      not null default 0 constraint bsb_value_lots_paid_check
+    check ("paid" >= 0),
+  "funding_currency" char(3)     constraint bsb_value_lots_funding_currency_check
+    check ("funding_currency" is null or "funding_currency" ~ '^[A-Z]{3}$'),
+  "released"         bigint      not null default 0 constraint bsb_value_lots_released_check
+    check ("released" >= 0),
+  "refunded"         bigint      not null default 0 constraint bsb_value_lots_refunded_check
+    check ("refunded" >= 0),
+  "expires_at"       timestamptz,
+  "status"           text        not null default 'active' constraint bsb_value_lots_status_check
+    check ("status" in ('active', 'exhausted', 'expired')),
+  "source"           text        not null default 'grant' constraint bsb_value_lots_source_check
+    check ("source" in ('purchase', 'grant', 'adjustment', 'migration')),
+  "reference_type"   text        constraint bsb_value_lots_reference_type_check
+    check ("reference_type" is null or length("reference_type") <= 100),
+  "reference_id"     text        constraint bsb_value_lots_reference_id_check
+    check ("reference_id" is null or length("reference_id") <= 200),
+  "note"             text        constraint bsb_value_lots_note_check
+    check ("note" is null or length("note") <= 2000),
+  "created_by"       uuid,
+  "created_at"       timestamptz not null default now(),
+  foreign key ("tenant_id", "wallet_id")
+    references "better_supabase"."value_wallets" ("tenant_id", "id") on delete cascade,
   unique ("tenant_id", "id"),
   constraint bsb_value_lots_check check ("remaining" <= "quantity"),
   constraint bsb_value_lots_check1 check ("paid" = 0 or "funding_currency" is not null),
   constraint bsb_value_lots_check2 check ("released" + "refunded" <= "paid")
 );
-create index "value_lots_spend_idx" on "better_supabase"."value_lots" ("wallet_id", "expires_at") where "status" = 'active' and "remaining" > 0;
+
+create index "value_lots_spend_idx" on "better_supabase"."value_lots" ("wallet_id", "expires_at")
+  where "status" = 'active' and "remaining" > 0;
+
 create index "value_lots_wallet_idx" on "better_supabase"."value_lots" ("tenant_id", "wallet_id");
-create index "value_lots_expiry_idx" on "better_supabase"."value_lots" ("tenant_id", "expires_at") where "status" = 'active' and "remaining" > 0 and "expires_at" is not null;
-alter table "better_supabase"."value_lots" enable row level security;
+
+create index "value_lots_expiry_idx" on "better_supabase"."value_lots" ("tenant_id", "expires_at")
+  where "status" = 'active' and "remaining" > 0 and "expires_at" is not null;
+
+alter table "better_supabase"."value_lots"
+  enable row level security;
+
 revoke all on "better_supabase"."value_lots" from public, anon, authenticated;
+
 grant select on "better_supabase"."value_lots" to authenticated;
+
 grant all on "better_supabase"."value_lots" to service_role;
+
 create policy bsb_value_lots_read on "better_supabase"."value_lots"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))));
 
 -- The append-only history of a wallet. kind is issue, consume, expire, refund
@@ -96,51 +139,83 @@ create policy bsb_value_lots_read on "better_supabase"."value_lots"
 -- back. request_key and slice make a repeated request return the first
 -- result: one request that spans several lots writes one movement per lot.
 create table "better_supabase"."value_movements" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "wallet_id" uuid not null,
-  "lot_id" uuid,
-  "kind" text not null constraint bsb_value_movements_kind_check check ("kind" in ('issue', 'consume', 'expire', 'refund', 'restore')),
-  "quantity" bigint not null constraint bsb_value_movements_quantity_check check ("quantity" > 0),
-  "revenue_amount" bigint not null default 0,
-  "refund_amount" bigint not null default 0 constraint bsb_value_movements_refund_amount_check check ("refund_amount" >= 0),
-  "currency" char(3),
-  "balance_after" bigint not null default 0,
-  "reference_type" text constraint bsb_value_movements_reference_type_check check ("reference_type" is null or length("reference_type") <= 100),
-  "reference_id" text constraint bsb_value_movements_reference_id_check check ("reference_id" is null or length("reference_id") <= 200),
-  "restores_id" uuid,
-  "request_key" text constraint bsb_value_movements_request_key_check check ("request_key" is null or length("request_key") <= 200),
-  "slice" integer not null default 0,
-  "note" text constraint bsb_value_movements_note_check check ("note" is null or length("note") <= 2000),
+  "id"                    uuid        primary key default gen_random_uuid(),
+  "tenant_id"             uuid        not null,
+  "wallet_id"             uuid        not null,
+  "lot_id"                uuid,
+  "kind"                  text        not null constraint bsb_value_movements_kind_check
+    check ("kind" in ('issue', 'consume', 'expire', 'refund', 'restore')),
+  "quantity"              bigint      not null constraint bsb_value_movements_quantity_check
+    check ("quantity" > 0),
+  "revenue_amount"        bigint      not null default 0,
+  "refund_amount"         bigint      not null default 0
+    constraint bsb_value_movements_refund_amount_check check ("refund_amount" >= 0),
+  "currency"              char(3),
+  "balance_after"         bigint      not null default 0,
+  "reference_type"        text        constraint bsb_value_movements_reference_type_check
+    check ("reference_type" is null or length("reference_type") <= 100),
+  "reference_id"          text        constraint bsb_value_movements_reference_id_check
+    check ("reference_id" is null or length("reference_id") <= 200),
+  "restores_id"           uuid,
+  "request_key"           text        constraint bsb_value_movements_request_key_check
+    check ("request_key" is null or length("request_key") <= 200),
+  "slice"                 integer     not null default 0,
+  "note"                  text        constraint bsb_value_movements_note_check
+    check ("note" is null or length("note") <= 2000),
   "ledger_transaction_id" uuid,
-  "actor_id" uuid,
-  "created_at" timestamptz not null default clock_timestamp(),
-  foreign key ("tenant_id", "wallet_id") references "better_supabase"."value_wallets" ("tenant_id", "id") on delete cascade,
-  foreign key ("tenant_id", "lot_id") references "better_supabase"."value_lots" ("tenant_id", "id") on delete cascade,
-  foreign key ("restores_id") references "better_supabase"."value_movements" ("id") on delete restrict
+  "actor_id"              uuid,
+  "created_at"            timestamptz not null default clock_timestamp(),
+  foreign key ("tenant_id", "wallet_id")
+    references "better_supabase"."value_wallets" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "lot_id") references "better_supabase"."value_lots" ("tenant_id", "id")
+    on delete cascade,
+  foreign key ("restores_id") references "better_supabase"."value_movements" ("id")
+    on delete restrict
 );
-create unique index "value_movements_request_key" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
-create unique index "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
-create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("tenant_id", "wallet_id", "created_at" desc);
-create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("tenant_id", "lot_id") where "lot_id" is not null;
-alter table "better_supabase"."value_movements" enable row level security;
+
+create unique index "value_movements_request_key"
+  on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice")
+  where "request_key" is not null;
+
+create unique index "value_movements_restore_key"
+  on "better_supabase"."value_movements" ("restores_id")
+  where "restores_id" is not null;
+
+create index "value_movements_wallet_idx"
+  on "better_supabase"."value_movements" ("tenant_id", "wallet_id", "created_at" desc);
+
+create index "value_movements_lot_idx"
+  on "better_supabase"."value_movements" ("tenant_id", "lot_id")
+  where "lot_id" is not null;
+
+alter table "better_supabase"."value_movements"
+  enable row level security;
+
 revoke all on "better_supabase"."value_movements" from public, anon, authenticated;
+
 grant select on "better_supabase"."value_movements" to authenticated;
+
 grant all on "better_supabase"."value_movements" to service_role;
+
 create policy bsb_value_movements_read on "better_supabase"."value_movements"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))));
 
 -- Finds or opens the wallet an item names and returns { walletId, code }. A
 -- gift card is always opened new, with a random code that only this call can
 -- show: the table keeps its hash and its last four characters. Credits and
 -- packs belong to a party, one wallet per party, kind and unit. Internal.
-create or replace function "better_supabase"."value_wallet_for"(tenant uuid, item jsonb, fields jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."value_wallet_for" (
+  tenant uuid,
+  item   jsonb,
+  fields jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_kind text := item ->> 'kind';
@@ -255,7 +330,14 @@ begin
     case when v_code is null then null else right(v_code, 4) end,
     coalesce(item -> 'metadata', '{}'::jsonb), auth.uid())
   returning * into v_wallet;
-  perform "better_supabase".emit_event('value_wallet.opened', jsonb_build_object('organizationId', v_wallet."tenant_id", 'id', v_wallet."id", 'partyType', v_wallet."party_type", 'partyId', v_wallet."party_id", 'kind', v_wallet."kind", 'unit', v_wallet."unit", 'status', v_wallet."status"), 'value-wallets/' || v_wallet."id"::text, (v_wallet."tenant_id")::text, null, 'better-supabase/stored-value');
+  perform "better_supabase".emit_event(
+    'value_wallet.opened',
+    jsonb_build_object('organizationId', v_wallet."tenant_id", 'id', v_wallet."id", 'partyType', v_wallet."party_type", 'partyId', v_wallet."party_id", 'kind', v_wallet."kind", 'unit', v_wallet."unit", 'status', v_wallet."status"),
+    'value-wallets/' || v_wallet."id"::text,
+    (v_wallet."tenant_id")::text,
+    null,
+    'better-supabase/stored-value'
+  );
   perform better_supabase.audit_event(
     event_type => 'value_wallet.opened',
     category => 'billing',
@@ -269,18 +351,30 @@ begin
   return jsonb_build_object('walletId', v_wallet."id", 'code', case when v_code is null then null else substr(v_code, 1, 4) || '-' || substr(v_code, 5, 4) || '-' || substr(v_code, 9, 4) || '-' || substr(v_code, 13, 4) end);
 end;
 $$;
-revoke execute on function "better_supabase"."value_wallet_for"(uuid, jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."value_wallet_for"(uuid, jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- Takes quantity out of one lot, as a consume, an expiry or a refund, and
 -- returns the movement. The paid share of what leaves is the lot's paid
 -- amount times the units removed so far over its quantity, rounded down and
 -- differenced, so the shares add up to exactly what was paid. Internal.
-create or replace function "better_supabase"."value_lot_remove"(lot_id uuid, take bigint, kind text, request_key text, slice integer, reference_type text, reference_id text, note text)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."value_lot_remove" (
+  lot_id         uuid,
+  take           bigint,
+  kind           text,
+  request_key    text,
+  slice          integer,
+  reference_type text,
+  reference_id   text,
+  note           text
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_lot "better_supabase"."value_lots"%rowtype;
@@ -325,9 +419,16 @@ begin
     perform "better_supabase"."accounting_post_source"('stored_value_refund', v_move."id"::text);
   end if;
   if value_lot_remove.kind = 'consume' then
-    perform "better_supabase".emit_event('value_movement.consumed', jsonb_build_object('organizationId', v_move."tenant_id", 'id', v_move."id", 'walletId', v_move."wallet_id", 'lotId', v_move."lot_id", 'kind', v_move."kind",
+    perform "better_supabase".emit_event(
+    'value_movement.consumed',
+    jsonb_build_object('organizationId', v_move."tenant_id", 'id', v_move."id", 'walletId', v_move."wallet_id", 'lotId', v_move."lot_id", 'kind', v_move."kind",
         'quantity', v_move."quantity"::text, 'unit', v_wallet."unit", 'balance', v_move."balance_after"::text, 'revenueAmount', v_move."revenue_amount"::text,
-        'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id"), 'value-wallets/' || v_move."wallet_id"::text, (v_move."tenant_id")::text, null, 'better-supabase/stored-value');
+        'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id"),
+    'value-wallets/' || v_move."wallet_id"::text,
+    (v_move."tenant_id")::text,
+    null,
+    'better-supabase/stored-value'
+  );
   perform better_supabase.audit_event(
     event_type => 'value_movement.consumed',
     category => 'billing',
@@ -341,9 +442,16 @@ begin
         'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id")
   );
   elsif value_lot_remove.kind = 'expire' then
-    perform "better_supabase".emit_event('value_movement.expired', jsonb_build_object('organizationId', v_move."tenant_id", 'id', v_move."id", 'walletId', v_move."wallet_id", 'lotId', v_move."lot_id", 'kind', v_move."kind",
+    perform "better_supabase".emit_event(
+    'value_movement.expired',
+    jsonb_build_object('organizationId', v_move."tenant_id", 'id', v_move."id", 'walletId', v_move."wallet_id", 'lotId', v_move."lot_id", 'kind', v_move."kind",
         'quantity', v_move."quantity"::text, 'unit', v_wallet."unit", 'balance', v_move."balance_after"::text, 'revenueAmount', v_move."revenue_amount"::text,
-        'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id"), 'value-wallets/' || v_move."wallet_id"::text, (v_move."tenant_id")::text, null, 'better-supabase/stored-value');
+        'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id"),
+    'value-wallets/' || v_move."wallet_id"::text,
+    (v_move."tenant_id")::text,
+    null,
+    'better-supabase/stored-value'
+  );
   perform better_supabase.audit_event(
     event_type => 'value_movement.expired',
     category => 'billing',
@@ -357,9 +465,16 @@ begin
         'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id")
   );
   else
-    perform "better_supabase".emit_event('value_movement.refunded', jsonb_build_object('organizationId', v_move."tenant_id", 'id', v_move."id", 'walletId', v_move."wallet_id", 'lotId', v_move."lot_id", 'kind', v_move."kind",
+    perform "better_supabase".emit_event(
+    'value_movement.refunded',
+    jsonb_build_object('organizationId', v_move."tenant_id", 'id', v_move."id", 'walletId', v_move."wallet_id", 'lotId', v_move."lot_id", 'kind', v_move."kind",
         'quantity', v_move."quantity"::text, 'unit', v_wallet."unit", 'balance', v_move."balance_after"::text, 'revenueAmount', v_move."revenue_amount"::text,
-        'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id"), 'value-wallets/' || v_move."wallet_id"::text, (v_move."tenant_id")::text, null, 'better-supabase/stored-value');
+        'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id"),
+    'value-wallets/' || v_move."wallet_id"::text,
+    (v_move."tenant_id")::text,
+    null,
+    'better-supabase/stored-value'
+  );
   perform better_supabase.audit_event(
     event_type => 'value_movement.refunded',
     category => 'billing',
@@ -376,7 +491,11 @@ begin
   return v_move."id";
 end;
 $$;
-revoke execute on function "better_supabase"."value_lot_remove"(uuid, bigint, text, text, integer, text, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."value_lot_remove"(uuid, bigint, text, text, integer, text, text, text)
+  from public, anon, authenticated;
 
 -- Issues stored value into a wallet: a new lot, with an optional expiry and
 -- the money paid for it. item: { walletId } or { partyType, partyId, kind,
@@ -387,12 +506,15 @@ revoke execute on function "better_supabase"."value_lot_remove"(uuid, bigint, te
 -- requestKey (a repeat returns the first result), note, name, metadata. A new
 -- gift card's code is in the result once and never again.
 -- @bsb-human-only
-create or replace function "better_supabase"."issue_stored_value"(tenant uuid, item jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."issue_stored_value" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_found jsonb;
@@ -485,9 +607,16 @@ begin
   if not better_supabase.import_run() is not null then
     perform "better_supabase"."accounting_post_source"('stored_value_issue', v_move."id"::text);
   end if;
-  perform "better_supabase".emit_event('value_movement.issued', jsonb_build_object('organizationId', v_move."tenant_id", 'id', v_move."id", 'walletId', v_move."wallet_id", 'lotId', v_move."lot_id", 'kind', v_move."kind",
+  perform "better_supabase".emit_event(
+    'value_movement.issued',
+    jsonb_build_object('organizationId', v_move."tenant_id", 'id', v_move."id", 'walletId', v_move."wallet_id", 'lotId', v_move."lot_id", 'kind', v_move."kind",
         'quantity', v_move."quantity"::text, 'unit', v_wallet."unit", 'balance', v_move."balance_after"::text, 'revenueAmount', v_move."revenue_amount"::text,
-        'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id"), 'value-wallets/' || v_move."wallet_id"::text, (v_move."tenant_id")::text, null, 'better-supabase/stored-value');
+        'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id"),
+    'value-wallets/' || v_move."wallet_id"::text,
+    (v_move."tenant_id")::text,
+    null,
+    'better-supabase/stored-value'
+  );
   perform better_supabase.audit_event(
     event_type => 'value_movement.issued',
     category => 'billing',
@@ -524,8 +653,12 @@ exception
     raise exception 'stored value needs a quantity above zero, a paid amount of zero or more, valid dates and a valid wallet' using errcode = '22023', hint = 'STORED_VALUE_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."issue_stored_value"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."issue_stored_value"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."issue_stored_value"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Spends quantity from a wallet, earliest expiry first. item: { walletId } or
 -- { code } (a gift card) or { partyType, partyId, kind, unit }; quantity;
@@ -534,12 +667,15 @@ grant execute on function "better_supabase"."issue_stored_value"(uuid, jsonb) to
 -- STORED_VALUE_INSUFFICIENT when the usable balance is short, and uses
 -- nothing then. A lot that is past its expiry is not spent.
 -- @bsb-human-only
-create or replace function "better_supabase"."consume_stored_value"(tenant uuid, item jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."consume_stored_value" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_wallet "better_supabase"."value_wallets"%rowtype;
@@ -641,8 +777,12 @@ exception
     raise exception 'stored value needs a quantity above zero and valid ids' using errcode = '22023', hint = 'STORED_VALUE_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."consume_stored_value"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."consume_stored_value"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."consume_stored_value"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Takes unused paid value back. item: { walletId } with lotId (one lot) or
 -- without (every lot that was paid for), quantity (default all that remains),
@@ -650,12 +790,15 @@ grant execute on function "better_supabase"."consume_stored_value"(uuid, jsonb) 
 -- refunded is returned in refundAmount and books as deferred revenue against
 -- bank.
 -- @bsb-human-only
-create or replace function "better_supabase"."refund_stored_value"(tenant uuid, item jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."refund_stored_value" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_wallet "better_supabase"."value_wallets"%rowtype;
@@ -728,18 +871,25 @@ exception
     raise exception 'a refund needs a wallet and a quantity above zero' using errcode = '22023', hint = 'STORED_VALUE_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."refund_stored_value"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."refund_stored_value"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."refund_stored_value"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Gives back what a consume movement took, to the lot it came from. The lot
 -- must not have expired or been refunded. Books the release back.
 -- @bsb-human-only
-create or replace function "better_supabase"."restore_stored_value"(movement_id uuid, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_stored_value" (
+  movement_id uuid,
+  note        text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_old "better_supabase"."value_movements"%rowtype;
@@ -789,9 +939,16 @@ begin
   if not better_supabase.import_run() is not null then
     perform "better_supabase"."accounting_post_source"('stored_value_release', v_move."id"::text);
   end if;
-  perform "better_supabase".emit_event('value_movement.restored', jsonb_build_object('organizationId', v_move."tenant_id", 'id', v_move."id", 'walletId', v_move."wallet_id", 'lotId', v_move."lot_id", 'kind', v_move."kind",
+  perform "better_supabase".emit_event(
+    'value_movement.restored',
+    jsonb_build_object('organizationId', v_move."tenant_id", 'id', v_move."id", 'walletId', v_move."wallet_id", 'lotId', v_move."lot_id", 'kind', v_move."kind",
         'quantity', v_move."quantity"::text, 'unit', v_wallet."unit", 'balance', v_move."balance_after"::text, 'revenueAmount', v_move."revenue_amount"::text,
-        'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id"), 'value-wallets/' || v_move."wallet_id"::text, (v_move."tenant_id")::text, null, 'better-supabase/stored-value');
+        'refundAmount', v_move."refund_amount"::text, 'currency', v_move."currency", 'referenceType', v_move."reference_type", 'referenceId', v_move."reference_id"),
+    'value-wallets/' || v_move."wallet_id"::text,
+    (v_move."tenant_id")::text,
+    null,
+    'better-supabase/stored-value'
+  );
   perform better_supabase.audit_event(
     event_type => 'value_movement.restored',
     category => 'billing',
@@ -810,18 +967,25 @@ begin
       'note', v_move."note", 'actorId', v_move."actor_id", 'createdAt', v_move."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_stored_value"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."restore_stored_value"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_stored_value"(uuid, text)
+  to authenticated, service_role;
 
 -- Expires every lot whose expiry has passed (as_of, now by default): what is
 -- left of it leaves the wallet, and the paid share of it goes to revenue.
 -- Returns the lots it expired. A cron job holds manage.
-create or replace function "better_supabase"."expire_stored_value"(tenant uuid, as_of timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."expire_stored_value" (
+  tenant uuid,
+  as_of  timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_lot "better_supabase"."value_lots"%rowtype;
@@ -852,17 +1016,26 @@ begin
   return v_out;
 end;
 $$;
-revoke execute on function "better_supabase"."expire_stored_value"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."expire_stored_value"(uuid, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."expire_stored_value"(uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."expire_stored_value"(uuid, timestamptz)
+  to authenticated, service_role;
 
 -- Closes a wallet: it takes no more value and gives none. Nothing may be left
 -- in it, so refund or spend the balance first.
-create or replace function "better_supabase"."close_value_wallet"(wallet_id uuid, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_value_wallet" (
+  wallet_id uuid,
+  note      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_wallet "better_supabase"."value_wallets"%rowtype;
@@ -884,7 +1057,14 @@ begin
     raise exception 'the wallet still holds value' using errcode = 'PT409', hint = 'STORED_VALUE_NOT_EMPTY';
   end if;
   update "better_supabase"."value_wallets" x set "status" = 'closed', "updated_at" = now() where x."id" = v_wallet."id" returning * into v_wallet;
-  perform "better_supabase".emit_event('value_wallet.closed', jsonb_build_object('organizationId', v_wallet."tenant_id", 'id', v_wallet."id", 'partyType', v_wallet."party_type", 'partyId', v_wallet."party_id", 'kind', v_wallet."kind", 'unit', v_wallet."unit", 'status', v_wallet."status"), 'value-wallets/' || v_wallet."id"::text, (v_wallet."tenant_id")::text, null, 'better-supabase/stored-value');
+  perform "better_supabase".emit_event(
+    'value_wallet.closed',
+    jsonb_build_object('organizationId', v_wallet."tenant_id", 'id', v_wallet."id", 'partyType', v_wallet."party_type", 'partyId', v_wallet."party_id", 'kind', v_wallet."kind", 'unit', v_wallet."unit", 'status', v_wallet."status"),
+    'value-wallets/' || v_wallet."id"::text,
+    (v_wallet."tenant_id")::text,
+    null,
+    'better-supabase/stored-value'
+  );
   perform better_supabase.audit_event(
     event_type => 'value_wallet.closed',
     category => 'billing',
@@ -901,16 +1081,22 @@ begin
       'createdAt', v_wallet."created_at", 'updatedAt', v_wallet."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."close_value_wallet"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."close_value_wallet"(uuid, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_value_wallet"(wallet_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."close_value_wallet"(uuid, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."close_value_wallet"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_value_wallet" (
+  wallet_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_wallet "better_supabase"."value_wallets"%rowtype;
@@ -925,19 +1111,24 @@ begin
       'createdAt', v_wallet."created_at", 'updatedAt', v_wallet."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_value_wallet"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_value_wallet"(uuid) to authenticated, service_role;
 
 -- A gift card by its code, with its balance, for the till or the portal.
 -- Spending it needs redeem. An unknown code returns null, whatever the case
 -- or the dashes.
-create or replace function "better_supabase"."find_gift_card"(tenant uuid, code text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."find_gift_card" (
+  tenant uuid,
+  code   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_wallet "better_supabase"."value_wallets"%rowtype;
@@ -957,19 +1148,26 @@ begin
       'createdAt', v_wallet."created_at", 'updatedAt', v_wallet."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."find_gift_card"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."find_gift_card"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."find_gift_card"(uuid, text)
+  to authenticated, service_role;
 
 -- Wallets, newest first. filters is { kind, unit, status, partyType, partyId
 -- (each a value or a list), search, sort, direction, facet, count, limit,
 -- after, paged, total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_value_wallets"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_value_wallets" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_value_wallets.filters, '{}'::jsonb);
@@ -1003,11 +1201,81 @@ begin
       select (case v_facet when 'kind' then (x."kind")::text when 'unit' then (x."unit")::text when 'status' then (x."status")::text end) as v
       from "better_supabase"."value_wallets" x
       where x."tenant_id" = list_value_wallets.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (x."unit")::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (x."unit")::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1023,11 +1291,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."value_wallets" x
       where x."tenant_id" = list_value_wallets.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (x."unit")::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (x."unit")::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1055,11 +1393,81 @@ begin
     from (
       select * from "better_supabase"."value_wallets" x
       where x."tenant_id" = list_value_wallets.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (x."unit")::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (x."unit")::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1082,13 +1490,89 @@ begin
     from (
       select * from "better_supabase"."value_wallets" x
       where x."tenant_id" = list_value_wallets.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (x."unit")::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (x."unit")::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1109,11 +1593,81 @@ begin
     from (
       select * from "better_supabase"."value_wallets" x
       where x."tenant_id" = list_value_wallets.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (x."unit")::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (x."unit")::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1136,13 +1690,89 @@ begin
     from (
       select * from "better_supabase"."value_wallets" x
       where x."tenant_id" = list_value_wallets.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (x."unit")::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (x."unit")::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1155,11 +1785,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."value_wallets" x
       where x."tenant_id" = list_value_wallets.tenant
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
-        and (not (v_filters -> 'unit' is not null and jsonb_typeof(v_filters -> 'unit') <> 'null' and not (jsonb_typeof(v_filters -> 'unit') = 'array' and jsonb_array_length(v_filters -> 'unit') = 0)) or (x."unit")::text = any((case when jsonb_typeof(v_filters -> 'unit') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'unit')) else array[v_filters ->> 'unit'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'unit' is not null
+        and jsonb_typeof(v_filters -> 'unit') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'unit') = 'array'
+          and jsonb_array_length(v_filters -> 'unit') = 0
+        )
+      )
+      or (x."unit")::text = any((case
+        when jsonb_typeof(v_filters -> 'unit') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'unit'))
+        else array[v_filters ->> 'unit']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1169,16 +1869,22 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."list_value_wallets"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_value_wallets"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_value_lots"(wallet_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."list_value_wallets"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_value_wallets"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_value_lots" (
+  wallet_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_wallet "better_supabase"."value_wallets"%rowtype;
@@ -1193,16 +1899,21 @@ begin
       'referenceType', y."reference_type", 'referenceId', y."reference_id", 'note', y."note", 'createdAt', y."created_at") order by y."expires_at" nulls last, y."created_at", y."id") from "better_supabase"."value_lots" y where y."wallet_id" = v_wallet."id"), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_value_lots"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_value_lots"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_value_movements"(wallet_id uuid, max_rows integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_value_movements" (
+  wallet_id uuid,
+  max_rows  integer default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_wallet "better_supabase"."value_wallets"%rowtype;
@@ -1223,18 +1934,26 @@ begin
     ) z), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_value_movements"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_value_movements"(uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_value_movements"(uuid, integer)
+  to authenticated, service_role;
 
 -- What a customer holds: one row per wallet that is not closed, with its
 -- balance and the next expiry.
-create or replace function "better_supabase"."value_balances"(tenant uuid, party_type text, party_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."value_balances" (
+  tenant     uuid,
+  party_type text,
+  party_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', value_balances.tenant, 'stored_value.read'), false)) then
@@ -1249,21 +1968,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."value_balances"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."value_balances"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."value_balances"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The liability for stored value that was paid for: per currency, what was
 -- paid in, what already went to revenue or back to customers, and what is
 -- outstanding. Plus the units outstanding per unit, which an expiry will
 -- release. It is the balance of deferred revenue that stored value accounts
 -- for.
-create or replace function "better_supabase"."stored_value_liability"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stored_value_liability" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', stored_value_liability.tenant, 'stored_value.read'), false)) then
@@ -1287,17 +2012,25 @@ begin
       ) z), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."stored_value_liability"(uuid) from public, anon;
-grant execute on function "better_supabase"."stored_value_liability"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."stored_value_liability"(uuid)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."stored_value_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stored_value_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -1308,17 +2041,24 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."stored_value_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."stored_value_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."stored_value_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."stored_value_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- The entry of paid stored value for accounting: bank against the deferred revenue the value stands for.
-create or replace function "better_supabase"."accounting_stored_value_issue_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_stored_value_issue_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', v."tenant_id",
     'entryDate', v."created_at"::date,
@@ -1332,16 +2072,21 @@ as $$
   join "better_supabase"."value_lots" x on x."id" = v."lot_id"
   where v."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."value_movements")."id") and v."kind" = 'issue' and x."paid" > 0
 $$;
-revoke execute on function "better_supabase"."accounting_stored_value_issue_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_stored_value_issue_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of paid stored value that was used or expired: deferred revenue against revenue. A restored use runs the other way.
-create or replace function "better_supabase"."accounting_stored_value_release_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_stored_value_release_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', v."tenant_id",
     'entryDate', v."created_at"::date,
@@ -1357,16 +2102,21 @@ as $$
   from "better_supabase"."value_movements" v
   where v."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."value_movements")."id") and v."revenue_amount" <> 0
 $$;
-revoke execute on function "better_supabase"."accounting_stored_value_release_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_stored_value_release_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of paid stored value that was refunded: deferred revenue against bank.
-create or replace function "better_supabase"."accounting_stored_value_refund_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_stored_value_refund_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', v."tenant_id",
     'entryDate', v."created_at"::date,
@@ -1379,200 +2129,334 @@ as $$
   from "better_supabase"."value_movements" v
   where v."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."value_movements")."id") and v."refund_amount" > 0
 $$;
-revoke execute on function "better_supabase"."accounting_stored_value_refund_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_stored_value_refund_lines"(text)
+  from public, anon, authenticated;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."value_wallets" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."value_wallets"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."value_wallets" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."value_wallets"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."value_wallets" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."value_wallets"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."value_wallets" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."value_lots" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."value_lots" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."value_lots" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."value_lots" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."value_movements" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."value_movements" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."value_movements" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."value_movements" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."value_wallets"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."value_wallets"
+create policy bsb_tenant_scope_select on "better_supabase"."value_lots"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."value_lots"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."value_lots"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."value_lots"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."value_movements"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."value_movements"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."value_movements"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."value_movements"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_value_wallet_index"
   after insert or delete on "better_supabase"."value_wallets"
-  for each row execute function "better_supabase"."search_index_row"('value_wallet', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('value_wallet', 'id');
+
 create trigger "bsb_search_value_wallet_index_u"
   after update of "id", "tenant_id", "name" on "better_supabase"."value_wallets"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name")
   execute function "better_supabase"."search_index_row"('value_wallet', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.value_wallets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"value_wallet","event_prefix":"value_wallet"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.value_lots deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"value_lot","event_prefix":"value_lot"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.value_movements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"value_movement","event_prefix":"value_movement"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.value_wallets deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"value_wallet","event_prefix":"value_wallet"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.value_lots deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"value_lot","event_prefix":"value_lot"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.value_movements deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"value_movement","event_prefix":"value_movement"}');
 
 -- blocks.stored-value.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."issue_stored_value"(tenant uuid, item jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."issue_stored_value"($1, $2) $$;
+create or replace function "api"."issue_stored_value" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."issue_stored_value"($1, $2) $$;
+
 revoke execute on function "api"."issue_stored_value"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."issue_stored_value"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."consume_stored_value"(tenant uuid, item jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."consume_stored_value"($1, $2) $$;
+create or replace function "api"."consume_stored_value" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."consume_stored_value"($1, $2) $$;
+
 revoke execute on function "api"."consume_stored_value"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."consume_stored_value"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."refund_stored_value"(tenant uuid, item jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."refund_stored_value"($1, $2) $$;
+create or replace function "api"."refund_stored_value" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."refund_stored_value"($1, $2) $$;
+
 revoke execute on function "api"."refund_stored_value"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."refund_stored_value"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."restore_stored_value"(movement_id uuid, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_stored_value"($1, $2) $$;
+create or replace function "api"."restore_stored_value" (
+  movement_id uuid,
+  note        text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_stored_value"($1, $2) $$;
+
 revoke execute on function "api"."restore_stored_value"(uuid, text) from public, anon;
+
 grant execute on function "api"."restore_stored_value"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."expire_stored_value"(tenant uuid, as_of timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."expire_stored_value"($1, $2) $$;
-revoke execute on function "api"."expire_stored_value"(uuid, timestamptz) from public, anon;
-grant execute on function "api"."expire_stored_value"(uuid, timestamptz) to authenticated, service_role;
+create or replace function "api"."expire_stored_value" (
+  tenant uuid,
+  as_of  timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."expire_stored_value"($1, $2) $$;
 
-create or replace function "api"."close_value_wallet"(wallet_id uuid, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_value_wallet"($1, $2) $$;
+revoke execute on function "api"."expire_stored_value"(uuid, timestamptz) from public, anon;
+
+grant execute
+  on function "api"."expire_stored_value"(uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."close_value_wallet" (
+  wallet_id uuid,
+  note      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_value_wallet"($1, $2) $$;
+
 revoke execute on function "api"."close_value_wallet"(uuid, text) from public, anon;
+
 grant execute on function "api"."close_value_wallet"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."get_value_wallet"(wallet_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_value_wallet"($1) $$;
+create or replace function "api"."get_value_wallet" (
+  wallet_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_value_wallet"($1) $$;
+
 revoke execute on function "api"."get_value_wallet"(uuid) from public, anon;
+
 grant execute on function "api"."get_value_wallet"(uuid) to authenticated, service_role;
 
-create or replace function "api"."find_gift_card"(tenant uuid, code text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."find_gift_card"($1, $2) $$;
+create or replace function "api"."find_gift_card" (
+  tenant uuid,
+  code   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."find_gift_card"($1, $2) $$;
+
 revoke execute on function "api"."find_gift_card"(uuid, text) from public, anon;
+
 grant execute on function "api"."find_gift_card"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_value_wallets"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_value_wallets"($1, $2) $$;
+create or replace function "api"."list_value_wallets" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_value_wallets"($1, $2) $$;
+
 revoke execute on function "api"."list_value_wallets"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_value_wallets"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_value_lots"(wallet_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_value_lots"($1) $$;
+create or replace function "api"."list_value_lots" (
+  wallet_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_value_lots"($1) $$;
+
 revoke execute on function "api"."list_value_lots"(uuid) from public, anon;
+
 grant execute on function "api"."list_value_lots"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_value_movements"(wallet_id uuid, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_value_movements"($1, $2) $$;
+create or replace function "api"."list_value_movements" (
+  wallet_id uuid,
+  max_rows  integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_value_movements"($1, $2) $$;
+
 revoke execute on function "api"."list_value_movements"(uuid, integer) from public, anon;
+
 grant execute on function "api"."list_value_movements"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."value_balances"(tenant uuid, party_type text, party_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."value_balances"($1, $2, $3) $$;
+create or replace function "api"."value_balances" (
+  tenant     uuid,
+  party_type text,
+  party_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."value_balances"($1, $2, $3) $$;
+
 revoke execute on function "api"."value_balances"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."value_balances"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."stored_value_liability"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stored_value_liability"($1) $$;
+create or replace function "api"."stored_value_liability" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stored_value_liability"($1) $$;
+
 revoke execute on function "api"."stored_value_liability"(uuid) from public, anon;
+
 grant execute on function "api"."stored_value_liability"(uuid) to authenticated, service_role;

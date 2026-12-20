@@ -11,7 +11,7 @@ const IDENT: string = String.raw`(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*)`;
 const QUALIFIED: string = String.raw`${IDENT}(?:\.${IDENT})?`;
 
 export const TABLE: RegExp = new RegExp(
-  String.raw`^create table (?:if not exists )?(${QUALIFIED}) \(\n([\s\S]*?)\n\);`,
+  String.raw`^create table (?:if not exists )?(${QUALIFIED})\s*\(\n([\s\S]*?)\n\);`,
   "gm",
 );
 
@@ -21,22 +21,22 @@ export const ADDED_COLUMN: RegExp = new RegExp(
 );
 
 export const INDEX: RegExp = new RegExp(
-  String.raw`create (?:unique )?index (?:if not exists )?(${IDENT})\s+on (?:only )?(${QUALIFIED})`,
+  String.raw`create (?:unique )?index (?:if not exists )?(${IDENT})\s+on\s+(?:only\s+)?(${QUALIFIED})`,
   "gi",
 );
 
 export const POLICY: RegExp = new RegExp(
-  String.raw`create policy (${IDENT}) on (${QUALIFIED})`,
+  String.raw`create policy (${IDENT})\s+on\s+(${QUALIFIED})`,
   "gi",
 );
 
 export const TRIGGER: RegExp = new RegExp(
-  String.raw`create (?:or replace )?(?:constraint )?trigger (${IDENT})\s[^;]*? on (${QUALIFIED})`,
+  String.raw`create (?:or replace )?(?:constraint )?trigger (${IDENT})\s[^;]*?\son\s+(${QUALIFIED})`,
   "gi",
 );
 
 export const FUNCTION: RegExp = new RegExp(
-  String.raw`create (?:or replace )?function (${QUALIFIED})\(`,
+  String.raw`create (?:or replace )?function (${QUALIFIED})\s*\(`,
   "gi",
 );
 

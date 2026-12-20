@@ -1,6 +1,6 @@
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:90b5aeba35d21c3661ca3f032f3c835afbbbb97bd23e0281f521f6d20cee0b01
+-- @bsb-hash sha256:1c1cd13ace738d1b7d4ff89fa4d8f40db9b668465d8b98f77ab91dc46d7bca05
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,110 +8,182 @@
 -- Saved report definitions: plain JSON over an entity the app declared, shown
 -- to their owner or, when shared, to the whole tenant.
 create table "better_supabase"."reports" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_reports_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_reports_description_check check ("description" is null or length("description") <= 2000),
-  "entity" text not null,
-  "definition" jsonb not null constraint bsb_reports_definition_check check (jsonb_typeof("definition") = 'object' and pg_column_size("definition") <= 65536),
-  "visibility" text not null default 'private' constraint bsb_reports_visibility_check check ("visibility" in ('private', 'tenant')),
-  "owner_id" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "name"        text        not null constraint bsb_reports_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description" text        constraint bsb_reports_description_check
+    check ("description" is null or length("description") <= 2000),
+  "entity"      text        not null,
+  "definition"  jsonb       not null constraint bsb_reports_definition_check
+    check (jsonb_typeof("definition") = 'object' and pg_column_size("definition") <= 65536),
+  "visibility"  text        not null default 'private' constraint bsb_reports_visibility_check
+    check ("visibility" in ('private', 'tenant')),
+  "owner_id"    uuid        references auth.users (id) on delete set null,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now()
 );
+
 create index "reports_tenant_idx" on "better_supabase"."reports" ("tenant_id", "visibility", "name");
-create index "reports_owner_idx" on "better_supabase"."reports" ("owner_id") where "owner_id" is not null;
-alter table "better_supabase"."reports" enable row level security;
+
+create index "reports_owner_idx" on "better_supabase"."reports" ("owner_id")
+  where "owner_id" is not null;
+
+alter table "better_supabase"."reports"
+  enable row level security;
+
 revoke all on "better_supabase"."reports" from public, anon, authenticated;
+
 grant select on "better_supabase"."reports" to authenticated;
+
 grant all on "better_supabase"."reports" to service_role;
+
 create policy bsb_reports_read on "better_supabase"."reports"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and ("visibility" = 'tenant' or "owner_id" = (select auth.uid())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and
+    ("visibility" = 'tenant' or "owner_id" = (select auth.uid())));
 
 -- A dashboard: a set of panels, each over a saved report or an inline
 -- definition.
 create table "better_supabase"."report_dashboards" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_report_dashboards_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_report_dashboards_description_check check ("description" is null or length("description") <= 2000),
-  "visibility" text not null default 'private' constraint bsb_report_dashboards_visibility_check check ("visibility" in ('private', 'tenant')),
-  "owner_id" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "name"        text        not null constraint bsb_report_dashboards_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description" text        constraint bsb_report_dashboards_description_check
+    check ("description" is null or length("description") <= 2000),
+  "visibility"  text        not null default 'private'
+    constraint bsb_report_dashboards_visibility_check check ("visibility" in ('private', 'tenant')),
+  "owner_id"    uuid        references auth.users (id) on delete set null,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now()
 );
-create index "report_dashboards_tenant_idx" on "better_supabase"."report_dashboards" ("tenant_id", "visibility", "name");
-create index "report_dashboards_owner_idx" on "better_supabase"."report_dashboards" ("owner_id") where "owner_id" is not null;
-alter table "better_supabase"."report_dashboards" enable row level security;
+
+create index "report_dashboards_tenant_idx"
+  on "better_supabase"."report_dashboards" ("tenant_id", "visibility", "name");
+
+create index "report_dashboards_owner_idx" on "better_supabase"."report_dashboards" ("owner_id")
+  where "owner_id" is not null;
+
+alter table "better_supabase"."report_dashboards"
+  enable row level security;
+
 revoke all on "better_supabase"."report_dashboards" from public, anon, authenticated;
+
 grant select on "better_supabase"."report_dashboards" to authenticated;
+
 grant all on "better_supabase"."report_dashboards" to service_role;
+
 create policy bsb_report_dashboards_read on "better_supabase"."report_dashboards"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and ("visibility" = 'tenant' or "owner_id" = (select auth.uid())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and
+    ("visibility" = 'tenant' or "owner_id" = (select auth.uid())));
 
 create table "better_supabase"."report_panels" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "dashboard_id" uuid not null references "better_supabase"."report_dashboards" ("id") on delete cascade,
-  "position" integer not null constraint bsb_report_panels_position_check check ("position" >= 0),
-  "kind" text not null constraint bsb_report_panels_kind_check check ("kind" in ('number', 'table', 'pivot', 'bar', 'line', 'area', 'pie')),
-  "title" text not null default '' constraint bsb_report_panels_title_check check (length("title") <= 200),
-  "report_id" uuid references "better_supabase"."reports" ("id") on delete cascade,
-  "definition" jsonb constraint bsb_report_panels_definition_check check ("definition" is null or jsonb_typeof("definition") = 'object'),
-  "options" jsonb not null default '{}'::jsonb constraint bsb_report_panels_options_check check (jsonb_typeof("options") = 'object'),
-  "width" integer not null default 6 constraint bsb_report_panels_width_check check ("width" >= 1 and "width" <= 12),
-  constraint bsb_report_panels_check check (("report_id" is not null) <> ("definition" is not null)),
+  "id"           uuid    primary key default gen_random_uuid(),
+  "tenant_id"    uuid    not null,
+  "dashboard_id" uuid    not null references "better_supabase"."report_dashboards" ("id")
+    on delete cascade,
+  "position"     integer not null constraint bsb_report_panels_position_check
+    check ("position" >= 0),
+  "kind"         text    not null constraint bsb_report_panels_kind_check
+    check ("kind" in ('number', 'table', 'pivot', 'bar', 'line', 'area', 'pie')),
+  "title"        text    not null default '' constraint bsb_report_panels_title_check
+    check (length("title") <= 200),
+  "report_id"    uuid    references "better_supabase"."reports" ("id") on delete cascade,
+  "definition"   jsonb   constraint bsb_report_panels_definition_check
+    check ("definition" is null or jsonb_typeof("definition") = 'object'),
+  "options"      jsonb   not null default '{}'::jsonb constraint bsb_report_panels_options_check
+    check (jsonb_typeof("options") = 'object'),
+  "width"        integer not null default 6 constraint bsb_report_panels_width_check
+    check ("width" >= 1 and "width" <= 12),
+  constraint bsb_report_panels_check check (("report_id" is not null) <> ("definition" is
+    not null)),
   unique ("dashboard_id", "position")
 );
-create index "report_panels_report_idx" on "better_supabase"."report_panels" ("report_id") where "report_id" is not null;
-alter table "better_supabase"."report_panels" enable row level security;
+
+create index "report_panels_report_idx" on "better_supabase"."report_panels" ("report_id")
+  where "report_id" is not null;
+
+alter table "better_supabase"."report_panels"
+  enable row level security;
+
 revoke all on "better_supabase"."report_panels" from public, anon, authenticated;
+
 grant select on "better_supabase"."report_panels" to authenticated;
+
 grant all on "better_supabase"."report_panels" to service_role;
+
 create policy bsb_report_panels_read on "better_supabase"."report_panels"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and exists (select 1 from "better_supabase"."report_dashboards" z where z."id" = "dashboard_id"));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and exists
+    (select 1 from "better_supabase"."report_dashboards" z where z."id" = "dashboard_id"));
 
 -- A requested export. A job on the reports_export queue runs the report as
 -- the requester and stores the file; file_path is an object path.
 create table "better_supabase"."report_exports" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "report_id" uuid references "better_supabase"."reports" ("id") on delete set null,
-  "definition" jsonb not null constraint bsb_report_exports_definition_check check (jsonb_typeof("definition") = 'object'),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "report_id"    uuid        references "better_supabase"."reports" ("id") on delete set null,
+  "definition"   jsonb       not null constraint bsb_report_exports_definition_check
+    check (jsonb_typeof("definition") = 'object'),
   "extra_filter" jsonb,
-  "format" text not null constraint bsb_report_exports_format_check check ("format" in ('csv', 'json')),
-  "status" text not null default 'queued' constraint bsb_report_exports_status_check check ("status" in ('queued', 'running', 'done', 'failed')),
-  "requested_by" uuid references auth.users (id) on delete set null,
-  "row_count" integer,
-  "file_path" text,
-  "error" text constraint bsb_report_exports_error_check check ("error" is null or length("error") <= 2000),
-  "created_at" timestamptz not null default now(),
-  "finished_at" timestamptz
+  "format"       text        not null constraint bsb_report_exports_format_check
+    check ("format" in ('csv', 'json')),
+  "status"       text        not null default 'queued' constraint bsb_report_exports_status_check
+    check ("status" in ('queued', 'running', 'done', 'failed')),
+  "requested_by" uuid        references auth.users (id) on delete set null,
+  "row_count"    integer,
+  "file_path"    text,
+  "error"        text        constraint bsb_report_exports_error_check
+    check ("error" is null or length("error") <= 2000),
+  "created_at"   timestamptz not null default now(),
+  "finished_at"  timestamptz
 );
-create index "report_exports_tenant_idx" on "better_supabase"."report_exports" ("tenant_id", "created_at" desc);
-create index "report_exports_requester_idx" on "better_supabase"."report_exports" ("requested_by") where "requested_by" is not null;
-create index "report_exports_report_idx" on "better_supabase"."report_exports" ("report_id") where "report_id" is not null;
-alter table "better_supabase"."report_exports" enable row level security;
-revoke all on "better_supabase"."report_exports" from public, anon, authenticated;
-grant select on "better_supabase"."report_exports" to authenticated;
-grant all on "better_supabase"."report_exports" to service_role;
-create policy bsb_report_exports_read on "better_supabase"."report_exports"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and "requested_by" = (select auth.uid()));
 
+create index "report_exports_tenant_idx"
+  on "better_supabase"."report_exports" ("tenant_id", "created_at" desc);
+
+create index "report_exports_requester_idx" on "better_supabase"."report_exports" ("requested_by")
+  where "requested_by" is not null;
+
+create index "report_exports_report_idx" on "better_supabase"."report_exports" ("report_id")
+  where "report_id" is not null;
+
+alter table "better_supabase"."report_exports"
+  enable row level security;
+
+revoke all on "better_supabase"."report_exports" from public, anon, authenticated;
+
+grant select on "better_supabase"."report_exports" to authenticated;
+
+grant all on "better_supabase"."report_exports" to service_role;
+
+create policy bsb_report_exports_read on "better_supabase"."report_exports"
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and
+    "requested_by" = (select auth.uid()));
 
 -- A filter literal: a quoted value, or a date from a token such as today,
 -- today-3d, today+2w, today-1mo or today+1y.
-create or replace function "better_supabase"."report_literal"(p_type text, p_value jsonb)
-returns text
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."report_literal" (
+  p_type  text,
+  p_value jsonb
+)
+  returns text
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_text text;
   v_match text[];
@@ -144,17 +216,25 @@ begin
   return quote_literal(v_text);
 end;
 $$;
+
 revoke execute on function "better_supabase"."report_literal"(text, jsonb) from public, anon;
-grant execute on function "better_supabase"."report_literal"(text, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."report_literal"(text, jsonb)
+  to authenticated, service_role;
 
 -- One node of a filter tree as a SQL condition over the table aliased t.
-create or replace function "better_supabase"."report_filter_sql"(p_cfg jsonb, p_node jsonb, p_depth integer default 1)
-returns text
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."report_filter_sql" (
+  p_cfg   jsonb,
+  p_node  jsonb,
+  p_depth integer default 1
+)
+  returns text
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_ops constant jsonb := '{"text":["contains","not_contains","starts_with","ends_with","is","is_not","empty","not_empty","is_any_of","is_none_of"],"number":["eq","neq","gt","gte","lt","lte","between","not_between","empty","not_empty"],"boolean":["is","is_not","empty","not_empty"],"date":["is","is_not","is_before","is_after","is_on_or_before","is_on_or_after","between","not_between","empty","not_empty"],"timestamp":["is","is_not","is_before","is_after","is_on_or_before","is_on_or_after","between","not_between","empty","not_empty"]}'::jsonb;
   v_arity constant jsonb := '{"contains":"one","not_contains":"one","starts_with":"one","ends_with":"one","is":"one","is_not":"one","empty":"none","not_empty":"none","eq":"one","neq":"one","gt":"one","gte":"one","lt":"one","lte":"one","between":"range","not_between":"range","is_before":"one","is_after":"one","is_on_or_before":"one","is_on_or_after":"one","is_any_of":"many","is_none_of":"many"}'::jsonb;
@@ -258,19 +338,29 @@ begin
   return case when coalesce((p_node ->> 'negated')::boolean, false) then 'not coalesce(' || v_expr || ', false)' else '(' || v_expr || ')' end;
 end;
 $$;
-revoke execute on function "better_supabase"."report_filter_sql"(jsonb, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."report_filter_sql"(jsonb, jsonb, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."report_filter_sql"(jsonb, jsonb, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."report_filter_sql"(jsonb, jsonb, integer)
+  to authenticated, service_role;
 
 -- The SQL that runs a definition for one tenant: { entity, permission, limit,
 -- columns, cells, totals }. cells groups the rows and totals aggregates all of
 -- them. Pass an extra filter tree to narrow every group, as a dashboard does.
-create or replace function "better_supabase"."compile_report"(definition jsonb, tenant text, extra_filter jsonb default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."compile_report" (
+  definition   jsonb,
+  tenant       text,
+  extra_filter jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_def jsonb := compile_report.definition;
   v_entities constant jsonb := '{}'::jsonb;
@@ -457,18 +547,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."compile_report"(jsonb, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."compile_report"(jsonb, text, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."compile_report"(jsonb, text, jsonb)
+  to authenticated, service_role;
 
 -- { ok, issues } for a definition, without running it. The SQL refuses the
 -- first problem it finds; the TypeScript check lists every one.
-create or replace function "better_supabase"."check_report_definition"(definition jsonb)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."check_report_definition" (
+  definition jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_hint text;
 begin
@@ -479,21 +575,29 @@ exception when others then
   return jsonb_build_object('ok', false, 'issues', jsonb_build_array(jsonb_build_object('code', coalesce(v_hint, 'REPORT_DEFINITION_INVALID'), 'message', sqlerrm)));
 end;
 $$;
+
 revoke execute on function "better_supabase"."check_report_definition"(jsonb) from public, anon;
-grant execute on function "better_supabase"."check_report_definition"(jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."check_report_definition"(jsonb)
+  to authenticated, service_role;
 
 -- Runs a definition for a tenant as the caller. Needs reports.read in the
 -- tenant and the entity's own permission when it declares one; row level
 -- security on the table decides the rows. Returns { entity, columns, cells,
 -- totals, rowCount, truncated, empty }: empty is null when a row matched,
 -- filtered when the caller sees rows the filters excluded, else no_rows.
-create or replace function "better_supabase"."run_report"(tenant uuid, definition jsonb, extra_filter jsonb default null)
-returns jsonb
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_report" (
+  tenant       uuid,
+  definition   jsonb,
+  extra_filter jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_compiled jsonb;
   v_cells jsonb;
@@ -538,14 +642,27 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."run_report"(uuid, jsonb, jsonb) to authenticated, service_role;
-create or replace function "better_supabase"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null, expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+grant execute
+  on function "better_supabase"."run_report"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."save_report" (
+  tenant           uuid,
+  name             text,
+  definition       jsonb,
+  visibility       text        default 'private',
+  description      text        default null,
+  report_id        uuid        default null,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid := save_report.report_id;
@@ -592,23 +709,45 @@ begin
     returning "id" into v_id;
   end if;
   if v_inserted then
-    perform "better_supabase".emit_event('report.created', jsonb_build_object('organizationId', save_report.tenant, 'id', v_id, 'name', save_report.name, 'entity', save_report.definition ->> 'entity', 'visibility', save_report.visibility), 'reports/' || v_id::text, (save_report.tenant)::text, null, 'better-supabase/reports');
+    perform "better_supabase".emit_event(
+    'report.created',
+    jsonb_build_object('organizationId', save_report.tenant, 'id', v_id, 'name', save_report.name, 'entity', save_report.definition ->> 'entity', 'visibility', save_report.visibility),
+    'reports/' || v_id::text,
+    (save_report.tenant)::text,
+    null,
+    'better-supabase/reports'
+  );
   else
-    perform "better_supabase".emit_event('report.updated', jsonb_build_object('organizationId', save_report.tenant, 'id', v_id, 'name', save_report.name, 'entity', save_report.definition ->> 'entity', 'visibility', save_report.visibility), 'reports/' || v_id::text, (save_report.tenant)::text, null, 'better-supabase/reports');
+    perform "better_supabase".emit_event(
+    'report.updated',
+    jsonb_build_object('organizationId', save_report.tenant, 'id', v_id, 'name', save_report.name, 'entity', save_report.definition ->> 'entity', 'visibility', save_report.visibility),
+    'reports/' || v_id::text,
+    (save_report.tenant)::text,
+    null,
+    'better-supabase/reports'
+  );
   end if;
   select * into v_row from "better_supabase"."reports" where "id" = v_id;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'entity', v_row."entity", 'definition', v_row."definition", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_report"(report_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_report" (
+  report_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."reports";
@@ -624,49 +763,72 @@ begin
     raise exception 'you cannot delete this report' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
   end if;
   delete from "better_supabase"."reports" where "id" = v_row."id";
-  perform "better_supabase".emit_event('report.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id"), 'reports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reports');
+  perform "better_supabase".emit_event(
+    'report.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id"),
+    'reports/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/reports'
+  );
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_report"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_report"(uuid) to authenticated, service_role;
 
 -- One report the caller sees, or null. It runs as invoker, so the read policy
 -- decides which reports are visible.
-create or replace function "better_supabase"."get_report"(report_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_report" (
+  report_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'description', x."description", 'entity', x."entity", 'definition', x."definition", 'visibility', x."visibility", 'ownerId', x."owner_id", 'createdAt', x."created_at", 'updatedAt', x."updated_at") from "better_supabase"."reports" x where x."id" = get_report.report_id
 $$;
+
 revoke execute on function "better_supabase"."get_report"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_report"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_reports"(tenant uuid, entity text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_reports" (
+  tenant uuid,
+  entity text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'description', x."description", 'entity', x."entity", 'definition', x."definition", 'visibility', x."visibility", 'ownerId', x."owner_id", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by lower(x."name"), x."id"), '[]'::jsonb)
   from "better_supabase"."reports" x
   where x."tenant_id" = list_reports.tenant and (list_reports.entity is null or x."entity" = list_reports.entity)
 $$;
+
 revoke execute on function "better_supabase"."list_reports"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_reports"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_reports"(uuid, text)
+  to authenticated, service_role;
 
 -- Runs a saved report as the caller, with an optional extra filter tree.
-create or replace function "better_supabase"."run_saved_report"(report_id uuid, extra_filter jsonb default null)
-returns jsonb
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_saved_report" (
+  report_id    uuid,
+  extra_filter jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."reports";
@@ -678,17 +840,29 @@ begin
   return "better_supabase"."run_report"(v_row."tenant_id", v_row."definition", run_saved_report.extra_filter);
 end;
 $$;
+
 revoke execute on function "better_supabase"."run_saved_report"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."run_saved_report"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."run_saved_report"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Saves a dashboard and replaces its panels. panels is a list of { kind,
 -- title, reportId or definition, options, width }.
-create or replace function "better_supabase"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null, expected_version timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_report_dashboard" (
+  tenant           uuid,
+  name             text,
+  panels           jsonb       default '[]',
+  visibility       text        default 'private',
+  description      text        default null,
+  dashboard_id     uuid        default null,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid := save_report_dashboard.dashboard_id;
@@ -767,23 +941,47 @@ begin
     v_position := v_position + 1;
   end loop;
   if v_inserted then
-    perform "better_supabase".emit_event('report_dashboard.created', jsonb_build_object('organizationId', save_report_dashboard.tenant, 'id', v_id, 'name', save_report_dashboard.name, 'visibility', save_report_dashboard.visibility), 'report-dashboards/' || v_id::text, (save_report_dashboard.tenant)::text, null, 'better-supabase/reports');
+    perform "better_supabase".emit_event(
+    'report_dashboard.created',
+    jsonb_build_object('organizationId', save_report_dashboard.tenant, 'id', v_id, 'name', save_report_dashboard.name, 'visibility', save_report_dashboard.visibility),
+    'report-dashboards/' || v_id::text,
+    (save_report_dashboard.tenant)::text,
+    null,
+    'better-supabase/reports'
+  );
   else
-    perform "better_supabase".emit_event('report_dashboard.updated', jsonb_build_object('organizationId', save_report_dashboard.tenant, 'id', v_id, 'name', save_report_dashboard.name, 'visibility', save_report_dashboard.visibility), 'report-dashboards/' || v_id::text, (save_report_dashboard.tenant)::text, null, 'better-supabase/reports');
+    perform "better_supabase".emit_event(
+    'report_dashboard.updated',
+    jsonb_build_object('organizationId', save_report_dashboard.tenant, 'id', v_id, 'name', save_report_dashboard.name, 'visibility', save_report_dashboard.visibility),
+    'report-dashboards/' || v_id::text,
+    (save_report_dashboard.tenant)::text,
+    null,
+    'better-supabase/reports'
+  );
   end if;
   select * into v_row from "better_supabase"."report_dashboards" where "id" = v_id;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'panels', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'position', y."position", 'kind', y."kind", 'title', y."title", 'reportId', y."report_id", 'definition', y."definition", 'options', y."options", 'width', y."width") order by y."position") from "better_supabase"."report_panels" y where y."dashboard_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_report_dashboard"(dashboard_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function
+    "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_report_dashboard" (
+  dashboard_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."report_dashboards";
@@ -799,49 +997,75 @@ begin
     raise exception 'you cannot delete this dashboard' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
   end if;
   delete from "better_supabase"."report_dashboards" where "id" = v_row."id";
-  perform "better_supabase".emit_event('report_dashboard.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id"), 'report-dashboards/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reports');
+  perform "better_supabase".emit_event(
+    'report_dashboard.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id"),
+    'report-dashboards/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/reports'
+  );
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_report_dashboard"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_report_dashboard"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_report_dashboard"(dashboard_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."delete_report_dashboard"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_report_dashboard"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_report_dashboard" (
+  dashboard_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'ownerId', x."owner_id", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'panels', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'position', y."position", 'kind', y."kind", 'title', y."title", 'reportId', y."report_id", 'definition', y."definition", 'options', y."options", 'width', y."width") order by y."position") from "better_supabase"."report_panels" y where y."dashboard_id" = x."id"), '[]'::jsonb)) from "better_supabase"."report_dashboards" x where x."id" = get_report_dashboard.dashboard_id
 $$;
-revoke execute on function "better_supabase"."get_report_dashboard"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_report_dashboard"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_report_dashboards"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."get_report_dashboard"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."get_report_dashboard"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_report_dashboards" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'ownerId', x."owner_id", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'panels', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'position', y."position", 'kind', y."kind", 'title', y."title", 'reportId', y."report_id", 'definition', y."definition", 'options', y."options", 'width', y."width") order by y."position") from "better_supabase"."report_panels" y where y."dashboard_id" = x."id"), '[]'::jsonb)) order by lower(x."name"), x."id"), '[]'::jsonb)
   from "better_supabase"."report_dashboards" x where x."tenant_id" = list_report_dashboards.tenant
 $$;
+
 revoke execute on function "better_supabase"."list_report_dashboards"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_report_dashboards"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_report_dashboards"(uuid)
+  to authenticated, service_role;
 
 -- Runs every panel of a dashboard as the caller. extra_filters is an object of
 -- entity key to filter tree, applied to the panels over that entity. A panel
 -- the caller may not run (a denied entity, a report they cannot see) answers
 -- { error } and the others still run.
-create or replace function "better_supabase"."run_report_dashboard"(dashboard_id uuid, extra_filters jsonb default null)
-returns jsonb
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_report_dashboard" (
+  dashboard_id  uuid,
+  extra_filters jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_dash "better_supabase"."report_dashboards";
@@ -875,17 +1099,27 @@ begin
   return jsonb_build_object('dashboard', jsonb_build_object('id', v_dash."id", 'organizationId', v_dash."tenant_id", 'name', v_dash."name", 'description', v_dash."description", 'visibility', v_dash."visibility", 'ownerId', v_dash."owner_id", 'createdAt', v_dash."created_at", 'updatedAt', v_dash."updated_at", 'panels', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'position', y."position", 'kind', y."kind", 'title', y."title", 'reportId', y."report_id", 'definition', y."definition", 'options', y."options", 'width', y."width") order by y."position") from "better_supabase"."report_panels" y where y."dashboard_id" = v_dash."id"), '[]'::jsonb)) - 'panels', 'panels', v_out);
 end;
 $$;
+
 revoke execute on function "better_supabase"."run_report_dashboard"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."run_report_dashboard"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."run_report_dashboard"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Queues an export of a saved report or of a definition. Needs
 -- reports_export. A job on the reports_export queue runs it as the requester.
-create or replace function "better_supabase"."request_report_export"(tenant uuid, format text default 'csv', report_id uuid default null, definition jsonb default null, extra_filter jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_report_export" (
+  tenant       uuid,
+  format       text  default 'csv',
+  report_id    uuid  default null,
+  definition   jsonb default null,
+  extra_filter jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_def jsonb := request_report_export.definition;
@@ -916,35 +1150,54 @@ begin
   insert into "better_supabase"."report_exports" ("tenant_id", "report_id", "definition", "extra_filter", "format", "requested_by")
   values (request_report_export.tenant, request_report_export.report_id, v_def, request_report_export.extra_filter, request_report_export.format, auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('report_export.requested', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format"), 'report-exports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reports');
+  perform "better_supabase".emit_event(
+    'report_export.requested',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format"),
+    'report-exports/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/reports'
+  );
   perform "better_supabase"."enqueue_job"(queue => 'reports_export', payload => jsonb_build_object('exportId', v_row."id"), dedupe_key => 'reports_export:' || v_row."id"::text, dedupe_running => false);
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'reportId', v_row."report_id", 'format', v_row."format", 'status', v_row."status", 'requestedBy', v_row."requested_by", 'rowCount', v_row."row_count", 'filePath', v_row."file_path", 'error', v_row."error", 'createdAt', v_row."created_at", 'finishedAt', v_row."finished_at");
 end;
 $$;
-revoke execute on function "better_supabase"."request_report_export"(uuid, text, uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."request_report_export"(uuid, text, uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_report_export"(export_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."request_report_export"(uuid, text, uuid, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."request_report_export"(uuid, text, uuid, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_report_export" (
+  export_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'reportId', x."report_id", 'format', x."format", 'status', x."status", 'requestedBy', x."requested_by", 'rowCount', x."row_count", 'filePath', x."file_path", 'error', x."error", 'createdAt', x."created_at", 'finishedAt', x."finished_at") from "better_supabase"."report_exports" x where x."id" = get_report_export.export_id
 $$;
+
 revoke execute on function "better_supabase"."get_report_export"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_report_export"(uuid) to authenticated, service_role;
 
 -- Service role: runs a queued export as the user who requested it, with their
 -- claims and the authenticated role, so their permissions and policies apply.
 -- Answers { id, format, name, result } or marks the export failed.
-create or replace function "better_supabase"."run_report_export"(export_id uuid)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_report_export" (
+  export_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."report_exports";
@@ -982,15 +1235,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'format', v_row."format", 'name', coalesce(v_name, 'report'), 'result', v_result);
 end;
 $$;
-revoke execute on function "better_supabase"."run_report_export"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."run_report_export"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."run_report_export"(uuid) to service_role;
 
-create or replace function "better_supabase"."complete_report_export"(export_id uuid, file_path text, row_count integer)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_report_export" (
+  export_id uuid,
+  file_path text,
+  row_count integer
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."report_exports";
@@ -1002,19 +1263,35 @@ begin
   if not found then
     raise exception 'no running export has this id' using errcode = 'P0002', hint = 'REPORT_NOT_FOUND';
   end if;
-  perform "better_supabase".emit_event('report_export.completed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format", 'rowCount', v_row."row_count"), 'report-exports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reports');
+  perform "better_supabase".emit_event(
+    'report_export.completed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format", 'rowCount', v_row."row_count"),
+    'report-exports/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/reports'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'reportId', v_row."report_id", 'format', v_row."format", 'status', v_row."status", 'requestedBy', v_row."requested_by", 'rowCount', v_row."row_count", 'filePath', v_row."file_path", 'error', v_row."error", 'createdAt', v_row."created_at", 'finishedAt', v_row."finished_at");
 end;
 $$;
-revoke execute on function "better_supabase"."complete_report_export"(uuid, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."complete_report_export"(uuid, text, integer) to service_role;
 
-create or replace function "better_supabase"."fail_report_export"(export_id uuid, message text)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."complete_report_export"(uuid, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."complete_report_export"(uuid, text, integer)
+  to service_role;
+
+create or replace function "better_supabase"."fail_report_export" (
+  export_id uuid,
+  message   text
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."report_exports";
@@ -1025,307 +1302,530 @@ begin
   if not found then
     raise exception 'no open export has this id' using errcode = 'P0002', hint = 'REPORT_NOT_FOUND';
   end if;
-  perform "better_supabase".emit_event('report_export.failed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format", 'error', v_row."error"), 'report-exports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reports');
+  perform "better_supabase".emit_event(
+    'report_export.failed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format", 'error', v_row."error"),
+    'report-exports/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/reports'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'reportId', v_row."report_id", 'format', v_row."format", 'status', v_row."status", 'requestedBy', v_row."requested_by", 'rowCount', v_row."row_count", 'filePath', v_row."file_path", 'error', v_row."error", 'createdAt', v_row."created_at", 'finishedAt', v_row."finished_at");
 end;
 $$;
-revoke execute on function "better_supabase"."fail_report_export"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."fail_report_export"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."fail_report_export"(uuid, text) to service_role;
 
 -- The declared entities and their columns, for pickers.
 create or replace function "better_supabase"."report_entities"()
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$ select '[]'::jsonb $$;
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$ select '[]'::jsonb $$;
+
 revoke execute on function "better_supabase"."report_entities"() from public, anon;
+
 grant execute on function "better_supabase"."report_entities"() to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."reports" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."reports"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."reports" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."reports"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."reports" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."reports"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."reports" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."reports"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."report_dashboards" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."report_dashboards"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."report_dashboards" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."report_dashboards"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."report_dashboards" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."report_dashboards"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."report_dashboards" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."report_dashboards"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."report_panels" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."report_panels"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."report_panels" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."report_panels"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."report_panels" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."report_panels"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."report_panels" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."report_panels"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."report_exports" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."report_exports"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."report_exports" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."report_exports"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."report_exports" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."report_exports"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."report_exports" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."report_exports"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "report_panels_tenant_idx" on "better_supabase"."report_panels" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."reports"
+create trigger bsb_updated_at
+  before update on "better_supabase"."reports"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."report_dashboards"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."report_dashboards"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.reports deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report","event_prefix":"report"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.report_dashboards deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report_dashboard","event_prefix":"report_dashboard"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.report_panels deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report_panel","event_prefix":"report_panel"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.report_exports deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report_export","event_prefix":"report_export"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.reports deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report","event_prefix":"report"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.report_dashboards deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report_dashboard","event_prefix":"report_dashboard"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.report_panels deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report_panel","event_prefix":"report_panel"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.report_exports deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report_export","event_prefix":"report_export"}');
 
 -- blocks.reports.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."report_literal"(p_type text, p_value jsonb)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."report_literal"($1, $2) $$;
+create or replace function "api"."report_literal" (
+  p_type  text,
+  p_value jsonb
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."report_literal"($1, $2) $$;
+
 revoke execute on function "api"."report_literal"(text, jsonb) from public, anon;
+
 grant execute on function "api"."report_literal"(text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."report_filter_sql"(p_cfg jsonb, p_node jsonb, p_depth integer default 1)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."report_filter_sql"($1, $2, $3) $$;
-revoke execute on function "api"."report_filter_sql"(jsonb, jsonb, integer) from public, anon;
-grant execute on function "api"."report_filter_sql"(jsonb, jsonb, integer) to authenticated, service_role;
+create or replace function "api"."report_filter_sql" (
+  p_cfg   jsonb,
+  p_node  jsonb,
+  p_depth integer default 1
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."report_filter_sql"($1, $2, $3) $$;
 
-create or replace function "api"."compile_report"(definition jsonb, tenant text, extra_filter jsonb default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."compile_report"($1, $2, $3) $$;
+revoke execute on function "api"."report_filter_sql"(jsonb, jsonb, integer) from public, anon;
+
+grant execute
+  on function "api"."report_filter_sql"(jsonb, jsonb, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."compile_report" (
+  definition   jsonb,
+  tenant       text,
+  extra_filter jsonb default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."compile_report"($1, $2, $3) $$;
+
 revoke execute on function "api"."compile_report"(jsonb, text, jsonb) from public, anon;
+
 grant execute on function "api"."compile_report"(jsonb, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."check_report_definition"(definition jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_report_definition"($1) $$;
+create or replace function "api"."check_report_definition" (
+  definition jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_report_definition"($1) $$;
+
 revoke execute on function "api"."check_report_definition"(jsonb) from public, anon;
+
 grant execute on function "api"."check_report_definition"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."run_report"(tenant uuid, definition jsonb, extra_filter jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_report"($1, $2, $3) $$;
+create or replace function "api"."run_report" (
+  tenant       uuid,
+  definition   jsonb,
+  extra_filter jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_report"($1, $2, $3) $$;
+
 revoke execute on function "api"."run_report"(uuid, jsonb, jsonb) from public, anon;
+
 grant execute on function "api"."run_report"(uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."save_report"(tenant uuid, name text, definition jsonb, visibility text default 'private', description text default null, report_id uuid default null, expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_report"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
-grant execute on function "api"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
+create or replace function "api"."save_report" (
+  tenant           uuid,
+  name             text,
+  definition       jsonb,
+  visibility       text        default 'private',
+  description      text        default null,
+  report_id        uuid        default null,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_report"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."delete_report"(report_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_report"($1) $$;
+revoke execute
+  on function "api"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."save_report"(uuid, text, jsonb, text, text, uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_report" (
+  report_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_report"($1) $$;
+
 revoke execute on function "api"."delete_report"(uuid) from public, anon;
+
 grant execute on function "api"."delete_report"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_report"(report_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_report"($1) $$;
+create or replace function "api"."get_report" (
+  report_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_report"($1) $$;
+
 revoke execute on function "api"."get_report"(uuid) from public, anon;
+
 grant execute on function "api"."get_report"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_reports"(tenant uuid, entity text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_reports"($1, $2) $$;
+create or replace function "api"."list_reports" (
+  tenant uuid,
+  entity text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_reports"($1, $2) $$;
+
 revoke execute on function "api"."list_reports"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_reports"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."run_saved_report"(report_id uuid, extra_filter jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_saved_report"($1, $2) $$;
+create or replace function "api"."run_saved_report" (
+  report_id    uuid,
+  extra_filter jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_saved_report"($1, $2) $$;
+
 revoke execute on function "api"."run_saved_report"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."run_saved_report"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."save_report_dashboard"(tenant uuid, name text, panels jsonb default '[]', visibility text default 'private', description text default null, dashboard_id uuid default null, expected_version timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_report_dashboard"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) from public, anon;
-grant execute on function "api"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz) to authenticated, service_role;
+create or replace function "api"."save_report_dashboard" (
+  tenant           uuid,
+  name             text,
+  panels           jsonb       default '[]',
+  visibility       text        default 'private',
+  description      text        default null,
+  dashboard_id     uuid        default null,
+  expected_version timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_report_dashboard"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."delete_report_dashboard"(dashboard_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_report_dashboard"($1) $$;
+revoke execute
+  on function "api"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."save_report_dashboard"(uuid, text, jsonb, text, text, uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_report_dashboard" (
+  dashboard_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_report_dashboard"($1) $$;
+
 revoke execute on function "api"."delete_report_dashboard"(uuid) from public, anon;
+
 grant execute on function "api"."delete_report_dashboard"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_report_dashboard"(dashboard_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_report_dashboard"($1) $$;
+create or replace function "api"."get_report_dashboard" (
+  dashboard_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_report_dashboard"($1) $$;
+
 revoke execute on function "api"."get_report_dashboard"(uuid) from public, anon;
+
 grant execute on function "api"."get_report_dashboard"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_report_dashboards"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_report_dashboards"($1) $$;
+create or replace function "api"."list_report_dashboards" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_report_dashboards"($1) $$;
+
 revoke execute on function "api"."list_report_dashboards"(uuid) from public, anon;
+
 grant execute on function "api"."list_report_dashboards"(uuid) to authenticated, service_role;
 
-create or replace function "api"."run_report_dashboard"(dashboard_id uuid, extra_filters jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_report_dashboard"($1, $2) $$;
+create or replace function "api"."run_report_dashboard" (
+  dashboard_id  uuid,
+  extra_filters jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_report_dashboard"($1, $2) $$;
+
 revoke execute on function "api"."run_report_dashboard"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."run_report_dashboard"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."request_report_export"(tenant uuid, format text default 'csv', report_id uuid default null, definition jsonb default null, extra_filter jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."request_report_export"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."request_report_export"(uuid, text, uuid, jsonb, jsonb) from public, anon;
-grant execute on function "api"."request_report_export"(uuid, text, uuid, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."request_report_export" (
+  tenant       uuid,
+  format       text  default 'csv',
+  report_id    uuid  default null,
+  definition   jsonb default null,
+  extra_filter jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."request_report_export"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."get_report_export"(export_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_report_export"($1) $$;
+revoke execute
+  on function "api"."request_report_export"(uuid, text, uuid, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."request_report_export"(uuid, text, uuid, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_report_export" (
+  export_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_report_export"($1) $$;
+
 revoke execute on function "api"."get_report_export"(uuid) from public, anon;
+
 grant execute on function "api"."get_report_export"(uuid) to authenticated, service_role;
 
-create or replace function "api"."run_report_export"(export_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_report_export"($1) $$;
+create or replace function "api"."run_report_export" (
+  export_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_report_export"($1) $$;
+
 revoke execute on function "api"."run_report_export"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."run_report_export"(uuid) to service_role;
 
-create or replace function "api"."complete_report_export"(export_id uuid, file_path text, row_count integer)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_report_export"($1, $2, $3) $$;
-revoke execute on function "api"."complete_report_export"(uuid, text, integer) from public, anon, authenticated;
+create or replace function "api"."complete_report_export" (
+  export_id uuid,
+  file_path text,
+  row_count integer
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_report_export"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."complete_report_export"(uuid, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."complete_report_export"(uuid, text, integer) to service_role;
 
-create or replace function "api"."fail_report_export"(export_id uuid, message text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."fail_report_export"($1, $2) $$;
+create or replace function "api"."fail_report_export" (
+  export_id uuid,
+  message   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."fail_report_export"($1, $2) $$;
+
 revoke execute on function "api"."fail_report_export"(uuid, text) from public, anon, authenticated;
+
 grant execute on function "api"."fail_report_export"(uuid, text) to service_role;
 
 create or replace function "api"."report_entities"()
-returns jsonb
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."report_entities"() $$;
+  returns jsonb
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."report_entities"() $$;
+
 revoke execute on function "api"."report_entities"() from public, anon;
+
 grant execute on function "api"."report_entities"() to authenticated, service_role;

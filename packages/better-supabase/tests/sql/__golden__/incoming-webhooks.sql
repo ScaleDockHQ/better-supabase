@@ -497,7 +497,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
--- @bsb-hash sha256:b8625c8f0c28a2c7196342008db1b44f79e952c9421cb8be09cfb7fc873ea959
+-- @bsb-hash sha256:930dd51df38f9b2ce7cd80790a08cc6c63db742558d0b7ea62b9e31f053eef2e
 -- Per-tenant trigger URLs with a hashed token, optional Standard Webhooks or HMAC verification, a body size limit, receive counters and the last status; deliveries go to the webhook inbox with the endpoint's tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -700,7 +700,14 @@ begin
     subject_id,
     auth.uid())
   returning * into created;
-  perform "better_supabase".emit_event('incoming_webhook.created', jsonb_build_object('organizationId', created."tenant"::text, 'endpointId', created."id", 'name', created."name"), 'organizations/' || created."tenant"::text || '/incoming-webhooks/' || created."id"::text, (created."tenant")::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.created',
+    jsonb_build_object('organizationId', created."tenant"::text, 'endpointId', created."id", 'name', created."name"),
+    'organizations/' || created."tenant"::text || '/incoming-webhooks/' || created."id"::text,
+    (created."tenant")::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.created',
     category => 'integration',
@@ -754,7 +761,14 @@ begin
   if rotate_secret then
     delete from vault.secrets vs where vs.id in (previous."secret_id", previous."previous_secret_id");
   end if;
-  perform "better_supabase".emit_event('incoming_webhook.token_rotated', jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id", 'secretRotated', rotate_secret), 'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text, (updated."tenant")::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.token_rotated',
+    jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id", 'secretRotated', rotate_secret),
+    'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text,
+    (updated."tenant")::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.token_rotated',
     category => 'security',
@@ -805,7 +819,14 @@ begin
   returning * into updated;
   delete from vault.secrets vs
   where vs.id = previous."previous_secret_id" or (not v_keep and vs.id = previous."secret_id");
-  perform "better_supabase".emit_event('incoming_webhook.secret_rotated', jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id"), 'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text, (updated."tenant")::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.secret_rotated',
+    jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id"),
+    'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text,
+    (updated."tenant")::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.secret_rotated',
     category => 'security',
@@ -879,7 +900,14 @@ begin
   if v_verify <> previous."verify" then
     delete from vault.secrets vs where vs.id in (previous."secret_id", previous."previous_secret_id");
   end if;
-  perform "better_supabase".emit_event('incoming_webhook.updated', jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id", 'name', updated."name", 'verify', updated."verify"), 'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text, (updated."tenant")::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.updated',
+    jsonb_build_object('organizationId', updated."tenant"::text, 'endpointId', updated."id", 'name', updated."name", 'verify', updated."verify"),
+    'organizations/' || updated."tenant"::text || '/incoming-webhooks/' || updated."id"::text,
+    (updated."tenant")::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.updated',
     category => 'integration',
@@ -912,7 +940,14 @@ begin
     return false;
   end if;
   update "better_supabase"."incoming_webhooks" e set "enabled" = set_incoming_webhook_enabled.enabled where e."id" = endpoint;
-  perform "better_supabase".emit_event('incoming_webhook.enabled_changed', jsonb_build_object('organizationId', tenant::text, 'endpointId', endpoint, 'enabled', set_incoming_webhook_enabled.enabled), 'organizations/' || tenant::text || '/incoming-webhooks/' || endpoint::text, (tenant)::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.enabled_changed',
+    jsonb_build_object('organizationId', tenant::text, 'endpointId', endpoint, 'enabled', set_incoming_webhook_enabled.enabled),
+    'organizations/' || tenant::text || '/incoming-webhooks/' || endpoint::text,
+    (tenant)::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.enabled_changed',
     category => 'integration',
@@ -943,7 +978,14 @@ begin
     return false;
   end if;
   delete from "better_supabase"."incoming_webhooks" e where e."id" = endpoint;
-  perform "better_supabase".emit_event('incoming_webhook.deleted', jsonb_build_object('organizationId', tenant::text, 'endpointId', endpoint), 'organizations/' || tenant::text || '/incoming-webhooks/' || endpoint::text, (tenant)::text, null, 'better-supabase/incoming-webhooks');
+  perform "better_supabase".emit_event(
+    'incoming_webhook.deleted',
+    jsonb_build_object('organizationId', tenant::text, 'endpointId', endpoint),
+    'organizations/' || tenant::text || '/incoming-webhooks/' || endpoint::text,
+    (tenant)::text,
+    null,
+    'better-supabase/incoming-webhooks'
+  );
   perform better_supabase.audit_event(
     event_type => 'incoming_webhook.deleted',
     category => 'integration',

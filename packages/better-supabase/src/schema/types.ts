@@ -34,6 +34,25 @@ export interface ColumnMeta {
    */
   readonly selectable?: false;
   readonly array?: boolean;
+  /**
+   * Element nullability when `array` is `true` and the element type is a domain
+   * (`true` rejects null elements; `false` permits null elements). Omitted when
+   * element nullability metadata is absent.
+   */
+  readonly elementNotNull?: boolean;
+  /**
+   * Domain CHECK bounds on elements when `array` is `true` and the element type
+   * is a constrained domain.
+   */
+  readonly elementBounds?: Pick<
+    ColumnMeta,
+    | "minimum"
+    | "exclusiveMinimum"
+    | "maximum"
+    | "exclusiveMaximum"
+    | "minLength"
+    | "maxLength"
+  >;
   readonly json?: boolean;
   /** Allowed values for enum columns and CHECK-constraint unions. */
   readonly enum?: readonly string[];

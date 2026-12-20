@@ -1,6 +1,6 @@
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:e6876bf2b5804efea7d746e764f2562f22debea47708c34b69f539d7e59019c8
+-- @bsb-hash sha256:ee02b3fddfdd2937665c8b4dac015d68e5f5d3846061c8a9e3c2b898382a6b77
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,42 +10,65 @@
 -- bank rules that book or set aside what they match, and reconciliation.
 
 create table "better_supabase"."bank_accounts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_bank_accounts_name_check check (length("name") >= 1 and length("name") <= 200),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "name"        text        not null constraint bsb_bank_accounts_name_check
+    check (length("name") >= 1 and length("name") <= 200),
   -- Upper case without spaces; upsert_bank_account checks the ISO 13616 digits.
-  "iban" text constraint bsb_bank_accounts_iban_check check ("iban" is null or "iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
-  "bic" text constraint bsb_bank_accounts_bic_check check ("bic" is null or "bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
-  "currency" char(3) not null constraint bsb_bank_accounts_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "iban" text constraint bsb_bank_accounts_iban_check
+    check ("iban" is null or "iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
+  "bic"         text        constraint bsb_bank_accounts_bic_check
+    check ("bic" is null or "bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
+  "currency"    char(3)     not null constraint bsb_bank_accounts_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
   -- Who the account belongs to, as the bank prints it on a statement.
-  "holder" text constraint bsb_bank_accounts_holder_check check ("holder" is null or length("holder") >= 1 and length("holder") <= 200),
+  "holder" text constraint bsb_bank_accounts_holder_check
+    check ("holder" is null or length("holder") >= 1 and length("holder") <= 200),
   -- The account an organization pays from and reconciles first, once per currency.
   "is_primary" boolean not null default false,
   -- Where the account sits in the organization's own order, lowest first.
-  "position" integer not null default 0 constraint bsb_bank_accounts_position_check check ("position" >= 0),
+  "position" integer not null default 0 constraint bsb_bank_accounts_position_check
+    check ("position" >= 0),
   -- The accounting journal the account's money moves through.
   "journal_id" uuid references "better_supabase"."accounting_journals" ("id") on delete set null,
   "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "id")
 );
-create unique index "bank_accounts_iban_key" on "better_supabase"."bank_accounts" ("tenant_id", "iban") where "iban" is not null;
-create unique index "bank_accounts_primary_key" on "better_supabase"."bank_accounts" ("tenant_id", "currency") where "is_primary" and "archived_at" is null;
+
+create unique index "bank_accounts_iban_key"
+  on "better_supabase"."bank_accounts" ("tenant_id", "iban")
+  where "iban" is not null;
+
+create unique index "bank_accounts_primary_key"
+  on "better_supabase"."bank_accounts" ("tenant_id", "currency")
+  where "is_primary" and "archived_at" is null;
+
 create index "bank_accounts_tenant_idx" on "better_supabase"."bank_accounts" ("tenant_id", "name");
-create index "bank_accounts_journal_idx" on "better_supabase"."bank_accounts" ("journal_id") where "journal_id" is not null;
-alter table "better_supabase"."bank_accounts" enable row level security;
+
+create index "bank_accounts_journal_idx" on "better_supabase"."bank_accounts" ("journal_id")
+  where "journal_id" is not null;
+
+alter table "better_supabase"."bank_accounts"
+  enable row level security;
+
 revoke all on "better_supabase"."bank_accounts" from public, anon, authenticated;
+
 grant select on "better_supabase"."bank_accounts" to authenticated;
+
 grant all on "better_supabase"."bank_accounts" to service_role;
+
 create policy bsb_bank_accounts_read on "better_supabase"."bank_accounts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 create table "better_supabase"."bank_rules" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_bank_rules_name_check check (length("name") >= 1 and length("name") <= 200),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "name"       text        not null constraint bsb_bank_rules_name_check
+    check (length("name") >= 1 and length("name") <= 200),
   -- A filter tree (ADR 0046) over the transaction: amount, currency,
   -- counterpartyName, counterpartyIban, remittance and the rest.
   "conditions" jsonb not null default '{"type":"group","combinator":"and","rules":[]}'::jsonb,
@@ -54,236 +77,376 @@ create table "better_supabase"."bank_rules" (
   "account_id" uuid references "better_supabase"."accounting_accounts" ("id") on delete restrict,
   -- The party the booked line carries.
   "party_id" uuid,
-  "dimensions" jsonb not null default '{}'::jsonb constraint bsb_bank_rules_dimensions_check check (jsonb_typeof("dimensions") = 'object'),
+  "dimensions" jsonb       not null default '{}'::jsonb constraint bsb_bank_rules_dimensions_check
+    check (jsonb_typeof("dimensions") = 'object'),
   -- Lower runs first.
   "priority" integer not null default 100,
-  "active" boolean not null default true,
+  "active"     boolean     not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "id")
 );
-create index "bank_rules_tenant_idx" on "better_supabase"."bank_rules" ("tenant_id", "priority") where "active";
-create index "bank_rules_account_idx" on "better_supabase"."bank_rules" ("account_id") where "account_id" is not null;
-alter table "better_supabase"."bank_rules" enable row level security;
+
+create index "bank_rules_tenant_idx" on "better_supabase"."bank_rules" ("tenant_id", "priority")
+  where "active";
+
+create index "bank_rules_account_idx" on "better_supabase"."bank_rules" ("account_id")
+  where "account_id" is not null;
+
+alter table "better_supabase"."bank_rules"
+  enable row level security;
+
 revoke all on "better_supabase"."bank_rules" from public, anon, authenticated;
+
 grant select on "better_supabase"."bank_rules" to authenticated;
+
 grant all on "better_supabase"."bank_rules" to service_role;
+
 create policy bsb_bank_rules_read on "better_supabase"."bank_rules"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 create table "better_supabase"."bank_statements" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "account_id" uuid not null,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "account_id"      uuid        not null,
   -- The bank's statement id; an import with the same reference adds to it.
-  "reference" text constraint bsb_bank_statements_reference_check check ("reference" is null or length("reference") >= 1 and length("reference") <= 200),
-  "from_on" date,
-  "until_on" date,
+  "reference" text constraint bsb_bank_statements_reference_check
+    check ("reference" is null or length("reference") >= 1 and length("reference") <= 200),
+  "from_on"         date,
+  "until_on"        date,
   -- Minor units of the account's currency.
   "opening_balance" bigint,
   "closing_balance" bigint,
-  "format" text not null constraint bsb_bank_statements_format_check check ("format" in ('camt053', 'mt940', 'coda', 'csv', 'feed')),
+  "format"          text        not null constraint bsb_bank_statements_format_check
+    check ("format" in ('camt053', 'mt940', 'coda', 'csv', 'feed')),
   -- The file it was read from.
   "attachment_id" uuid references "better_supabase"."attachments" ("id") on delete set null,
-  "imported_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "imported_by"     uuid,
+  "created_at"      timestamptz not null default now(),
   unique ("tenant_id", "id"),
-  constraint bsb_bank_statements_check check ("from_on" is null or "until_on" is null or "from_on" <= "until_on"),
-  foreign key ("tenant_id", "account_id") references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade
+  constraint bsb_bank_statements_check
+    check ("from_on" is null or "until_on" is null or "from_on" <= "until_on"),
+  foreign key ("tenant_id", "account_id")
+    references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade
 );
-create unique index "bank_statements_reference_key" on "better_supabase"."bank_statements" ("account_id", "reference") where "reference" is not null;
-create index "bank_statements_parent_idx" on "better_supabase"."bank_statements" ("tenant_id", "account_id", "until_on");
-create index "bank_statements_attachment_idx" on "better_supabase"."bank_statements" ("attachment_id") where "attachment_id" is not null;
-alter table "better_supabase"."bank_statements" enable row level security;
+
+create unique index "bank_statements_reference_key"
+  on "better_supabase"."bank_statements" ("account_id", "reference")
+  where "reference" is not null;
+
+create index "bank_statements_parent_idx"
+  on "better_supabase"."bank_statements" ("tenant_id", "account_id", "until_on");
+
+create index "bank_statements_attachment_idx"
+  on "better_supabase"."bank_statements" ("attachment_id")
+  where "attachment_id" is not null;
+
+alter table "better_supabase"."bank_statements"
+  enable row level security;
+
 revoke all on "better_supabase"."bank_statements" from public, anon, authenticated;
+
 grant select on "better_supabase"."bank_statements" to authenticated;
+
 grant all on "better_supabase"."bank_statements" to service_role;
+
 create policy bsb_bank_statements_read on "better_supabase"."bank_statements"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 create table "better_supabase"."bank_transactions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "account_id" uuid not null,
-  "statement_id" uuid,
-  "booked_on" date not null,
-  "value_on" date,
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "account_id"        uuid        not null,
+  "statement_id"      uuid,
+  "booked_on"         date        not null,
+  "value_on"          date,
   -- Minor units, negative for money out.
   "amount" bigint not null constraint bsb_bank_transactions_amount_check check ("amount" <> 0),
-  "currency" char(3) not null constraint bsb_bank_transactions_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "counterparty_name" text constraint bsb_bank_transactions_counterparty_name_check check ("counterparty_name" is null or length("counterparty_name") <= 500),
-  "counterparty_iban" text constraint bsb_bank_transactions_counterparty_iban_check check ("counterparty_iban" is null or length("counterparty_iban") <= 34),
+  "currency"          char(3)     not null constraint bsb_bank_transactions_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "counterparty_name" text        constraint bsb_bank_transactions_counterparty_name_check
+    check ("counterparty_name" is null or length("counterparty_name") <= 500),
+  "counterparty_iban" text        constraint bsb_bank_transactions_counterparty_iban_check
+    check ("counterparty_iban" is null or length("counterparty_iban") <= 34),
   -- The unstructured remittance information.
-  "remittance" text constraint bsb_bank_transactions_remittance_check check ("remittance" is null or length("remittance") <= 2000),
+  "remittance" text constraint bsb_bank_transactions_remittance_check
+    check ("remittance" is null or length("remittance") <= 2000),
   -- An ISO 11649 RF creditor reference or a national one, such as a Dutch
   -- betalingskenmerk.
-  "structured_reference" text constraint bsb_bank_transactions_structured_reference_check check ("structured_reference" is null or length("structured_reference") <= 100),
-  "end_to_end_id" text constraint bsb_bank_transactions_end_to_end_id_check check ("end_to_end_id" is null or length("end_to_end_id") <= 100),
+  "structured_reference" text constraint bsb_bank_transactions_structured_reference_check
+    check ("structured_reference" is null or length("structured_reference") <= 100),
+  "end_to_end_id"     text        constraint bsb_bank_transactions_end_to_end_id_check
+    check ("end_to_end_id" is null or length("end_to_end_id") <= 100),
   -- The bank's id of the entry; importing it again adds nothing.
-  "external_id" text not null constraint bsb_bank_transactions_external_id_check check (length("external_id") >= 1 and length("external_id") <= 200),
-  "status" text not null default 'unmatched' constraint bsb_bank_transactions_status_check check ("status" in ('unmatched', 'matched', 'ignored')),
+  "external_id" text not null constraint bsb_bank_transactions_external_id_check
+    check (length("external_id") >= 1 and length("external_id") <= 200),
+  "status"            text        not null default 'unmatched'
+    constraint bsb_bank_transactions_status_check
+    check ("status" in ('unmatched', 'matched', 'ignored')),
   -- The bank rule that matched or ignored it.
   "rule_id" uuid,
-  "matched_at" timestamptz,
-  "matched_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "matched_at"        timestamptz,
+  "matched_by"        uuid,
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now(),
   unique ("tenant_id", "id"),
   unique ("account_id", "external_id"),
-  foreign key ("tenant_id", "account_id") references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade,
-  foreign key ("tenant_id", "statement_id") references "better_supabase"."bank_statements" ("tenant_id", "id") on delete set null ("statement_id"),
-  foreign key ("tenant_id", "rule_id") references "better_supabase"."bank_rules" ("tenant_id", "id") on delete set null ("rule_id")
+  foreign key ("tenant_id", "account_id")
+    references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "statement_id")
+    references "better_supabase"."bank_statements" ("tenant_id", "id") on delete
+    set null ("statement_id"),
+  foreign key ("tenant_id", "rule_id") references "better_supabase"."bank_rules" ("tenant_id", "id")
+    on delete set null ("rule_id")
 );
-create index "bank_transactions_parent_idx" on "better_supabase"."bank_transactions" ("tenant_id", "account_id", "booked_on");
-create index "bank_transactions_status_idx" on "better_supabase"."bank_transactions" ("tenant_id", "status", "booked_on");
-create index "bank_transactions_statement_idx" on "better_supabase"."bank_transactions" ("tenant_id", "statement_id") where "statement_id" is not null;
-create index "bank_transactions_rule_idx" on "better_supabase"."bank_transactions" ("tenant_id", "rule_id") where "rule_id" is not null;
-create index "bank_transactions_iban_idx" on "better_supabase"."bank_transactions" ("tenant_id", "counterparty_iban") where "counterparty_iban" is not null;
-alter table "better_supabase"."bank_transactions" enable row level security;
+
+create index "bank_transactions_parent_idx"
+  on "better_supabase"."bank_transactions" ("tenant_id", "account_id", "booked_on");
+
+create index "bank_transactions_status_idx"
+  on "better_supabase"."bank_transactions" ("tenant_id", "status", "booked_on");
+
+create index "bank_transactions_statement_idx"
+  on "better_supabase"."bank_transactions" ("tenant_id", "statement_id")
+  where "statement_id" is not null;
+
+create index "bank_transactions_rule_idx"
+  on "better_supabase"."bank_transactions" ("tenant_id", "rule_id")
+  where "rule_id" is not null;
+
+create index "bank_transactions_iban_idx"
+  on "better_supabase"."bank_transactions" ("tenant_id", "counterparty_iban")
+  where "counterparty_iban" is not null;
+
+alter table "better_supabase"."bank_transactions"
+  enable row level security;
+
 revoke all on "better_supabase"."bank_transactions" from public, anon, authenticated;
+
 grant select on "better_supabase"."bank_transactions" to authenticated;
+
 grant all on "better_supabase"."bank_transactions" to service_role;
+
 create policy bsb_bank_transactions_read on "better_supabase"."bank_transactions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 create table "better_supabase"."bank_matches" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "transaction_id" uuid not null,
-  "target_type" text not null constraint bsb_bank_matches_target_type_check check ("target_type" in ('invoice', 'accounting_entry', 'expense_report', 'payment_batch')),
-  "target_id" uuid not null,
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "transaction_id" uuid        not null,
+  "target_type"    text        not null constraint bsb_bank_matches_target_type_check
+    check ("target_type" in ('invoice', 'accounting_entry', 'expense_report', 'payment_batch')),
+  "target_id"      uuid        not null,
   -- Minor units with the transaction's sign; a transaction's matches add up to
   -- its amount.
   "amount" bigint not null constraint bsb_bank_matches_amount_check check ("amount" <> 0),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "transaction_id") references "better_supabase"."bank_transactions" ("tenant_id", "id") on delete cascade
+  "created_by"     uuid,
+  "created_at"     timestamptz not null default now(),
+  foreign key ("tenant_id", "transaction_id")
+    references "better_supabase"."bank_transactions" ("tenant_id", "id") on delete cascade
 );
-create index "bank_matches_parent_idx" on "better_supabase"."bank_matches" ("tenant_id", "transaction_id");
+
+create index "bank_matches_parent_idx"
+  on "better_supabase"."bank_matches" ("tenant_id", "transaction_id");
+
 create index "bank_matches_transaction_idx" on "better_supabase"."bank_matches" ("transaction_id");
-create index "bank_matches_target_idx" on "better_supabase"."bank_matches" ("target_type", "target_id");
-alter table "better_supabase"."bank_matches" enable row level security;
+
+create index "bank_matches_target_idx"
+  on "better_supabase"."bank_matches" ("target_type", "target_id");
+
+alter table "better_supabase"."bank_matches"
+  enable row level security;
+
 revoke all on "better_supabase"."bank_matches" from public, anon, authenticated;
+
 grant select on "better_supabase"."bank_matches" to authenticated;
+
 grant all on "better_supabase"."bank_matches" to service_role;
+
 create policy bsb_bank_matches_read on "better_supabase"."bank_matches"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
-
 create table "better_supabase"."payment_batches" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "bank_account_id" uuid not null,
-  "reference" text not null constraint bsb_payment_batches_reference_check check (length("reference") >= 1 and length("reference") <= 200),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "bank_account_id" uuid        not null,
+  "reference"       text        not null constraint bsb_payment_batches_reference_check
+    check (length("reference") >= 1 and length("reference") <= 200),
   -- The SEPA MsgId of the file: at most 35 characters.
-  "message_id" text not null constraint bsb_payment_batches_message_id_check check (length("message_id") >= 1 and length("message_id") <= 35),
-  "currency" char(3) not null constraint bsb_payment_batches_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "due_by" date not null,
-  "execution_on" date not null,
+  "message_id" text not null constraint bsb_payment_batches_message_id_check
+    check (length("message_id") >= 1 and length("message_id") <= 35),
+  "currency"        char(3)     not null constraint bsb_payment_batches_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "due_by"          date        not null,
+  "execution_on"    date        not null,
   -- Minor units paid out: the bills' balances less the discounts taken.
   "total" bigint not null constraint bsb_payment_batches_total_check check ("total" > 0),
-  "item_count" integer not null constraint bsb_payment_batches_item_count_check check ("item_count" > 0),
-  "status" text not null default 'draft' constraint bsb_payment_batches_status_check check ("status" in ('draft', 'posted', 'reconciled', 'cancelled')),
+  "item_count"      integer     not null constraint bsb_payment_batches_item_count_check
+    check ("item_count" > 0),
+  "status"          text        not null default 'draft' constraint bsb_payment_batches_status_check
+    check ("status" in ('draft', 'posted', 'reconciled', 'cancelled')),
   -- The bank transaction that reconciled it.
   "bank_transaction_id" uuid,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "posted_at" timestamptz,
-  "reconciled_at" timestamptz,
+  "created_by"      uuid,
+  "created_at"      timestamptz not null default now(),
+  "posted_at"       timestamptz,
+  "reconciled_at"   timestamptz,
   unique ("tenant_id", "id"),
   unique ("tenant_id", "reference"),
-  foreign key ("tenant_id", "bank_account_id") references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete restrict,
-  foreign key ("tenant_id", "bank_transaction_id") references "better_supabase"."bank_transactions" ("tenant_id", "id") on delete set null ("bank_transaction_id")
+  foreign key ("tenant_id", "bank_account_id")
+    references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete restrict,
+  foreign key ("tenant_id", "bank_transaction_id")
+    references "better_supabase"."bank_transactions" ("tenant_id", "id") on delete
+    set null ("bank_transaction_id")
 );
-create index "payment_batches_tenant_idx" on "better_supabase"."payment_batches" ("tenant_id", "status", "created_at");
-create index "payment_batches_account_idx" on "better_supabase"."payment_batches" ("tenant_id", "bank_account_id");
-create index "payment_batches_transaction_idx" on "better_supabase"."payment_batches" ("tenant_id", "bank_transaction_id");
-alter table "better_supabase"."payment_batches" enable row level security;
+
+create index "payment_batches_tenant_idx"
+  on "better_supabase"."payment_batches" ("tenant_id", "status", "created_at");
+
+create index "payment_batches_account_idx"
+  on "better_supabase"."payment_batches" ("tenant_id", "bank_account_id");
+
+create index "payment_batches_transaction_idx"
+  on "better_supabase"."payment_batches" ("tenant_id", "bank_transaction_id");
+
+alter table "better_supabase"."payment_batches"
+  enable row level security;
+
 revoke all on "better_supabase"."payment_batches" from public, anon, authenticated;
+
 grant select on "better_supabase"."payment_batches" to authenticated;
+
 grant all on "better_supabase"."payment_batches" to service_role;
+
 create policy bsb_payment_batches_read on "better_supabase"."payment_batches"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 create table "better_supabase"."payment_batch_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "batch_id" uuid not null,
-  "invoice_id" uuid not null references "better_supabase"."invoices" ("id") on delete restrict,
-  "party_id" text not null,
-  "creditor_name" text not null constraint bsb_payment_batch_items_creditor_name_check check (length("creditor_name") >= 1 and length("creditor_name") <= 140),
-  "creditor_iban" text not null constraint bsb_payment_batch_items_creditor_iban_check check ("creditor_iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
-  "creditor_bic" text constraint bsb_payment_batch_items_creditor_bic_check check ("creditor_bic" is null or "creditor_bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
+  "id"            uuid    primary key default gen_random_uuid(),
+  "tenant_id"     uuid    not null,
+  "batch_id"      uuid    not null,
+  "invoice_id"    uuid    not null references "better_supabase"."invoices" ("id")
+    on delete restrict,
+  "party_id"      text    not null,
+  "creditor_name" text    not null constraint bsb_payment_batch_items_creditor_name_check
+    check (length("creditor_name") >= 1 and length("creditor_name") <= 140),
+  "creditor_iban" text    not null constraint bsb_payment_batch_items_creditor_iban_check
+    check ("creditor_iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
+  "creditor_bic"  text    constraint bsb_payment_batch_items_creditor_bic_check
+    check ("creditor_bic" is null or "creditor_bic" ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'),
   -- Minor units paid for the bill, and the early payment discount it takes.
   "amount" bigint not null constraint bsb_payment_batch_items_amount_check check ("amount" > 0),
-  "discount" bigint not null default 0 constraint bsb_payment_batch_items_discount_check check ("discount" >= 0),
-  "currency" char(3) not null constraint bsb_payment_batch_items_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "discount"      bigint  not null default 0 constraint bsb_payment_batch_items_discount_check
+    check ("discount" >= 0),
+  "currency"      char(3) not null constraint bsb_payment_batch_items_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
   -- The SEPA EndToEndId: at most 35 characters.
-  "end_to_end_id" text not null constraint bsb_payment_batch_items_end_to_end_id_check check (length("end_to_end_id") >= 1 and length("end_to_end_id") <= 35),
-  "remittance" text constraint bsb_payment_batch_items_remittance_check check ("remittance" is null or length("remittance") <= 140),
-  "status" text not null default 'open' constraint bsb_payment_batch_items_status_check check ("status" in ('open', 'posted', 'paid', 'cancelled')),
-  foreign key ("tenant_id", "batch_id") references "better_supabase"."payment_batches" ("tenant_id", "id") on delete cascade
+  "end_to_end_id" text not null constraint bsb_payment_batch_items_end_to_end_id_check
+    check (length("end_to_end_id") >= 1 and length("end_to_end_id") <= 35),
+  "remittance"    text    constraint bsb_payment_batch_items_remittance_check
+    check ("remittance" is null or length("remittance") <= 140),
+  "status"        text    not null default 'open' constraint bsb_payment_batch_items_status_check
+    check ("status" in ('open', 'posted', 'paid', 'cancelled')),
+  foreign key ("tenant_id", "batch_id")
+    references "better_supabase"."payment_batches" ("tenant_id", "id") on delete cascade
 );
-create index "payment_batch_items_parent_idx" on "better_supabase"."payment_batch_items" ("tenant_id", "batch_id");
-create index "payment_batch_items_batch_idx" on "better_supabase"."payment_batch_items" ("batch_id", "status");
+
+create index "payment_batch_items_parent_idx"
+  on "better_supabase"."payment_batch_items" ("tenant_id", "batch_id");
+
+create index "payment_batch_items_batch_idx"
+  on "better_supabase"."payment_batch_items" ("batch_id", "status");
+
 -- A bill sits in at most one live batch.
-create index "payment_batch_items_invoice_idx" on "better_supabase"."payment_batch_items" ("invoice_id");
-create unique index "payment_batch_items_invoice_key" on "better_supabase"."payment_batch_items" ("invoice_id") where "status" in ('open', 'posted');
-alter table "better_supabase"."payment_batch_items" enable row level security;
+create index "payment_batch_items_invoice_idx"
+  on "better_supabase"."payment_batch_items" ("invoice_id");
+
+create unique index "payment_batch_items_invoice_key"
+  on "better_supabase"."payment_batch_items" ("invoice_id")
+  where "status" in ('open', 'posted');
+
+alter table "better_supabase"."payment_batch_items"
+  enable row level security;
+
 revoke all on "better_supabase"."payment_batch_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."payment_batch_items" to authenticated;
+
 grant all on "better_supabase"."payment_batch_items" to service_role;
+
 create policy bsb_payment_batch_items_read on "better_supabase"."payment_batch_items"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
-
 create table "better_supabase"."bank_connections" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
   -- One connection per bank account.
   "account_id" uuid not null,
   -- The feed provider's name, such as ponto.
-  "provider" text not null constraint bsb_bank_connections_provider_check check ("provider" ~ '^[a-z][a-z0-9-]{0,39}$'),
+  "provider" text not null constraint bsb_bank_connections_provider_check
+    check ("provider" ~ '^[a-z][a-z0-9-]{0,39}$'),
   -- The provider's id of the account.
-  "provider_ref" text not null constraint bsb_bank_connections_provider_ref_check check (length("provider_ref") >= 1 and length("provider_ref") <= 200),
+  "provider_ref" text not null constraint bsb_bank_connections_provider_ref_check
+    check (length("provider_ref") >= 1 and length("provider_ref") <= 200),
   -- Names the provider's tokens in a CredentialProvider, such as Vault; the
   -- tokens are never stored here.
-  "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
+  "credential_ref" jsonb not null constraint bsb_bank_connections_credential_ref_check
+    check (jsonb_typeof("credential_ref") = 'object' and "credential_ref" ? 'provider'),
   -- When the account holder's consent ends (PSD2 consents last 180 days).
   "consent_expires_at" timestamptz,
   -- Set when bank_connection.renewal_requested went out for this consent.
   "renewal_notified_at" timestamptz,
   -- The provider's cursor after the last page imported.
-  "cursor" text constraint bsb_bank_connections_cursor_check check ("cursor" is null or length("cursor") <= 2000),
+  "cursor" text constraint bsb_bank_connections_cursor_check
+    check ("cursor" is null or length("cursor") <= 2000),
   "last_synced_at" timestamptz,
-  "status" text not null default 'active' constraint bsb_bank_connections_status_check check ("status" in ('active', 'expired', 'revoked')),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "status"         text        not null default 'active'
+    constraint bsb_bank_connections_status_check
+    check ("status" in ('active', 'expired', 'revoked')),
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
   unique ("tenant_id", "id"),
   unique ("account_id"),
-  foreign key ("tenant_id", "account_id") references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "account_id")
+    references "better_supabase"."bank_accounts" ("tenant_id", "id") on delete cascade
 );
-create index "bank_connections_account_idx" on "better_supabase"."bank_connections" ("tenant_id", "account_id");
-create index "bank_connections_expiry_idx" on "better_supabase"."bank_connections" ("consent_expires_at") where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
-alter table "better_supabase"."bank_connections" enable row level security;
-revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
-grant all on "better_supabase"."bank_connections" to service_role;
 
+create index "bank_connections_account_idx"
+  on "better_supabase"."bank_connections" ("tenant_id", "account_id");
+
+create index "bank_connections_expiry_idx"
+  on "better_supabase"."bank_connections" ("consent_expires_at")
+  where "status" = 'active' and "renewal_notified_at" is null and "consent_expires_at" is not null;
+
+alter table "better_supabase"."bank_connections"
+  enable row level security;
+
+revoke all on "better_supabase"."bank_connections" from public, anon, authenticated;
+
+grant all on "better_supabase"."bank_connections" to service_role;
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
 -- 10 to 35, as IBAN and ISO 11649 check them. Null for any other character.
-create or replace function "better_supabase"."bank_mod97"(value text)
-returns integer
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bank_mod97" (
+  value text
+)
+  returns integer
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_rem integer := 0;
   v_n integer;
@@ -305,18 +468,21 @@ begin
   return v_rem;
 end;
 $$;
+
 revoke execute on function "better_supabase"."bank_mod97"(text) from public, anon, authenticated;
 
 -- The payload of a structured payment reference: what follows RF and its
 -- check digits in an ISO 11649 creditor reference, or the 15 digits after the
 -- check digit of a 16-digit Dutch betalingskenmerk, without leading zeros.
 -- Null when the check digits are wrong or the reference is neither.
-create or replace function "better_supabase"."bank_reference"(reference text)
-returns text
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bank_reference" (
+  reference text
+)
+  returns text
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_ref text := upper(regexp_replace(coalesce(reference, ''), '[^A-Za-z0-9]', '', 'g'));
   v_weights integer[] := array[2, 4, 8, 5, 10, 9, 7, 3, 6, 1, 2, 4, 8, 5, 10];
@@ -343,6 +509,7 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."bank_reference"(text) from public, anon, authenticated;
 
 -- Creates or updates a bank account: name, holder, iban, bic, currency, the
@@ -350,12 +517,16 @@ revoke execute on function "better_supabase"."bank_reference"(text) from public,
 -- account primary clears the flag on the organization's other accounts in
 -- the same currency; archiving an account clears its own. The IBAN is stored upper case
 -- without spaces and must pass its ISO 13616 check digits.
-create or replace function "better_supabase"."upsert_bank_account"(tenant uuid, input jsonb, account_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_bank_account" (
+  tenant     uuid,
+  input      jsonb,
+  account_id uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
@@ -465,16 +636,25 @@ exception
     raise exception 'journalId must be a uuid and position an integer' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_bank_account"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_bank_account"(uuid, jsonb, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_bank_accounts"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_bank_account"(uuid, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_bank_account"(uuid, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_bank_accounts" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_bank_accounts.tenant is not null and coalesce(better_supabase.can('tenant', list_bank_accounts.tenant, 'banking.read'), false))) then
     raise exception 'not allowed to read bank accounts' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
@@ -487,19 +667,26 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_bank_accounts"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_bank_accounts"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_bank_accounts"(uuid, boolean)
+  to authenticated, service_role;
 
 -- One keyset page of an organization's bank accounts by name: { items, next,
 -- more, total?, facets?, count? }. Filters: currency (list), archived
 -- (["true"] lists only the archived ones), q (name, IBAN, holder).
-create or replace function "better_supabase"."page_bank_accounts"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_bank_accounts" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_bank_accounts.filters, '{}'::jsonb);
@@ -533,8 +720,43 @@ begin
       select (case v_facet when 'currency' then (x."currency")::text end) as v
       from "better_supabase"."bank_accounts" x
       where x."tenant_id" = page_bank_accounts.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
       limit v_total_cap + 1
     )
@@ -550,8 +772,43 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."bank_accounts" x
       where x."tenant_id" = page_bank_accounts.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -576,8 +833,43 @@ begin
     from (
       select * from "better_supabase"."bank_accounts" x
       where x."tenant_id" = page_bank_accounts.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -597,10 +889,51 @@ begin
     from (
       select * from "better_supabase"."bank_accounts" x
       where x."tenant_id" = page_bank_accounts.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -618,8 +951,43 @@ begin
     from (
       select * from "better_supabase"."bank_accounts" x
       where x."tenant_id" = page_bank_accounts.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -639,10 +1007,51 @@ begin
     from (
       select * from "better_supabase"."bank_accounts" x
       where x."tenant_id" = page_bank_accounts.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -660,8 +1069,43 @@ begin
     from (
       select * from "better_supabase"."bank_accounts" x
       where x."tenant_id" = page_bank_accounts.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -681,10 +1125,51 @@ begin
     from (
       select * from "better_supabase"."bank_accounts" x
       where x."tenant_id" = page_bank_accounts.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -702,8 +1187,43 @@ begin
     from (
       select * from "better_supabase"."bank_accounts" x
       where x."tenant_id" = page_bank_accounts.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."position" asc, lower(x."name") asc, x."id" asc
@@ -723,10 +1243,52 @@ begin
     from (
       select * from "better_supabase"."bank_accounts" x
       where x."tenant_id" = page_bank_accounts.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
-        and (v_after is null or (x."position" <= (v_after ->> 0)::integer and ((x."position" < (v_after ->> 0)::integer) or (x."position" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."position" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."position" <= (v_after ->> 0)::integer
+          and (
+            (x."position" < (v_after ->> 0)::integer)
+            or (x."position" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
+            or (x."position" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."position" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -739,8 +1301,43 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."bank_accounts" x
       where x."tenant_id" = page_bank_accounts.tenant
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
-        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
+        and (case when (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      ) then (
+      not (
+        v_filters -> 'archived' is not null
+        and jsonb_typeof(v_filters -> 'archived') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'archived') = 'array'
+          and jsonb_array_length(v_filters -> 'archived') = 0
+        )
+      )
+      or (x."archived_at" is not null)::text = any((case
+        when jsonb_typeof(v_filters -> 'archived') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'archived'))
+        else array[v_filters ->> 'archived']
+      end)::text[])
+    ) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -750,8 +1347,12 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_bank_accounts"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_bank_accounts"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_bank_accounts"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Imports a statement or a feed's page of transactions into a bank account:
 -- { reference, fromOn, untilOn, openingBalance, closingBalance, format,
@@ -766,12 +1367,15 @@ grant execute on function "better_supabase"."page_bank_accounts"(uuid, jsonb) to
 -- and the same end-to-end id or structured reference, or, when neither side
 -- has a reference, the same counterparty IBAN and remittance. A statement
 -- reference the account already has adds to that statement.
-create or replace function "better_supabase"."import_bank_statement"(account_id uuid, statement jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_bank_statement" (
+  account_id uuid,
+  statement  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
@@ -888,7 +1492,14 @@ begin
       v_imported := v_imported + 1;
     end if;
   end loop;
-  perform "better_supabase".emit_event('bank_statement.imported', jsonb_build_object('organizationId', v_statement."tenant_id", 'id', v_statement."id", 'accountId', v_statement."account_id", 'reference', v_statement."reference", 'imported', v_imported), 'bank-statements/' || v_statement."id"::text, (v_statement."tenant_id")::text, null, 'better-supabase/banking');
+  perform "better_supabase".emit_event(
+    'bank_statement.imported',
+    jsonb_build_object('organizationId', v_statement."tenant_id", 'id', v_statement."id", 'accountId', v_statement."account_id", 'reference', v_statement."reference", 'imported', v_imported),
+    'bank-statements/' || v_statement."id"::text,
+    (v_statement."tenant_id")::text,
+    null,
+    'better-supabase/banking'
+  );
   perform better_supabase.audit_event(
     event_type => 'bank_statement.imported',
     category => 'billing',
@@ -910,16 +1521,22 @@ begin
   return jsonb_build_object('statement', jsonb_build_object('id', v_statement."id", 'organizationId', v_statement."tenant_id", 'accountId', v_statement."account_id", 'reference', v_statement."reference", 'fromOn', v_statement."from_on", 'untilOn', v_statement."until_on", 'openingBalance', v_statement."opening_balance"::text, 'closingBalance', v_statement."closing_balance"::text, 'currency', (select z."currency" from "better_supabase"."bank_accounts" z where z."id" = v_statement."account_id"), 'format', v_statement."format", 'attachmentId', v_statement."attachment_id", 'importedBy', v_statement."imported_by", 'createdAt', v_statement."created_at"), 'imported', v_imported, 'skipped', v_total - v_imported);
 end;
 $$;
-revoke execute on function "better_supabase"."import_bank_statement"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."import_bank_statement"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_bank_statements"(account_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."import_bank_statement"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."import_bank_statement"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_bank_statements" (
+  account_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
@@ -937,20 +1554,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_bank_statements"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_bank_statements"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_bank_statements"(uuid)
+  to authenticated, service_role;
 
 -- A bank account's transactions, newest first, with their matches. filter:
 -- { status, since, until, limit (default 100, at most 500), after }. after is
 -- the id of the last transaction of the previous page, and the page continues
 -- strictly after it (keyset, no offset).
-create or replace function "better_supabase"."list_bank_transactions"(account_id uuid, filter jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_bank_transactions" (
+  account_id uuid,
+  filter     jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
@@ -999,16 +1623,22 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_bank_transactions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_bank_transactions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_bank_transaction"(transaction_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."list_bank_transactions"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_bank_transactions"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_bank_transaction" (
+  transaction_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."bank_transactions"%rowtype;
@@ -1023,21 +1653,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'statementId', v_row."statement_id", 'bookedOn', v_row."booked_on", 'valueOn', v_row."value_on", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'counterpartyName', v_row."counterparty_name", 'counterpartyIban', v_row."counterparty_iban", 'remittance', v_row."remittance", 'structuredReference', v_row."structured_reference", 'endToEndId', v_row."end_to_end_id", 'externalId', v_row."external_id", 'status', v_row."status", 'ruleId', v_row."rule_id", 'matchedAt', v_row."matched_at", 'matchedBy', v_row."matched_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_bank_transaction"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_bank_transaction"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_bank_transaction"(uuid)
+  to authenticated, service_role;
 
 -- Where a bank account stands on a day: the closing balance of the last
 -- statement up to it, the sum of the transactions up to it, how many are
 -- still unmatched, and with accounting the balance of the account's journal
 -- account in the bank's currency. reconciled: nothing unmatched and the
 -- statement agrees with the books.
-create or replace function "better_supabase"."bank_reconciliation_status"(account_id uuid, as_of date default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bank_reconciliation_status" (
+  account_id uuid,
+  as_of      date default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
@@ -1087,9 +1724,14 @@ begin
     'reconciled', v_unmatched = 0 and coalesce(v_statement."closing_balance" = v_ledger, true));
 end;
 $$;
-revoke execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) from public, anon;
-grant execute on function "better_supabase"."bank_reconciliation_status"(uuid, date) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."bank_reconciliation_status"(uuid, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."bank_reconciliation_status"(uuid, date)
+  to authenticated, service_role;
 
 -- Saves the connection of a bank account to a feed provider:
 -- { provider, providerRef, credentialRef, consentExpiresAt, cursor,
@@ -1097,12 +1739,15 @@ grant execute on function "better_supabase"."bank_reconciliation_status"(uuid, d
 -- makes the connection active again and clears its renewal notice, so the
 -- renewal sweep warns about the next consent too. credentialRef must carry
 -- the organization, as every credential_ref does.
-create or replace function "better_supabase"."upsert_bank_connection"(account_id uuid, connection jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_bank_connection" (
+  account_id uuid,
+  connection jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
@@ -1175,18 +1820,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_bank_connection"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_bank_connection"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The connection of a bank account, or null. It carries the credentialRef, so
 -- it takes the permission that saves one.
-create or replace function "better_supabase"."get_bank_connection"(account_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_bank_connection" (
+  account_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
@@ -1209,17 +1860,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_bank_connection"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_bank_connection"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_bank_connection"(uuid)
+  to authenticated, service_role;
 
 -- Removes the connection of a bank account. The caller revokes the credential
 -- in its provider; the transactions stay.
-create or replace function "better_supabase"."delete_bank_connection"(account_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_bank_connection" (
+  account_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
@@ -1243,20 +1900,26 @@ begin
   end if;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_bank_connection"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_bank_connection"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_bank_connection"(uuid)
+  to authenticated, service_role;
 
 -- Records bank_connection.renewal_requested once for each active connection whose
 -- consent ends within within_days days, and marks the ones that already ended
 -- expired. The service role calls it on a schedule. Returns the connections it
 -- announced. A renewed consent (a new consentExpiresAt) is announced again
 -- when it nears its end.
-create or replace function "better_supabase"."notify_bank_consents"(within_days integer default 14)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."notify_bank_consents" (
+  within_days integer default 14
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."bank_connections"%rowtype;
@@ -1282,15 +1945,25 @@ begin
       "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event('bank_connection.renewal_requested', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'consentExpiresAt', v_row."consent_expires_at", 'expired', v_row."status" = 'expired'), 'bank-connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/banking');
+    perform "better_supabase".emit_event(
+    'bank_connection.renewal_requested',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'consentExpiresAt', v_row."consent_expires_at", 'expired', v_row."status" = 'expired'),
+    'bank-connections/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/banking'
+  );
     v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'provider', v_row."provider", 'providerRef', v_row."provider_ref", 'credentialRef', v_row."credential_ref", 'consentExpiresAt', v_row."consent_expires_at", 'renewalNotifiedAt', v_row."renewal_notified_at", 'cursor', v_row."cursor", 'lastSyncedAt', v_row."last_synced_at", 'status', v_row."status", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") - 'credentialRef');
   end loop;
   return v_out;
 end;
 $$;
-revoke execute on function "better_supabase"."notify_bank_consents"(integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."notify_bank_consents"(integer) to service_role;
 
+revoke execute
+  on function "better_supabase"."notify_bank_consents"(integer)
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."notify_bank_consents"(integer) to service_role;
 
 -- Selects the open supplier bills due by a date and writes them as a
 -- draft payment batch of one bank account. input: { accountId, dueBy,
@@ -1298,12 +1971,15 @@ grant execute on function "better_supabase"."notify_bank_consents"(integer) to s
 -- creditors: { "<partyId>": { name, iban, bic? } } }. A bill with an early
 -- payment discount still open on the execution date is paid less the discount,
 -- and is selected when its discount date falls by dueBy even if it is due later.
-create or replace function "better_supabase"."create_payment_batch"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_payment_batch" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
@@ -1392,7 +2068,14 @@ begin
     raise exception 'no approved open bill is due by that date' using errcode = '22023', hint = 'PAYMENT_BATCH_EMPTY';
   end if;
   update "better_supabase"."payment_batches" y set "total" = v_total, "item_count" = v_count where y."id" = v_batch."id" returning * into v_batch;
-  perform "better_supabase".emit_event('payment_batch.created', jsonb_build_object('organizationId', v_batch."tenant_id", 'id', v_batch."id", 'accountId', v_batch."bank_account_id", 'total', v_batch."total"::text, 'currency', v_batch."currency", 'itemCount', v_batch."item_count", 'status', v_batch."status"), 'payment-batches/' || v_batch."id"::text, (v_batch."tenant_id")::text, null, 'better-supabase/banking');
+  perform "better_supabase".emit_event(
+    'payment_batch.created',
+    jsonb_build_object('organizationId', v_batch."tenant_id", 'id', v_batch."id", 'accountId', v_batch."bank_account_id", 'total', v_batch."total"::text, 'currency', v_batch."currency", 'itemCount', v_batch."item_count", 'status', v_batch."status"),
+    'payment-batches/' || v_batch."id"::text,
+    (v_batch."tenant_id")::text,
+    null,
+    'better-supabase/banking'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_batch.created',
     category => 'billing',
@@ -1406,17 +2089,23 @@ begin
   return jsonb_build_object('id', v_batch."id", 'organizationId', v_batch."tenant_id", 'accountId', v_batch."bank_account_id", 'reference', v_batch."reference", 'messageId', v_batch."message_id", 'currency', v_batch."currency", 'dueBy', v_batch."due_by", 'executionOn', v_batch."execution_on", 'total', v_batch."total"::text, 'itemCount', v_batch."item_count", 'status', v_batch."status", 'transactionId', v_batch."bank_transaction_id", 'createdBy', v_batch."created_by", 'createdAt', v_batch."created_at", 'postedAt', v_batch."posted_at", 'reconciledAt', v_batch."reconciled_at", 'items', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'invoiceId', y."invoice_id", 'partyId', y."party_id", 'creditorName', y."creditor_name", 'creditorIban', y."creditor_iban", 'creditorBic', y."creditor_bic", 'amount', y."amount"::text, 'discount', y."discount"::text, 'currency', y."currency", 'endToEndId', y."end_to_end_id", 'remittance', y."remittance", 'status', y."status") order by y."creditor_name", y."id") from "better_supabase"."payment_batch_items" y where y."batch_id" = v_batch."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_payment_batch"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_payment_batch"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_payment_batch"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- A payment batch with its items.
-create or replace function "better_supabase"."get_payment_batch"(batch_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_payment_batch" (
+  batch_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_batch "better_supabase"."payment_batches"%rowtype;
 begin
@@ -1427,17 +2116,23 @@ begin
   return jsonb_build_object('id', v_batch."id", 'organizationId', v_batch."tenant_id", 'accountId', v_batch."bank_account_id", 'reference', v_batch."reference", 'messageId', v_batch."message_id", 'currency', v_batch."currency", 'dueBy', v_batch."due_by", 'executionOn', v_batch."execution_on", 'total', v_batch."total"::text, 'itemCount', v_batch."item_count", 'status', v_batch."status", 'transactionId', v_batch."bank_transaction_id", 'createdBy', v_batch."created_by", 'createdAt', v_batch."created_at", 'postedAt', v_batch."posted_at", 'reconciledAt', v_batch."reconciled_at", 'items', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'invoiceId', y."invoice_id", 'partyId', y."party_id", 'creditorName', y."creditor_name", 'creditorIban', y."creditor_iban", 'creditorBic', y."creditor_bic", 'amount', y."amount"::text, 'discount', y."discount"::text, 'currency', y."currency", 'endToEndId', y."end_to_end_id", 'remittance', y."remittance", 'status', y."status") order by y."creditor_name", y."id") from "better_supabase"."payment_batch_items" y where y."batch_id" = v_batch."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_payment_batch"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_payment_batch"(uuid) to authenticated, service_role;
 
 -- Payment batches of an organization, newest first, optionally of one status.
-create or replace function "better_supabase"."list_payment_batches"(tenant uuid, status text default null, page_size integer default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_payment_batches" (
+  tenant    uuid,
+  status    text    default null,
+  page_size integer default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_payment_batches.tenant is not null and coalesce(better_supabase.can('tenant', list_payment_batches.tenant, 'banking.read'), false))) then
     raise exception 'not allowed to read payment batches' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
@@ -1453,19 +2148,28 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_payment_batches"(uuid, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_payment_batches"(uuid, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_payment_batches"(uuid, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_payment_batches"(uuid, text, integer)
+  to authenticated, service_role;
 
 -- One keyset page of an organization's payment batches, newest first: { items,
 -- next, more, total?, facets?, count? }. Filters: status, accountId, currency
 -- (lists), q (reference, message id).
-create or replace function "better_supabase"."page_payment_batches"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_payment_batches" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_payment_batches.filters, '{}'::jsonb);
@@ -1499,9 +2203,51 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'currency' then (x."currency")::text end) as v
       from "better_supabase"."payment_batches" x
       where x."tenant_id" = page_payment_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'accountId' is not null and jsonb_typeof(v_filters -> 'accountId') <> 'null' and not (jsonb_typeof(v_filters -> 'accountId') = 'array' and jsonb_array_length(v_filters -> 'accountId') = 0)) or x."bank_account_id"::text = any((case when jsonb_typeof(v_filters -> 'accountId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'accountId')) else array[v_filters ->> 'accountId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'accountId' is not null
+        and jsonb_typeof(v_filters -> 'accountId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'accountId') = 'array'
+          and jsonb_array_length(v_filters -> 'accountId') = 0
+        )
+      )
+      or x."bank_account_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'accountId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'accountId'))
+        else array[v_filters ->> 'accountId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1517,9 +2263,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."payment_batches" x
       where x."tenant_id" = page_payment_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'accountId' is not null and jsonb_typeof(v_filters -> 'accountId') <> 'null' and not (jsonb_typeof(v_filters -> 'accountId') = 'array' and jsonb_array_length(v_filters -> 'accountId') = 0)) or x."bank_account_id"::text = any((case when jsonb_typeof(v_filters -> 'accountId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'accountId')) else array[v_filters ->> 'accountId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'accountId' is not null
+        and jsonb_typeof(v_filters -> 'accountId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'accountId') = 'array'
+          and jsonb_array_length(v_filters -> 'accountId') = 0
+        )
+      )
+      or x."bank_account_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'accountId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'accountId'))
+        else array[v_filters ->> 'accountId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1544,9 +2332,51 @@ begin
     from (
       select * from "better_supabase"."payment_batches" x
       where x."tenant_id" = page_payment_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'accountId' is not null and jsonb_typeof(v_filters -> 'accountId') <> 'null' and not (jsonb_typeof(v_filters -> 'accountId') = 'array' and jsonb_array_length(v_filters -> 'accountId') = 0)) or x."bank_account_id"::text = any((case when jsonb_typeof(v_filters -> 'accountId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'accountId')) else array[v_filters ->> 'accountId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'accountId' is not null
+        and jsonb_typeof(v_filters -> 'accountId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'accountId') = 'array'
+          and jsonb_array_length(v_filters -> 'accountId') = 0
+        )
+      )
+      or x."bank_account_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'accountId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'accountId'))
+        else array[v_filters ->> 'accountId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1566,11 +2396,59 @@ begin
     from (
       select * from "better_supabase"."payment_batches" x
       where x."tenant_id" = page_payment_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'accountId' is not null and jsonb_typeof(v_filters -> 'accountId') <> 'null' and not (jsonb_typeof(v_filters -> 'accountId') = 'array' and jsonb_array_length(v_filters -> 'accountId') = 0)) or x."bank_account_id"::text = any((case when jsonb_typeof(v_filters -> 'accountId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'accountId')) else array[v_filters ->> 'accountId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'accountId' is not null
+        and jsonb_typeof(v_filters -> 'accountId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'accountId') = 'array'
+          and jsonb_array_length(v_filters -> 'accountId') = 0
+        )
+      )
+      or x."bank_account_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'accountId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'accountId'))
+        else array[v_filters ->> 'accountId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1588,9 +2466,51 @@ begin
     from (
       select * from "better_supabase"."payment_batches" x
       where x."tenant_id" = page_payment_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'accountId' is not null and jsonb_typeof(v_filters -> 'accountId') <> 'null' and not (jsonb_typeof(v_filters -> 'accountId') = 'array' and jsonb_array_length(v_filters -> 'accountId') = 0)) or x."bank_account_id"::text = any((case when jsonb_typeof(v_filters -> 'accountId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'accountId')) else array[v_filters ->> 'accountId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'accountId' is not null
+        and jsonb_typeof(v_filters -> 'accountId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'accountId') = 'array'
+          and jsonb_array_length(v_filters -> 'accountId') = 0
+        )
+      )
+      or x."bank_account_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'accountId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'accountId'))
+        else array[v_filters ->> 'accountId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1610,11 +2530,59 @@ begin
     from (
       select * from "better_supabase"."payment_batches" x
       where x."tenant_id" = page_payment_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'accountId' is not null and jsonb_typeof(v_filters -> 'accountId') <> 'null' and not (jsonb_typeof(v_filters -> 'accountId') = 'array' and jsonb_array_length(v_filters -> 'accountId') = 0)) or x."bank_account_id"::text = any((case when jsonb_typeof(v_filters -> 'accountId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'accountId')) else array[v_filters ->> 'accountId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'accountId' is not null
+        and jsonb_typeof(v_filters -> 'accountId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'accountId') = 'array'
+          and jsonb_array_length(v_filters -> 'accountId') = 0
+        )
+      )
+      or x."bank_account_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'accountId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'accountId'))
+        else array[v_filters ->> 'accountId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1632,9 +2600,51 @@ begin
     from (
       select * from "better_supabase"."payment_batches" x
       where x."tenant_id" = page_payment_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'accountId' is not null and jsonb_typeof(v_filters -> 'accountId') <> 'null' and not (jsonb_typeof(v_filters -> 'accountId') = 'array' and jsonb_array_length(v_filters -> 'accountId') = 0)) or x."bank_account_id"::text = any((case when jsonb_typeof(v_filters -> 'accountId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'accountId')) else array[v_filters ->> 'accountId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'accountId' is not null
+        and jsonb_typeof(v_filters -> 'accountId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'accountId') = 'array'
+          and jsonb_array_length(v_filters -> 'accountId') = 0
+        )
+      )
+      or x."bank_account_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'accountId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'accountId'))
+        else array[v_filters ->> 'accountId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
         and (v_after is null or (coalesce(x."execution_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."execution_on", date '9999-12-31') asc, x."id" asc
@@ -1654,11 +2664,59 @@ begin
     from (
       select * from "better_supabase"."payment_batches" x
       where x."tenant_id" = page_payment_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'accountId' is not null and jsonb_typeof(v_filters -> 'accountId') <> 'null' and not (jsonb_typeof(v_filters -> 'accountId') = 'array' and jsonb_array_length(v_filters -> 'accountId') = 0)) or x."bank_account_id"::text = any((case when jsonb_typeof(v_filters -> 'accountId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'accountId')) else array[v_filters ->> 'accountId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'accountId' is not null
+        and jsonb_typeof(v_filters -> 'accountId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'accountId') = 'array'
+          and jsonb_array_length(v_filters -> 'accountId') = 0
+        )
+      )
+      or x."bank_account_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'accountId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'accountId'))
+        else array[v_filters ->> 'accountId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
-        and (v_after is null or (coalesce(x."execution_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."execution_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."execution_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."execution_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."execution_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."execution_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."execution_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1671,9 +2729,51 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."payment_batches" x
       where x."tenant_id" = page_payment_batches.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'accountId' is not null and jsonb_typeof(v_filters -> 'accountId') <> 'null' and not (jsonb_typeof(v_filters -> 'accountId') = 'array' and jsonb_array_length(v_filters -> 'accountId') = 0)) or x."bank_account_id"::text = any((case when jsonb_typeof(v_filters -> 'accountId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'accountId')) else array[v_filters ->> 'accountId'] end)::text[]))
-        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'accountId' is not null
+        and jsonb_typeof(v_filters -> 'accountId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'accountId') = 'array'
+          and jsonb_array_length(v_filters -> 'accountId') = 0
+        )
+      )
+      or x."bank_account_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'accountId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'accountId'))
+        else array[v_filters ->> 'accountId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'currency' is not null
+        and jsonb_typeof(v_filters -> 'currency') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'currency') = 'array'
+          and jsonb_array_length(v_filters -> 'currency') = 0
+        )
+      )
+      or (x."currency")::text = any((case
+        when jsonb_typeof(v_filters -> 'currency') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'currency'))
+        else array[v_filters ->> 'currency']
+      end)::text[])
+    )
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1683,19 +2783,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_payment_batches"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_payment_batches"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_payment_batches"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Posts a draft batch: its bills count as paid, pending the bank's
 -- confirmation. Bills that still need approval refuse the post. Reconciling the
 -- bank transaction (a match of target type payment_batch) closes the items.
 -- @bsb-human-only
-create or replace function "better_supabase"."post_payment_batch"(batch_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."post_payment_batch" (
+  batch_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_batch "better_supabase"."payment_batches"%rowtype;
 begin
@@ -1715,7 +2821,14 @@ begin
   end if;
   update "better_supabase"."payment_batch_items" y set "status" = 'posted' where y."batch_id" = v_batch."id" and y."status" = 'open';
   update "better_supabase"."payment_batches" y set "status" = 'posted', "posted_at" = now() where y."id" = v_batch."id" returning * into v_batch;
-  perform "better_supabase".emit_event('payment_batch.posted', jsonb_build_object('organizationId', v_batch."tenant_id", 'id', v_batch."id", 'accountId', v_batch."bank_account_id", 'total', v_batch."total"::text, 'currency', v_batch."currency", 'itemCount', v_batch."item_count", 'status', v_batch."status"), 'payment-batches/' || v_batch."id"::text, (v_batch."tenant_id")::text, null, 'better-supabase/banking');
+  perform "better_supabase".emit_event(
+    'payment_batch.posted',
+    jsonb_build_object('organizationId', v_batch."tenant_id", 'id', v_batch."id", 'accountId', v_batch."bank_account_id", 'total', v_batch."total"::text, 'currency', v_batch."currency", 'itemCount', v_batch."item_count", 'status', v_batch."status"),
+    'payment-batches/' || v_batch."id"::text,
+    (v_batch."tenant_id")::text,
+    null,
+    'better-supabase/banking'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_batch.posted',
     category => 'billing',
@@ -1729,17 +2842,23 @@ begin
   return jsonb_build_object('id', v_batch."id", 'organizationId', v_batch."tenant_id", 'accountId', v_batch."bank_account_id", 'reference', v_batch."reference", 'messageId', v_batch."message_id", 'currency', v_batch."currency", 'dueBy', v_batch."due_by", 'executionOn', v_batch."execution_on", 'total', v_batch."total"::text, 'itemCount', v_batch."item_count", 'status', v_batch."status", 'transactionId', v_batch."bank_transaction_id", 'createdBy', v_batch."created_by", 'createdAt', v_batch."created_at", 'postedAt', v_batch."posted_at", 'reconciledAt', v_batch."reconciled_at", 'items', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'invoiceId', y."invoice_id", 'partyId', y."party_id", 'creditorName', y."creditor_name", 'creditorIban', y."creditor_iban", 'creditorBic', y."creditor_bic", 'amount', y."amount"::text, 'discount', y."discount"::text, 'currency', y."currency", 'endToEndId', y."end_to_end_id", 'remittance', y."remittance", 'status', y."status") order by y."creditor_name", y."id") from "better_supabase"."payment_batch_items" y where y."batch_id" = v_batch."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."post_payment_batch"(uuid) from public, anon;
-grant execute on function "better_supabase"."post_payment_batch"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."post_payment_batch"(uuid)
+  to authenticated, service_role;
 
 -- Cancels a draft or posted batch, freeing its bills for another one. A
 -- reconciled batch is undone by unmatching its bank transaction first.
-create or replace function "better_supabase"."cancel_payment_batch"(batch_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_payment_batch" (
+  batch_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_batch "better_supabase"."payment_batches"%rowtype;
 begin
@@ -1756,7 +2875,14 @@ begin
   end if;
   update "better_supabase"."payment_batch_items" y set "status" = 'cancelled' where y."batch_id" = v_batch."id";
   update "better_supabase"."payment_batches" y set "status" = 'cancelled' where y."id" = v_batch."id" returning * into v_batch;
-  perform "better_supabase".emit_event('payment_batch.cancelled', jsonb_build_object('organizationId', v_batch."tenant_id", 'id', v_batch."id", 'accountId', v_batch."bank_account_id", 'total', v_batch."total"::text, 'currency', v_batch."currency", 'itemCount', v_batch."item_count", 'status', v_batch."status"), 'payment-batches/' || v_batch."id"::text, (v_batch."tenant_id")::text, null, 'better-supabase/banking');
+  perform "better_supabase".emit_event(
+    'payment_batch.cancelled',
+    jsonb_build_object('organizationId', v_batch."tenant_id", 'id', v_batch."id", 'accountId', v_batch."bank_account_id", 'total', v_batch."total"::text, 'currency', v_batch."currency", 'itemCount', v_batch."item_count", 'status', v_batch."status"),
+    'payment-batches/' || v_batch."id"::text,
+    (v_batch."tenant_id")::text,
+    null,
+    'better-supabase/banking'
+  );
   perform better_supabase.audit_event(
     event_type => 'payment_batch.cancelled',
     category => 'billing',
@@ -1770,19 +2896,26 @@ begin
   return jsonb_build_object('id', v_batch."id", 'organizationId', v_batch."tenant_id", 'accountId', v_batch."bank_account_id", 'reference', v_batch."reference", 'messageId', v_batch."message_id", 'currency', v_batch."currency", 'dueBy', v_batch."due_by", 'executionOn', v_batch."execution_on", 'total', v_batch."total"::text, 'itemCount', v_batch."item_count", 'status', v_batch."status", 'transactionId', v_batch."bank_transaction_id", 'createdBy', v_batch."created_by", 'createdAt', v_batch."created_at", 'postedAt', v_batch."posted_at", 'reconciledAt', v_batch."reconciled_at", 'items', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'invoiceId', y."invoice_id", 'partyId', y."party_id", 'creditorName', y."creditor_name", 'creditorIban', y."creditor_iban", 'creditorBic', y."creditor_bic", 'amount', y."amount"::text, 'discount', y."discount"::text, 'currency', y."currency", 'endToEndId', y."end_to_end_id", 'remittance', y."remittance", 'status', y."status") order by y."creditor_name", y."id") from "better_supabase"."payment_batch_items" y where y."batch_id" = v_batch."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."cancel_payment_batch"(uuid) from public, anon;
-grant execute on function "better_supabase"."cancel_payment_batch"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."cancel_payment_batch"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."cancel_payment_batch"(uuid)
+  to authenticated, service_role;
 
 -- Creates a draft payment batch (input as create_payment_batch) and posts it,
 -- in one transaction. Returns { batch, accounts }; accounts (every bank
 -- account, archived ones included) only when with_accounts is true.
-create or replace function "better_supabase"."pay_payment_batch"(tenant uuid, input jsonb, with_accounts boolean default false)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pay_payment_batch" (
+  tenant        uuid,
+  input         jsonb,
+  with_accounts boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_batch jsonb;
 begin
@@ -1795,17 +2928,25 @@ begin
       else '[]'::jsonb end);
 end;
 $$;
-revoke execute on function "better_supabase"."pay_payment_batch"(uuid, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."pay_payment_batch"(uuid, jsonb, boolean) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."pay_payment_batch"(uuid, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."pay_payment_batch"(uuid, jsonb, boolean)
+  to authenticated, service_role;
 
 -- Matches a bank rule's filter tree against a transaction's fields (ADR 0046).
-create or replace function "better_supabase"."bank_rule_condition"(node jsonb, payload jsonb)
-returns boolean
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bank_rule_condition" (
+  node    jsonb,
+  payload jsonb
+)
+  returns boolean
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_child jsonb;
   v_any boolean := false;
@@ -1883,18 +3024,24 @@ begin
   return case when coalesce((node ->> 'negated')::boolean, false) then not v_result else v_result end;
 end;
 $$;
-revoke execute on function "better_supabase"."bank_rule_condition"(jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."bank_rule_condition"(jsonb, jsonb)
+  from public, anon, authenticated;
+
 -- Invoices a transaction may pay, best first: the structured reference names
 -- the invoice (an RF creditor reference or a Dutch betalingskenmerk, checked),
 -- the remittance carries its identifier, the open balance equals the amount,
 -- or the counterparty's IBAN paid the same company or contact before.
-create or replace function "better_supabase"."suggest_bank_matches"(transaction_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."suggest_bank_matches" (
+  transaction_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."bank_transactions"%rowtype;
@@ -1954,20 +3101,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."suggest_bank_matches"(uuid) from public, anon;
-grant execute on function "better_supabase"."suggest_bank_matches"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."suggest_bank_matches"(uuid)
+  to authenticated, service_role;
 
 -- Matches an unmatched transaction: matches is [{ targetType, targetId,
 -- amount }], amounts signed like the transaction in minor units, summing to
 -- it (one match without an amount takes all of it). An invoice records a
 -- payment (a refund for a purchase invoice paid out), an expense report is
 -- reimbursed when it isn't yet, and an accounting entry is linked.
-create or replace function "better_supabase"."match_bank_transaction"(transaction_id uuid, matches jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."match_bank_transaction" (
+  transaction_id uuid,
+  matches        jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."bank_transactions"%rowtype;
@@ -2079,7 +3233,14 @@ begin
   update "better_supabase"."bank_transactions" x set "status" = 'matched', "matched_at" = now(), "matched_by" = auth.uid(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('bank_transaction.matched', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = v_row."id"), '[]'::jsonb), 'ruleId', null), 'bank-transactions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/banking');
+  perform "better_supabase".emit_event(
+    'bank_transaction.matched',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = v_row."id"), '[]'::jsonb), 'ruleId', null),
+    'bank-transactions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/banking'
+  );
   perform better_supabase.audit_event(
     event_type => 'bank_transaction.matched',
     category => 'billing',
@@ -2101,18 +3262,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'statementId', v_row."statement_id", 'bookedOn', v_row."booked_on", 'valueOn', v_row."value_on", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'counterpartyName', v_row."counterparty_name", 'counterpartyIban', v_row."counterparty_iban", 'remittance', v_row."remittance", 'structuredReference', v_row."structured_reference", 'endToEndId', v_row."end_to_end_id", 'externalId', v_row."external_id", 'status', v_row."status", 'ruleId', v_row."rule_id", 'matchedAt', v_row."matched_at", 'matchedBy', v_row."matched_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."match_bank_transaction"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."match_bank_transaction"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."match_bank_transaction"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Undoes a match: an invoice payment is refunded, a rule's entry is reversed,
 -- and the transaction is unmatched again. A reimbursed expense report stays
 -- reimbursed.
-create or replace function "better_supabase"."unmatch_bank_transaction"(transaction_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unmatch_bank_transaction" (
+  transaction_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."bank_transactions"%rowtype;
@@ -2169,7 +3336,14 @@ begin
     "matched_by" = null, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('bank_transaction.unmatched', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status"), 'bank-transactions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/banking');
+  perform "better_supabase".emit_event(
+    'bank_transaction.unmatched',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status"),
+    'bank-transactions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/banking'
+  );
   perform better_supabase.audit_event(
     event_type => 'bank_transaction.unmatched',
     category => 'billing',
@@ -2183,17 +3357,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'statementId', v_row."statement_id", 'bookedOn', v_row."booked_on", 'valueOn', v_row."value_on", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'counterpartyName', v_row."counterparty_name", 'counterpartyIban', v_row."counterparty_iban", 'remittance', v_row."remittance", 'structuredReference', v_row."structured_reference", 'endToEndId', v_row."end_to_end_id", 'externalId', v_row."external_id", 'status', v_row."status", 'ruleId', v_row."rule_id", 'matchedAt', v_row."matched_at", 'matchedBy', v_row."matched_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."unmatch_bank_transaction"(uuid) from public, anon;
-grant execute on function "better_supabase"."unmatch_bank_transaction"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."unmatch_bank_transaction"(uuid)
+  to authenticated, service_role;
 
 -- Sets an unmatched transaction aside (a transfer between own accounts, a
 -- duplicate), or with ignored false brings it back.
-create or replace function "better_supabase"."ignore_bank_transaction"(transaction_id uuid, ignored boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ignore_bank_transaction" (
+  transaction_id uuid,
+  ignored        boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."bank_transactions"%rowtype;
@@ -2222,19 +3403,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'statementId', v_row."statement_id", 'bookedOn', v_row."booked_on", 'valueOn', v_row."value_on", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'counterpartyName', v_row."counterparty_name", 'counterpartyIban', v_row."counterparty_iban", 'remittance', v_row."remittance", 'structuredReference', v_row."structured_reference", 'endToEndId', v_row."end_to_end_id", 'externalId', v_row."external_id", 'status', v_row."status", 'ruleId', v_row."rule_id", 'matchedAt', v_row."matched_at", 'matchedBy', v_row."matched_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."ignore_bank_transaction"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."ignore_bank_transaction"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."ignore_bank_transaction"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."ignore_bank_transaction"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Creates or updates a bank rule: { name, conditions (a filter tree over the
 -- transaction), accountId, partyId, dimensions, priority, active }. A rule
 -- with an account books the transactions it matches there; one without sets
 -- them aside.
-create or replace function "better_supabase"."upsert_bank_rule"(tenant uuid, input jsonb, rule_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_bank_rule" (
+  tenant  uuid,
+  input   jsonb,
+  rule_id uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_rule "better_supabase"."bank_rules"%rowtype;
@@ -2299,16 +3490,22 @@ exception
     raise exception 'accountId and partyId are uuids, priority an integer and active a boolean' using errcode = '22023', hint = 'BANK_RULE_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_bank_rule"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_bank_rule"(uuid, jsonb, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_bank_rules"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."upsert_bank_rule"(uuid, jsonb, uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_bank_rule"(uuid, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_bank_rules" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_bank_rules.tenant is not null and coalesce(better_supabase.can('tenant', list_bank_rules.tenant, 'banking.read'), false))) then
     raise exception 'not allowed to read bank rules' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
@@ -2319,17 +3516,21 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_bank_rules"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_bank_rules"(uuid) to authenticated, service_role;
 
 -- Deletes a bank rule. Transactions it matched keep their entries and lose
 -- the link to the rule.
-create or replace function "better_supabase"."delete_bank_rule"(rule_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_bank_rule" (
+  rule_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_rule "better_supabase"."bank_rules"%rowtype;
@@ -2350,18 +3551,22 @@ begin
   delete from "better_supabase"."bank_rules" x where x."id" = v_rule."id";
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_bank_rule"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_bank_rule"(uuid) to authenticated, service_role;
 
 -- Runs the active bank rules over a bank account's unmatched transactions,
 -- lowest priority first, the first matching rule winning: a rule with an
 -- account books the transaction, one without sets it aside.
-create or replace function "better_supabase"."apply_bank_rules"(account_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."apply_bank_rules" (
+  account_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
@@ -2406,7 +3611,14 @@ begin
           insert into "better_supabase"."bank_matches" ("tenant_id", "transaction_id", "target_type", "target_id", "amount", "created_by")
           values (v_row."tenant_id", v_row."id", 'accounting_entry', v_entry, v_row."amount", auth.uid());
         end if;
-        perform "better_supabase".emit_event('bank_transaction.matched', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = v_row."id"), '[]'::jsonb), 'ruleId', v_rule."id"), 'bank-transactions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/banking');
+        perform "better_supabase".emit_event(
+    'bank_transaction.matched',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = v_row."id"), '[]'::jsonb), 'ruleId', v_rule."id"),
+    'bank-transactions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/banking'
+  );
   perform better_supabase.audit_event(
     event_type => 'bank_transaction.matched',
     category => 'billing',
@@ -2428,9 +3640,10 @@ begin
   return jsonb_build_object('matched', v_matched, 'ignored', v_ignored);
 end;
 $$;
-revoke execute on function "better_supabase"."apply_bank_rules"(uuid) from public, anon;
-grant execute on function "better_supabase"."apply_bank_rules"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."apply_bank_rules"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."apply_bank_rules"(uuid) to authenticated, service_role;
 
 -- Matches an account's unmatched transactions (newest first, line_limit of
 -- them, default 20) to their best open invoice, in one transaction. A
@@ -2438,12 +3651,16 @@ grant execute on function "better_supabase"."apply_bank_rules"(uuid) to authenti
 -- listed in unmatched; a match that fails is listed in failed and the rest go
 -- on. Returns { matched: [transaction], unmatched: [id], failed: [{
 -- transactionId, message }] }.
-create or replace function "better_supabase"."reconcile_bank_account"(account_id uuid, min_score numeric default null, line_limit integer default 20)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reconcile_bank_account" (
+  account_id uuid,
+  min_score  numeric default null,
+  line_limit integer default 20
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_line jsonb;
   v_best jsonb;
@@ -2473,20 +3690,28 @@ begin
   return jsonb_build_object('matched', v_matched, 'unmatched', v_unmatched, 'failed', v_failed);
 end;
 $$;
-revoke execute on function "better_supabase"."reconcile_bank_account"(uuid, numeric, integer) from public, anon;
-grant execute on function "better_supabase"."reconcile_bank_account"(uuid, numeric, integer) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."reconcile_bank_account"(uuid, numeric, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."reconcile_bank_account"(uuid, numeric, integer)
+  to authenticated, service_role;
 
 -- An account's reconciliation page in one call: where it stands, and its latest
 -- transactions with the best invoice for each unmatched one. It runs as the
 -- caller and reads through the status and listing functions.
-create or replace function "better_supabase"."bank_reconciliation_board"(account_id uuid, line_limit integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bank_reconciliation_board" (
+  account_id uuid,
+  line_limit integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with src as (
     select "better_supabase"."list_bank_transactions"(bank_reconciliation_board.account_id,
       jsonb_build_object('limit', bank_reconciliation_board.line_limit)) as payload
@@ -2510,19 +3735,26 @@ as $$
     ), '[]'::jsonb))
   from src;
 $$;
-revoke execute on function "better_supabase"."bank_reconciliation_board"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."bank_reconciliation_board"(uuid, integer) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."bank_reconciliation_board"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."bank_reconciliation_board"(uuid, integer)
+  to authenticated, service_role;
 
 -- The entry of a bank transaction a rule matched: the bank account against
 -- the rule's account.
-create or replace function "better_supabase"."accounting_bank_transaction_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_bank_transaction_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', x."tenant_id",
     'entryDate', x."booked_on",
@@ -2549,16 +3781,19 @@ as $$
   left join "better_supabase"."accounting_journals" w on w."id" = z."journal_id"
   where x."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."bank_transactions")."id") and x."status" = 'matched' and y."account_id" is not null
 $$;
-revoke execute on function "better_supabase"."accounting_bank_transaction_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_bank_transaction_lines"(text)
+  from public, anon, authenticated;
 
 -- The payment_batch status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_payment_batch_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2566,7 +3801,15 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reconciled' then 'reconcile' when 'reconciled>posted' then 'unreconcile' when 'draft>cancelled' then 'cancel' when 'posted>cancelled' then 'cancel' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>posted' then 'post'
+        when 'posted>reconciled' then 'reconcile'
+        when 'reconciled>posted' then 'unreconcile'
+        when 'draft>cancelled' then 'cancel'
+        when 'posted>cancelled' then 'cancel'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('post') then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -2586,17 +3829,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_payment_batch_status"() from public, anon, authenticated;
-create trigger "bsb_payment_batch_status_guard" after update on "better_supabase"."payment_batches"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_payment_batch_status"();
+
+revoke execute
+  on function "better_supabase"."guard_payment_batch_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_batch_status_guard"
+  after update on "better_supabase"."payment_batches"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_payment_batch_status"();
+
 -- Records each payment_batch status change. An import records none.
 create or replace function "better_supabase"."record_payment_batch_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2604,25 +3854,55 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('payment_batch.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payment_batch', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reconciled' then 'reconcile' when 'reconciled>posted' then 'unreconcile' when 'draft>cancelled' then 'cancel' when 'posted>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payment-batches/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/banking');
+  perform "better_supabase".emit_event(
+    'payment_batch.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'payment_batch',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'draft>posted' then 'post'
+        when 'posted>reconciled' then 'reconcile'
+        when 'reconciled>posted' then 'unreconcile'
+        when 'draft>cancelled' then 'cancel'
+        when 'posted>cancelled' then 'cancel'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'payment-batches/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/banking'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'payment_batch', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_payment_batch_status"() from public, anon, authenticated;
-create trigger "bsb_payment_batch_status_record" after update on "better_supabase"."payment_batches"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_payment_batch_status"();
+
+revoke execute
+  on function "better_supabase"."record_payment_batch_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_batch_status_record"
+  after update on "better_supabase"."payment_batches"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_payment_batch_status"();
 
 -- The payment_batch_item status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_payment_batch_item_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2630,7 +3910,15 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'open>posted' then 'post' when 'posted>paid' then 'pay' when 'paid>posted' then 'unpay' when 'open>cancelled' then 'cancel' when 'posted>cancelled' then 'cancel' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'open>posted' then 'post'
+        when 'posted>paid' then 'pay'
+        when 'paid>posted' then 'unpay'
+        when 'open>cancelled' then 'cancel'
+        when 'posted>cancelled' then 'cancel'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('post') then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -2650,17 +3938,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_payment_batch_item_status"() from public, anon, authenticated;
-create trigger "bsb_payment_batch_item_status_guard" after update on "better_supabase"."payment_batch_items"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_payment_batch_item_status"();
+
+revoke execute
+  on function "better_supabase"."guard_payment_batch_item_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_batch_item_status_guard"
+  after update on "better_supabase"."payment_batch_items"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_payment_batch_item_status"();
+
 -- Records each payment_batch_item status change. An import records none.
 create or replace function "better_supabase"."record_payment_batch_item_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2668,25 +3963,55 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('payment_batch_item.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payment_batch_item', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'open>posted' then 'post' when 'posted>paid' then 'pay' when 'paid>posted' then 'unpay' when 'open>cancelled' then 'cancel' when 'posted>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payment-batch-items/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/banking');
+  perform "better_supabase".emit_event(
+    'payment_batch_item.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'payment_batch_item',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'open>posted' then 'post'
+        when 'posted>paid' then 'pay'
+        when 'paid>posted' then 'unpay'
+        when 'open>cancelled' then 'cancel'
+        when 'posted>cancelled' then 'cancel'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'payment-batch-items/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/banking'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'payment_batch_item', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_payment_batch_item_status"() from public, anon, authenticated;
-create trigger "bsb_payment_batch_item_status_record" after update on "better_supabase"."payment_batch_items"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_payment_batch_item_status"();
+
+revoke execute
+  on function "better_supabase"."record_payment_batch_item_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_payment_batch_item_status_record"
+  after update on "better_supabase"."payment_batch_items"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_payment_batch_item_status"();
 
 -- The bank_transaction status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_bank_transaction_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2694,7 +4019,14 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'unmatched>matched' then 'match' when 'matched>unmatched' then 'unmatch' when 'unmatched>ignored' then 'ignore' when 'ignored>unmatched' then 'restore' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'unmatched>matched' then 'match'
+        when 'matched>unmatched' then 'unmatch'
+        when 'unmatched>ignored' then 'ignore'
+        when 'ignored>unmatched' then 'restore'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2708,17 +4040,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_bank_transaction_status"() from public, anon, authenticated;
-create trigger "bsb_bank_transaction_status_guard" after update on "better_supabase"."bank_transactions"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_bank_transaction_status"();
+
+revoke execute
+  on function "better_supabase"."guard_bank_transaction_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_bank_transaction_status_guard"
+  after update on "better_supabase"."bank_transactions"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_bank_transaction_status"();
+
 -- Records each bank_transaction status change. An import records none.
 create or replace function "better_supabase"."record_bank_transaction_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2726,435 +4065,762 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event('bank_transaction.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'bank_transaction', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'unmatched>matched' then 'match' when 'matched>unmatched' then 'unmatch' when 'unmatched>ignored' then 'ignore' when 'ignored>unmatched' then 'restore' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'bank-transactions/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/banking');
+  perform "better_supabase".emit_event(
+    'bank_transaction.status_changed',
+    jsonb_build_object(
+      'organizationId', new."tenant_id"::text,
+      'subjectType', 'bank_transaction',
+      'subjectId', new."id"::text,
+      'id', new."id"::text,
+      'from', v_from,
+      'to', v_to,
+      'transition', (
+      case v_from || '>' || v_to
+        when 'unmatched>matched' then 'match'
+        when 'matched>unmatched' then 'unmatch'
+        when 'unmatched>ignored' then 'ignore'
+        when 'ignored>unmatched' then 'restore'
+      end
+    ),
+      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
+    ),
+    'bank-transactions/' || new."id"::text,
+    (new."tenant_id")::text,
+    null,
+    'better-supabase/banking'
+  );
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'bank_transaction', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_bank_transaction_status"() from public, anon, authenticated;
-create trigger "bsb_bank_transaction_status_record" after update on "better_supabase"."bank_transactions"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_bank_transaction_status"();
+
+revoke execute
+  on function "better_supabase"."record_bank_transaction_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_bank_transaction_status_record"
+  after update on "better_supabase"."bank_transactions"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_bank_transaction_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."bank_accounts" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."bank_accounts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."bank_accounts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."bank_accounts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bank_accounts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."bank_accounts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bank_accounts" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."bank_rules" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."bank_rules" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bank_rules" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bank_rules" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."bank_statements" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."bank_statements" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bank_statements" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bank_statements" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."bank_transactions" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."bank_transactions" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bank_transactions" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bank_transactions" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."bank_matches" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."bank_matches" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."bank_matches" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."payment_batches" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."payment_batches" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payment_batches" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payment_batches" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."payment_batch_items" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."payment_batch_items" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."payment_batch_items" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."payment_batch_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."bank_accounts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."bank_accounts"
+create policy bsb_tenant_scope_select on "better_supabase"."bank_rules"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."bank_rules"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."bank_rules"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."bank_rules"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."bank_statements"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."bank_statements"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."bank_statements"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."bank_statements"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."bank_transactions"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."bank_transactions"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."bank_transactions"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."bank_transactions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."bank_matches"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."bank_matches"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."bank_matches"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."payment_batches"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_batches"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."payment_batches"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_batches"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."payment_batch_items"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_batch_items"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."payment_batch_items"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_batch_items"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."bank_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."bank_rules"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."bank_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."bank_transactions"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."bank_transactions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."bank_connections"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."bank_connections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_bank_account_index"
   after insert or delete on "better_supabase"."bank_accounts"
-  for each row execute function "better_supabase"."search_index_row"('bank_account', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('bank_account', 'id');
+
 create trigger "bsb_search_bank_account_index_u"
-  after update of "id", "tenant_id", "name", "iban", "holder", "archived_at" on "better_supabase"."bank_accounts"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."iban" is distinct from new."iban" or old."holder" is distinct from new."holder" or old."archived_at" is distinct from new."archived_at")
+  after update of "id",
+    "tenant_id", "name", "iban", "holder", "archived_at" on "better_supabase"."bank_accounts"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."iban" is distinct from new."iban" or old."holder"
+    is distinct from new."holder" or old."archived_at" is distinct from new."archived_at")
   execute function "better_supabase"."search_index_row"('bank_account', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_transactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_transaction","event_prefix":"bank_transaction"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_account","event_prefix":"bank_account","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_statements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_statement","event_prefix":"bank_statement"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_matches deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_match","event_prefix":"bank_match"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_rules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_rule","event_prefix":"bank_rule"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_connections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_connection","event_prefix":"bank_connection"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.bank_transactions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_transaction","event_prefix":"bank_transaction"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.bank_accounts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_account","event_prefix":"bank_account","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.bank_statements deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_statement","event_prefix":"bank_statement"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.bank_matches deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_match","event_prefix":"bank_match"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.bank_rules deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_rule","event_prefix":"bank_rule"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.bank_connections deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_connection","event_prefix":"bank_connection"}');
 
 -- blocks.banking.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_bank_account"(tenant uuid, input jsonb, account_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_bank_account"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_bank_account"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "api"."upsert_bank_account"(uuid, jsonb, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_bank_account" (
+  tenant     uuid,
+  input      jsonb,
+  account_id uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_bank_account"($1, $2, $3) $$;
 
-create or replace function "api"."list_bank_accounts"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_bank_accounts"($1, $2) $$;
+revoke execute on function "api"."upsert_bank_account"(uuid, jsonb, uuid) from public, anon;
+
+grant execute
+  on function "api"."upsert_bank_account"(uuid, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_bank_accounts" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_bank_accounts"($1, $2) $$;
+
 revoke execute on function "api"."list_bank_accounts"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."list_bank_accounts"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."page_bank_accounts"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_bank_accounts"($1, $2) $$;
+create or replace function "api"."page_bank_accounts" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_bank_accounts"($1, $2) $$;
+
 revoke execute on function "api"."page_bank_accounts"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_bank_accounts"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."import_bank_statement"(account_id uuid, statement jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_bank_statement"($1, $2) $$;
+create or replace function "api"."import_bank_statement" (
+  account_id uuid,
+  statement  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_bank_statement"($1, $2) $$;
+
 revoke execute on function "api"."import_bank_statement"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."import_bank_statement"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_bank_statements"(account_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_bank_statements"($1) $$;
+create or replace function "api"."list_bank_statements" (
+  account_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_bank_statements"($1) $$;
+
 revoke execute on function "api"."list_bank_statements"(uuid) from public, anon;
+
 grant execute on function "api"."list_bank_statements"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_bank_transactions"(account_id uuid, filter jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_bank_transactions"($1, $2) $$;
+create or replace function "api"."list_bank_transactions" (
+  account_id uuid,
+  filter     jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_bank_transactions"($1, $2) $$;
+
 revoke execute on function "api"."list_bank_transactions"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_bank_transactions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_bank_transaction"(transaction_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_bank_transaction"($1) $$;
+create or replace function "api"."get_bank_transaction" (
+  transaction_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_bank_transaction"($1) $$;
+
 revoke execute on function "api"."get_bank_transaction"(uuid) from public, anon;
+
 grant execute on function "api"."get_bank_transaction"(uuid) to authenticated, service_role;
 
-create or replace function "api"."bank_reconciliation_status"(account_id uuid, as_of date default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bank_reconciliation_status"($1, $2) $$;
-revoke execute on function "api"."bank_reconciliation_status"(uuid, date) from public, anon;
-grant execute on function "api"."bank_reconciliation_status"(uuid, date) to authenticated, service_role;
+create or replace function "api"."bank_reconciliation_status" (
+  account_id uuid,
+  as_of      date default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bank_reconciliation_status"($1, $2) $$;
 
-create or replace function "api"."upsert_bank_connection"(account_id uuid, connection jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_bank_connection"($1, $2) $$;
+revoke execute on function "api"."bank_reconciliation_status"(uuid, date) from public, anon;
+
+grant execute
+  on function "api"."bank_reconciliation_status"(uuid, date)
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_bank_connection" (
+  account_id uuid,
+  connection jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_bank_connection"($1, $2) $$;
+
 revoke execute on function "api"."upsert_bank_connection"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_bank_connection"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_bank_connection"(account_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_bank_connection"($1) $$;
+create or replace function "api"."get_bank_connection" (
+  account_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_bank_connection"($1) $$;
+
 revoke execute on function "api"."get_bank_connection"(uuid) from public, anon;
+
 grant execute on function "api"."get_bank_connection"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_bank_connection"(account_id uuid)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_bank_connection"($1) $$;
+create or replace function "api"."delete_bank_connection" (
+  account_id uuid
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_bank_connection"($1) $$;
+
 revoke execute on function "api"."delete_bank_connection"(uuid) from public, anon;
+
 grant execute on function "api"."delete_bank_connection"(uuid) to authenticated, service_role;
 
-create or replace function "api"."notify_bank_consents"(within_days integer default 14)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notify_bank_consents"($1) $$;
+create or replace function "api"."notify_bank_consents" (
+  within_days integer default 14
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notify_bank_consents"($1) $$;
+
 revoke execute on function "api"."notify_bank_consents"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."notify_bank_consents"(integer) to service_role;
 
-create or replace function "api"."create_payment_batch"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_payment_batch"($1, $2) $$;
+create or replace function "api"."create_payment_batch" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_payment_batch"($1, $2) $$;
+
 revoke execute on function "api"."create_payment_batch"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_payment_batch"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_payment_batch"(batch_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_payment_batch"($1) $$;
+create or replace function "api"."get_payment_batch" (
+  batch_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_payment_batch"($1) $$;
+
 revoke execute on function "api"."get_payment_batch"(uuid) from public, anon;
+
 grant execute on function "api"."get_payment_batch"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_payment_batches"(tenant uuid, status text default null, page_size integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_payment_batches"($1, $2, $3) $$;
-revoke execute on function "api"."list_payment_batches"(uuid, text, integer) from public, anon;
-grant execute on function "api"."list_payment_batches"(uuid, text, integer) to authenticated, service_role;
+create or replace function "api"."list_payment_batches" (
+  tenant    uuid,
+  status    text    default null,
+  page_size integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_payment_batches"($1, $2, $3) $$;
 
-create or replace function "api"."page_payment_batches"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_payment_batches"($1, $2) $$;
+revoke execute on function "api"."list_payment_batches"(uuid, text, integer) from public, anon;
+
+grant execute
+  on function "api"."list_payment_batches"(uuid, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_payment_batches" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_payment_batches"($1, $2) $$;
+
 revoke execute on function "api"."page_payment_batches"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_payment_batches"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."post_payment_batch"(batch_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."post_payment_batch"($1) $$;
+create or replace function "api"."post_payment_batch" (
+  batch_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."post_payment_batch"($1) $$;
+
 revoke execute on function "api"."post_payment_batch"(uuid) from public, anon;
+
 grant execute on function "api"."post_payment_batch"(uuid) to authenticated, service_role;
 
-create or replace function "api"."cancel_payment_batch"(batch_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_payment_batch"($1) $$;
+create or replace function "api"."cancel_payment_batch" (
+  batch_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_payment_batch"($1) $$;
+
 revoke execute on function "api"."cancel_payment_batch"(uuid) from public, anon;
+
 grant execute on function "api"."cancel_payment_batch"(uuid) to authenticated, service_role;
 
-create or replace function "api"."pay_payment_batch"(tenant uuid, input jsonb, with_accounts boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pay_payment_batch"($1, $2, $3) $$;
-revoke execute on function "api"."pay_payment_batch"(uuid, jsonb, boolean) from public, anon;
-grant execute on function "api"."pay_payment_batch"(uuid, jsonb, boolean) to authenticated, service_role;
+create or replace function "api"."pay_payment_batch" (
+  tenant        uuid,
+  input         jsonb,
+  with_accounts boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pay_payment_batch"($1, $2, $3) $$;
 
-create or replace function "api"."suggest_bank_matches"(transaction_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."suggest_bank_matches"($1) $$;
+revoke execute on function "api"."pay_payment_batch"(uuid, jsonb, boolean) from public, anon;
+
+grant execute
+  on function "api"."pay_payment_batch"(uuid, jsonb, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."suggest_bank_matches" (
+  transaction_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."suggest_bank_matches"($1) $$;
+
 revoke execute on function "api"."suggest_bank_matches"(uuid) from public, anon;
+
 grant execute on function "api"."suggest_bank_matches"(uuid) to authenticated, service_role;
 
-create or replace function "api"."match_bank_transaction"(transaction_id uuid, matches jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."match_bank_transaction"($1, $2) $$;
+create or replace function "api"."match_bank_transaction" (
+  transaction_id uuid,
+  matches        jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."match_bank_transaction"($1, $2) $$;
+
 revoke execute on function "api"."match_bank_transaction"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."match_bank_transaction"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."unmatch_bank_transaction"(transaction_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unmatch_bank_transaction"($1) $$;
+create or replace function "api"."unmatch_bank_transaction" (
+  transaction_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unmatch_bank_transaction"($1) $$;
+
 revoke execute on function "api"."unmatch_bank_transaction"(uuid) from public, anon;
+
 grant execute on function "api"."unmatch_bank_transaction"(uuid) to authenticated, service_role;
 
-create or replace function "api"."ignore_bank_transaction"(transaction_id uuid, ignored boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ignore_bank_transaction"($1, $2) $$;
-revoke execute on function "api"."ignore_bank_transaction"(uuid, boolean) from public, anon;
-grant execute on function "api"."ignore_bank_transaction"(uuid, boolean) to authenticated, service_role;
+create or replace function "api"."ignore_bank_transaction" (
+  transaction_id uuid,
+  ignored        boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ignore_bank_transaction"($1, $2) $$;
 
-create or replace function "api"."upsert_bank_rule"(tenant uuid, input jsonb, rule_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_bank_rule"($1, $2, $3) $$;
+revoke execute on function "api"."ignore_bank_transaction"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "api"."ignore_bank_transaction"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_bank_rule" (
+  tenant  uuid,
+  input   jsonb,
+  rule_id uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_bank_rule"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_bank_rule"(uuid, jsonb, uuid) from public, anon;
+
 grant execute on function "api"."upsert_bank_rule"(uuid, jsonb, uuid) to authenticated, service_role;
 
-create or replace function "api"."list_bank_rules"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_bank_rules"($1) $$;
+create or replace function "api"."list_bank_rules" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_bank_rules"($1) $$;
+
 revoke execute on function "api"."list_bank_rules"(uuid) from public, anon;
+
 grant execute on function "api"."list_bank_rules"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_bank_rule"(rule_id uuid)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_bank_rule"($1) $$;
+create or replace function "api"."delete_bank_rule" (
+  rule_id uuid
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_bank_rule"($1) $$;
+
 revoke execute on function "api"."delete_bank_rule"(uuid) from public, anon;
+
 grant execute on function "api"."delete_bank_rule"(uuid) to authenticated, service_role;
 
-create or replace function "api"."apply_bank_rules"(account_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."apply_bank_rules"($1) $$;
+create or replace function "api"."apply_bank_rules" (
+  account_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."apply_bank_rules"($1) $$;
+
 revoke execute on function "api"."apply_bank_rules"(uuid) from public, anon;
+
 grant execute on function "api"."apply_bank_rules"(uuid) to authenticated, service_role;
 
-create or replace function "api"."reconcile_bank_account"(account_id uuid, min_score numeric default null, line_limit integer default 20)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reconcile_bank_account"($1, $2, $3) $$;
-revoke execute on function "api"."reconcile_bank_account"(uuid, numeric, integer) from public, anon;
-grant execute on function "api"."reconcile_bank_account"(uuid, numeric, integer) to authenticated, service_role;
+create or replace function "api"."reconcile_bank_account" (
+  account_id uuid,
+  min_score  numeric default null,
+  line_limit integer default 20
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reconcile_bank_account"($1, $2, $3) $$;
 
-create or replace function "api"."bank_reconciliation_board"(account_id uuid, line_limit integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bank_reconciliation_board"($1, $2) $$;
+revoke execute on function "api"."reconcile_bank_account"(uuid, numeric, integer) from public, anon;
+
+grant execute
+  on function "api"."reconcile_bank_account"(uuid, numeric, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."bank_reconciliation_board" (
+  account_id uuid,
+  line_limit integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bank_reconciliation_board"($1, $2) $$;
+
 revoke execute on function "api"."bank_reconciliation_board"(uuid, integer) from public, anon;
-grant execute on function "api"."bank_reconciliation_board"(uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "api"."bank_reconciliation_board"(uuid, integer)
+  to authenticated, service_role;

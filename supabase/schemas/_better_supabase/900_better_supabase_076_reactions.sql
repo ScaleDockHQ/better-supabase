@@ -1,79 +1,114 @@
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:786158b8b50cfb62e8e13247957beceaacaa322bd2db4d621e1b3e41dce9fa6d
+-- @bsb-hash sha256:bff415eb0d6df42242467566c801e02c0809356e9f985407eb744edfe2f5de81
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."reactions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "actor" text not null,
-  "user_id" uuid,
-  "kind" text not null default 'emoji' constraint bsb_reactions_kind_check check ("kind" in ('emoji', 'vote')),
-  "emoji" text not null constraint bsb_reactions_emoji_check check (length("emoji") >= 1 and length("emoji") <= 64 and "emoji" !~ '\s'),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "actor"        text        not null,
+  "user_id"      uuid,
+  "kind"         text        not null default 'emoji' constraint bsb_reactions_kind_check
+    check ("kind" in ('emoji', 'vote')),
+  "emoji"        text        not null constraint bsb_reactions_emoji_check
+    check (length("emoji") >= 1 and length("emoji") <= 64 and "emoji" !~ '\s'),
   -- A vote's direction; an emoji counts once.
-  "value" smallint not null default 1 constraint bsb_reactions_value_check check ("value" in (-1, 1)),
-  "created_at" timestamptz not null default now(),
-  constraint bsb_reactions_check check ("kind" = 'emoji' and "value" = 1 or "kind" = 'vote' and "emoji" = 'vote')
+  "value" smallint not null default 1 constraint bsb_reactions_value_check
+    check ("value" in (-1, 1)),
+  "created_at"   timestamptz not null default now(),
+  constraint bsb_reactions_check
+    check ("kind" = 'emoji' and "value" = 1 or "kind" = 'vote' and "emoji" = 'vote')
 );
-create unique index "reactions_actor_idx" on "better_supabase"."reactions" ("subject_type", "subject_id", "actor", "kind", "emoji");
-create index "reactions_tenant_idx" on "better_supabase"."reactions" ("tenant_id", "subject_type", "subject_id");
+
+create unique index "reactions_actor_idx"
+  on "better_supabase"."reactions" ("subject_type", "subject_id", "actor", "kind", "emoji");
+
+create index "reactions_tenant_idx"
+  on "better_supabase"."reactions" ("tenant_id", "subject_type", "subject_id");
+
 create index "reactions_user_idx" on "better_supabase"."reactions" ("user_id");
-alter table "better_supabase"."reactions" enable row level security;
+
+alter table "better_supabase"."reactions"
+  enable row level security;
+
 revoke all on "better_supabase"."reactions" from anon;
+
 grant select, insert, delete on "better_supabase"."reactions" to authenticated;
+
 grant all on "better_supabase"."reactions" to service_role;
 
 -- Each subject's vote score (up minus down), kept by reactions_tally so lists
 -- can sort by it.
 create table "better_supabase"."reaction_scores" (
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "score" integer not null default 0,
-  "up" integer not null default 0 constraint bsb_reaction_scores_up_check check ("up" >= 0),
-  "down" integer not null default 0 constraint bsb_reaction_scores_down_check check ("down" >= 0),
-  "updated_at" timestamptz not null default now(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "score"        integer     not null default 0,
+  "up"           integer     not null default 0 constraint bsb_reaction_scores_up_check
+    check ("up" >= 0),
+  "down"         integer     not null default 0 constraint bsb_reaction_scores_down_check
+    check ("down" >= 0),
+  "updated_at"   timestamptz not null default now(),
   primary key ("tenant_id", "subject_type", "subject_id")
 );
-create index "reaction_scores_rank_idx" on "better_supabase"."reaction_scores" ("tenant_id", "subject_type", "score" desc);
-alter table "better_supabase"."reaction_scores" enable row level security;
+
+create index "reaction_scores_rank_idx"
+  on "better_supabase"."reaction_scores" ("tenant_id", "subject_type", "score" desc);
+
+alter table "better_supabase"."reaction_scores"
+  enable row level security;
+
 revoke all on "better_supabase"."reaction_scores" from public, anon, authenticated;
+
 grant select on "better_supabase"."reaction_scores" to authenticated;
+
 grant all on "better_supabase"."reaction_scores" to service_role;
 
 create table "better_supabase"."custom_emoji" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "shortcode" text not null constraint bsb_custom_emoji_shortcode_check check ("shortcode" ~ '^[a-z0-9_+-]{1,32}$'),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "shortcode"     text        not null constraint bsb_custom_emoji_shortcode_check
+    check ("shortcode" ~ '^[a-z0-9_+-]{1,32}$'),
   "attachment_id" uuid,
-  "url" text constraint bsb_custom_emoji_url_check check ("url" ~ '^https://'),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "url"           text        constraint bsb_custom_emoji_url_check check ("url" ~ '^https://'),
+  "created_by"    uuid,
+  "created_at"    timestamptz not null default now(),
   unique ("tenant_id", "shortcode"),
   constraint bsb_custom_emoji_check check ("attachment_id" is not null or "url" is not null)
 );
-alter table "better_supabase"."custom_emoji" enable row level security;
+
+alter table "better_supabase"."custom_emoji"
+  enable row level security;
+
 revoke all on "better_supabase"."custom_emoji" from public, anon, authenticated;
+
 grant select on "better_supabase"."custom_emoji" to authenticated;
+
 grant all on "better_supabase"."custom_emoji" to service_role;
+
 create policy bsb_custom_emoji_read on "better_supabase"."custom_emoji"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))));
 
 -- Whether the caller sees the subject. It runs as the caller, so the subject
 -- tables' policies apply. plpgsql, so a subject table a later module creates
 -- (messages) binds late.
-create or replace function "better_supabase"."reaction_subject_visible"(subject_type text, subject_id text, tenant uuid)
-returns boolean
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reaction_subject_visible" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return case reaction_subject_visible.subject_type
     when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (reaction_subject_visible.subject_id)::uuid and s."tenant_id" = reaction_subject_visible.tenant and s."archived_at" is null) and coalesce(better_supabase.can('tenant', reaction_subject_visible.tenant, 'messages.read'), false)
@@ -149,71 +184,186 @@ begin
   end;
 end;
 $$;
-revoke execute on function "better_supabase"."reaction_subject_visible"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."reaction_subject_visible"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."reaction_subject_visible"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."reaction_subject_visible"(text, text, uuid)
+  to authenticated, service_role;
 
 create policy bsb_reactions_read on "better_supabase"."reactions"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and case "better_supabase"."reactions"."subject_type"
-    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read')))
-    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read')))
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id" and s."archived_at" is null) and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read')))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id" and s."archived_at" is null and ("better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."id" = "better_supabase"."reactions"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id" and s."deleted_at" is null)
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id")
-    else "better_supabase"."reaction_subject_visible"("better_supabase"."reactions"."subject_type", "better_supabase"."reactions"."subject_id", "better_supabase"."reactions"."tenant_id")
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and case
+    "better_supabase"."reactions"."subject_type"
+    when 'product' then exists (select 1 from "better_supabase"."products" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('calendar.read')))
+    when 'booking' then exists (select 1 from "better_supabase"."bookings" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('bookings.read')))
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."reactions"."tenant_id" and s."archived_at" is null) and
+      "better_supabase"."reactions"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('customers.read')))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reactions"."tenant_id" and s."archived_at" is null and
+      ("better_supabase"."reactions"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."id" =
+      "better_supabase"."reactions"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."reactions"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."reactions"."tenant_id" and s."deleted_at" is null)
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."reactions"."tenant_id")
+    else
+      "better_supabase"."reaction_subject_visible"("better_supabase"."reactions"."subject_type",
+      "better_supabase"."reactions"."subject_id", "better_supabase"."reactions"."tenant_id")
   end);
+
 create policy bsb_reactions_insert on "better_supabase"."reactions"
-  for insert to authenticated
+  for insert
+  to authenticated
   with check (("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
     and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and case "better_supabase"."reactions"."subject_type"
-    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read')))
-    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read')))
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id" and s."archived_at" is null) and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read')))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id" and s."archived_at" is null and ("better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."id" = "better_supabase"."reactions"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id" and s."deleted_at" is null)
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id")
-    else "better_supabase"."reaction_subject_visible"("better_supabase"."reactions"."subject_type", "better_supabase"."reactions"."subject_id", "better_supabase"."reactions"."tenant_id")
+    when 'product' then exists (select 1 from "better_supabase"."products" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('calendar.read')))
+    when 'booking' then exists (select 1 from "better_supabase"."bookings" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('bookings.read')))
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."reactions"."tenant_id" and s."archived_at" is null) and
+      "better_supabase"."reactions"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('customers.read')))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reactions"."tenant_id" and s."archived_at" is null and
+      ("better_supabase"."reactions"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."id" =
+      "better_supabase"."reactions"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."reactions"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."reactions"."tenant_id" and s."deleted_at" is null)
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."reactions"."tenant_id")
+    else
+      "better_supabase"."reaction_subject_visible"("better_supabase"."reactions"."subject_type",
+      "better_supabase"."reactions"."subject_id", "better_supabase"."reactions"."tenant_id")
   end) and (select better_supabase.actor_may_write()));
+
 create policy bsb_reactions_delete on "better_supabase"."reactions"
-  for delete to authenticated
+  for delete
+  to authenticated
   using (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
 
 create policy bsb_reaction_scores_read on "better_supabase"."reaction_scores"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and case "better_supabase"."reaction_scores"."subject_type"
-    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reaction_scores"."tenant_id") and "better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reaction_scores"."tenant_id") and "better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reaction_scores"."tenant_id") and "better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read')))
-    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reaction_scores"."tenant_id") and "better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read')))
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."organization_id" = "better_supabase"."reaction_scores"."tenant_id" and s."archived_at" is null) and "better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read')))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reaction_scores"."tenant_id" and s."archived_at" is null and ("better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."id" = "better_supabase"."reaction_scores"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."organization_id" = "better_supabase"."reaction_scores"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."organization_id" = "better_supabase"."reaction_scores"."tenant_id" and s."deleted_at" is null)
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."organization_id" = "better_supabase"."reaction_scores"."tenant_id")
-    else "better_supabase"."reaction_subject_visible"("better_supabase"."reaction_scores"."subject_type", "better_supabase"."reaction_scores"."subject_id", "better_supabase"."reaction_scores"."tenant_id")
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and case
+    "better_supabase"."reaction_scores"."subject_type"
+    when 'product' then exists (select 1 from "better_supabase"."products" s
+      where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reaction_scores"."tenant_id") and
+      "better_supabase"."reaction_scores"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s
+      where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reaction_scores"."tenant_id") and
+      "better_supabase"."reaction_scores"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s
+      where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reaction_scores"."tenant_id") and
+      "better_supabase"."reaction_scores"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('calendar.read')))
+    when 'booking' then exists (select 1 from "better_supabase"."bookings" s
+      where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reaction_scores"."tenant_id") and
+      "better_supabase"."reaction_scores"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('bookings.read')))
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."reaction_scores"."tenant_id" and s."archived_at" is
+      null) and "better_supabase"."reaction_scores"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('customers.read')))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."reaction_scores"."tenant_id" and s."archived_at" is null and
+      ("better_supabase"."reaction_scores"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."id" =
+      "better_supabase"."reaction_scores"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."reaction_scores"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."reaction_scores"."tenant_id" and s."deleted_at" is
+      null)
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."reaction_scores"."tenant_id")
+    else
+      "better_supabase"."reaction_subject_visible"("better_supabase"."reaction_scores"."subject_type", "better_supabase"."reaction_scores"."subject_id", "better_supabase"."reaction_scores"."tenant_id")
   end);
 
 -- The canonical form of an emoji reaction: NFC and the fully qualified RGI
 -- sequence (Unicode emoji-test.txt), or a :shortcode:; null for anything else.
 -- normalizeEmoji in better-supabase/blocks/reactions computes the same.
-create or replace function "better_supabase"."reaction_emoji"(emoji text)
-returns text
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reaction_emoji" (
+  emoji text
+)
+  returns text
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_table constant jsonb := '{"#⃣":"#️⃣","%":"%","*⃣":"*️⃣","0⃣":"0️⃣","1⃣":"1️⃣","2⃣":"2️⃣","3⃣":"3️⃣","4⃣":"4️⃣","5⃣":"5️⃣","6⃣":"6️⃣","7⃣":"7️⃣","8⃣":"8️⃣","9⃣":"9️⃣","©":"©️","®":"®️","‼":"‼️","⁉":"⁉️","™":"™️","ℹ":"ℹ️","↔":"↔️","↕":"↕️","↖":"↖️","↗":"↗️","↘":"↘️","↙":"↙️","↩":"↩️","↪":"↪️","⌚":"⌚","⌛":"⌛","⌨":"⌨️","⏏":"⏏️","⏩":"⏩","⏪":"⏪","⏫":"⏫","⏬":"⏬","⏭":"⏭️","⏮":"⏮️","⏯":"⏯️","⏰":"⏰","⏱":"⏱️","⏲":"⏲️","⏳":"⏳","⏸":"⏸️","⏹":"⏹️","⏺":"⏺️","Ⓜ":"Ⓜ️","▪":"▪️","▫":"▫️","▶":"▶️","◀":"◀️","◻":"◻️","◼":"◼️","◽":"◽","◾":"◾","☀":"☀️","☁":"☁️","☂":"☂️","☃":"☃️","☄":"☄️","☎":"☎️","☑":"☑️","☔":"☔","☕":"☕","☘":"☘️","☝%":"☝%","☝":"☝️","☠":"☠️","☢":"☢️","☣":"☣️","☦":"☦️","☪":"☪️","☮":"☮️","☯":"☯️","☸":"☸️","☹":"☹️","☺":"☺️","♀":"♀️","♂":"♂️","♈":"♈","♉":"♉","♊":"♊","♋":"♋","♌":"♌","♍":"♍","♎":"♎","♏":"♏","♐":"♐","♑":"♑","♒":"♒","♓":"♓","♟":"♟️","♠":"♠️","♣":"♣️","♥":"♥️","♦":"♦️","♨":"♨️","♻":"♻️","♾":"♾️","♿":"♿","⚒":"⚒️","⚓":"⚓","⚔":"⚔️","⚕":"⚕️","⚖":"⚖️","⚗":"⚗️","⚙":"⚙️","⚛":"⚛️","⚜":"⚜️","⚠":"⚠️","⚡":"⚡","⚧":"⚧️","⚪":"⚪","⚫":"⚫","⚰":"⚰️","⚱":"⚱️","⚽":"⚽","⚾":"⚾","⛄":"⛄","⛅":"⛅","⛈":"⛈️","⛎":"⛎","⛏":"⛏️","⛑":"⛑️","⛓":"⛓️","⛓‍💥":"⛓️‍💥","⛔":"⛔","⛩":"⛩️","⛪":"⛪","⛰":"⛰️","⛱":"⛱️","⛲":"⛲","⛳":"⛳","⛴":"⛴️","⛵":"⛵","⛷":"⛷️","⛸":"⛸️","⛹%":"⛹%","⛹%‍♀":"⛹%‍♀️","⛹%‍♂":"⛹%‍♂️","⛹":"⛹️","⛹‍♀":"⛹️‍♀️","⛹‍♂":"⛹️‍♂️","⛺":"⛺","⛽":"⛽","✂":"✂️","✅":"✅","✈":"✈️","✉":"✉️","✊":"✊","✊%":"✊%","✋":"✋","✋%":"✋%","✌%":"✌%","✌":"✌️","✍%":"✍%","✍":"✍️","✏":"✏️","✒":"✒️","✔":"✔️","✖":"✖️","✝":"✝️","✡":"✡️","✨":"✨","✳":"✳️","✴":"✴️","❄":"❄️","❇":"❇️","❌":"❌","❎":"❎","❓":"❓","❔":"❔","❕":"❕","❗":"❗","❣":"❣️","❤":"❤️","❤‍🔥":"❤️‍🔥","❤‍🩹":"❤️‍🩹","➕":"➕","➖":"➖","➗":"➗","➡":"➡️","➰":"➰","➿":"➿","⤴":"⤴️","⤵":"⤵️","⬅":"⬅️","⬆":"⬆️","⬇":"⬇️","⬛":"⬛","⬜":"⬜","⭐":"⭐","⭕":"⭕","〰":"〰️","〽":"〽️","㊗":"㊗️","㊙":"㊙️","🀄":"🀄","🃏":"🃏","🅰":"🅰️","🅱":"🅱️","🅾":"🅾️","🅿":"🅿️","🆎":"🆎","🆑":"🆑","🆒":"🆒","🆓":"🆓","🆔":"🆔","🆕":"🆕","🆖":"🆖","🆗":"🆗","🆘":"🆘","🆙":"🆙","🆚":"🆚","🇦🇨":"🇦🇨","🇦🇩":"🇦🇩","🇦🇪":"🇦🇪","🇦🇫":"🇦🇫","🇦🇬":"🇦🇬","🇦🇮":"🇦🇮","🇦🇱":"🇦🇱","🇦🇲":"🇦🇲","🇦🇴":"🇦🇴","🇦🇶":"🇦🇶","🇦🇷":"🇦🇷","🇦🇸":"🇦🇸","🇦🇹":"🇦🇹","🇦🇺":"🇦🇺","🇦🇼":"🇦🇼","🇦🇽":"🇦🇽","🇦🇿":"🇦🇿","🇧🇦":"🇧🇦","🇧🇧":"🇧🇧","🇧🇩":"🇧🇩","🇧🇪":"🇧🇪","🇧🇫":"🇧🇫","🇧🇬":"🇧🇬","🇧🇭":"🇧🇭","🇧🇮":"🇧🇮","🇧🇯":"🇧🇯","🇧🇱":"🇧🇱","🇧🇲":"🇧🇲","🇧🇳":"🇧🇳","🇧🇴":"🇧🇴","🇧🇶":"🇧🇶","🇧🇷":"🇧🇷","🇧🇸":"🇧🇸","🇧🇹":"🇧🇹","🇧🇻":"🇧🇻","🇧🇼":"🇧🇼","🇧🇾":"🇧🇾","🇧🇿":"🇧🇿","🇨🇦":"🇨🇦","🇨🇨":"🇨🇨","🇨🇩":"🇨🇩","🇨🇫":"🇨🇫","🇨🇬":"🇨🇬","🇨🇭":"🇨🇭","🇨🇮":"🇨🇮","🇨🇰":"🇨🇰","🇨🇱":"🇨🇱","🇨🇲":"🇨🇲","🇨🇳":"🇨🇳","🇨🇴":"🇨🇴","🇨🇵":"🇨🇵","🇨🇶":"🇨🇶","🇨🇷":"🇨🇷","🇨🇺":"🇨🇺","🇨🇻":"🇨🇻","🇨🇼":"🇨🇼","🇨🇽":"🇨🇽","🇨🇾":"🇨🇾","🇨🇿":"🇨🇿","🇩🇪":"🇩🇪","🇩🇬":"🇩🇬","🇩🇯":"🇩🇯","🇩🇰":"🇩🇰","🇩🇲":"🇩🇲","🇩🇴":"🇩🇴","🇩🇿":"🇩🇿","🇪🇦":"🇪🇦","🇪🇨":"🇪🇨","🇪🇪":"🇪🇪","🇪🇬":"🇪🇬","🇪🇭":"🇪🇭","🇪🇷":"🇪🇷","🇪🇸":"🇪🇸","🇪🇹":"🇪🇹","🇪🇺":"🇪🇺","🇫🇮":"🇫🇮","🇫🇯":"🇫🇯","🇫🇰":"🇫🇰","🇫🇲":"🇫🇲","🇫🇴":"🇫🇴","🇫🇷":"🇫🇷","🇬🇦":"🇬🇦","🇬🇧":"🇬🇧","🇬🇩":"🇬🇩","🇬🇪":"🇬🇪","🇬🇫":"🇬🇫","🇬🇬":"🇬🇬","🇬🇭":"🇬🇭","🇬🇮":"🇬🇮","🇬🇱":"🇬🇱","🇬🇲":"🇬🇲","🇬🇳":"🇬🇳","🇬🇵":"🇬🇵","🇬🇶":"🇬🇶","🇬🇷":"🇬🇷","🇬🇸":"🇬🇸","🇬🇹":"🇬🇹","🇬🇺":"🇬🇺","🇬🇼":"🇬🇼","🇬🇾":"🇬🇾","🇭🇰":"🇭🇰","🇭🇲":"🇭🇲","🇭🇳":"🇭🇳","🇭🇷":"🇭🇷","🇭🇹":"🇭🇹","🇭🇺":"🇭🇺","🇮🇨":"🇮🇨","🇮🇩":"🇮🇩","🇮🇪":"🇮🇪","🇮🇱":"🇮🇱","🇮🇲":"🇮🇲","🇮🇳":"🇮🇳","🇮🇴":"🇮🇴","🇮🇶":"🇮🇶","🇮🇷":"🇮🇷","🇮🇸":"🇮🇸","🇮🇹":"🇮🇹","🇯🇪":"🇯🇪","🇯🇲":"🇯🇲","🇯🇴":"🇯🇴","🇯🇵":"🇯🇵","🇰🇪":"🇰🇪","🇰🇬":"🇰🇬","🇰🇭":"🇰🇭","🇰🇮":"🇰🇮","🇰🇲":"🇰🇲","🇰🇳":"🇰🇳","🇰🇵":"🇰🇵","🇰🇷":"🇰🇷","🇰🇼":"🇰🇼","🇰🇾":"🇰🇾","🇰🇿":"🇰🇿","🇱🇦":"🇱🇦","🇱🇧":"🇱🇧","🇱🇨":"🇱🇨","🇱🇮":"🇱🇮","🇱🇰":"🇱🇰","🇱🇷":"🇱🇷","🇱🇸":"🇱🇸","🇱🇹":"🇱🇹","🇱🇺":"🇱🇺","🇱🇻":"🇱🇻","🇱🇾":"🇱🇾","🇲🇦":"🇲🇦","🇲🇨":"🇲🇨","🇲🇩":"🇲🇩","🇲🇪":"🇲🇪","🇲🇫":"🇲🇫","🇲🇬":"🇲🇬","🇲🇭":"🇲🇭","🇲🇰":"🇲🇰","🇲🇱":"🇲🇱","🇲🇲":"🇲🇲","🇲🇳":"🇲🇳","🇲🇴":"🇲🇴","🇲🇵":"🇲🇵","🇲🇶":"🇲🇶","🇲🇷":"🇲🇷","🇲🇸":"🇲🇸","🇲🇹":"🇲🇹","🇲🇺":"🇲🇺","🇲🇻":"🇲🇻","🇲🇼":"🇲🇼","🇲🇽":"🇲🇽","🇲🇾":"🇲🇾","🇲🇿":"🇲🇿","🇳🇦":"🇳🇦","🇳🇨":"🇳🇨","🇳🇪":"🇳🇪","🇳🇫":"🇳🇫","🇳🇬":"🇳🇬","🇳🇮":"🇳🇮","🇳🇱":"🇳🇱","🇳🇴":"🇳🇴","🇳🇵":"🇳🇵","🇳🇷":"🇳🇷","🇳🇺":"🇳🇺","🇳🇿":"🇳🇿","🇴🇲":"🇴🇲","🇵🇦":"🇵🇦","🇵🇪":"🇵🇪","🇵🇫":"🇵🇫","🇵🇬":"🇵🇬","🇵🇭":"🇵🇭","🇵🇰":"🇵🇰","🇵🇱":"🇵🇱","🇵🇲":"🇵🇲","🇵🇳":"🇵🇳","🇵🇷":"🇵🇷","🇵🇸":"🇵🇸","🇵🇹":"🇵🇹","🇵🇼":"🇵🇼","🇵🇾":"🇵🇾","🇶🇦":"🇶🇦","🇷🇪":"🇷🇪","🇷🇴":"🇷🇴","🇷🇸":"🇷🇸","🇷🇺":"🇷🇺","🇷🇼":"🇷🇼","🇸🇦":"🇸🇦","🇸🇧":"🇸🇧","🇸🇨":"🇸🇨","🇸🇩":"🇸🇩","🇸🇪":"🇸🇪","🇸🇬":"🇸🇬","🇸🇭":"🇸🇭","🇸🇮":"🇸🇮","🇸🇯":"🇸🇯","🇸🇰":"🇸🇰","🇸🇱":"🇸🇱","🇸🇲":"🇸🇲","🇸🇳":"🇸🇳","🇸🇴":"🇸🇴","🇸🇷":"🇸🇷","🇸🇸":"🇸🇸","🇸🇹":"🇸🇹","🇸🇻":"🇸🇻","🇸🇽":"🇸🇽","🇸🇾":"🇸🇾","🇸🇿":"🇸🇿","🇹🇦":"🇹🇦","🇹🇨":"🇹🇨","🇹🇩":"🇹🇩","🇹🇫":"🇹🇫","🇹🇬":"🇹🇬","🇹🇭":"🇹🇭","🇹🇯":"🇹🇯","🇹🇰":"🇹🇰","🇹🇱":"🇹🇱","🇹🇲":"🇹🇲","🇹🇳":"🇹🇳","🇹🇴":"🇹🇴","🇹🇷":"🇹🇷","🇹🇹":"🇹🇹","🇹🇻":"🇹🇻","🇹🇼":"🇹🇼","🇹🇿":"🇹🇿","🇺🇦":"🇺🇦","🇺🇬":"🇺🇬","🇺🇲":"🇺🇲","🇺🇳":"🇺🇳","🇺🇸":"🇺🇸","🇺🇾":"🇺🇾","🇺🇿":"🇺🇿","🇻🇦":"🇻🇦","🇻🇨":"🇻🇨","🇻🇪":"🇻🇪","🇻🇬":"🇻🇬","🇻🇮":"🇻🇮","🇻🇳":"🇻🇳","🇻🇺":"🇻🇺","🇼🇫":"🇼🇫","🇼🇸":"🇼🇸","🇽🇰":"🇽🇰","🇾🇪":"🇾🇪","🇾🇹":"🇾🇹","🇿🇦":"🇿🇦","🇿🇲":"🇿🇲","🇿🇼":"🇿🇼","🈁":"🈁","🈂":"🈂️","🈚":"🈚","🈯":"🈯","🈲":"🈲","🈳":"🈳","🈴":"🈴","🈵":"🈵","🈶":"🈶","🈷":"🈷️","🈸":"🈸","🈹":"🈹","🈺":"🈺","🉐":"🉐","🉑":"🉑","🌀":"🌀","🌁":"🌁","🌂":"🌂","🌃":"🌃","🌄":"🌄","🌅":"🌅","🌆":"🌆","🌇":"🌇","🌈":"🌈","🌉":"🌉","🌊":"🌊","🌋":"🌋","🌌":"🌌","🌍":"🌍","🌎":"🌎","🌏":"🌏","🌐":"🌐","🌑":"🌑","🌒":"🌒","🌓":"🌓","🌔":"🌔","🌕":"🌕","🌖":"🌖","🌗":"🌗","🌘":"🌘","🌙":"🌙","🌚":"🌚","🌛":"🌛","🌜":"🌜","🌝":"🌝","🌞":"🌞","🌟":"🌟","🌠":"🌠","🌡":"🌡️","🌤":"🌤️","🌥":"🌥️","🌦":"🌦️","🌧":"🌧️","🌨":"🌨️","🌩":"🌩️","🌪":"🌪️","🌫":"🌫️","🌬":"🌬️","🌭":"🌭","🌮":"🌮","🌯":"🌯","🌰":"🌰","🌱":"🌱","🌲":"🌲","🌳":"🌳","🌴":"🌴","🌵":"🌵","🌶":"🌶️","🌷":"🌷","🌸":"🌸","🌹":"🌹","🌺":"🌺","🌻":"🌻","🌼":"🌼","🌽":"🌽","🌾":"🌾","🌿":"🌿","🍀":"🍀","🍁":"🍁","🍂":"🍂","🍃":"🍃","🍄":"🍄","🍄‍🟫":"🍄‍🟫","🍅":"🍅","🍆":"🍆","🍇":"🍇","🍈":"🍈","🍉":"🍉","🍊":"🍊","🍋":"🍋","🍋‍🟩":"🍋‍🟩","🍌":"🍌","🍍":"🍍","🍎":"🍎","🍏":"🍏","🍐":"🍐","🍑":"🍑","🍒":"🍒","🍓":"🍓","🍔":"🍔","🍕":"🍕","🍖":"🍖","🍗":"🍗","🍘":"🍘","🍙":"🍙","🍚":"🍚","🍛":"🍛","🍜":"🍜","🍝":"🍝","🍞":"🍞","🍟":"🍟","🍠":"🍠","🍡":"🍡","🍢":"🍢","🍣":"🍣","🍤":"🍤","🍥":"🍥","🍦":"🍦","🍧":"🍧","🍨":"🍨","🍩":"🍩","🍪":"🍪","🍫":"🍫","🍬":"🍬","🍭":"🍭","🍮":"🍮","🍯":"🍯","🍰":"🍰","🍱":"🍱","🍲":"🍲","🍳":"🍳","🍴":"🍴","🍵":"🍵","🍶":"🍶","🍷":"🍷","🍸":"🍸","🍹":"🍹","🍺":"🍺","🍻":"🍻","🍼":"🍼","🍽":"🍽️","🍾":"🍾","🍿":"🍿","🎀":"🎀","🎁":"🎁","🎂":"🎂","🎃":"🎃","🎄":"🎄","🎅":"🎅","🎅%":"🎅%","🎆":"🎆","🎇":"🎇","🎈":"🎈","🎉":"🎉","🎊":"🎊","🎋":"🎋","🎌":"🎌","🎍":"🎍","🎎":"🎎","🎏":"🎏","🎐":"🎐","🎑":"🎑","🎒":"🎒","🎓":"🎓","🎖":"🎖️","🎗":"🎗️","🎙":"🎙️","🎚":"🎚️","🎛":"🎛️","🎞":"🎞️","🎟":"🎟️","🎠":"🎠","🎡":"🎡","🎢":"🎢","🎣":"🎣","🎤":"🎤","🎥":"🎥","🎦":"🎦","🎧":"🎧","🎨":"🎨","🎩":"🎩","🎪":"🎪","🎫":"🎫","🎬":"🎬","🎭":"🎭","🎮":"🎮","🎯":"🎯","🎰":"🎰","🎱":"🎱","🎲":"🎲","🎳":"🎳","🎴":"🎴","🎵":"🎵","🎶":"🎶","🎷":"🎷","🎸":"🎸","🎹":"🎹","🎺":"🎺","🎻":"🎻","🎼":"🎼","🎽":"🎽","🎾":"🎾","🎿":"🎿","🏀":"🏀","🏁":"🏁","🏂":"🏂","🏂%":"🏂%","🏃":"🏃","🏃%":"🏃%","🏃%‍♀":"🏃%‍♀️","🏃%‍♀‍➡":"🏃%‍♀️‍➡️","🏃%‍♂":"🏃%‍♂️","🏃%‍♂‍➡":"🏃%‍♂️‍➡️","🏃%‍➡":"🏃%‍➡️","🏃‍♀":"🏃‍♀️","🏃‍♀‍➡":"🏃‍♀️‍➡️","🏃‍♂":"🏃‍♂️","🏃‍♂‍➡":"🏃‍♂️‍➡️","🏃‍➡":"🏃‍➡️","🏄":"🏄","🏄%":"🏄%","🏄%‍♀":"🏄%‍♀️","🏄%‍♂":"🏄%‍♂️","🏄‍♀":"🏄‍♀️","🏄‍♂":"🏄‍♂️","🏅":"🏅","🏆":"🏆","🏇":"🏇","🏇%":"🏇%","🏈":"🏈","🏉":"🏉","🏊":"🏊","🏊%":"🏊%","🏊%‍♀":"🏊%‍♀️","🏊%‍♂":"🏊%‍♂️","🏊‍♀":"🏊‍♀️","🏊‍♂":"🏊‍♂️","🏋%":"🏋%","🏋%‍♀":"🏋%‍♀️","🏋%‍♂":"🏋%‍♂️","🏋":"🏋️","🏋‍♀":"🏋️‍♀️","🏋‍♂":"🏋️‍♂️","🏌%":"🏌%","🏌%‍♀":"🏌%‍♀️","🏌%‍♂":"🏌%‍♂️","🏌":"🏌️","🏌‍♀":"🏌️‍♀️","🏌‍♂":"🏌️‍♂️","🏍":"🏍️","🏎":"🏎️","🏏":"🏏","🏐":"🏐","🏑":"🏑","🏒":"🏒","🏓":"🏓","🏔":"🏔️","🏕":"🏕️","🏖":"🏖️","🏗":"🏗️","🏘":"🏘️","🏙":"🏙️","🏚":"🏚️","🏛":"🏛️","🏜":"🏜️","🏝":"🏝️","🏞":"🏞️","🏟":"🏟️","🏠":"🏠","🏡":"🏡","🏢":"🏢","🏣":"🏣","🏤":"🏤","🏥":"🏥","🏦":"🏦","🏧":"🏧","🏨":"🏨","🏩":"🏩","🏪":"🏪","🏫":"🏫","🏬":"🏬","🏭":"🏭","🏮":"🏮","🏯":"🏯","🏰":"🏰","🏳":"🏳️","🏳‍⚧":"🏳️‍⚧️","🏳‍🌈":"🏳️‍🌈","🏴":"🏴","🏴‍☠":"🏴‍☠️","🏴󠁧󠁢󠁥󠁮󠁧󠁿":"🏴󠁧󠁢󠁥󠁮󠁧󠁿","🏴󠁧󠁢󠁳󠁣󠁴󠁿":"🏴󠁧󠁢󠁳󠁣󠁴󠁿","🏴󠁧󠁢󠁷󠁬󠁳󠁿":"🏴󠁧󠁢󠁷󠁬󠁳󠁿","🏵":"🏵️","🏷":"🏷️","🏸":"🏸","🏹":"🏹","🏺":"🏺","🐀":"🐀","🐁":"🐁","🐂":"🐂","🐃":"🐃","🐄":"🐄","🐅":"🐅","🐆":"🐆","🐇":"🐇","🐈":"🐈","🐈‍⬛":"🐈‍⬛","🐉":"🐉","🐊":"🐊","🐋":"🐋","🐌":"🐌","🐍":"🐍","🐎":"🐎","🐏":"🐏","🐐":"🐐","🐑":"🐑","🐒":"🐒","🐓":"🐓","🐔":"🐔","🐕":"🐕","🐕‍🦺":"🐕‍🦺","🐖":"🐖","🐗":"🐗","🐘":"🐘","🐙":"🐙","🐚":"🐚","🐛":"🐛","🐜":"🐜","🐝":"🐝","🐞":"🐞","🐟":"🐟","🐠":"🐠","🐡":"🐡","🐢":"🐢","🐣":"🐣","🐤":"🐤","🐥":"🐥","🐦":"🐦","🐦‍⬛":"🐦‍⬛","🐦‍🔥":"🐦‍🔥","🐧":"🐧","🐨":"🐨","🐩":"🐩","🐪":"🐪","🐫":"🐫","🐬":"🐬","🐭":"🐭","🐮":"🐮","🐯":"🐯","🐰":"🐰","🐱":"🐱","🐲":"🐲","🐳":"🐳","🐴":"🐴","🐵":"🐵","🐶":"🐶","🐷":"🐷","🐸":"🐸","🐹":"🐹","🐺":"🐺","🐻":"🐻","🐻‍❄":"🐻‍❄️","🐼":"🐼","🐽":"🐽","🐾":"🐾","🐿":"🐿️","👀":"👀","👁":"👁️","👁‍🗨":"👁️‍🗨️","👂":"👂","👂%":"👂%","👃":"👃","👃%":"👃%","👄":"👄","👅":"👅","👆":"👆","👆%":"👆%","👇":"👇","👇%":"👇%","👈":"👈","👈%":"👈%","👉":"👉","👉%":"👉%","👊":"👊","👊%":"👊%","👋":"👋","👋%":"👋%","👌":"👌","👌%":"👌%","👍":"👍","👍%":"👍%","👎":"👎","👎%":"👎%","👏":"👏","👏%":"👏%","👐":"👐","👐%":"👐%","👑":"👑","👒":"👒","👓":"👓","👔":"👔","👕":"👕","👖":"👖","👗":"👗","👘":"👘","👙":"👙","👚":"👚","👛":"👛","👜":"👜","👝":"👝","👞":"👞","👟":"👟","👠":"👠","👡":"👡","👢":"👢","👣":"👣","👤":"👤","👥":"👥","👦":"👦","👦%":"👦%","👧":"👧","👧%":"👧%","👨":"👨","👨%":"👨%","👨%‍⚕":"👨%‍⚕️","👨%‍⚖":"👨%‍⚖️","👨%‍✈":"👨%‍✈️","👨%‍❤‍👨%":"👨%‍❤️‍👨%","👨%‍❤‍💋‍👨%":"👨%‍❤️‍💋‍👨%","👨%‍🌾":"👨%‍🌾","👨%‍🍳":"👨%‍🍳","👨%‍🍼":"👨%‍🍼","👨%‍🎓":"👨%‍🎓","👨%‍🎤":"👨%‍🎤","👨%‍🎨":"👨%‍🎨","👨%‍🏫":"👨%‍🏫","👨%‍🏭":"👨%‍🏭","👨%‍💻":"👨%‍💻","👨%‍💼":"👨%‍💼","👨%‍🔧":"👨%‍🔧","👨%‍🔬":"👨%‍🔬","👨%‍🚀":"👨%‍🚀","👨%‍🚒":"👨%‍🚒","👨%‍🦯":"👨%‍🦯","👨%‍🦯‍➡":"👨%‍🦯‍➡️","👨%‍🦰":"👨%‍🦰","👨%‍🦱":"👨%‍🦱","👨%‍🦲":"👨%‍🦲","👨%‍🦳":"👨%‍🦳","👨%‍🦼":"👨%‍🦼","👨%‍🦼‍➡":"👨%‍🦼‍➡️","👨%‍🦽":"👨%‍🦽","👨%‍🦽‍➡":"👨%‍🦽‍➡️","👨‍⚕":"👨‍⚕️","👨‍⚖":"👨‍⚖️","👨‍✈":"👨‍✈️","👨‍❤‍👨":"👨‍❤️‍👨","👨‍❤‍💋‍👨":"👨‍❤️‍💋‍👨","👨‍🌾":"👨‍🌾","👨‍🍳":"👨‍🍳","👨‍🍼":"👨‍🍼","👨‍🎓":"👨‍🎓","👨‍🎤":"👨‍🎤","👨‍🎨":"👨‍🎨","👨‍🏫":"👨‍🏫","👨‍🏭":"👨‍🏭","👨‍👦":"👨‍👦","👨‍👦‍👦":"👨‍👦‍👦","👨‍👧":"👨‍👧","👨‍👧‍👦":"👨‍👧‍👦","👨‍👧‍👧":"👨‍👧‍👧","👨‍👨‍👦":"👨‍👨‍👦","👨‍👨‍👦‍👦":"👨‍👨‍👦‍👦","👨‍👨‍👧":"👨‍👨‍👧","👨‍👨‍👧‍👦":"👨‍👨‍👧‍👦","👨‍👨‍👧‍👧":"👨‍👨‍👧‍👧","👨‍👩‍👦":"👨‍👩‍👦","👨‍👩‍👦‍👦":"👨‍👩‍👦‍👦","👨‍👩‍👧":"👨‍👩‍👧","👨‍👩‍👧‍👦":"👨‍👩‍👧‍👦","👨‍👩‍👧‍👧":"👨‍👩‍👧‍👧","👨‍💻":"👨‍💻","👨‍💼":"👨‍💼","👨‍🔧":"👨‍🔧","👨‍🔬":"👨‍🔬","👨‍🚀":"👨‍🚀","👨‍🚒":"👨‍🚒","👨‍🦯":"👨‍🦯","👨‍🦯‍➡":"👨‍🦯‍➡️","👨‍🦰":"👨‍🦰","👨‍🦱":"👨‍🦱","👨‍🦲":"👨‍🦲","👨‍🦳":"👨‍🦳","👨‍🦼":"👨‍🦼","👨‍🦼‍➡":"👨‍🦼‍➡️","👨‍🦽":"👨‍🦽","👨‍🦽‍➡":"👨‍🦽‍➡️","👨🏻‍🐰‍👨🏼":"👨🏻‍🐰‍👨🏼","👨🏻‍🐰‍👨🏽":"👨🏻‍🐰‍👨🏽","👨🏻‍🐰‍👨🏾":"👨🏻‍🐰‍👨🏾","👨🏻‍🐰‍👨🏿":"👨🏻‍🐰‍👨🏿","👨🏻‍🤝‍👨🏼":"👨🏻‍🤝‍👨🏼","👨🏻‍🤝‍👨🏽":"👨🏻‍🤝‍👨🏽","👨🏻‍🤝‍👨🏾":"👨🏻‍🤝‍👨🏾","👨🏻‍🤝‍👨🏿":"👨🏻‍🤝‍👨🏿","👨🏻‍🫯‍👨🏼":"👨🏻‍🫯‍👨🏼","👨🏻‍🫯‍👨🏽":"👨🏻‍🫯‍👨🏽","👨🏻‍🫯‍👨🏾":"👨🏻‍🫯‍👨🏾","👨🏻‍🫯‍👨🏿":"👨🏻‍🫯‍👨🏿","👨🏼‍🐰‍👨🏻":"👨🏼‍🐰‍👨🏻","👨🏼‍🐰‍👨🏽":"👨🏼‍🐰‍👨🏽","👨🏼‍🐰‍👨🏾":"👨🏼‍🐰‍👨🏾","👨🏼‍🐰‍👨🏿":"👨🏼‍🐰‍👨🏿","👨🏼‍🤝‍👨🏻":"👨🏼‍🤝‍👨🏻","👨🏼‍🤝‍👨🏽":"👨🏼‍🤝‍👨🏽","👨🏼‍🤝‍👨🏾":"👨🏼‍🤝‍👨🏾","👨🏼‍🤝‍👨🏿":"👨🏼‍🤝‍👨🏿","👨🏼‍🫯‍👨🏻":"👨🏼‍🫯‍👨🏻","👨🏼‍🫯‍👨🏽":"👨🏼‍🫯‍👨🏽","👨🏼‍🫯‍👨🏾":"👨🏼‍🫯‍👨🏾","👨🏼‍🫯‍👨🏿":"👨🏼‍🫯‍👨🏿","👨🏽‍🐰‍👨🏻":"👨🏽‍🐰‍👨🏻","👨🏽‍🐰‍👨🏼":"👨🏽‍🐰‍👨🏼","👨🏽‍🐰‍👨🏾":"👨🏽‍🐰‍👨🏾","👨🏽‍🐰‍👨🏿":"👨🏽‍🐰‍👨🏿","👨🏽‍🤝‍👨🏻":"👨🏽‍🤝‍👨🏻","👨🏽‍🤝‍👨🏼":"👨🏽‍🤝‍👨🏼","👨🏽‍🤝‍👨🏾":"👨🏽‍🤝‍👨🏾","👨🏽‍🤝‍👨🏿":"👨🏽‍🤝‍👨🏿","👨🏽‍🫯‍👨🏻":"👨🏽‍🫯‍👨🏻","👨🏽‍🫯‍👨🏼":"👨🏽‍🫯‍👨🏼","👨🏽‍🫯‍👨🏾":"👨🏽‍🫯‍👨🏾","👨🏽‍🫯‍👨🏿":"👨🏽‍🫯‍👨🏿","👨🏾‍🐰‍👨🏻":"👨🏾‍🐰‍👨🏻","👨🏾‍🐰‍👨🏼":"👨🏾‍🐰‍👨🏼","👨🏾‍🐰‍👨🏽":"👨🏾‍🐰‍👨🏽","👨🏾‍🐰‍👨🏿":"👨🏾‍🐰‍👨🏿","👨🏾‍🤝‍👨🏻":"👨🏾‍🤝‍👨🏻","👨🏾‍🤝‍👨🏼":"👨🏾‍🤝‍👨🏼","👨🏾‍🤝‍👨🏽":"👨🏾‍🤝‍👨🏽","👨🏾‍🤝‍👨🏿":"👨🏾‍🤝‍👨🏿","👨🏾‍🫯‍👨🏻":"👨🏾‍🫯‍👨🏻","👨🏾‍🫯‍👨🏼":"👨🏾‍🫯‍👨🏼","👨🏾‍🫯‍👨🏽":"👨🏾‍🫯‍👨🏽","👨🏾‍🫯‍👨🏿":"👨🏾‍🫯‍👨🏿","👨🏿‍🐰‍👨🏻":"👨🏿‍🐰‍👨🏻","👨🏿‍🐰‍👨🏼":"👨🏿‍🐰‍👨🏼","👨🏿‍🐰‍👨🏽":"👨🏿‍🐰‍👨🏽","👨🏿‍🐰‍👨🏾":"👨🏿‍🐰‍👨🏾","👨🏿‍🤝‍👨🏻":"👨🏿‍🤝‍👨🏻","👨🏿‍🤝‍👨🏼":"👨🏿‍🤝‍👨🏼","👨🏿‍🤝‍👨🏽":"👨🏿‍🤝‍👨🏽","👨🏿‍🤝‍👨🏾":"👨🏿‍🤝‍👨🏾","👨🏿‍🫯‍👨🏻":"👨🏿‍🫯‍👨🏻","👨🏿‍🫯‍👨🏼":"👨🏿‍🫯‍👨🏼","👨🏿‍🫯‍👨🏽":"👨🏿‍🫯‍👨🏽","👨🏿‍🫯‍👨🏾":"👨🏿‍🫯‍👨🏾","👩":"👩","👩%":"👩%","👩%‍⚕":"👩%‍⚕️","👩%‍⚖":"👩%‍⚖️","👩%‍✈":"👩%‍✈️","👩%‍❤‍👨%":"👩%‍❤️‍👨%","👩%‍❤‍👩%":"👩%‍❤️‍👩%","👩%‍❤‍💋‍👨%":"👩%‍❤️‍💋‍👨%","👩%‍❤‍💋‍👩%":"👩%‍❤️‍💋‍👩%","👩%‍🌾":"👩%‍🌾","👩%‍🍳":"👩%‍🍳","👩%‍🍼":"👩%‍🍼","👩%‍🎓":"👩%‍🎓","👩%‍🎤":"👩%‍🎤","👩%‍🎨":"👩%‍🎨","👩%‍🏫":"👩%‍🏫","👩%‍🏭":"👩%‍🏭","👩%‍💻":"👩%‍💻","👩%‍💼":"👩%‍💼","👩%‍🔧":"👩%‍🔧","👩%‍🔬":"👩%‍🔬","👩%‍🚀":"👩%‍🚀","👩%‍🚒":"👩%‍🚒","👩%‍🦯":"👩%‍🦯","👩%‍🦯‍➡":"👩%‍🦯‍➡️","👩%‍🦰":"👩%‍🦰","👩%‍🦱":"👩%‍🦱","👩%‍🦲":"👩%‍🦲","👩%‍🦳":"👩%‍🦳","👩%‍🦼":"👩%‍🦼","👩%‍🦼‍➡":"👩%‍🦼‍➡️","👩%‍🦽":"👩%‍🦽","👩%‍🦽‍➡":"👩%‍🦽‍➡️","👩‍⚕":"👩‍⚕️","👩‍⚖":"👩‍⚖️","👩‍✈":"👩‍✈️","👩‍❤‍👨":"👩‍❤️‍👨","👩‍❤‍👩":"👩‍❤️‍👩","👩‍❤‍💋‍👨":"👩‍❤️‍💋‍👨","👩‍❤‍💋‍👩":"👩‍❤️‍💋‍👩","👩‍🌾":"👩‍🌾","👩‍🍳":"👩‍🍳","👩‍🍼":"👩‍🍼","👩‍🎓":"👩‍🎓","👩‍🎤":"👩‍🎤","👩‍🎨":"👩‍🎨","👩‍🏫":"👩‍🏫","👩‍🏭":"👩‍🏭","👩‍👦":"👩‍👦","👩‍👦‍👦":"👩‍👦‍👦","👩‍👧":"👩‍👧","👩‍👧‍👦":"👩‍👧‍👦","👩‍👧‍👧":"👩‍👧‍👧","👩‍👩‍👦":"👩‍👩‍👦","👩‍👩‍👦‍👦":"👩‍👩‍👦‍👦","👩‍👩‍👧":"👩‍👩‍👧","👩‍👩‍👧‍👦":"👩‍👩‍👧‍👦","👩‍👩‍👧‍👧":"👩‍👩‍👧‍👧","👩‍💻":"👩‍💻","👩‍💼":"👩‍💼","👩‍🔧":"👩‍🔧","👩‍🔬":"👩‍🔬","👩‍🚀":"👩‍🚀","👩‍🚒":"👩‍🚒","👩‍🦯":"👩‍🦯","👩‍🦯‍➡":"👩‍🦯‍➡️","👩‍🦰":"👩‍🦰","👩‍🦱":"👩‍🦱","👩‍🦲":"👩‍🦲","👩‍🦳":"👩‍🦳","👩‍🦼":"👩‍🦼","👩‍🦼‍➡":"👩‍🦼‍➡️","👩‍🦽":"👩‍🦽","👩‍🦽‍➡":"👩‍🦽‍➡️","👩🏻‍🐰‍👩🏼":"👩🏻‍🐰‍👩🏼","👩🏻‍🐰‍👩🏽":"👩🏻‍🐰‍👩🏽","👩🏻‍🐰‍👩🏾":"👩🏻‍🐰‍👩🏾","👩🏻‍🐰‍👩🏿":"👩🏻‍🐰‍👩🏿","👩🏻‍🤝‍👨🏼":"👩🏻‍🤝‍👨🏼","👩🏻‍🤝‍👨🏽":"👩🏻‍🤝‍👨🏽","👩🏻‍🤝‍👨🏾":"👩🏻‍🤝‍👨🏾","👩🏻‍🤝‍👨🏿":"👩🏻‍🤝‍👨🏿","👩🏻‍🤝‍👩🏼":"👩🏻‍🤝‍👩🏼","👩🏻‍🤝‍👩🏽":"👩🏻‍🤝‍👩🏽","👩🏻‍🤝‍👩🏾":"👩🏻‍🤝‍👩🏾","👩🏻‍🤝‍👩🏿":"👩🏻‍🤝‍👩🏿","👩🏻‍🫯‍👩🏼":"👩🏻‍🫯‍👩🏼","👩🏻‍🫯‍👩🏽":"👩🏻‍🫯‍👩🏽","👩🏻‍🫯‍👩🏾":"👩🏻‍🫯‍👩🏾","👩🏻‍🫯‍👩🏿":"👩🏻‍🫯‍👩🏿","👩🏼‍🐰‍👩🏻":"👩🏼‍🐰‍👩🏻","👩🏼‍🐰‍👩🏽":"👩🏼‍🐰‍👩🏽","👩🏼‍🐰‍👩🏾":"👩🏼‍🐰‍👩🏾","👩🏼‍🐰‍👩🏿":"👩🏼‍🐰‍👩🏿","👩🏼‍🤝‍👨🏻":"👩🏼‍🤝‍👨🏻","👩🏼‍🤝‍👨🏽":"👩🏼‍🤝‍👨🏽","👩🏼‍🤝‍👨🏾":"👩🏼‍🤝‍👨🏾","👩🏼‍🤝‍👨🏿":"👩🏼‍🤝‍👨🏿","👩🏼‍🤝‍👩🏻":"👩🏼‍🤝‍👩🏻","👩🏼‍🤝‍👩🏽":"👩🏼‍🤝‍👩🏽","👩🏼‍🤝‍👩🏾":"👩🏼‍🤝‍👩🏾","👩🏼‍🤝‍👩🏿":"👩🏼‍🤝‍👩🏿","👩🏼‍🫯‍👩🏻":"👩🏼‍🫯‍👩🏻","👩🏼‍🫯‍👩🏽":"👩🏼‍🫯‍👩🏽","👩🏼‍🫯‍👩🏾":"👩🏼‍🫯‍👩🏾","👩🏼‍🫯‍👩🏿":"👩🏼‍🫯‍👩🏿","👩🏽‍🐰‍👩🏻":"👩🏽‍🐰‍👩🏻","👩🏽‍🐰‍👩🏼":"👩🏽‍🐰‍👩🏼","👩🏽‍🐰‍👩🏾":"👩🏽‍🐰‍👩🏾","👩🏽‍🐰‍👩🏿":"👩🏽‍🐰‍👩🏿","👩🏽‍🤝‍👨🏻":"👩🏽‍🤝‍👨🏻","👩🏽‍🤝‍👨🏼":"👩🏽‍🤝‍👨🏼","👩🏽‍🤝‍👨🏾":"👩🏽‍🤝‍👨🏾","👩🏽‍🤝‍👨🏿":"👩🏽‍🤝‍👨🏿","👩🏽‍🤝‍👩🏻":"👩🏽‍🤝‍👩🏻","👩🏽‍🤝‍👩🏼":"👩🏽‍🤝‍👩🏼","👩🏽‍🤝‍👩🏾":"👩🏽‍🤝‍👩🏾","👩🏽‍🤝‍👩🏿":"👩🏽‍🤝‍👩🏿","👩🏽‍🫯‍👩🏻":"👩🏽‍🫯‍👩🏻","👩🏽‍🫯‍👩🏼":"👩🏽‍🫯‍👩🏼","👩🏽‍🫯‍👩🏾":"👩🏽‍🫯‍👩🏾","👩🏽‍🫯‍👩🏿":"👩🏽‍🫯‍👩🏿","👩🏾‍🐰‍👩🏻":"👩🏾‍🐰‍👩🏻","👩🏾‍🐰‍👩🏼":"👩🏾‍🐰‍👩🏼","👩🏾‍🐰‍👩🏽":"👩🏾‍🐰‍👩🏽","👩🏾‍🐰‍👩🏿":"👩🏾‍🐰‍👩🏿","👩🏾‍🤝‍👨🏻":"👩🏾‍🤝‍👨🏻","👩🏾‍🤝‍👨🏼":"👩🏾‍🤝‍👨🏼","👩🏾‍🤝‍👨🏽":"👩🏾‍🤝‍👨🏽","👩🏾‍🤝‍👨🏿":"👩🏾‍🤝‍👨🏿","👩🏾‍🤝‍👩🏻":"👩🏾‍🤝‍👩🏻","👩🏾‍🤝‍👩🏼":"👩🏾‍🤝‍👩🏼","👩🏾‍🤝‍👩🏽":"👩🏾‍🤝‍👩🏽","👩🏾‍🤝‍👩🏿":"👩🏾‍🤝‍👩🏿","👩🏾‍🫯‍👩🏻":"👩🏾‍🫯‍👩🏻","👩🏾‍🫯‍👩🏼":"👩🏾‍🫯‍👩🏼","👩🏾‍🫯‍👩🏽":"👩🏾‍🫯‍👩🏽","👩🏾‍🫯‍👩🏿":"👩🏾‍🫯‍👩🏿","👩🏿‍🐰‍👩🏻":"👩🏿‍🐰‍👩🏻","👩🏿‍🐰‍👩🏼":"👩🏿‍🐰‍👩🏼","👩🏿‍🐰‍👩🏽":"👩🏿‍🐰‍👩🏽","👩🏿‍🐰‍👩🏾":"👩🏿‍🐰‍👩🏾","👩🏿‍🤝‍👨🏻":"👩🏿‍🤝‍👨🏻","👩🏿‍🤝‍👨🏼":"👩🏿‍🤝‍👨🏼","👩🏿‍🤝‍👨🏽":"👩🏿‍🤝‍👨🏽","👩🏿‍🤝‍👨🏾":"👩🏿‍🤝‍👨🏾","👩🏿‍🤝‍👩🏻":"👩🏿‍🤝‍👩🏻","👩🏿‍🤝‍👩🏼":"👩🏿‍🤝‍👩🏼","👩🏿‍🤝‍👩🏽":"👩🏿‍🤝‍👩🏽","👩🏿‍🤝‍👩🏾":"👩🏿‍🤝‍👩🏾","👩🏿‍🫯‍👩🏻":"👩🏿‍🫯‍👩🏻","👩🏿‍🫯‍👩🏼":"👩🏿‍🫯‍👩🏼","👩🏿‍🫯‍👩🏽":"👩🏿‍🫯‍👩🏽","👩🏿‍🫯‍👩🏾":"👩🏿‍🫯‍👩🏾","👪":"👪","👫":"👫","👫%":"👫%","👬":"👬","👬%":"👬%","👭":"👭","👭%":"👭%","👮":"👮","👮%":"👮%","👮%‍♀":"👮%‍♀️","👮%‍♂":"👮%‍♂️","👮‍♀":"👮‍♀️","👮‍♂":"👮‍♂️","👯":"👯","👯%":"👯%","👯%‍♀":"👯%‍♀️","👯%‍♂":"👯%‍♂️","👯‍♀":"👯‍♀️","👯‍♂":"👯‍♂️","👰":"👰","👰%":"👰%","👰%‍♀":"👰%‍♀️","👰%‍♂":"👰%‍♂️","👰‍♀":"👰‍♀️","👰‍♂":"👰‍♂️","👱":"👱","👱%":"👱%","👱%‍♀":"👱%‍♀️","👱%‍♂":"👱%‍♂️","👱‍♀":"👱‍♀️","👱‍♂":"👱‍♂️","👲":"👲","👲%":"👲%","👳":"👳","👳%":"👳%","👳%‍♀":"👳%‍♀️","👳%‍♂":"👳%‍♂️","👳‍♀":"👳‍♀️","👳‍♂":"👳‍♂️","👴":"👴","👴%":"👴%","👵":"👵","👵%":"👵%","👶":"👶","👶%":"👶%","👷":"👷","👷%":"👷%","👷%‍♀":"👷%‍♀️","👷%‍♂":"👷%‍♂️","👷‍♀":"👷‍♀️","👷‍♂":"👷‍♂️","👸":"👸","👸%":"👸%","👹":"👹","👺":"👺","👻":"👻","👼":"👼","👼%":"👼%","👽":"👽","👾":"👾","👿":"👿","💀":"💀","💁":"💁","💁%":"💁%","💁%‍♀":"💁%‍♀️","💁%‍♂":"💁%‍♂️","💁‍♀":"💁‍♀️","💁‍♂":"💁‍♂️","💂":"💂","💂%":"💂%","💂%‍♀":"💂%‍♀️","💂%‍♂":"💂%‍♂️","💂‍♀":"💂‍♀️","💂‍♂":"💂‍♂️","💃":"💃","💃%":"💃%","💄":"💄","💅":"💅","💅%":"💅%","💆":"💆","💆%":"💆%","💆%‍♀":"💆%‍♀️","💆%‍♂":"💆%‍♂️","💆‍♀":"💆‍♀️","💆‍♂":"💆‍♂️","💇":"💇","💇%":"💇%","💇%‍♀":"💇%‍♀️","💇%‍♂":"💇%‍♂️","💇‍♀":"💇‍♀️","💇‍♂":"💇‍♂️","💈":"💈","💉":"💉","💊":"💊","💋":"💋","💌":"💌","💍":"💍","💎":"💎","💏":"💏","💏%":"💏%","💐":"💐","💑":"💑","💑%":"💑%","💒":"💒","💓":"💓","💔":"💔","💕":"💕","💖":"💖","💗":"💗","💘":"💘","💙":"💙","💚":"💚","💛":"💛","💜":"💜","💝":"💝","💞":"💞","💟":"💟","💠":"💠","💡":"💡","💢":"💢","💣":"💣","💤":"💤","💥":"💥","💦":"💦","💧":"💧","💨":"💨","💩":"💩","💪":"💪","💪%":"💪%","💫":"💫","💬":"💬","💭":"💭","💮":"💮","💯":"💯","💰":"💰","💱":"💱","💲":"💲","💳":"💳","💴":"💴","💵":"💵","💶":"💶","💷":"💷","💸":"💸","💹":"💹","💺":"💺","💻":"💻","💼":"💼","💽":"💽","💾":"💾","💿":"💿","📀":"📀","📁":"📁","📂":"📂","📃":"📃","📄":"📄","📅":"📅","📆":"📆","📇":"📇","📈":"📈","📉":"📉","📊":"📊","📋":"📋","📌":"📌","📍":"📍","📎":"📎","📏":"📏","📐":"📐","📑":"📑","📒":"📒","📓":"📓","📔":"📔","📕":"📕","📖":"📖","📗":"📗","📘":"📘","📙":"📙","📚":"📚","📛":"📛","📜":"📜","📝":"📝","📞":"📞","📟":"📟","📠":"📠","📡":"📡","📢":"📢","📣":"📣","📤":"📤","📥":"📥","📦":"📦","📧":"📧","📨":"📨","📩":"📩","📪":"📪","📫":"📫","📬":"📬","📭":"📭","📮":"📮","📯":"📯","📰":"📰","📱":"📱","📲":"📲","📳":"📳","📴":"📴","📵":"📵","📶":"📶","📷":"📷","📸":"📸","📹":"📹","📺":"📺","📻":"📻","📼":"📼","📽":"📽️","📿":"📿","🔀":"🔀","🔁":"🔁","🔂":"🔂","🔃":"🔃","🔄":"🔄","🔅":"🔅","🔆":"🔆","🔇":"🔇","🔈":"🔈","🔉":"🔉","🔊":"🔊","🔋":"🔋","🔌":"🔌","🔍":"🔍","🔎":"🔎","🔏":"🔏","🔐":"🔐","🔑":"🔑","🔒":"🔒","🔓":"🔓","🔔":"🔔","🔕":"🔕","🔖":"🔖","🔗":"🔗","🔘":"🔘","🔙":"🔙","🔚":"🔚","🔛":"🔛","🔜":"🔜","🔝":"🔝","🔞":"🔞","🔟":"🔟","🔠":"🔠","🔡":"🔡","🔢":"🔢","🔣":"🔣","🔤":"🔤","🔥":"🔥","🔦":"🔦","🔧":"🔧","🔨":"🔨","🔩":"🔩","🔪":"🔪","🔫":"🔫","🔬":"🔬","🔭":"🔭","🔮":"🔮","🔯":"🔯","🔰":"🔰","🔱":"🔱","🔲":"🔲","🔳":"🔳","🔴":"🔴","🔵":"🔵","🔶":"🔶","🔷":"🔷","🔸":"🔸","🔹":"🔹","🔺":"🔺","🔻":"🔻","🔼":"🔼","🔽":"🔽","🕉":"🕉️","🕊":"🕊️","🕋":"🕋","🕌":"🕌","🕍":"🕍","🕎":"🕎","🕐":"🕐","🕑":"🕑","🕒":"🕒","🕓":"🕓","🕔":"🕔","🕕":"🕕","🕖":"🕖","🕗":"🕗","🕘":"🕘","🕙":"🕙","🕚":"🕚","🕛":"🕛","🕜":"🕜","🕝":"🕝","🕞":"🕞","🕟":"🕟","🕠":"🕠","🕡":"🕡","🕢":"🕢","🕣":"🕣","🕤":"🕤","🕥":"🕥","🕦":"🕦","🕧":"🕧","🕯":"🕯️","🕰":"🕰️","🕳":"🕳️","🕴%":"🕴%","🕴":"🕴️","🕵%":"🕵%","🕵%‍♀":"🕵%‍♀️","🕵%‍♂":"🕵%‍♂️","🕵":"🕵️","🕵‍♀":"🕵️‍♀️","🕵‍♂":"🕵️‍♂️","🕶":"🕶️","🕷":"🕷️","🕸":"🕸️","🕹":"🕹️","🕺":"🕺","🕺%":"🕺%","🖇":"🖇️","🖊":"🖊️","🖋":"🖋️","🖌":"🖌️","🖍":"🖍️","🖐%":"🖐%","🖐":"🖐️","🖕":"🖕","🖕%":"🖕%","🖖":"🖖","🖖%":"🖖%","🖤":"🖤","🖥":"🖥️","🖨":"🖨️","🖱":"🖱️","🖲":"🖲️","🖼":"🖼️","🗂":"🗂️","🗃":"🗃️","🗄":"🗄️","🗑":"🗑️","🗒":"🗒️","🗓":"🗓️","🗜":"🗜️","🗝":"🗝️","🗞":"🗞️","🗡":"🗡️","🗣":"🗣️","🗨":"🗨️","🗯":"🗯️","🗳":"🗳️","🗺":"🗺️","🗻":"🗻","🗼":"🗼","🗽":"🗽","🗾":"🗾","🗿":"🗿","😀":"😀","😁":"😁","😂":"😂","😃":"😃","😄":"😄","😅":"😅","😆":"😆","😇":"😇","😈":"😈","😉":"😉","😊":"😊","😋":"😋","😌":"😌","😍":"😍","😎":"😎","😏":"😏","😐":"😐","😑":"😑","😒":"😒","😓":"😓","😔":"😔","😕":"😕","😖":"😖","😗":"😗","😘":"😘","😙":"😙","😚":"😚","😛":"😛","😜":"😜","😝":"😝","😞":"😞","😟":"😟","😠":"😠","😡":"😡","😢":"😢","😣":"😣","😤":"😤","😥":"😥","😦":"😦","😧":"😧","😨":"😨","😩":"😩","😪":"😪","😫":"😫","😬":"😬","😭":"😭","😮":"😮","😮‍💨":"😮‍💨","😯":"😯","😰":"😰","😱":"😱","😲":"😲","😳":"😳","😴":"😴","😵":"😵","😵‍💫":"😵‍💫","😶":"😶","😶‍🌫":"😶‍🌫️","😷":"😷","😸":"😸","😹":"😹","😺":"😺","😻":"😻","😼":"😼","😽":"😽","😾":"😾","😿":"😿","🙀":"🙀","🙁":"🙁","🙂":"🙂","🙂‍↔":"🙂‍↔️","🙂‍↕":"🙂‍↕️","🙃":"🙃","🙄":"🙄","🙅":"🙅","🙅%":"🙅%","🙅%‍♀":"🙅%‍♀️","🙅%‍♂":"🙅%‍♂️","🙅‍♀":"🙅‍♀️","🙅‍♂":"🙅‍♂️","🙆":"🙆","🙆%":"🙆%","🙆%‍♀":"🙆%‍♀️","🙆%‍♂":"🙆%‍♂️","🙆‍♀":"🙆‍♀️","🙆‍♂":"🙆‍♂️","🙇":"🙇","🙇%":"🙇%","🙇%‍♀":"🙇%‍♀️","🙇%‍♂":"🙇%‍♂️","🙇‍♀":"🙇‍♀️","🙇‍♂":"🙇‍♂️","🙈":"🙈","🙉":"🙉","🙊":"🙊","🙋":"🙋","🙋%":"🙋%","🙋%‍♀":"🙋%‍♀️","🙋%‍♂":"🙋%‍♂️","🙋‍♀":"🙋‍♀️","🙋‍♂":"🙋‍♂️","🙌":"🙌","🙌%":"🙌%","🙍":"🙍","🙍%":"🙍%","🙍%‍♀":"🙍%‍♀️","🙍%‍♂":"🙍%‍♂️","🙍‍♀":"🙍‍♀️","🙍‍♂":"🙍‍♂️","🙎":"🙎","🙎%":"🙎%","🙎%‍♀":"🙎%‍♀️","🙎%‍♂":"🙎%‍♂️","🙎‍♀":"🙎‍♀️","🙎‍♂":"🙎‍♂️","🙏":"🙏","🙏%":"🙏%","🚀":"🚀","🚁":"🚁","🚂":"🚂","🚃":"🚃","🚄":"🚄","🚅":"🚅","🚆":"🚆","🚇":"🚇","🚈":"🚈","🚉":"🚉","🚊":"🚊","🚋":"🚋","🚌":"🚌","🚍":"🚍","🚎":"🚎","🚏":"🚏","🚐":"🚐","🚑":"🚑","🚒":"🚒","🚓":"🚓","🚔":"🚔","🚕":"🚕","🚖":"🚖","🚗":"🚗","🚘":"🚘","🚙":"🚙","🚚":"🚚","🚛":"🚛","🚜":"🚜","🚝":"🚝","🚞":"🚞","🚟":"🚟","🚠":"🚠","🚡":"🚡","🚢":"🚢","🚣":"🚣","🚣%":"🚣%","🚣%‍♀":"🚣%‍♀️","🚣%‍♂":"🚣%‍♂️","🚣‍♀":"🚣‍♀️","🚣‍♂":"🚣‍♂️","🚤":"🚤","🚥":"🚥","🚦":"🚦","🚧":"🚧","🚨":"🚨","🚩":"🚩","🚪":"🚪","🚫":"🚫","🚬":"🚬","🚭":"🚭","🚮":"🚮","🚯":"🚯","🚰":"🚰","🚱":"🚱","🚲":"🚲","🚳":"🚳","🚴":"🚴","🚴%":"🚴%","🚴%‍♀":"🚴%‍♀️","🚴%‍♂":"🚴%‍♂️","🚴‍♀":"🚴‍♀️","🚴‍♂":"🚴‍♂️","🚵":"🚵","🚵%":"🚵%","🚵%‍♀":"🚵%‍♀️","🚵%‍♂":"🚵%‍♂️","🚵‍♀":"🚵‍♀️","🚵‍♂":"🚵‍♂️","🚶":"🚶","🚶%":"🚶%","🚶%‍♀":"🚶%‍♀️","🚶%‍♀‍➡":"🚶%‍♀️‍➡️","🚶%‍♂":"🚶%‍♂️","🚶%‍♂‍➡":"🚶%‍♂️‍➡️","🚶%‍➡":"🚶%‍➡️","🚶‍♀":"🚶‍♀️","🚶‍♀‍➡":"🚶‍♀️‍➡️","🚶‍♂":"🚶‍♂️","🚶‍♂‍➡":"🚶‍♂️‍➡️","🚶‍➡":"🚶‍➡️","🚷":"🚷","🚸":"🚸","🚹":"🚹","🚺":"🚺","🚻":"🚻","🚼":"🚼","🚽":"🚽","🚾":"🚾","🚿":"🚿","🛀":"🛀","🛀%":"🛀%","🛁":"🛁","🛂":"🛂","🛃":"🛃","🛄":"🛄","🛅":"🛅","🛋":"🛋️","🛌":"🛌","🛌%":"🛌%","🛍":"🛍️","🛎":"🛎️","🛏":"🛏️","🛐":"🛐","🛑":"🛑","🛒":"🛒","🛕":"🛕","🛖":"🛖","🛗":"🛗","🛘":"🛘","🛙":"🛙","🛜":"🛜","🛝":"🛝","🛞":"🛞","🛟":"🛟","🛠":"🛠️","🛡":"🛡️","🛢":"🛢️","🛣":"🛣️","🛤":"🛤️","🛥":"🛥️","🛩":"🛩️","🛫":"🛫","🛬":"🛬","🛰":"🛰️","🛳":"🛳️","🛴":"🛴","🛵":"🛵","🛶":"🛶","🛷":"🛷","🛸":"🛸","🛹":"🛹","🛺":"🛺","🛻":"🛻","🛼":"🛼","🟠":"🟠","🟡":"🟡","🟢":"🟢","🟣":"🟣","🟤":"🟤","🟥":"🟥","🟦":"🟦","🟧":"🟧","🟨":"🟨","🟩":"🟩","🟪":"🟪","🟫":"🟫","🟰":"🟰","🤌":"🤌","🤌%":"🤌%","🤍":"🤍","🤎":"🤎","🤏":"🤏","🤏%":"🤏%","🤐":"🤐","🤑":"🤑","🤒":"🤒","🤓":"🤓","🤔":"🤔","🤕":"🤕","🤖":"🤖","🤗":"🤗","🤘":"🤘","🤘%":"🤘%","🤙":"🤙","🤙%":"🤙%","🤚":"🤚","🤚%":"🤚%","🤛":"🤛","🤛%":"🤛%","🤜":"🤜","🤜%":"🤜%","🤝":"🤝","🤝%":"🤝%","🤞":"🤞","🤞%":"🤞%","🤟":"🤟","🤟%":"🤟%","🤠":"🤠","🤡":"🤡","🤢":"🤢","🤣":"🤣","🤤":"🤤","🤥":"🤥","🤦":"🤦","🤦%":"🤦%","🤦%‍♀":"🤦%‍♀️","🤦%‍♂":"🤦%‍♂️","🤦‍♀":"🤦‍♀️","🤦‍♂":"🤦‍♂️","🤧":"🤧","🤨":"🤨","🤩":"🤩","🤪":"🤪","🤫":"🤫","🤬":"🤬","🤭":"🤭","🤮":"🤮","🤯":"🤯","🤰":"🤰","🤰%":"🤰%","🤱":"🤱","🤱%":"🤱%","🤲":"🤲","🤲%":"🤲%","🤳":"🤳","🤳%":"🤳%","🤴":"🤴","🤴%":"🤴%","🤵":"🤵","🤵%":"🤵%","🤵%‍♀":"🤵%‍♀️","🤵%‍♂":"🤵%‍♂️","🤵‍♀":"🤵‍♀️","🤵‍♂":"🤵‍♂️","🤶":"🤶","🤶%":"🤶%","🤷":"🤷","🤷%":"🤷%","🤷%‍♀":"🤷%‍♀️","🤷%‍♂":"🤷%‍♂️","🤷‍♀":"🤷‍♀️","🤷‍♂":"🤷‍♂️","🤸":"🤸","🤸%":"🤸%","🤸%‍♀":"🤸%‍♀️","🤸%‍♂":"🤸%‍♂️","🤸‍♀":"🤸‍♀️","🤸‍♂":"🤸‍♂️","🤹":"🤹","🤹%":"🤹%","🤹%‍♀":"🤹%‍♀️","🤹%‍♂":"🤹%‍♂️","🤹‍♀":"🤹‍♀️","🤹‍♂":"🤹‍♂️","🤺":"🤺","🤼":"🤼","🤼%":"🤼%","🤼%‍♀":"🤼%‍♀️","🤼%‍♂":"🤼%‍♂️","🤼‍♀":"🤼‍♀️","🤼‍♂":"🤼‍♂️","🤽":"🤽","🤽%":"🤽%","🤽%‍♀":"🤽%‍♀️","🤽%‍♂":"🤽%‍♂️","🤽‍♀":"🤽‍♀️","🤽‍♂":"🤽‍♂️","🤾":"🤾","🤾%":"🤾%","🤾%‍♀":"🤾%‍♀️","🤾%‍♂":"🤾%‍♂️","🤾‍♀":"🤾‍♀️","🤾‍♂":"🤾‍♂️","🤿":"🤿","🥀":"🥀","🥁":"🥁","🥂":"🥂","🥃":"🥃","🥄":"🥄","🥅":"🥅","🥇":"🥇","🥈":"🥈","🥉":"🥉","🥊":"🥊","🥋":"🥋","🥌":"🥌","🥍":"🥍","🥎":"🥎","🥏":"🥏","🥐":"🥐","🥑":"🥑","🥒":"🥒","🥓":"🥓","🥔":"🥔","🥕":"🥕","🥖":"🥖","🥗":"🥗","🥘":"🥘","🥙":"🥙","🥚":"🥚","🥛":"🥛","🥜":"🥜","🥝":"🥝","🥞":"🥞","🥟":"🥟","🥠":"🥠","🥡":"🥡","🥢":"🥢","🥣":"🥣","🥤":"🥤","🥥":"🥥","🥦":"🥦","🥧":"🥧","🥨":"🥨","🥩":"🥩","🥪":"🥪","🥫":"🥫","🥬":"🥬","🥭":"🥭","🥮":"🥮","🥯":"🥯","🥰":"🥰","🥱":"🥱","🥲":"🥲","🥳":"🥳","🥴":"🥴","🥵":"🥵","🥶":"🥶","🥷":"🥷","🥷%":"🥷%","🥸":"🥸","🥹":"🥹","🥺":"🥺","🥻":"🥻","🥼":"🥼","🥽":"🥽","🥾":"🥾","🥿":"🥿","🦀":"🦀","🦁":"🦁","🦂":"🦂","🦃":"🦃","🦄":"🦄","🦅":"🦅","🦆":"🦆","🦇":"🦇","🦈":"🦈","🦉":"🦉","🦊":"🦊","🦋":"🦋","🦌":"🦌","🦍":"🦍","🦎":"🦎","🦏":"🦏","🦐":"🦐","🦑":"🦑","🦒":"🦒","🦓":"🦓","🦔":"🦔","🦕":"🦕","🦖":"🦖","🦗":"🦗","🦘":"🦘","🦙":"🦙","🦚":"🦚","🦛":"🦛","🦜":"🦜","🦝":"🦝","🦞":"🦞","🦟":"🦟","🦠":"🦠","🦡":"🦡","🦢":"🦢","🦣":"🦣","🦤":"🦤","🦥":"🦥","🦦":"🦦","🦧":"🦧","🦨":"🦨","🦩":"🦩","🦪":"🦪","🦫":"🦫","🦬":"🦬","🦭":"🦭","🦮":"🦮","🦯":"🦯","🦰":"🦰","🦱":"🦱","🦲":"🦲","🦳":"🦳","🦴":"🦴","🦵":"🦵","🦵%":"🦵%","🦶":"🦶","🦶%":"🦶%","🦷":"🦷","🦸":"🦸","🦸%":"🦸%","🦸%‍♀":"🦸%‍♀️","🦸%‍♂":"🦸%‍♂️","🦸‍♀":"🦸‍♀️","🦸‍♂":"🦸‍♂️","🦹":"🦹","🦹%":"🦹%","🦹%‍♀":"🦹%‍♀️","🦹%‍♂":"🦹%‍♂️","🦹‍♀":"🦹‍♀️","🦹‍♂":"🦹‍♂️","🦺":"🦺","🦻":"🦻","🦻%":"🦻%","🦼":"🦼","🦽":"🦽","🦾":"🦾","🦿":"🦿","🧀":"🧀","🧁":"🧁","🧂":"🧂","🧃":"🧃","🧄":"🧄","🧅":"🧅","🧆":"🧆","🧇":"🧇","🧈":"🧈","🧉":"🧉","🧊":"🧊","🧋":"🧋","🧌":"🧌","🧍":"🧍","🧍%":"🧍%","🧍%‍♀":"🧍%‍♀️","🧍%‍♂":"🧍%‍♂️","🧍‍♀":"🧍‍♀️","🧍‍♂":"🧍‍♂️","🧎":"🧎","🧎%":"🧎%","🧎%‍♀":"🧎%‍♀️","🧎%‍♀‍➡":"🧎%‍♀️‍➡️","🧎%‍♂":"🧎%‍♂️","🧎%‍♂‍➡":"🧎%‍♂️‍➡️","🧎%‍➡":"🧎%‍➡️","🧎‍♀":"🧎‍♀️","🧎‍♀‍➡":"🧎‍♀️‍➡️","🧎‍♂":"🧎‍♂️","🧎‍♂‍➡":"🧎‍♂️‍➡️","🧎‍➡":"🧎‍➡️","🧏":"🧏","🧏%":"🧏%","🧏%‍♀":"🧏%‍♀️","🧏%‍♂":"🧏%‍♂️","🧏‍♀":"🧏‍♀️","🧏‍♂":"🧏‍♂️","🧐":"🧐","🧑":"🧑","🧑%":"🧑%","🧑%‍⚕":"🧑%‍⚕️","🧑%‍⚖":"🧑%‍⚖️","🧑%‍✈":"🧑%‍✈️","🧑%‍🌾":"🧑%‍🌾","🧑%‍🍳":"🧑%‍🍳","🧑%‍🍼":"🧑%‍🍼","🧑%‍🎄":"🧑%‍🎄","🧑%‍🎓":"🧑%‍🎓","🧑%‍🎤":"🧑%‍🎤","🧑%‍🎨":"🧑%‍🎨","🧑%‍🏫":"🧑%‍🏫","🧑%‍🏭":"🧑%‍🏭","🧑%‍💻":"🧑%‍💻","🧑%‍💼":"🧑%‍💼","🧑%‍🔧":"🧑%‍🔧","🧑%‍🔬":"🧑%‍🔬","🧑%‍🚀":"🧑%‍🚀","🧑%‍🚒":"🧑%‍🚒","🧑%‍🤝‍🧑%":"🧑%‍🤝‍🧑%","🧑%‍🦯":"🧑%‍🦯","🧑%‍🦯‍➡":"🧑%‍🦯‍➡️","🧑%‍🦰":"🧑%‍🦰","🧑%‍🦱":"🧑%‍🦱","🧑%‍🦲":"🧑%‍🦲","🧑%‍🦳":"🧑%‍🦳","🧑%‍🦼":"🧑%‍🦼","🧑%‍🦼‍➡":"🧑%‍🦼‍➡️","🧑%‍🦽":"🧑%‍🦽","🧑%‍🦽‍➡":"🧑%‍🦽‍➡️","🧑%‍🩰":"🧑%‍🩰","🧑‍⚕":"🧑‍⚕️","🧑‍⚖":"🧑‍⚖️","🧑‍✈":"🧑‍✈️","🧑‍🌾":"🧑‍🌾","🧑‍🍳":"🧑‍🍳","🧑‍🍼":"🧑‍🍼","🧑‍🎄":"🧑‍🎄","🧑‍🎓":"🧑‍🎓","🧑‍🎤":"🧑‍🎤","🧑‍🎨":"🧑‍🎨","🧑‍🏫":"🧑‍🏫","🧑‍🏭":"🧑‍🏭","🧑‍💻":"🧑‍💻","🧑‍💼":"🧑‍💼","🧑‍🔧":"🧑‍🔧","🧑‍🔬":"🧑‍🔬","🧑‍🚀":"🧑‍🚀","🧑‍🚒":"🧑‍🚒","🧑‍🤝‍🧑":"🧑‍🤝‍🧑","🧑‍🦯":"🧑‍🦯","🧑‍🦯‍➡":"🧑‍🦯‍➡️","🧑‍🦰":"🧑‍🦰","🧑‍🦱":"🧑‍🦱","🧑‍🦲":"🧑‍🦲","🧑‍🦳":"🧑‍🦳","🧑‍🦼":"🧑‍🦼","🧑‍🦼‍➡":"🧑‍🦼‍➡️","🧑‍🦽":"🧑‍🦽","🧑‍🦽‍➡":"🧑‍🦽‍➡️","🧑‍🧑‍🧒":"🧑‍🧑‍🧒","🧑‍🧑‍🧒‍🧒":"🧑‍🧑‍🧒‍🧒","🧑‍🧒":"🧑‍🧒","🧑‍🧒‍🧒":"🧑‍🧒‍🧒","🧑‍🩰":"🧑‍🩰","🧑🏻‍❤‍💋‍🧑🏼":"🧑🏻‍❤️‍💋‍🧑🏼","🧑🏻‍❤‍💋‍🧑🏽":"🧑🏻‍❤️‍💋‍🧑🏽","🧑🏻‍❤‍💋‍🧑🏾":"🧑🏻‍❤️‍💋‍🧑🏾","🧑🏻‍❤‍💋‍🧑🏿":"🧑🏻‍❤️‍💋‍🧑🏿","🧑🏻‍❤‍🧑🏼":"🧑🏻‍❤️‍🧑🏼","🧑🏻‍❤‍🧑🏽":"🧑🏻‍❤️‍🧑🏽","🧑🏻‍❤‍🧑🏾":"🧑🏻‍❤️‍🧑🏾","🧑🏻‍❤‍🧑🏿":"🧑🏻‍❤️‍🧑🏿","🧑🏻‍🐰‍🧑🏼":"🧑🏻‍🐰‍🧑🏼","🧑🏻‍🐰‍🧑🏽":"🧑🏻‍🐰‍🧑🏽","🧑🏻‍🐰‍🧑🏾":"🧑🏻‍🐰‍🧑🏾","🧑🏻‍🐰‍🧑🏿":"🧑🏻‍🐰‍🧑🏿","🧑🏻‍🫯‍🧑🏼":"🧑🏻‍🫯‍🧑🏼","🧑🏻‍🫯‍🧑🏽":"🧑🏻‍🫯‍🧑🏽","🧑🏻‍🫯‍🧑🏾":"🧑🏻‍🫯‍🧑🏾","🧑🏻‍🫯‍🧑🏿":"🧑🏻‍🫯‍🧑🏿","🧑🏼‍❤‍💋‍🧑🏻":"🧑🏼‍❤️‍💋‍🧑🏻","🧑🏼‍❤‍💋‍🧑🏽":"🧑🏼‍❤️‍💋‍🧑🏽","🧑🏼‍❤‍💋‍🧑🏾":"🧑🏼‍❤️‍💋‍🧑🏾","🧑🏼‍❤‍💋‍🧑🏿":"🧑🏼‍❤️‍💋‍🧑🏿","🧑🏼‍❤‍🧑🏻":"🧑🏼‍❤️‍🧑🏻","🧑🏼‍❤‍🧑🏽":"🧑🏼‍❤️‍🧑🏽","🧑🏼‍❤‍🧑🏾":"🧑🏼‍❤️‍🧑🏾","🧑🏼‍❤‍🧑🏿":"🧑🏼‍❤️‍🧑🏿","🧑🏼‍🐰‍🧑🏻":"🧑🏼‍🐰‍🧑🏻","🧑🏼‍🐰‍🧑🏽":"🧑🏼‍🐰‍🧑🏽","🧑🏼‍🐰‍🧑🏾":"🧑🏼‍🐰‍🧑🏾","🧑🏼‍🐰‍🧑🏿":"🧑🏼‍🐰‍🧑🏿","🧑🏼‍🫯‍🧑🏻":"🧑🏼‍🫯‍🧑🏻","🧑🏼‍🫯‍🧑🏽":"🧑🏼‍🫯‍🧑🏽","🧑🏼‍🫯‍🧑🏾":"🧑🏼‍🫯‍🧑🏾","🧑🏼‍🫯‍🧑🏿":"🧑🏼‍🫯‍🧑🏿","🧑🏽‍❤‍💋‍🧑🏻":"🧑🏽‍❤️‍💋‍🧑🏻","🧑🏽‍❤‍💋‍🧑🏼":"🧑🏽‍❤️‍💋‍🧑🏼","🧑🏽‍❤‍💋‍🧑🏾":"🧑🏽‍❤️‍💋‍🧑🏾","🧑🏽‍❤‍💋‍🧑🏿":"🧑🏽‍❤️‍💋‍🧑🏿","🧑🏽‍❤‍🧑🏻":"🧑🏽‍❤️‍🧑🏻","🧑🏽‍❤‍🧑🏼":"🧑🏽‍❤️‍🧑🏼","🧑🏽‍❤‍🧑🏾":"🧑🏽‍❤️‍🧑🏾","🧑🏽‍❤‍🧑🏿":"🧑🏽‍❤️‍🧑🏿","🧑🏽‍🐰‍🧑🏻":"🧑🏽‍🐰‍🧑🏻","🧑🏽‍🐰‍🧑🏼":"🧑🏽‍🐰‍🧑🏼","🧑🏽‍🐰‍🧑🏾":"🧑🏽‍🐰‍🧑🏾","🧑🏽‍🐰‍🧑🏿":"🧑🏽‍🐰‍🧑🏿","🧑🏽‍🫯‍🧑🏻":"🧑🏽‍🫯‍🧑🏻","🧑🏽‍🫯‍🧑🏼":"🧑🏽‍🫯‍🧑🏼","🧑🏽‍🫯‍🧑🏾":"🧑🏽‍🫯‍🧑🏾","🧑🏽‍🫯‍🧑🏿":"🧑🏽‍🫯‍🧑🏿","🧑🏾‍❤‍💋‍🧑🏻":"🧑🏾‍❤️‍💋‍🧑🏻","🧑🏾‍❤‍💋‍🧑🏼":"🧑🏾‍❤️‍💋‍🧑🏼","🧑🏾‍❤‍💋‍🧑🏽":"🧑🏾‍❤️‍💋‍🧑🏽","🧑🏾‍❤‍💋‍🧑🏿":"🧑🏾‍❤️‍💋‍🧑🏿","🧑🏾‍❤‍🧑🏻":"🧑🏾‍❤️‍🧑🏻","🧑🏾‍❤‍🧑🏼":"🧑🏾‍❤️‍🧑🏼","🧑🏾‍❤‍🧑🏽":"🧑🏾‍❤️‍🧑🏽","🧑🏾‍❤‍🧑🏿":"🧑🏾‍❤️‍🧑🏿","🧑🏾‍🐰‍🧑🏻":"🧑🏾‍🐰‍🧑🏻","🧑🏾‍🐰‍🧑🏼":"🧑🏾‍🐰‍🧑🏼","🧑🏾‍🐰‍🧑🏽":"🧑🏾‍🐰‍🧑🏽","🧑🏾‍🐰‍🧑🏿":"🧑🏾‍🐰‍🧑🏿","🧑🏾‍🫯‍🧑🏻":"🧑🏾‍🫯‍🧑🏻","🧑🏾‍🫯‍🧑🏼":"🧑🏾‍🫯‍🧑🏼","🧑🏾‍🫯‍🧑🏽":"🧑🏾‍🫯‍🧑🏽","🧑🏾‍🫯‍🧑🏿":"🧑🏾‍🫯‍🧑🏿","🧑🏿‍❤‍💋‍🧑🏻":"🧑🏿‍❤️‍💋‍🧑🏻","🧑🏿‍❤‍💋‍🧑🏼":"🧑🏿‍❤️‍💋‍🧑🏼","🧑🏿‍❤‍💋‍🧑🏽":"🧑🏿‍❤️‍💋‍🧑🏽","🧑🏿‍❤‍💋‍🧑🏾":"🧑🏿‍❤️‍💋‍🧑🏾","🧑🏿‍❤‍🧑🏻":"🧑🏿‍❤️‍🧑🏻","🧑🏿‍❤‍🧑🏼":"🧑🏿‍❤️‍🧑🏼","🧑🏿‍❤‍🧑🏽":"🧑🏿‍❤️‍🧑🏽","🧑🏿‍❤‍🧑🏾":"🧑🏿‍❤️‍🧑🏾","🧑🏿‍🐰‍🧑🏻":"🧑🏿‍🐰‍🧑🏻","🧑🏿‍🐰‍🧑🏼":"🧑🏿‍🐰‍🧑🏼","🧑🏿‍🐰‍🧑🏽":"🧑🏿‍🐰‍🧑🏽","🧑🏿‍🐰‍🧑🏾":"🧑🏿‍🐰‍🧑🏾","🧑🏿‍🫯‍🧑🏻":"🧑🏿‍🫯‍🧑🏻","🧑🏿‍🫯‍🧑🏼":"🧑🏿‍🫯‍🧑🏼","🧑🏿‍🫯‍🧑🏽":"🧑🏿‍🫯‍🧑🏽","🧑🏿‍🫯‍🧑🏾":"🧑🏿‍🫯‍🧑🏾","🧒":"🧒","🧒%":"🧒%","🧓":"🧓","🧓%":"🧓%","🧔":"🧔","🧔%":"🧔%","🧔%‍♀":"🧔%‍♀️","🧔%‍♂":"🧔%‍♂️","🧔‍♀":"🧔‍♀️","🧔‍♂":"🧔‍♂️","🧕":"🧕","🧕%":"🧕%","🧖":"🧖","🧖%":"🧖%","🧖%‍♀":"🧖%‍♀️","🧖%‍♂":"🧖%‍♂️","🧖‍♀":"🧖‍♀️","🧖‍♂":"🧖‍♂️","🧗":"🧗","🧗%":"🧗%","🧗%‍♀":"🧗%‍♀️","🧗%‍♂":"🧗%‍♂️","🧗‍♀":"🧗‍♀️","🧗‍♂":"🧗‍♂️","🧘":"🧘","🧘%":"🧘%","🧘%‍♀":"🧘%‍♀️","🧘%‍♂":"🧘%‍♂️","🧘‍♀":"🧘‍♀️","🧘‍♂":"🧘‍♂️","🧙":"🧙","🧙%":"🧙%","🧙%‍♀":"🧙%‍♀️","🧙%‍♂":"🧙%‍♂️","🧙‍♀":"🧙‍♀️","🧙‍♂":"🧙‍♂️","🧚":"🧚","🧚%":"🧚%","🧚%‍♀":"🧚%‍♀️","🧚%‍♂":"🧚%‍♂️","🧚‍♀":"🧚‍♀️","🧚‍♂":"🧚‍♂️","🧛":"🧛","🧛%":"🧛%","🧛%‍♀":"🧛%‍♀️","🧛%‍♂":"🧛%‍♂️","🧛‍♀":"🧛‍♀️","🧛‍♂":"🧛‍♂️","🧜":"🧜","🧜%":"🧜%","🧜%‍♀":"🧜%‍♀️","🧜%‍♂":"🧜%‍♂️","🧜‍♀":"🧜‍♀️","🧜‍♂":"🧜‍♂️","🧝":"🧝","🧝%":"🧝%","🧝%‍♀":"🧝%‍♀️","🧝%‍♂":"🧝%‍♂️","🧝‍♀":"🧝‍♀️","🧝‍♂":"🧝‍♂️","🧞":"🧞","🧞‍♀":"🧞‍♀️","🧞‍♂":"🧞‍♂️","🧟":"🧟","🧟‍♀":"🧟‍♀️","🧟‍♂":"🧟‍♂️","🧠":"🧠","🧡":"🧡","🧢":"🧢","🧣":"🧣","🧤":"🧤","🧥":"🧥","🧦":"🧦","🧧":"🧧","🧨":"🧨","🧩":"🧩","🧪":"🧪","🧫":"🧫","🧬":"🧬","🧭":"🧭","🧮":"🧮","🧯":"🧯","🧰":"🧰","🧱":"🧱","🧲":"🧲","🧳":"🧳","🧴":"🧴","🧵":"🧵","🧶":"🧶","🧷":"🧷","🧸":"🧸","🧹":"🧹","🧺":"🧺","🧻":"🧻","🧼":"🧼","🧽":"🧽","🧾":"🧾","🧿":"🧿","🩰":"🩰","🩱":"🩱","🩲":"🩲","🩳":"🩳","🩴":"🩴","🩵":"🩵","🩶":"🩶","🩷":"🩷","🩸":"🩸","🩹":"🩹","🩺":"🩺","🩻":"🩻","🩼":"🩼","🪀":"🪀","🪁":"🪁","🪂":"🪂","🪃":"🪃","🪄":"🪄","🪅":"🪅","🪆":"🪆","🪇":"🪇","🪈":"🪈","🪉":"🪉","🪊":"🪊","🪋":"🪋","🪌":"🪌","🪍":"🪍","🪎":"🪎","🪏":"🪏","🪐":"🪐","🪑":"🪑","🪒":"🪒","🪓":"🪓","🪔":"🪔","🪕":"🪕","🪖":"🪖","🪗":"🪗","🪘":"🪘","🪙":"🪙","🪚":"🪚","🪛":"🪛","🪜":"🪜","🪝":"🪝","🪞":"🪞","🪟":"🪟","🪠":"🪠","🪡":"🪡","🪢":"🪢","🪣":"🪣","🪤":"🪤","🪥":"🪥","🪦":"🪦","🪧":"🪧","🪨":"🪨","🪩":"🪩","🪪":"🪪","🪫":"🪫","🪬":"🪬","🪭":"🪭","🪮":"🪮","🪯":"🪯","🪰":"🪰","🪱":"🪱","🪲":"🪲","🪳":"🪳","🪴":"🪴","🪵":"🪵","🪶":"🪶","🪷":"🪷","🪸":"🪸","🪹":"🪹","🪺":"🪺","🪻":"🪻","🪼":"🪼","🪽":"🪽","🪾":"🪾","🪿":"🪿","🫀":"🫀","🫁":"🫁","🫂":"🫂","🫃":"🫃","🫃%":"🫃%","🫄":"🫄","🫄%":"🫄%","🫅":"🫅","🫅%":"🫅%","🫆":"🫆","🫈":"🫈","🫌":"🫌","🫍":"🫍","🫎":"🫎","🫏":"🫏","🫐":"🫐","🫑":"🫑","🫒":"🫒","🫓":"🫓","🫔":"🫔","🫕":"🫕","🫖":"🫖","🫗":"🫗","🫘":"🫘","🫙":"🫙","🫚":"🫚","🫛":"🫛","🫜":"🫜","🫝":"🫝","🫟":"🫟","🫠":"🫠","🫡":"🫡","🫢":"🫢","🫣":"🫣","🫤":"🫤","🫥":"🫥","🫦":"🫦","🫧":"🫧","🫨":"🫨","🫩":"🫩","🫪":"🫪","🫫":"🫫","🫯":"🫯","🫰":"🫰","🫰%":"🫰%","🫱":"🫱","🫱%":"🫱%","🫱🏻‍🫲🏼":"🫱🏻‍🫲🏼","🫱🏻‍🫲🏽":"🫱🏻‍🫲🏽","🫱🏻‍🫲🏾":"🫱🏻‍🫲🏾","🫱🏻‍🫲🏿":"🫱🏻‍🫲🏿","🫱🏼‍🫲🏻":"🫱🏼‍🫲🏻","🫱🏼‍🫲🏽":"🫱🏼‍🫲🏽","🫱🏼‍🫲🏾":"🫱🏼‍🫲🏾","🫱🏼‍🫲🏿":"🫱🏼‍🫲🏿","🫱🏽‍🫲🏻":"🫱🏽‍🫲🏻","🫱🏽‍🫲🏼":"🫱🏽‍🫲🏼","🫱🏽‍🫲🏾":"🫱🏽‍🫲🏾","🫱🏽‍🫲🏿":"🫱🏽‍🫲🏿","🫱🏾‍🫲🏻":"🫱🏾‍🫲🏻","🫱🏾‍🫲🏼":"🫱🏾‍🫲🏼","🫱🏾‍🫲🏽":"🫱🏾‍🫲🏽","🫱🏾‍🫲🏿":"🫱🏾‍🫲🏿","🫱🏿‍🫲🏻":"🫱🏿‍🫲🏻","🫱🏿‍🫲🏼":"🫱🏿‍🫲🏼","🫱🏿‍🫲🏽":"🫱🏿‍🫲🏽","🫱🏿‍🫲🏾":"🫱🏿‍🫲🏾","🫲":"🫲","🫲%":"🫲%","🫳":"🫳","🫳%":"🫳%","🫴":"🫴","🫴%":"🫴%","🫵":"🫵","🫵%":"🫵%","🫶":"🫶","🫶%":"🫶%","🫷":"🫷","🫷%":"🫷%","🫸":"🫸","🫸%":"🫸%","🫹":"🫹","🫹%":"🫹%","🫺":"🫺","🫺%":"🫺%"}'::jsonb;
   v_text text := btrim(normalize($1, NFC));
@@ -239,18 +389,20 @@ begin
   return v_entry;
 end;
 $$;
+
 revoke execute on function "better_supabase"."reaction_emoji"(text) from public, anon;
+
 grant execute on function "better_supabase"."reaction_emoji"(text) to authenticated, service_role;
 
 -- An emoji reaction is stored in its canonical form, so the same emoji in
 -- another qualification counts once. A custom emoji's :shortcode: must exist
 -- in the reaction's tenant.
 create or replace function "better_supabase"."reactions_check"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."kind" = 'emoji' then
     new."emoji" := "better_supabase"."reaction_emoji"(new."emoji");
@@ -267,19 +419,22 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function "better_supabase"."reactions_check"() from public, anon, authenticated;
+
 create trigger "bsb_reactions_check"
   before insert on "better_supabase"."reactions"
-  for each row execute function "better_supabase"."reactions_check"();
+  for each row
+  execute function "better_supabase"."reactions_check"();
 
 -- Records reaction.added and reaction.deleted, then tells the tenant's topic
 -- which subject changed. The payload carries ids only.
 create or replace function "better_supabase"."reactions_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."reactions"%rowtype;
 begin
@@ -288,10 +443,24 @@ begin
   end if;
   if tg_op = 'INSERT' then
     v_row := new;
-    perform "better_supabase".emit_event('reaction.added', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'emoji', v_row."emoji", 'actor', v_row."actor", 'kind', v_row."kind", 'value', v_row."value"), 'reactions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reactions');
+    perform "better_supabase".emit_event(
+    'reaction.added',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'emoji', v_row."emoji", 'actor', v_row."actor", 'kind', v_row."kind", 'value', v_row."value"),
+    'reactions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/reactions'
+  );
   else
     v_row := old;
-    perform "better_supabase".emit_event('reaction.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'emoji', v_row."emoji", 'actor', v_row."actor", 'kind', v_row."kind", 'value', v_row."value"), 'reactions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reactions');
+    perform "better_supabase".emit_event(
+    'reaction.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'emoji', v_row."emoji", 'actor', v_row."actor", 'kind', v_row."kind", 'value', v_row."value"),
+    'reactions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/reactions'
+  );
   end if;
   if to_regprocedure('realtime.send(jsonb, text, text, boolean)') is not null then
     perform realtime.send(jsonb_build_object('subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'changed', 'reactions:' || v_row."tenant_id"::text, true);
@@ -299,19 +468,22 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."reactions_changed"() from public, anon, authenticated;
+
 create trigger "bsb_reactions_changed"
   after insert or delete on "better_supabase"."reactions"
-  for each row execute function "better_supabase"."reactions_changed"();
+  for each row
+  execute function "better_supabase"."reactions_changed"();
 
 -- Keeps reaction_scores in step with the vote rows; a subject without votes
 -- has no row.
 create or replace function "better_supabase"."reactions_tally"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."reactions"%rowtype;
   v_sign integer;
@@ -341,20 +513,27 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."reactions_tally"() from public, anon, authenticated;
+
 create trigger "bsb_reactions_tally"
   after insert or delete on "better_supabase"."reactions"
-  for each row execute function "better_supabase"."reactions_tally"();
+  for each row
+  execute function "better_supabase"."reactions_tally"();
 
 -- One subject's reactions under the read policy: emoji, count, whether the
 -- caller reacted and the first ten actors, most used first.
-create or replace function "better_supabase"."reaction_list"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reaction_list" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('emoji', g.emoji, 'count', g.n, 'reacted', g.mine, 'actors', g.actors) order by g.n desc, g.first, g.emoji), '[]'::jsonb)
   from (
     select r."emoji" as emoji, count(*)::integer as n, min(r."created_at") as first,
@@ -368,19 +547,30 @@ as $$
     group by r."emoji"
   ) g
 $$;
+
 revoke execute on function "better_supabase"."reaction_list"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."reaction_list"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."reaction_list"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Adds (present) or removes the caller's reaction, then returns the
 -- subject's reactions. It runs as the caller: the insert and delete
 -- policies check the permission and that the caller sees the subject.
 -- The service role passes the actor (default 'service').
-create or replace function "better_supabase"."react"(tenant uuid, subject_type text, subject_id text, emoji text, present boolean default true, actor text default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."react" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  emoji        text,
+  present      boolean default true,
+  actor        text    default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_actor text;
@@ -432,18 +622,28 @@ begin
   return "better_supabase"."reaction_list"(react.tenant, react.subject_type, react.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."react"(uuid, text, text, text, boolean, text) from public, anon;
-grant execute on function "better_supabase"."react"(uuid, text, text, text, boolean, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."react"(uuid, text, text, text, boolean, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."react"(uuid, text, text, text, boolean, text)
+  to authenticated, service_role;
 
 -- One subject's vote score under the read policy, with the caller's vote
 -- (1, -1 or 0).
-create or replace function "better_supabase"."vote_tally"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."vote_tally" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'score', coalesce(x."score", 0),
     'up', coalesce(x."up", 0),
@@ -459,18 +659,28 @@ as $$
   left join "better_supabase"."reaction_scores" x on x."tenant_id" = vote_tally.tenant
     and x."subject_type" = vote_tally.subject_type and x."subject_id" = vote_tally.subject_id
 $$;
+
 revoke execute on function "better_supabase"."vote_tally"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."vote_tally"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."vote_tally"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Sets the caller's vote on a subject: 1 up, -1 down, 0 clears it. Returns
 -- the subject's tally. It runs as the caller, like react; the service role
 -- passes the actor (default 'service').
-create or replace function "better_supabase"."vote"(tenant uuid, subject_type text, subject_id text, value integer, actor text default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."vote" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  value        integer,
+  actor        text    default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_actor text;
@@ -507,43 +717,72 @@ begin
   return "better_supabase"."vote_tally"(vote.tenant, vote.subject_type, vote.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."vote"(uuid, text, text, integer, text) from public, anon;
-grant execute on function "better_supabase"."vote"(uuid, text, text, integer, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."vote"(uuid, text, text, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."vote"(uuid, text, text, integer, text)
+  to authenticated, service_role;
 
 -- The vote tallies of many subjects of one type, as { subjectId: tally }.
-create or replace function "better_supabase"."vote_summary"(tenant uuid, subject_type text, subject_ids text[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."vote_summary" (
+  tenant       uuid,
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(s.id, "better_supabase"."vote_tally"(vote_summary.tenant, vote_summary.subject_type, s.id)), '{}'::jsonb)
   from (select distinct unnest(vote_summary.subject_ids[1:200]) as id) s
 $$;
+
 revoke execute on function "better_supabase"."vote_summary"(uuid, text, text[]) from public, anon;
-grant execute on function "better_supabase"."vote_summary"(uuid, text, text[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."vote_summary"(uuid, text, text[])
+  to authenticated, service_role;
 
 -- The reactions of many subjects of one type, as { subjectId: [...] }.
-create or replace function "better_supabase"."reaction_summary"(tenant uuid, subject_type text, subject_ids text[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reaction_summary" (
+  tenant       uuid,
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(s.id, "better_supabase"."reaction_list"(reaction_summary.tenant, reaction_summary.subject_type, s.id)), '{}'::jsonb)
   from (select distinct unnest(reaction_summary.subject_ids[1:200]) as id) s
 $$;
-revoke execute on function "better_supabase"."reaction_summary"(uuid, text, text[]) from public, anon;
-grant execute on function "better_supabase"."reaction_summary"(uuid, text, text[]) to authenticated, service_role;
 
-create or replace function "better_supabase"."upsert_custom_emoji"(tenant uuid, shortcode text, attachment_id uuid default null, url text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."reaction_summary"(uuid, text, text[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."reaction_summary"(uuid, text, text[])
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."upsert_custom_emoji" (
+  tenant        uuid,
+  shortcode     text,
+  attachment_id uuid default null,
+  url           text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."custom_emoji"%rowtype;
@@ -562,16 +801,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'shortcode', v_row."shortcode", 'attachmentId', v_row."attachment_id", 'url', v_row."url", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_custom_emoji"(uuid, text, uuid, text) from public, anon;
-grant execute on function "better_supabase"."upsert_custom_emoji"(uuid, text, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_custom_emoji"(uuid, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_custom_emoji"(uuid, text, uuid, text)
+  to authenticated, service_role;
 
 -- Deletes a custom emoji and the reactions that used it.
-create or replace function "better_supabase"."delete_custom_emoji"(emoji_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_custom_emoji" (
+  emoji_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."custom_emoji"%rowtype;
 begin
@@ -594,37 +841,47 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_custom_emoji"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_custom_emoji"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_custom_emoji"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."delete_custom_emoji"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_custom_emoji"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_custom_emoji" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'shortcode', x."shortcode", 'attachmentId', x."attachment_id", 'url', x."url", 'createdAt', x."created_at") order by x."shortcode"), '[]'::jsonb)
   from "better_supabase"."custom_emoji" x
   where x."tenant_id" = list_custom_emoji.tenant
 $$;
+
 revoke execute on function "better_supabase"."list_custom_emoji"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_custom_emoji"(uuid) to authenticated, service_role;
 
 -- Members join reactions:{tenant}; payloads name the subject that changed.
 create policy bsb_reactions_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension = 'broadcast'
         and (select realtime.topic()) like 'reactions:%'
-        and substr((select realtime.topic()), 11) in (select x::text from better_supabase.tenant_ids_with('reactions.read') x));
+        and substr((select realtime.topic()), 11) in
+          (select x::text from better_supabase.tenant_ids_with('reactions.read') x));
 
 -- on with cascade: deleting a subject row deletes its reactions rows.
 create or replace function "better_supabase"."reactions_subject_deleted_product"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product';
   v_id text := old."id"::text;
@@ -638,17 +895,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."reactions_subject_deleted_product"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."reactions_subject_deleted_product"()
+  from public, anon, authenticated;
+
 create trigger "bsb_reactions_product_cascade"
   after delete on "better_supabase"."products"
-  for each row execute function "better_supabase"."reactions_subject_deleted_product"();
+  for each row
+  execute function "better_supabase"."reactions_subject_deleted_product"();
 
 create or replace function "better_supabase"."reactions_subject_deleted_product_variant"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product_variant';
   v_id text := old."id"::text;
@@ -662,19 +924,28 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."reactions_subject_deleted_product_variant"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."reactions_subject_deleted_product_variant"()
+  from public, anon, authenticated;
+
 create trigger "bsb_reactions_product_variant_cascade"
   after delete on "better_supabase"."product_variants"
-  for each row execute function "better_supabase"."reactions_subject_deleted_product_variant"();
+  for each row
+  execute function "better_supabase"."reactions_subject_deleted_product_variant"();
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."reactions_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reactions_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -686,173 +957,290 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."reactions_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."reactions_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."reactions_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."reactions_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."reactions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."reactions"
+  as restrictive
+  for insert
+  to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create'))))
   );
-create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."reactions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."reactions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."reactions"
+  as restrictive
+  for delete
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."reaction_scores" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."reaction_scores"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."reaction_scores" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."custom_emoji" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."custom_emoji" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."custom_emoji" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."reaction_scores"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."reaction_scores"
+create policy bsb_tenant_scope_select on "better_supabase"."custom_emoji"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."custom_emoji"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."custom_emoji"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."reaction_scores"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.reactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"reaction","event_prefix":"reaction"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.reactions deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"reaction","event_prefix":"reaction"}');
 
 -- blocks.reactions.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."reaction_emoji"(emoji text)
-returns text
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reaction_emoji"($1) $$;
+create or replace function "api"."reaction_emoji" (
+  emoji text
+)
+  returns text
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reaction_emoji"($1) $$;
+
 revoke execute on function "api"."reaction_emoji"(text) from public, anon;
+
 grant execute on function "api"."reaction_emoji"(text) to authenticated, service_role;
 
-create or replace function "api"."reaction_list"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reaction_list"($1, $2, $3) $$;
+create or replace function "api"."reaction_list" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reaction_list"($1, $2, $3) $$;
+
 revoke execute on function "api"."reaction_list"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."reaction_list"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."react"(tenant uuid, subject_type text, subject_id text, emoji text, present boolean default true, actor text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."react"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."react"(uuid, text, text, text, boolean, text) from public, anon;
-grant execute on function "api"."react"(uuid, text, text, text, boolean, text) to authenticated, service_role;
+create or replace function "api"."react" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  emoji        text,
+  present      boolean default true,
+  actor        text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."react"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."vote_tally"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."vote_tally"($1, $2, $3) $$;
+revoke execute on function "api"."react"(uuid, text, text, text, boolean, text) from public, anon;
+
+grant execute
+  on function "api"."react"(uuid, text, text, text, boolean, text)
+  to authenticated, service_role;
+
+create or replace function "api"."vote_tally" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."vote_tally"($1, $2, $3) $$;
+
 revoke execute on function "api"."vote_tally"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."vote_tally"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."vote"(tenant uuid, subject_type text, subject_id text, value integer, actor text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."vote"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."vote"(uuid, text, text, integer, text) from public, anon;
-grant execute on function "api"."vote"(uuid, text, text, integer, text) to authenticated, service_role;
+create or replace function "api"."vote" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  value        integer,
+  actor        text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."vote"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."vote_summary"(tenant uuid, subject_type text, subject_ids text[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."vote_summary"($1, $2, $3) $$;
+revoke execute on function "api"."vote"(uuid, text, text, integer, text) from public, anon;
+
+grant execute
+  on function "api"."vote"(uuid, text, text, integer, text)
+  to authenticated, service_role;
+
+create or replace function "api"."vote_summary" (
+  tenant       uuid,
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."vote_summary"($1, $2, $3) $$;
+
 revoke execute on function "api"."vote_summary"(uuid, text, text[]) from public, anon;
+
 grant execute on function "api"."vote_summary"(uuid, text, text[]) to authenticated, service_role;
 
-create or replace function "api"."reaction_summary"(tenant uuid, subject_type text, subject_ids text[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reaction_summary"($1, $2, $3) $$;
+create or replace function "api"."reaction_summary" (
+  tenant       uuid,
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reaction_summary"($1, $2, $3) $$;
+
 revoke execute on function "api"."reaction_summary"(uuid, text, text[]) from public, anon;
-grant execute on function "api"."reaction_summary"(uuid, text, text[]) to authenticated, service_role;
 
-create or replace function "api"."upsert_custom_emoji"(tenant uuid, shortcode text, attachment_id uuid default null, url text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_custom_emoji"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."reaction_summary"(uuid, text, text[])
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_custom_emoji" (
+  tenant        uuid,
+  shortcode     text,
+  attachment_id uuid default null,
+  url           text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_custom_emoji"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."upsert_custom_emoji"(uuid, text, uuid, text) from public, anon;
-grant execute on function "api"."upsert_custom_emoji"(uuid, text, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."delete_custom_emoji"(emoji_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_custom_emoji"($1) $$;
+grant execute
+  on function "api"."upsert_custom_emoji"(uuid, text, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_custom_emoji" (
+  emoji_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_custom_emoji"($1) $$;
+
 revoke execute on function "api"."delete_custom_emoji"(uuid) from public, anon;
+
 grant execute on function "api"."delete_custom_emoji"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_custom_emoji"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_custom_emoji"($1) $$;
+create or replace function "api"."list_custom_emoji" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_custom_emoji"($1) $$;
+
 revoke execute on function "api"."list_custom_emoji"(uuid) from public, anon;
+
 grant execute on function "api"."list_custom_emoji"(uuid) to authenticated, service_role;

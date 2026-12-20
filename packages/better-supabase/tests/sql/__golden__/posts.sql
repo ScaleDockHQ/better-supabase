@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:369c231ba94a80854562ee4cdd90898f3db2f416d81e4ee9540a2e39c48928b0
+-- @bsb-hash sha256:2f8c6a9445e719c125167153b956782ea767dbb77cd57091c247565c8fd77faa
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -641,9 +641,30 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
-        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
-        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
-        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
+        and (v_sort <> 'active' or (v_cursor is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)
+          )
+        )))
+        and (v_sort <> 'new' or (v_cursor is null or (
+          x."created_at" <= (v_cursor ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_cursor ->> 0)::timestamptz)
+            or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)
+          )
+        )))
+        and (v_sort <> 'top' or (v_cursor is null or (
+          coalesce(s."score", 0) <= (v_cursor ->> 0)::integer
+          and (
+            (coalesce(s."score", 0) < (v_cursor ->> 0)::integer)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)
+          )
+        )))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) e
@@ -716,7 +737,27 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId'
+          when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) or exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId'
+          when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -732,9 +773,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -754,9 +837,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -790,13 +915,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -821,13 +995,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -852,13 +1075,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -883,13 +1155,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -914,9 +1235,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -945,13 +1308,61 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -976,13 +1387,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score >= (v_after ->> 0)::integer
+          and (
+            (x.vote_score > (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1007,13 +1467,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score <= (v_after ->> 0)::integer
+          and (
+            (x.vote_score < (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1028,9 +1537,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -1087,7 +1638,21 @@ begin
       from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1104,7 +1669,21 @@ begin
       select 1 from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1130,7 +1709,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -1151,9 +1744,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1172,7 +1785,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -1193,9 +1820,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1214,7 +1861,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1235,9 +1896,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1251,7 +1932,21 @@ begin
       select 1 from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1425,7 +2120,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:30983251dc9a410ae6818172d09fbcbcfb90c5f2e8c840cc8d53857db98420c9
+-- @bsb-hash sha256:2ed880c830fc4d999613c18d7a992f0a594907f28c8f2d393e83b1e270d27c81
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1565,7 +2260,14 @@ begin
     returning * into v_row;
   end if;
   if v_old."id" is null then
-    perform "better_supabase".emit_event('post_board.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'kind', v_row."kind"), 'post-boards/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
+    perform "better_supabase".emit_event(
+    'post_board.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'kind', v_row."kind"),
+    'post-boards/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/posts'
+  );
   perform better_supabase.audit_event(
     event_type => 'post_board.created',
     category => 'data',
@@ -1577,7 +2279,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'kind', v_row."kind")
   );
   else
-    perform "better_supabase".emit_event('post_board.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'kind', v_row."kind"), 'post-boards/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
+    perform "better_supabase".emit_event(
+    'post_board.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'kind', v_row."kind"),
+    'post-boards/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/posts'
+  );
   perform better_supabase.audit_event(
     event_type => 'post_board.updated',
     category => 'data',
@@ -1687,7 +2396,14 @@ begin
   values (v_board."tenant_id", v_board."id", v_me, v_title, v_body, 'visible', v_ai_model, v_ai_generated_at, v_ai_reviewed_by, v_ai_reviewed_at)
   returning * into v_row;
   perform "better_supabase"."moderation_track"(v_row."tenant_id", 'post', v_row."id"::text, v_me, 'visible');
-  perform "better_supabase".emit_event('post.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"), 'posts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
+  perform "better_supabase".emit_event(
+    'post.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"),
+    'posts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/posts'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
@@ -1771,7 +2487,14 @@ begin
   update "better_supabase"."posts" x set "title" = v_title, "body" = v_body, "ai_model" = v_ai_model, "ai_generated_at" = v_ai_generated_at, "ai_reviewed_by" = v_ai_reviewed_by, "ai_reviewed_at" = v_ai_reviewed_at, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('post.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"), 'posts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
+  perform "better_supabase".emit_event(
+    'post.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"),
+    'posts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/posts'
+  );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
@@ -1817,7 +2540,14 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if v_row."status" is distinct from v_old."status" then
-    perform "better_supabase".emit_event('post.status_changed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"), 'posts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
+    perform "better_supabase".emit_event(
+    'post.status_changed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"),
+    'posts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/posts'
+  );
   perform better_supabase.audit_event(
     event_type => 'post.status_changed',
     category => 'data',
@@ -1829,7 +2559,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id")
   );
   elsif v_row."pinned_at" is distinct from v_old."pinned_at" or v_row."locked_at" is distinct from v_old."locked_at" then
-    perform "better_supabase".emit_event('post.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"), 'posts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
+    perform "better_supabase".emit_event(
+    'post.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"),
+    'posts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/posts'
+  );
   perform better_supabase.audit_event(
     event_type => 'post.updated',
     category => 'data',
@@ -1904,7 +2641,14 @@ begin
   returning * into v_row;
   update "better_supabase"."posts" x set "merged_into_id" = v_target."id", "updated_at" = now()
   where x."merged_into_id" = v_row."id";
-  perform "better_supabase".emit_event('post.merged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"), 'posts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
+  perform "better_supabase".emit_event(
+    'post.merged',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"),
+    'posts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/posts'
+  );
   perform better_supabase.audit_event(
     event_type => 'post.merged',
     category => 'data',
@@ -1954,7 +2698,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('post.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"), 'posts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
+  perform "better_supabase".emit_event(
+    'post.archived',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"),
+    'posts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/posts'
+  );
   perform better_supabase.audit_event(
     event_type => 'post.archived',
     category => 'data',
@@ -2003,7 +2754,14 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('post.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"), 'posts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
+  perform "better_supabase".emit_event(
+    'post.restored',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"),
+    'posts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/posts'
+  );
   perform better_supabase.audit_event(
     event_type => 'post.restored',
     category => 'data',
@@ -2046,7 +2804,14 @@ begin
     raise exception 'not allowed to purge this post' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
   delete from "better_supabase"."posts" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('post.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"), 'posts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
+  perform "better_supabase".emit_event(
+    'post.purged',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"),
+    'posts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/posts'
+  );
   perform better_supabase.audit_event(
     event_type => 'post.purged',
     category => 'data',
@@ -2145,9 +2910,30 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
-        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
-        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
-        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
+        and (v_sort <> 'active' or (v_cursor is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)
+          )
+        )))
+        and (v_sort <> 'new' or (v_cursor is null or (
+          x."created_at" <= (v_cursor ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_cursor ->> 0)::timestamptz)
+            or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)
+          )
+        )))
+        and (v_sort <> 'top' or (v_cursor is null or (
+          coalesce(s."score", 0) <= (v_cursor ->> 0)::integer
+          and (
+            (coalesce(s."score", 0) < (v_cursor ->> 0)::integer)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)
+          )
+        )))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) e
@@ -2220,7 +3006,27 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId'
+          when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) or exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId'
+          when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -2236,9 +3042,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -2258,9 +3106,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -2294,13 +3184,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2325,13 +3264,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2356,13 +3344,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2387,13 +3424,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2418,9 +3504,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -2449,13 +3577,61 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2480,13 +3656,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score >= (v_after ->> 0)::integer
+          and (
+            (x.vote_score > (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2511,13 +3736,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score <= (v_after ->> 0)::integer
+          and (
+            (x.vote_score < (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2532,9 +3806,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -2591,7 +3907,21 @@ begin
       from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2608,7 +3938,21 @@ begin
       select 1 from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2634,7 +3978,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -2655,9 +4013,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2676,7 +4054,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -2697,9 +4089,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2718,7 +4130,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2739,9 +4165,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2755,7 +4201,21 @@ begin
       select 1 from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2784,7 +4244,14 @@ begin
     and x."moderation_status" is distinct from new."status"
   returning * into v_row;
   if v_row."id" is not null and new."decided_at" is not null then
-    perform "better_supabase".emit_event('post.moderated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"), 'posts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
+    perform "better_supabase".emit_event(
+    'post.moderated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"),
+    'posts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/posts'
+  );
   end if;
   return null;
 end;
@@ -2933,7 +4400,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:a95d674caa16db9481fcb9a3269739f208c46145422a1fd8d6eb6ce5ef5b159c
+-- @bsb-hash sha256:a13d3c54232fc949923939db9ce982c06cd3416a4e4c32323534fe7bc8c5f5ef
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3578,9 +5045,30 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
-        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
-        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
-        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
+        and (v_sort <> 'active' or (v_cursor is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)
+          )
+        )))
+        and (v_sort <> 'new' or (v_cursor is null or (
+          x."created_at" <= (v_cursor ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_cursor ->> 0)::timestamptz)
+            or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)
+          )
+        )))
+        and (v_sort <> 'top' or (v_cursor is null or (
+          coalesce(s."score", 0) <= (v_cursor ->> 0)::integer
+          and (
+            (coalesce(s."score", 0) < (v_cursor ->> 0)::integer)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)
+          )
+        )))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) e
@@ -3653,7 +5141,27 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId'
+          when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) or exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId'
+          when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -3669,9 +5177,51 @@ begin
     from "app_private"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -3691,9 +5241,51 @@ begin
     from "app_private"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -3727,13 +5319,62 @@ begin
     from "app_private"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3758,13 +5399,62 @@ begin
     from "app_private"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3789,13 +5479,62 @@ begin
     from "app_private"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3820,13 +5559,62 @@ begin
     from "app_private"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3851,9 +5639,51 @@ begin
     from "app_private"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -3882,13 +5712,61 @@ begin
     from "app_private"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3913,13 +5791,62 @@ begin
     from "app_private"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score >= (v_after ->> 0)::integer
+          and (
+            (x.vote_score > (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3944,13 +5871,62 @@ begin
     from "app_private"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score <= (v_after ->> 0)::integer
+          and (
+            (x.vote_score < (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3965,9 +5941,51 @@ begin
     from "app_private"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -4024,7 +6042,21 @@ begin
       from "app_private"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4041,7 +6073,21 @@ begin
       select 1 from "app_private"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4067,7 +6113,21 @@ begin
       select * from "app_private"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -4088,9 +6148,29 @@ begin
       select * from "app_private"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4109,7 +6189,21 @@ begin
       select * from "app_private"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -4130,9 +6224,29 @@ begin
       select * from "app_private"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4151,7 +6265,21 @@ begin
       select * from "app_private"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4172,9 +6300,29 @@ begin
       select * from "app_private"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4188,7 +6336,21 @@ begin
       select 1 from "app_private"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4362,7 +6524,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:d8f4f8f5cc5f539e7cb7113787f99ff661425da7d5c43ecfbd19e4f5a1381989
+-- @bsb-hash sha256:1afbb38a974feaebe74d96024f91c2fb85d414f50c27045113402bc2236387a1
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5002,9 +7164,30 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
-        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
-        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
-        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
+        and (v_sort <> 'active' or (v_cursor is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)
+          )
+        )))
+        and (v_sort <> 'new' or (v_cursor is null or (
+          x."created_at" <= (v_cursor ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_cursor ->> 0)::timestamptz)
+            or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)
+          )
+        )))
+        and (v_sort <> 'top' or (v_cursor is null or (
+          coalesce(s."score", 0) <= (v_cursor ->> 0)::integer
+          and (
+            (coalesce(s."score", 0) < (v_cursor ->> 0)::integer)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)
+          )
+        )))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) e
@@ -5077,7 +7260,27 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId'
+          when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) or exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId'
+          when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -5093,9 +7296,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -5115,9 +7360,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -5151,13 +7438,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5182,13 +7518,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5213,13 +7598,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5244,13 +7678,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5275,9 +7758,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -5306,13 +7831,61 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5337,13 +7910,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score >= (v_after ->> 0)::integer
+          and (
+            (x.vote_score > (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5368,13 +7990,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score <= (v_after ->> 0)::integer
+          and (
+            (x.vote_score < (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5389,9 +8060,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -5448,7 +8161,21 @@ begin
       from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5465,7 +8192,21 @@ begin
       select 1 from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5491,7 +8232,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -5512,9 +8267,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5533,7 +8308,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -5554,9 +8343,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5575,7 +8384,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5596,9 +8419,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5612,7 +8455,21 @@ begin
       select 1 from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5921,7 +8778,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:437ef9174505cb5c02e5b031bfafa5189997d89abc79dde194d4493e2e9b2998
+-- @bsb-hash sha256:c172a07e311ba79d2c2d6608b8231a1b067142c1826de33f1566526a9a663775
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6554,9 +9411,30 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
-        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
-        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
-        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
+        and (v_sort <> 'active' or (v_cursor is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)
+          )
+        )))
+        and (v_sort <> 'new' or (v_cursor is null or (
+          x."created_at" <= (v_cursor ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_cursor ->> 0)::timestamptz)
+            or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)
+          )
+        )))
+        and (v_sort <> 'top' or (v_cursor is null or (
+          coalesce(s."score", 0) <= (v_cursor ->> 0)::integer
+          and (
+            (coalesce(s."score", 0) < (v_cursor ->> 0)::integer)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)
+          )
+        )))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) e
@@ -6629,7 +9507,27 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId'
+          when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) or exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId'
+          when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -6645,9 +9543,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -6667,9 +9607,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -6703,13 +9685,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6734,13 +9765,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6765,13 +9845,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6796,13 +9925,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6827,9 +10005,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -6858,13 +10078,61 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6889,13 +10157,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score >= (v_after ->> 0)::integer
+          and (
+            (x.vote_score > (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6920,13 +10237,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score <= (v_after ->> 0)::integer
+          and (
+            (x.vote_score < (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6941,9 +10307,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."tenant_id" = t."tenant_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."tenant_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -7000,7 +10408,21 @@ begin
       from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -7017,7 +10439,21 @@ begin
       select 1 from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7043,7 +10479,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -7064,9 +10514,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7085,7 +10555,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -7106,9 +10590,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7127,7 +10631,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -7148,9 +10666,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7164,7 +10702,21 @@ begin
       select 1 from "better_supabase"."post_boards" x
       where x."tenant_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind"::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or x."kind"::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7338,7 +10890,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:3a08761b5257d567252c7c0cabe7b8b125ea2219afa612c5c9356d596f8ec65f
+-- @bsb-hash sha256:64c6a546559637cae756263a30ac97130257801197fdfb705413b456dc2975c5
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7978,9 +11530,30 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
-        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
-        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
-        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
+        and (v_sort <> 'active' or (v_cursor is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)
+          )
+        )))
+        and (v_sort <> 'new' or (v_cursor is null or (
+          x."created_at" <= (v_cursor ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_cursor ->> 0)::timestamptz)
+            or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)
+          )
+        )))
+        and (v_sort <> 'top' or (v_cursor is null or (
+          coalesce(s."score", 0) <= (v_cursor ->> 0)::integer
+          and (
+            (coalesce(s."score", 0) < (v_cursor ->> 0)::integer)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz)
+            or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)
+          )
+        )))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) e
@@ -8053,7 +11626,27 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId'
+          when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) or exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId'
+          when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -8069,9 +11662,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."org_id" = t."org_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."org_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -8091,9 +11726,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."org_id" = t."org_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."org_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -8127,13 +11804,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."org_id" = t."org_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."org_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8158,13 +11884,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."org_id" = t."org_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."org_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8189,13 +11964,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."org_id" = t."org_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."org_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8220,13 +12044,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."org_id" = t."org_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."org_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
+          and (
+            (coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz)
+            or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8251,9 +12124,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."org_id" = t."org_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."org_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -8282,13 +12197,61 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."org_id" = t."org_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."org_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8313,13 +12276,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."org_id" = t."org_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."org_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score >= (v_after ->> 0)::integer
+          and (
+            (x.vote_score > (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8344,13 +12356,62 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."org_id" = t."org_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."org_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x.vote_score <= (v_after ->> 0)::integer
+          and (
+            (x.vote_score < (v_after ->> 0)::integer)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz)
+            or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8365,9 +12426,51 @@ begin
     from "better_supabase"."posts" t
     left join "better_supabase"."reaction_scores" s on s."org_id" = t."org_id" and s."subject_type" = 'post' and s."subject_id" = t."id"::text) x
       where x."org_id" = page_posts.tenant
-        and (not (v_filters -> 'boardId' is not null and jsonb_typeof(v_filters -> 'boardId') <> 'null' and not (jsonb_typeof(v_filters -> 'boardId') = 'array' and jsonb_array_length(v_filters -> 'boardId') = 0)) or x."board_id" = any((case when jsonb_typeof(v_filters -> 'boardId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'boardId')) else array[v_filters ->> 'boardId'] end)::uuid[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'authorId' is not null and jsonb_typeof(v_filters -> 'authorId') <> 'null' and not (jsonb_typeof(v_filters -> 'authorId') = 'array' and jsonb_array_length(v_filters -> 'authorId') = 0)) or x."author_id" = any((case when jsonb_typeof(v_filters -> 'authorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'authorId')) else array[v_filters ->> 'authorId'] end)::uuid[]))
+        and (
+      not (
+        v_filters -> 'boardId' is not null
+        and jsonb_typeof(v_filters -> 'boardId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'boardId') = 'array'
+          and jsonb_array_length(v_filters -> 'boardId') = 0
+        )
+      )
+      or x."board_id" = any((case
+        when jsonb_typeof(v_filters -> 'boardId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'boardId'))
+        else array[v_filters ->> 'boardId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'authorId' is not null
+        and jsonb_typeof(v_filters -> 'authorId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'authorId') = 'array'
+          and jsonb_array_length(v_filters -> 'authorId') = 0
+        )
+      )
+      or x."author_id" = any((case
+        when jsonb_typeof(v_filters -> 'authorId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'authorId'))
+        else array[v_filters ->> 'authorId']
+      end)::uuid[])
+    )
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'merged') = 'array' then v_filters #>> '{merged,0}' else v_filters ->> 'merged' end, '') = 'true', false) or x."merged_into_id" is null)
         and (case when v_archived then x."archived_at" is not null else x."archived_at" is null end)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
@@ -8424,7 +12527,21 @@ begin
       from "better_supabase"."post_boards" x
       where x."org_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -8441,7 +12558,21 @@ begin
       select 1 from "better_supabase"."post_boards" x
       where x."org_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8467,7 +12598,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."org_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -8488,9 +12633,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."org_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8509,7 +12674,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."org_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -8530,9 +12709,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."org_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."name" <= (v_after ->> 0)::text
+          and (
+            (x."name" < (v_after ->> 0)::text)
+            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8551,7 +12750,21 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."org_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -8572,9 +12785,29 @@ begin
       select * from "better_supabase"."post_boards" x
       where x."org_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8588,7 +12821,21 @@ begin
       select 1 from "better_supabase"."post_boards" x
       where x."org_id" = page_post_boards.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'kind' is not null
+        and jsonb_typeof(v_filters -> 'kind') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'kind') = 'array'
+          and jsonb_array_length(v_filters -> 'kind') = 0
+        )
+      )
+      or (x."kind")::text = any((case
+        when jsonb_typeof(v_filters -> 'kind') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'kind'))
+        else array[v_filters ->> 'kind']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;

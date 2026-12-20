@@ -822,7 +822,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:5231ffc132f743d816c7acef42c0f76786b2e27342883113ce5e3fe64ab9cb0a
+-- @bsb-hash sha256:60ab9cc0a6dc397f2c17493e8691ac18877ef1448f39d53c93d07f9ebad96757
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1396,9 +1396,23 @@ begin
     returning *
   loop
     if v_clock."id" = any (v_fresh) then
-      perform "better_supabase".emit_event('sla.breached', jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at"), 'sla-clocks/' || v_clock."id"::text, (v_clock."tenant_id"::text)::text, null, 'better-supabase/sla');
+      perform "better_supabase".emit_event(
+    'sla.breached',
+    jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at"),
+    'sla-clocks/' || v_clock."id"::text,
+    (v_clock."tenant_id"::text)::text,
+    null,
+    'better-supabase/sla'
+  );
     end if;
-    perform "better_supabase".emit_event('sla.completed', jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at", 'late', v_clock."id" = any (v_late)), 'sla-clocks/' || v_clock."id"::text, (v_clock."tenant_id"::text)::text, null, 'better-supabase/sla');
+    perform "better_supabase".emit_event(
+    'sla.completed',
+    jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at", 'late', v_clock."id" = any (v_late)),
+    'sla-clocks/' || v_clock."id"::text,
+    (v_clock."tenant_id"::text)::text,
+    null,
+    'better-supabase/sla'
+  );
   end loop;
   select x.* into v_policy from "better_supabase"."sla_clocks" c join "better_supabase"."sla_policies" x on x."id" = c."policy_id"
   where c."subject_type" = record_sla_event.subject_type and c."subject_id" = record_sla_event.subject_id
@@ -1542,7 +1556,14 @@ begin
     where x."met_at" is null and x."paused_at" is null and x."breached_at" is null and x."due_at" < now()
     returning *
   loop
-    perform "better_supabase".emit_event('sla.breached', jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at"), 'sla-clocks/' || v_clock."id"::text, (v_clock."tenant_id"::text)::text, null, 'better-supabase/sla');
+    perform "better_supabase".emit_event(
+    'sla.breached',
+    jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at"),
+    'sla-clocks/' || v_clock."id"::text,
+    (v_clock."tenant_id"::text)::text,
+    null,
+    'better-supabase/sla'
+  );
     if better_supabase.import_run() is null then
         v_claims := current_setting('request.jwt.claims', true);
         perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
@@ -1568,7 +1589,14 @@ begin
       and now() >= x."started_at" + (x."due_at" - x."started_at") * y."warn_at_bps" / 10000.0
     returning x.*
   loop
-    perform "better_supabase".emit_event('sla.warned', jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at"), 'sla-clocks/' || v_clock."id"::text, (v_clock."tenant_id"::text)::text, null, 'better-supabase/sla');
+    perform "better_supabase".emit_event(
+    'sla.warned',
+    jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at"),
+    'sla-clocks/' || v_clock."id"::text,
+    (v_clock."tenant_id"::text)::text,
+    null,
+    'better-supabase/sla'
+  );
     if better_supabase.import_run() is null then
         v_claims := current_setting('request.jwt.claims', true);
         perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
@@ -1608,7 +1636,14 @@ begin
     values (v_clock."tenant_id", v_clock."id", v_step.at_bps, v_step.action, v_step.target, v_result)
     on conflict do nothing;
     if found then
-      perform "better_supabase".emit_event('sla.escalated', jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at", 'atBps', v_step.at_bps, 'action', v_step.action, 'target', v_step.target, 'result', v_result), 'sla-clocks/' || v_clock."id"::text, (v_clock."tenant_id"::text)::text, null, 'better-supabase/sla');
+      perform "better_supabase".emit_event(
+    'sla.escalated',
+    jsonb_build_object('organizationId', v_clock."tenant_id", 'clockId', v_clock."id", 'subjectType', v_clock."subject_type", 'subjectId', v_clock."subject_id", 'metric', v_clock."metric", 'dueAt', v_clock."due_at", 'atBps', v_step.at_bps, 'action', v_step.action, 'target', v_step.target, 'result', v_result),
+    'sla-clocks/' || v_clock."id"::text,
+    (v_clock."tenant_id"::text)::text,
+    null,
+    'better-supabase/sla'
+  );
       if better_supabase.import_run() is null then
         v_claims := current_setting('request.jwt.claims', true);
         perform set_config('request.jwt.claims', '{"role": "service_role"}', true);

@@ -51,6 +51,9 @@ function normalizeSqlForCompare(sql: string): string {
     .replaceAll(/--[^\n]*/g, "")
     .replaceAll(/\/\*[\s\S]*?\*\//g, "")
     .replaceAll(/\s+/g, " ")
+    .replaceAll(/\s*\(\s*/g, "(")
+    .replaceAll(/\s*\)\s*/g, ")")
+    .replaceAll(/\s*,\s*/g, ", ")
     .replace(/;\s*$/, "")
     .trim();
 }

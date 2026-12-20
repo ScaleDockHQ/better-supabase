@@ -11,6 +11,7 @@ import {
   API_GENERATED_HEADER,
   bodySchema,
   editableHeader,
+  invalid,
   relativeImport,
 } from "./entity-api-shared.ts";
 import { q } from "./shared.ts";
@@ -43,60 +44,20 @@ const pascal = (name: string): string =>
     .join("");
 
 /**
- * Derives a typed public item schema strictly from declared public payload
- * projections (never raw database tables): prefers `entity.output`, otherwise
- * projects the public fields declared on `entity.input` / `entity.change` plus
- * `id`.
+ * Returns the typed public item schema declared by the block manifest's
+ * `schemas.<entity>.output` projection. Never infers server-returned fields
+ * from write inputs (`input` / `change`) or raw database tables.
  */
 function itemPayloadSchema(
   entity: EntityApiContext["entities"][number],
 ): Record<string, unknown> {
-  if (entity.output !== undefined) {
-    return bodySchema(entity.output);
+  if (entity.output === undefined) {
+    throw invalid(
+      `${entity.entity}: OpenAPI responses require a declared public output projection (schemas.${entity.entityKey}.output in the block manifest).`,
+    );
   }
 
-  const properties: Record<string, unknown> = {
-    id: { type: "string", description: `The ${entity.singular} identifier.` },
-  };
-
-  const required = new Set<string>(["id"]);
-
-  for (const source of [entity.input, entity.change]) {
-    if (source === undefined) {
-      continue;
-    }
-
-    const projected = bodySchema(source);
-    const sourceProps = projected["properties"];
-
-    if (
-      typeof sourceProps === "object" &&
-      sourceProps !== null &&
-      !Array.isArray(sourceProps)
-    ) {
-      for (const [key, value] of Object.entries(sourceProps)) {
-        if (!(key in properties)) {
-          properties[key] = value;
-        }
-      }
-    }
-
-    if (source === entity.input && Array.isArray(projected["required"])) {
-      for (const field of projected["required"]) {
-        if (typeof field === "string") {
-          required.add(field);
-        }
-      }
-    }
-  }
-
-  return {
-    type: "object",
-    description: `Public ${entity.singular} payload.`,
-    properties,
-    required: [...required],
-    additionalProperties: false,
-  };
+  return bodySchema(entity.output);
 }
 
 /**

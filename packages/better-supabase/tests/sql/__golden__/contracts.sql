@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:190e378951277c925f305d58681611cd76f195691daf3fd6abed6ed82d327647
+-- @bsb-hash sha256:bf6ba0d9276d6c005107e37ff4232501f5f807a04a87c06b525c2eb8d4415bdf
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -582,11 +582,74 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'ownerId' then (coalesce(x."owner_id"::text, ''))::text end) as v
       from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -602,11 +665,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -631,11 +757,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -655,13 +844,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -679,11 +937,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -703,13 +1024,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -727,11 +1117,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
@@ -751,13 +1204,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -775,11 +1297,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
@@ -799,13 +1384,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -823,11 +1477,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -847,13 +1564,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."title") <= (v_after ->> 0)::text
+          and (
+            (lower(x."title") < (v_after ->> 0)::text)
+            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -866,11 +1652,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1115,10 +1964,59 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'contractId' then (x."contract_id"::text)::text end) as v
       from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1134,10 +2032,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1162,10 +2109,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -1185,12 +2181,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1208,10 +2259,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -1231,12 +2331,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1254,10 +2409,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1277,12 +2481,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1295,10 +2554,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1882,7 +3190,21 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>in_review' then 'submit'
+        when 'in_review>draft' then 'return'
+        when 'in_review>out_for_signature' then 'send_for_signature'
+        when 'out_for_signature>in_review' then 'recall'
+        when 'in_review>active' then 'activate'
+        when 'out_for_signature>active' then 'sign'
+        when 'active>expired' then 'expire'
+        when 'draft>terminated' then 'terminate'
+        when 'in_review>terminated' then 'terminate'
+        when 'out_for_signature>terminated' then 'terminate'
+        when 'active>terminated' then 'terminate'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('activate', 'sign') or (v_move is null and v_to in ('active')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -1925,7 +3247,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'open>done' then 'complete'
+        when 'waived>done' then 'complete'
+        when 'open>waived' then 'waive'
+        when 'done>waived' then 'waive'
+        when 'done>open' then 'reopen'
+        when 'waived>open' then 'reopen'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2024,7 +3355,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:5b0f8fc6d78df047120e226b1778e916320a6c462a76443c67a9ef45a22d9449
+-- @bsb-hash sha256:41bb5b1fe491026d0c8719c09e0fee7c4d29674101aeb9b227fb070f2c7997fa
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2228,7 +3559,28 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   perform "better_supabase"."contract_schedule_renewal"(v_row."id");
-  perform "better_supabase".emit_event('contract.status_changed', jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from, 'from', v_from, 'to', contract_apply_status.status, 'transition', (case v_from || '>' || contract_apply_status.status when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end)), 'contracts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract.status_changed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from, 'from', v_from, 'to', contract_apply_status.status, 'transition', (
+      case v_from || '>' || contract_apply_status.status
+        when 'draft>in_review' then 'submit'
+        when 'in_review>draft' then 'return'
+        when 'in_review>out_for_signature' then 'send_for_signature'
+        when 'out_for_signature>in_review' then 'recall'
+        when 'in_review>active' then 'activate'
+        when 'out_for_signature>active' then 'sign'
+        when 'active>expired' then 'expire'
+        when 'draft>terminated' then 'terminate'
+        when 'in_review>terminated' then 'terminate'
+        when 'out_for_signature>terminated' then 'terminate'
+        when 'active>terminated' then 'terminate'
+      end
+    )),
+    'contracts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract.status_changed',
     category => 'data',
@@ -2236,7 +3588,21 @@ begin
     record_id => v_row."id"::text,
     summary => 'moved contract ' || v_row."title" || ' from ' || v_from || ' to ' || v_row."status",
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from, 'from', v_from, 'to', contract_apply_status.status, 'transition', (case v_from || '>' || contract_apply_status.status when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end))
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from, 'from', v_from, 'to', contract_apply_status.status, 'transition', (
+      case v_from || '>' || contract_apply_status.status
+        when 'draft>in_review' then 'submit'
+        when 'in_review>draft' then 'return'
+        when 'in_review>out_for_signature' then 'send_for_signature'
+        when 'out_for_signature>in_review' then 'recall'
+        when 'in_review>active' then 'activate'
+        when 'out_for_signature>active' then 'sign'
+        when 'active>expired' then 'expire'
+        when 'draft>terminated' then 'terminate'
+        when 'in_review>terminated' then 'terminate'
+        when 'out_for_signature>terminated' then 'terminate'
+        when 'active>terminated' then 'terminate'
+      end
+    ))
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'description', v_row."description", 'counterpartyType', v_row."counterparty_type", 'counterpartyId', v_row."counterparty_id", 'ownerId', v_row."owner_id", 'status', v_row."status", 'value', v_row."value"::text, 'currency', v_row."currency", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'autoRenew', v_row."auto_renew", 'renewalMonths', v_row."renewal_months", 'noticeDays', v_row."notice_days", 'noticeDeadline', case when v_row."ends_on" is null then null else v_row."ends_on" - v_row."notice_days" end, 'renewedCount', v_row."renewed_count", 'signatureRequestId', v_row."signature_request_id", 'signedAt', v_row."signed_at", 'terminatedAt', v_row."terminated_at", 'terminationReason', v_row."termination_reason", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
@@ -2297,7 +3663,14 @@ begin
   insert into "better_supabase"."contracts" ("tenant_id", "title", "description", "counterparty_type", "counterparty_id", "owner_id", "value", "currency", "starts_on", "ends_on", "auto_renew", "renewal_months", "notice_days", "created_by")
   values (v_row."tenant_id", v_row."title", v_row."description", v_row."counterparty_type", v_row."counterparty_id", v_row."owner_id", v_row."value", upper(v_row."currency"), v_row."starts_on", v_row."ends_on", coalesce(v_row."auto_renew", false), coalesce(v_row."renewal_months", 12), coalesce(v_row."notice_days", 30), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('contract.created', jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'title', v_row."title", 'status', v_row."status"), 'contracts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'title', v_row."title", 'status', v_row."status"),
+    'contracts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract.created',
     category => 'data',
@@ -2391,7 +3764,14 @@ begin
         and x."offset_minutes" = 20160;
   end if;
   perform "better_supabase"."contract_schedule_renewal"(v_row."id");
-  perform "better_supabase".emit_event('contract.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'title', v_row."title", 'status', v_row."status"), 'contracts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'title', v_row."title", 'status', v_row."status"),
+    'contracts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract.updated',
     category => 'data',
@@ -2632,11 +4012,74 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'ownerId' then (coalesce(x."owner_id"::text, ''))::text end) as v
       from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2652,11 +4095,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2681,11 +4187,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2705,13 +4274,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2729,11 +4367,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2753,13 +4454,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2777,11 +4547,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
@@ -2801,13 +4634,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2825,11 +4727,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
@@ -2849,13 +4814,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2873,11 +4907,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -2897,13 +4994,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."title") <= (v_after ->> 0)::text
+          and (
+            (lower(x."title") < (v_after ->> 0)::text)
+            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2916,11 +5082,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2961,7 +5190,14 @@ begin
       update "better_supabase"."contracts" x set "ends_on" = v_row."ends_on", "renewed_count" = v_row."renewed_count", "updated_at" = now()
         where x."id" = v_row."id";
       perform "better_supabase"."contract_schedule_renewal"(v_row."id");
-      perform "better_supabase".emit_event('contract.renewed', jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'endsOn', v_row."ends_on", 'renewedCount', v_row."renewed_count"), 'contracts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+      perform "better_supabase".emit_event(
+    'contract.renewed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'endsOn', v_row."ends_on", 'renewedCount', v_row."renewed_count"),
+    'contracts/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract.renewed',
     category => 'data',
@@ -3028,7 +5264,14 @@ begin
     end if;
   end if;
   if upsert_contract_obligation.obligation_id is null then
-    perform "better_supabase".emit_event('contract_obligation.created', jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status"), 'obligations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+    perform "better_supabase".emit_event(
+    'contract_obligation.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status"),
+    'obligations/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_obligation.created',
     category => 'data',
@@ -3039,7 +5282,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status")
   );
   else
-    perform "better_supabase".emit_event('contract_obligation.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status"), 'obligations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+    perform "better_supabase".emit_event(
+    'contract_obligation.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status"),
+    'obligations/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_obligation.updated',
     category => 'data',
@@ -3091,7 +5341,23 @@ begin
     "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('contract_obligation.status_changed', jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status", 'from', v_from, 'to', set_contract_obligation_status.status, 'transition', (case v_from || '>' || set_contract_obligation_status.status when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end)), 'obligations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract_obligation.status_changed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status", 'from', v_from, 'to', set_contract_obligation_status.status, 'transition', (
+      case v_from || '>' || set_contract_obligation_status.status
+        when 'open>done' then 'complete'
+        when 'waived>done' then 'complete'
+        when 'open>waived' then 'waive'
+        when 'done>waived' then 'waive'
+        when 'done>open' then 'reopen'
+        when 'waived>open' then 'reopen'
+      end
+    )),
+    'obligations/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_obligation.status_changed',
     category => 'data',
@@ -3099,7 +5365,16 @@ begin
     record_id => v_row."id"::text,
     summary => 'marked obligation' || ' ' || v_row."title",
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status", 'from', v_from, 'to', set_contract_obligation_status.status, 'transition', (case v_from || '>' || set_contract_obligation_status.status when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end))
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status", 'from', v_from, 'to', set_contract_obligation_status.status, 'transition', (
+      case v_from || '>' || set_contract_obligation_status.status
+        when 'open>done' then 'complete'
+        when 'waived>done' then 'complete'
+        when 'open>waived' then 'waive'
+        when 'done>waived' then 'waive'
+        when 'done>open' then 'reopen'
+        when 'waived>open' then 'reopen'
+      end
+    ))
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'title', v_row."title", 'description', v_row."description", 'dueOn', v_row."due_on", 'ownerId', v_row."owner_id", 'status', v_row."status", 'overdue', (v_row."status" = 'open' and v_row."due_on" < current_date), 'completedAt', v_row."completed_at", 'completedBy', v_row."completed_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
@@ -3201,10 +5476,59 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'contractId' then (x."contract_id"::text)::text end) as v
       from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3220,10 +5544,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3248,10 +5621,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -3271,12 +5693,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3294,10 +5771,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -3317,12 +5843,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3340,10 +5921,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3363,12 +5993,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3381,10 +6066,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3580,7 +6314,14 @@ begin
     v_covered := entitlement_price.override = 'covered';
     v_price := case when v_covered then 0 else entitlement_price.list_price end;
     v_reason := 'overridden to ' || entitlement_price.override || ' (' || coalesce(v_reason, 'no coverage') || ')';
-    perform "better_supabase".emit_event('contract_coverage.override_applied', jsonb_build_object('organizationId', entitlement_price.tenant, 'coverageId', v_ent -> 'coverageId', 'line', entitlement_price.line, 'override', entitlement_price.override), 'coverages/' || coalesce(v_ent ->> 'coverageId', 'none'), (entitlement_price.tenant::text)::text, null, 'better-supabase/contracts');
+    perform "better_supabase".emit_event(
+    'contract_coverage.override_applied',
+    jsonb_build_object('organizationId', entitlement_price.tenant, 'coverageId', v_ent -> 'coverageId', 'line', entitlement_price.line, 'override', entitlement_price.override),
+    'coverages/' || coalesce(v_ent ->> 'coverageId', 'none'),
+    (entitlement_price.tenant::text)::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_coverage.override_applied',
     category => 'billing',
@@ -3764,7 +6505,14 @@ begin
   where x."tenant_id" = v_row."tenant_id" and x."contract_id" is not distinct from v_row."contract_id"
     and x."asset_id" is not distinct from v_row."asset_id" and x."status" = 'active';
   update "better_supabase"."contract_coverages" x set "status" = 'active' where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('contract_coverage.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version"), 'coverages/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract_coverage.activated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version"),
+    'coverages/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_coverage.activated',
     category => 'billing',
@@ -3815,7 +6563,14 @@ begin
     coalesce((select max(y."version") + 1 from "better_supabase"."contract_coverages" y where y."tenant_id" = grant_warranty.tenant and y."contract_id" is null and y."asset_id" = grant_warranty.asset_id), 1),
     'active', auth.uid(), now(), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event('contract_coverage.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version"), 'coverages/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event(
+    'contract_coverage.activated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'coverageId', v_row."id", 'contractId', v_row."contract_id", 'source', v_row."source", 'assetId', v_row."asset_id", 'version', v_row."version"),
+    'coverages/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/contracts'
+  );
   perform better_supabase.audit_event(
     event_type => 'contract_coverage.activated',
     category => 'billing',
@@ -4034,7 +6789,21 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>in_review' then 'submit'
+        when 'in_review>draft' then 'return'
+        when 'in_review>out_for_signature' then 'send_for_signature'
+        when 'out_for_signature>in_review' then 'recall'
+        when 'in_review>active' then 'activate'
+        when 'out_for_signature>active' then 'sign'
+        when 'active>expired' then 'expire'
+        when 'draft>terminated' then 'terminate'
+        when 'in_review>terminated' then 'terminate'
+        when 'out_for_signature>terminated' then 'terminate'
+        when 'active>terminated' then 'terminate'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('activate', 'sign') or (v_move is null and v_to in ('active')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -4100,7 +6869,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'open>done' then 'complete'
+        when 'waived>done' then 'complete'
+        when 'open>waived' then 'waive'
+        when 'done>waived' then 'waive'
+        when 'done>open' then 'reopen'
+        when 'waived>open' then 'reopen'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -4227,7 +7005,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:d643fcf6294d5c12f983690f0cc57d60f50ac30217cfc9a4fc1541f91bd3c59c
+-- @bsb-hash sha256:18660de2303cc1cd23aa66c499e15de17840e1152aa012f6d28e1c7898ccf3bc
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4813,11 +7591,74 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'ownerId' then (coalesce(x."owner_id"::text, ''))::text end) as v
       from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4833,11 +7674,74 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4862,11 +7766,74 @@ begin
     from (
       select * from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4886,13 +7853,82 @@ begin
     from (
       select * from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4910,11 +7946,74 @@ begin
     from (
       select * from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4934,13 +8033,82 @@ begin
     from (
       select * from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4958,11 +8126,74 @@ begin
     from (
       select * from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
@@ -4982,13 +8213,82 @@ begin
     from (
       select * from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5006,11 +8306,74 @@ begin
     from (
       select * from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
@@ -5030,13 +8393,82 @@ begin
     from (
       select * from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5054,11 +8486,74 @@ begin
     from (
       select * from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -5078,13 +8573,82 @@ begin
     from (
       select * from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."title") <= (v_after ->> 0)::text
+          and (
+            (lower(x."title") < (v_after ->> 0)::text)
+            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5097,11 +8661,74 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5346,10 +8973,59 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'contractId' then (x."contract_id"::text)::text end) as v
       from "app_private"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5365,10 +9041,59 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5393,10 +9118,59 @@ begin
     from (
       select * from "app_private"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -5416,12 +9190,67 @@ begin
     from (
       select * from "app_private"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5439,10 +9268,59 @@ begin
     from (
       select * from "app_private"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -5462,12 +9340,67 @@ begin
     from (
       select * from "app_private"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5485,10 +9418,59 @@ begin
     from (
       select * from "app_private"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5508,12 +9490,67 @@ begin
     from (
       select * from "app_private"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5526,10 +9563,59 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6113,7 +10199,21 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>in_review' then 'submit'
+        when 'in_review>draft' then 'return'
+        when 'in_review>out_for_signature' then 'send_for_signature'
+        when 'out_for_signature>in_review' then 'recall'
+        when 'in_review>active' then 'activate'
+        when 'out_for_signature>active' then 'sign'
+        when 'active>expired' then 'expire'
+        when 'draft>terminated' then 'terminate'
+        when 'in_review>terminated' then 'terminate'
+        when 'out_for_signature>terminated' then 'terminate'
+        when 'active>terminated' then 'terminate'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('activate', 'sign') or (v_move is null and v_to in ('active')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -6156,7 +10256,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'open>done' then 'complete'
+        when 'waived>done' then 'complete'
+        when 'open>waived' then 'waive'
+        when 'done>waived' then 'waive'
+        when 'done>open' then 'reopen'
+        when 'waived>open' then 'reopen'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -6255,7 +10364,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:bf474cf1bc736bc95bf8656db8604ec3ffab1f0d8678e7a5ec933d3f90a329da
+-- @bsb-hash sha256:f82cd8601e5b25ee7a314469ec1d7a35e2552aad06471430382c750327c9995a
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6836,11 +10945,74 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'ownerId' then (coalesce(x."owner_id"::text, ''))::text end) as v
       from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -6856,11 +11028,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6885,11 +11120,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -6909,13 +11207,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6933,11 +11300,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -6957,13 +11387,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6981,11 +11480,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
@@ -7005,13 +11567,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7029,11 +11660,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
@@ -7053,13 +11747,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7077,11 +11840,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -7101,13 +11927,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."title") <= (v_after ->> 0)::text
+          and (
+            (lower(x."title") < (v_after ->> 0)::text)
+            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7120,11 +12015,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7369,10 +12327,59 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'contractId' then (x."contract_id"::text)::text end) as v
       from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -7388,10 +12395,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7416,10 +12472,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -7439,12 +12544,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7462,10 +12622,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -7485,12 +12694,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7508,10 +12772,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -7531,12 +12844,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7549,10 +12917,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8136,7 +13553,21 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>in_review' then 'submit'
+        when 'in_review>draft' then 'return'
+        when 'in_review>out_for_signature' then 'send_for_signature'
+        when 'out_for_signature>in_review' then 'recall'
+        when 'in_review>active' then 'activate'
+        when 'out_for_signature>active' then 'sign'
+        when 'active>expired' then 'expire'
+        when 'draft>terminated' then 'terminate'
+        when 'in_review>terminated' then 'terminate'
+        when 'out_for_signature>terminated' then 'terminate'
+        when 'active>terminated' then 'terminate'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('activate', 'sign') or (v_move is null and v_to in ('active')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -8179,7 +13610,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'open>done' then 'complete'
+        when 'waived>done' then 'complete'
+        when 'open>waived' then 'waive'
+        when 'done>waived' then 'waive'
+        when 'done>open' then 'reopen'
+        when 'waived>open' then 'reopen'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -8491,7 +13931,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:cf2acc7556e4c109f8f30e874f432378123194477bbd03133c310b72aa83e10c
+-- @bsb-hash sha256:7534cc03aaac7950755363a2494115530fa730fb18e664f62b0675d74b06615e
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9051,11 +14491,74 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text when 'ownerId' then (coalesce(x."owner_id"::text, ''))::text end) as v
       from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -9071,11 +14574,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9100,11 +14666,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -9124,13 +14753,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9148,11 +14846,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -9172,13 +14933,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9196,11 +15026,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
@@ -9220,13 +15113,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9244,11 +15206,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
@@ -9268,13 +15293,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9292,11 +15386,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -9316,13 +15473,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."title") <= (v_after ->> 0)::text
+          and (
+            (lower(x."title") < (v_after ->> 0)::text)
+            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9335,11 +15561,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."tenant_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9584,10 +15873,59 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text when 'contractId' then (x."contract_id"::text)::text end) as v
       from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -9603,10 +15941,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9631,10 +16018,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -9654,12 +16090,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9677,10 +16168,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -9700,12 +16240,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9723,10 +16318,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -9746,12 +16390,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9764,10 +16463,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."tenant_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -10351,7 +17099,21 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>in_review' then 'submit'
+        when 'in_review>draft' then 'return'
+        when 'in_review>out_for_signature' then 'send_for_signature'
+        when 'out_for_signature>in_review' then 'recall'
+        when 'in_review>active' then 'activate'
+        when 'out_for_signature>active' then 'sign'
+        when 'active>expired' then 'expire'
+        when 'draft>terminated' then 'terminate'
+        when 'in_review>terminated' then 'terminate'
+        when 'out_for_signature>terminated' then 'terminate'
+        when 'active>terminated' then 'terminate'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('activate', 'sign') or (v_move is null and v_to in ('active')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -10449,7 +17211,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:5bb3a6a5ab3f085ed75fc0085d11a64ba4d12c02c6507ebe49c437ffb26f2d1f
+-- @bsb-hash sha256:65579f804764ffa9ba8405391f2f23d468bd52e15cf4e8b02a0a510738bb3320
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11030,11 +17792,74 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'ownerId' then (coalesce(x."owner_id"::text, ''))::text end) as v
       from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -11050,11 +17875,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -11079,11 +17967,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -11103,13 +18054,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11127,11 +18147,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -11151,13 +18234,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11175,11 +18327,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
@@ -11199,13 +18414,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11223,11 +18507,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
@@ -11247,13 +18594,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date)
+            or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11271,11 +18687,74 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -11295,13 +18774,82 @@ begin
     from (
       select * from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."title") <= (v_after ->> 0)::text
+          and (
+            (lower(x."title") < (v_after ->> 0)::text)
+            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11314,11 +18862,74 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contracts" x
       where x."org_id" = page_contracts.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'counterpartyType' is not null and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyType') = 'array' and jsonb_array_length(v_filters -> 'counterpartyType') = 0)) or (x."counterparty_type")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyType')) else array[v_filters ->> 'counterpartyType'] end)::text[]))
-        and (not (v_filters -> 'counterpartyId' is not null and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null' and not (jsonb_typeof(v_filters -> 'counterpartyId') = 'array' and jsonb_array_length(v_filters -> 'counterpartyId') = 0)) or (x."counterparty_id")::text = any((case when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'counterpartyId')) else array[v_filters ->> 'counterpartyId'] end)::text[]))
-        and (not (v_filters -> 'renewingBefore' is not null and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'renewingBefore') = 'array' and jsonb_array_length(v_filters -> 'renewingBefore') = 0)) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyType' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyType') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyType') = 0
+        )
+      )
+      or (x."counterparty_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyType'))
+        else array[v_filters ->> 'counterpartyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'counterpartyId' is not null
+        and jsonb_typeof(v_filters -> 'counterpartyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'counterpartyId') = 'array'
+          and jsonb_array_length(v_filters -> 'counterpartyId') = 0
+        )
+      )
+      or (x."counterparty_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'counterpartyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'counterpartyId'))
+        else array[v_filters ->> 'counterpartyId']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'renewingBefore' is not null
+        and jsonb_typeof(v_filters -> 'renewingBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'renewingBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'renewingBefore') = 0
+        )
+      ) or (x."status" = 'active' and case when x."ends_on" is null then null else x."ends_on" - x."notice_days" end <= (v_filters ->> 'renewingBefore')::date))
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -11563,10 +19174,59 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'contractId' then (x."contract_id"::text)::text end) as v
       from "better_supabase"."contract_obligations" x
       where x."org_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -11582,10 +19242,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."org_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -11610,10 +19319,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."org_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -11633,12 +19391,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."org_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11656,10 +19469,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."org_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
@@ -11679,12 +19541,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."org_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date
+          and (
+            (coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date)
+            or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11702,10 +19619,59 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."org_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -11725,12 +19691,67 @@ begin
     from (
       select * from "better_supabase"."contract_obligations" x
       where x."org_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11743,10 +19764,59 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."contract_obligations" x
       where x."org_id" = page_contract_obligations.tenant
-        and (not (v_filters -> 'contractId' is not null and jsonb_typeof(v_filters -> 'contractId') <> 'null' and not (jsonb_typeof(v_filters -> 'contractId') = 'array' and jsonb_array_length(v_filters -> 'contractId') = 0)) or x."contract_id" = any((case when jsonb_typeof(v_filters -> 'contractId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contractId')) else array[v_filters ->> 'contractId'] end)::uuid[]))
-        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'dueBefore' is not null and jsonb_typeof(v_filters -> 'dueBefore') <> 'null' and not (jsonb_typeof(v_filters -> 'dueBefore') = 'array' and jsonb_array_length(v_filters -> 'dueBefore') = 0)) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
+        and (
+      not (
+        v_filters -> 'contractId' is not null
+        and jsonb_typeof(v_filters -> 'contractId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'contractId') = 'array'
+          and jsonb_array_length(v_filters -> 'contractId') = 0
+        )
+      )
+      or x."contract_id" = any((case
+        when jsonb_typeof(v_filters -> 'contractId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'contractId'))
+        else array[v_filters ->> 'contractId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'ownerId' is not null
+        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'ownerId') = 'array'
+          and jsonb_array_length(v_filters -> 'ownerId') = 0
+        )
+      )
+      or x."owner_id"::text = any((case
+        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
+        else array[v_filters ->> 'ownerId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (not (
+        v_filters -> 'dueBefore' is not null
+        and jsonb_typeof(v_filters -> 'dueBefore') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'dueBefore') = 'array'
+          and jsonb_array_length(v_filters -> 'dueBefore') = 0
+        )
+      ) or x."due_on" <= (v_filters ->> 'dueBefore')::date)
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -12330,7 +20400,21 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'draft>in_review' then 'submit'
+        when 'in_review>draft' then 'return'
+        when 'in_review>out_for_signature' then 'send_for_signature'
+        when 'out_for_signature>in_review' then 'recall'
+        when 'in_review>active' then 'activate'
+        when 'out_for_signature>active' then 'sign'
+        when 'active>expired' then 'expire'
+        when 'draft>terminated' then 'terminate'
+        when 'in_review>terminated' then 'terminate'
+        when 'out_for_signature>terminated' then 'terminate'
+        when 'active>terminated' then 'terminate'
+      end
+    );
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('activate', 'sign') or (v_move is null and v_to in ('active')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -12373,7 +20457,16 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (case v_from || '>' || v_to when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end);
+  v_move := (
+      case v_from || '>' || v_to
+        when 'open>done' then 'complete'
+        when 'waived>done' then 'complete'
+        when 'open>waived' then 'waive'
+        when 'done>waived' then 'waive'
+        when 'done>open' then 'reopen'
+        when 'waived>open' then 'reopen'
+      end
+    );
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;

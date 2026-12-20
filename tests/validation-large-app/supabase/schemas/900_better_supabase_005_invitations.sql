@@ -1,74 +1,100 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:f17a8147f57b0c2680ce43a83167e49ee86061be40e17938bf9c6a6318d83ad3
+-- @bsb-hash sha256:c7d021d06915cda5c76051dbc75cc764ea4c967277b4f944d338f7a4fff3f8ac
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- large_app.organization_invitations is the app's table, and it has every column this block needs.
 create unique index if not exists invitations_open_email_idx
-  on "large_app"."organization_invitations" ("organization_id", lower("email")) where "accepted_at" is null and "declined_at" is null;
-create index if not exists invitations_tenant_created_idx on "large_app"."organization_invitations" ("organization_id", "created_at");
-create trigger bsb_updated_at before update on "large_app"."organization_invitations"
+  on "large_app"."organization_invitations" ("organization_id", lower("email"))
+  where "accepted_at" is null and "declined_at" is null;
+
+create index if not exists invitations_tenant_created_idx
+  on "large_app"."organization_invitations" ("organization_id", "created_at");
+
+create trigger bsb_updated_at
+  before update on "large_app"."organization_invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create index if not exists invitations_invited_by_idx on "large_app"."organization_invitations" ("invited_by");
 
-alter table "large_app"."organization_invitations" enable row level security;
+create index if not exists invitations_invited_by_idx
+  on "large_app"."organization_invitations" ("invited_by");
+
+alter table "large_app"."organization_invitations"
+  enable row level security;
+
 grant select on "large_app"."organization_invitations" to authenticated;
+
 grant all on "large_app"."organization_invitations" to service_role;
 
 -- PL/pgSQL resolves tenant_ids_with when it runs, so this file installs
 -- before the access module's.
 create or replace function "better_supabase"."invitation_tenant_ids"()
-returns setof uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns setof uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return query select better_supabase.tenant_ids_with('members.invite');
 end;
 $$;
+
 revoke execute on function "better_supabase"."invitation_tenant_ids"() from public, anon;
+
 grant execute on function "better_supabase"."invitation_tenant_ids"() to authenticated, service_role;
 
 -- Invitations to a platform role (the catalog model's platform assignments).
 -- large_app.organization_invitations is the app's table, and it has every column this block needs.
 create unique index if not exists invitations_platform_open_email_idx
-  on "large_app"."organization_invitations" (lower("email")) where "accepted_at" is null and "declined_at" is null and "organization_id" is null;
+  on "large_app"."organization_invitations" (lower("email"))
+  where "accepted_at" is null and "declined_at" is null and "organization_id" is null;
+
 -- large_app.organization_invitations already gets the same index as invitations_invited_by_idx, so this block adds no platform_invitations_invited_by_idx.
 
-alter table "large_app"."organization_invitations" enable row level security;
+alter table "large_app"."organization_invitations"
+  enable row level security;
+
 grant select on "large_app"."organization_invitations" to authenticated;
+
 grant all on "large_app"."organization_invitations" to service_role;
+
 create or replace function "better_supabase"."platform_invitations_readable"()
-returns boolean
-language plpgsql
-stable
-set search_path = ''
-as $$
+  returns boolean
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 begin
   return (select coalesce(better_supabase.is_platform('platform.invite'), false));
 end;
 $$;
+
 revoke execute on function "better_supabase"."platform_invitations_readable"() from public, anon;
-grant execute on function "better_supabase"."platform_invitations_readable"() to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."platform_invitations_readable"()
+  to authenticated, service_role;
+
 -- Tenant and platform invitations share "large_app"."organization_invitations", so one policy reads both.
 create policy bsb_invitations_read on "large_app"."organization_invitations"
-  for select to authenticated
-  using ("organization_id" = any(array(select "better_supabase"."invitation_tenant_ids"())) or (select "better_supabase"."platform_invitations_readable"()));
+  for select
+  to authenticated
+  using
+    ("organization_id" = any(array(select "better_supabase"."invitation_tenant_ids"())) or (select
+    "better_supabase"."platform_invitations_readable"()));
 
 -- blocks.invitations.options.platformRoles.through.where names the
 -- platform roles. Every write to "large_app"."user_roles" stores one of them,
 -- whoever writes it: a client policy, the service role or an admin connection.
 create or replace function "better_supabase"."platform_role_scope"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."role_id" is not null and not exists (
     select 1 from "large_app"."roles" r
@@ -80,20 +106,28 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."platform_role_scope"() from public, anon, authenticated;
-create trigger "bsb_role_scope" before insert or update of "role_id" on "large_app"."user_roles"
-  for each row execute function "better_supabase"."platform_role_scope"();
+
+revoke execute
+  on function "better_supabase"."platform_role_scope"()
+  from public, anon, authenticated;
+
+create trigger "bsb_role_scope"
+  before insert or update of "role_id" on "large_app"."user_roles"
+  for each row
+  execute function "better_supabase"."platform_role_scope"();
 
 -- The keys an invitation_preview_extra(invitation uuid) hook returns for an
 -- invitation, such as a role's display name; {} without the hook. The
 -- module's functions merge them into every invitation they return.
-create or replace function "better_supabase"."invitation_extra"(invitation uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invitation_extra" (
+  invitation uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   hook regprocedure := to_regprocedure('"public"."invitation_preview_extra"(uuid)');
   extra jsonb;
@@ -106,25 +140,28 @@ begin
   return coalesce(extra, '{}'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."invitation_extra"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."invitation_extra"(uuid)
+  from public, anon, authenticated;
 
 -- Invites email to tenant (null: a platform invitation) with role, a catalog
 -- role id or key under blocks.permissions.model 'catalog'. Returns the invitation
 -- and its token; only the token's hash is stored. An open invitation for
 -- the same email is replaced.
 
-create or replace function "better_supabase"."invite_member"(
-  tenant uuid,
+create or replace function "better_supabase"."invite_member" (
+  tenant        uuid,
   invitee_email text,
-  invitee_role text,
-  valid_for interval default '7 days',
-  prefill jsonb default '{}'
+  invitee_role  text,
+  valid_for     interval default '7 days',
+  prefill       jsonb    default '{}'
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
@@ -159,7 +196,14 @@ begin
     insert into "large_app"."organization_invitations" ("email", "role_id", "token", "invited_by", "expires_at", "prefill")
     values (lower(btrim(invitee_email)), (select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"large_app"."roles")."id") or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"large_app"."roles")."id"), false) desc limit 1), token, auth.uid(), now() + valid_for, coalesce(prefill, '{}'))
     returning * into platform_created;
-    perform "better_supabase".emit_event('invitation.created', jsonb_build_object('invitationId', platform_created."id", 'organizationId', null, 'email', platform_created."email", 'role', platform_created."role_id"), 'invitations/' || platform_created."id"::text, null, null, 'domain');
+    perform "better_supabase".emit_event(
+    'invitation.created',
+    jsonb_build_object('invitationId', platform_created."id", 'organizationId', null, 'email', platform_created."email", 'role', platform_created."role_id"),
+    'invitations/' || platform_created."id"::text,
+    null,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.created',
     category => 'membership',
@@ -216,7 +260,14 @@ begin
   insert into "large_app"."organization_invitations" ("organization_id", "email", "role_id", "token", "invited_by", "expires_at", "prefill")
   values (tenant, lower(btrim(invitee_email)), (select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"large_app"."roles")."id") or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"large_app"."roles")."id"), false) desc limit 1), token, auth.uid(), now() + valid_for, coalesce(prefill, '{}'))
   returning * into created;
-  perform "better_supabase".emit_event('invitation.created', jsonb_build_object('invitationId', created."id", 'organizationId', tenant::text, 'email', created."email", 'role', created."role_id"), 'invitations/' || created."id"::text, (tenant)::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'invitation.created',
+    jsonb_build_object('invitationId', created."id", 'organizationId', tenant::text, 'email', created."email", 'role', created."role_id"),
+    'invitations/' || created."id"::text,
+    (tenant)::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.created',
     category => 'membership',
@@ -243,27 +294,30 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."create_invitation"(
-  organization uuid,
+create or replace function "better_supabase"."create_invitation" (
+  organization  uuid,
   invitee_email text,
-  invitee_role text default 'member',
-  valid_for interval default '7 days'
+  invitee_role  text     default 'member',
+  valid_for     interval default '7 days'
 )
-returns text
-language sql
-security invoker
-set search_path = ''
-as $$
+  returns text
+  language sql
+  security invoker
+  set search_path = ''
+  as $$
   select "better_supabase"."invite_member"($1, $2, $3, $4) ->> 'token'
 $$;
 
 -- A new token and expiry for an open invitation; the old token stops working.
-create or replace function "better_supabase"."resend_invitation"(invitation_id uuid, valid_for interval default '7 days')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resend_invitation" (
+  invitation_id uuid,
+  valid_for     interval default '7 days'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   token text := encode(extensions.gen_random_bytes(24), 'hex');
@@ -290,7 +344,14 @@ begin
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('platform.invite'), false)))
     returning * into platform_updated;
     if platform_updated."id" is not null then
-      perform "better_supabase".emit_event('invitation.resent', jsonb_build_object('invitationId', platform_updated."id", 'organizationId', null, 'email', platform_updated."email"), 'invitations/' || platform_updated."id"::text, null, null, 'domain');
+      perform "better_supabase".emit_event(
+    'invitation.resent',
+    jsonb_build_object('invitationId', platform_updated."id", 'organizationId', null, 'email', platform_updated."email"),
+    'invitations/' || platform_updated."id"::text,
+    null,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.resent',
     category => 'membership',
@@ -315,7 +376,14 @@ begin
     end if;
     raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
-  perform "better_supabase".emit_event('invitation.resent', jsonb_build_object('invitationId', updated."id", 'organizationId', updated."organization_id"::text, 'email', updated."email"), 'invitations/' || updated."id"::text, (updated."organization_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'invitation.resent',
+    jsonb_build_object('invitationId', updated."id", 'organizationId', updated."organization_id"::text, 'email', updated."email"),
+    'invitations/' || updated."id"::text,
+    (updated."organization_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.resent',
     category => 'membership',
@@ -347,17 +415,17 @@ $$;
 -- a numeric seats value has no cap. It runs with the caller's rights: the
 -- count sees the memberships the caller can read, the seats entitlement is
 -- the member's read, and invite_member checks the invite permission.
-create or replace function "better_supabase"."invite_within_seats"(
-  tenant uuid,
+create or replace function "better_supabase"."invite_within_seats" (
+  tenant        uuid,
   invitee_email text,
-  invitee_role text,
-  valid_for interval default '7 days'
+  invitee_role  text,
+  valid_for     interval default '7 days'
 )
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   used integer;
@@ -374,12 +442,15 @@ $$;
 
 -- resend_invitation for up to 1000 invitations in one call, all or nothing;
 -- returns each invitation with its new token, in the order given.
-create or replace function "better_supabase"."resend_invitations"(invitation_ids uuid[], valid_for interval default '7 days')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resend_invitations" (
+  invitation_ids uuid[],
+  valid_for      interval default '7 days'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -402,17 +473,17 @@ $$;
 -- or teams it names, with the checks invite_member makes. Returns the
 -- invitation without its token.
 
-create or replace function "better_supabase"."update_invitation"(
+create or replace function "better_supabase"."update_invitation" (
   invitation_id uuid,
-  invitee_email text default null,
-  invitee_role text default null,
-  prefill jsonb default null
+  invitee_email text  default null,
+  invitee_role  text  default null,
+  prefill       jsonb default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
@@ -472,7 +543,14 @@ begin
       "prefill" = platform_updated."prefill"
     where i."id" = invitation_id
     returning * into platform_updated;
-      perform "better_supabase".emit_event('invitation.updated', jsonb_build_object('invitationId', platform_updated."id", 'organizationId', null, 'email', platform_updated."email", 'role', platform_updated."role_id"), 'invitations/' || platform_updated."id"::text, null, null, 'domain');
+      perform "better_supabase".emit_event(
+    'invitation.updated',
+    jsonb_build_object('invitationId', platform_updated."id", 'organizationId', null, 'email', platform_updated."email", 'role', platform_updated."role_id"),
+    'invitations/' || platform_updated."id"::text,
+    null,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.updated',
     category => 'membership',
@@ -551,7 +629,14 @@ begin
       "prefill" = updated."prefill"
     where i."id" = invitation_id
     returning * into updated;
-  perform "better_supabase".emit_event('invitation.updated', jsonb_build_object('invitationId', updated."id", 'organizationId', tenant::text, 'email', updated."email", 'role', updated."role_id"), 'invitations/' || updated."id"::text, (tenant)::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'invitation.updated',
+    jsonb_build_object('invitationId', updated."id", 'organizationId', tenant::text, 'email', updated."email", 'role', updated."role_id"),
+    'invitations/' || updated."id"::text,
+    (tenant)::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.updated',
     category => 'membership',
@@ -579,12 +664,14 @@ end;
 $$;
 
 -- Revokes an open invitation (deletes it when revokedAt is mapped to null).
-create or replace function "better_supabase"."revoke_invitation"(invitation_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_invitation" (
+  invitation_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   tenant text;
@@ -595,7 +682,14 @@ begin
   delete from "large_app"."organization_invitations" i where i."id" = invitation_id and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), i."organization_id", 'members.invite'), false)) and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
   returning i."organization_id"::text into tenant;
   if found then
-    perform "better_supabase".emit_event('invitation.revoked', jsonb_build_object('invitationId', invitation_id, 'organizationId', tenant), 'invitations/' || invitation_id::text, (tenant)::text, null, 'domain');
+    perform "better_supabase".emit_event(
+    'invitation.revoked',
+    jsonb_build_object('invitationId', invitation_id, 'organizationId', tenant),
+    'invitations/' || invitation_id::text,
+    (tenant)::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.revoked',
     category => 'membership',
@@ -608,7 +702,14 @@ begin
   end if;
   delete from "large_app"."organization_invitations" i where i."id" = invitation_id and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('platform.invite'), false))) and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null;
   if found then
-    perform "better_supabase".emit_event('invitation.revoked', jsonb_build_object('invitationId', invitation_id, 'organizationId', null), 'invitations/' || invitation_id::text, null, null, 'domain');
+    perform "better_supabase".emit_event(
+    'invitation.revoked',
+    jsonb_build_object('invitationId', invitation_id, 'organizationId', null),
+    'invitations/' || invitation_id::text,
+    null,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.revoked',
     category => 'membership',
@@ -623,12 +724,14 @@ end;
 $$;
 
 -- The invitee declines with the token, signed in or not.
-create or replace function "better_supabase"."decline_invitation"(token text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decline_invitation" (
+  token text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   declined_id uuid;
@@ -640,7 +743,14 @@ begin
   update "large_app"."organization_invitations" i set "declined_at" = now() where i."token" = token and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
   returning i."id", i."organization_id"::text into declined_id, tenant;
   if declined_id is not null then
-    perform "better_supabase".emit_event('invitation.declined', jsonb_build_object('invitationId', declined_id, 'organizationId', tenant), 'invitations/' || declined_id::text, (tenant)::text, null, 'domain');
+    perform "better_supabase".emit_event(
+    'invitation.declined',
+    jsonb_build_object('invitationId', declined_id, 'organizationId', tenant),
+    'invitations/' || declined_id::text,
+    (tenant)::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.declined',
     category => 'membership',
@@ -654,7 +764,14 @@ begin
   update "large_app"."organization_invitations" i set "declined_at" = now() where i."token" = token and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null
   returning i."id" into declined_id;
   if declined_id is not null then
-    perform "better_supabase".emit_event('invitation.declined', jsonb_build_object('invitationId', declined_id, 'organizationId', null), 'invitations/' || declined_id::text, null, null, 'domain');
+    perform "better_supabase".emit_event(
+    'invitation.declined',
+    jsonb_build_object('invitationId', declined_id, 'organizationId', null),
+    'invitations/' || declined_id::text,
+    null,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.declined',
     category => 'membership',
@@ -668,12 +785,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."decline_invitation_by_id"(invitation_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decline_invitation_by_id" (
+  invitation_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   declined_id uuid;
@@ -692,7 +811,14 @@ begin
   update "large_app"."organization_invitations" i set "declined_at" = now() where i."id" = invitation_id and lower(i."email") = invitee_email and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
   returning i."id", i."organization_id"::text into declined_id, tenant;
   if declined_id is not null then
-    perform "better_supabase".emit_event('invitation.declined', jsonb_build_object('invitationId', declined_id, 'organizationId', tenant), 'invitations/' || declined_id::text, (tenant)::text, null, 'domain');
+    perform "better_supabase".emit_event(
+    'invitation.declined',
+    jsonb_build_object('invitationId', declined_id, 'organizationId', tenant),
+    'invitations/' || declined_id::text,
+    (tenant)::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.declined',
     category => 'membership',
@@ -706,7 +832,14 @@ begin
   update "large_app"."organization_invitations" i set "declined_at" = now() where i."id" = invitation_id and lower(i."email") = invitee_email and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is null
   returning i."id" into declined_id;
   if declined_id is not null then
-    perform "better_supabase".emit_event('invitation.declined', jsonb_build_object('invitationId', declined_id, 'organizationId', null), 'invitations/' || declined_id::text, null, null, 'domain');
+    perform "better_supabase".emit_event(
+    'invitation.declined',
+    jsonb_build_object('invitationId', declined_id, 'organizationId', null),
+    'invitations/' || declined_id::text,
+    null,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.declined',
     category => 'membership',
@@ -725,13 +858,15 @@ $$;
 -- blocks.invitations.options.previewColumns) and prefill. Null for an unknown token.
 -- An invitation_preview_extra(invitation uuid) returns jsonb hook adds its
 -- keys, such as a role's display name or branding from another table.
-create or replace function "better_supabase"."invitation_preview"(token text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invitation_preview" (
+  token text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   preview jsonb;
   invitation uuid;
@@ -781,22 +916,24 @@ end;
 $$;
 
 create or replace function "better_supabase"."accepting_invitation"()
-returns uuid
-language sql
-stable
-set search_path = ''
-as $$
+  returns uuid
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select nullif(current_setting('better_supabase.accepting_invitation', true), '')::uuid
 $$;
 
 -- Accepts with the token for the signed-in user, whose confirmed email must
 -- match, and returns the tenant (null for a platform invitation).
-create or replace function "better_supabase"."accept_invitation"(token text)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accept_invitation" (
+  token text
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   me uuid := auth.uid();
@@ -862,7 +999,14 @@ begin
         using pinvite."id", me;
     end if;
   end;
-  perform "better_supabase".emit_event('invitation.accepted', jsonb_build_object('invitationId', pinvite."id", 'organizationId', null, 'email', pinvite."email", 'role', pinvite."role_id"), 'invitations/' || pinvite."id"::text, null, null, 'domain');
+  perform "better_supabase".emit_event(
+    'invitation.accepted',
+    jsonb_build_object('invitationId', pinvite."id", 'organizationId', null, 'email', pinvite."email", 'role', pinvite."role_id"),
+    'invitations/' || pinvite."id"::text,
+    null,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.accepted',
     category => 'membership',
@@ -925,7 +1069,14 @@ begin
         using invite."id", me;
     end if;
   end;
-  perform "better_supabase".emit_event('invitation.accepted', jsonb_build_object('invitationId', invite."id", 'organizationId', invite."organization_id"::text, 'email', invite."email", 'role', invite."role_id"), 'invitations/' || invite."id"::text, (invite."organization_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'invitation.accepted',
+    jsonb_build_object('invitationId', invite."id", 'organizationId', invite."organization_id"::text, 'email', invite."email", 'role', invite."role_id"),
+    'invitations/' || invite."id"::text,
+    (invite."organization_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.accepted',
     category => 'membership',
@@ -934,7 +1085,14 @@ begin
     tenant => (invite."organization_id")::uuid,
     metadata => jsonb_build_object('invitationId', invite."id", 'organizationId', invite."organization_id"::text, 'email', invite."email", 'role', invite."role_id")
   );
-  perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', invite."organization_id"::text, 'userId', me, 'role', invite."role_id"), 'organizations/' || invite."organization_id"::text, (invite."organization_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'organization.member_added',
+    jsonb_build_object('organizationId', invite."organization_id"::text, 'userId', me, 'role', invite."role_id"),
+    'organizations/' || invite."organization_id"::text,
+    (invite."organization_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',
     category => 'membership',
@@ -947,12 +1105,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."accept_invitation_by_id"(invitation_id uuid)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accept_invitation_by_id" (
+  invitation_id uuid
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   me uuid := auth.uid();
@@ -1018,7 +1178,14 @@ begin
         using pinvite."id", me;
     end if;
   end;
-  perform "better_supabase".emit_event('invitation.accepted', jsonb_build_object('invitationId', pinvite."id", 'organizationId', null, 'email', pinvite."email", 'role', pinvite."role_id"), 'invitations/' || pinvite."id"::text, null, null, 'domain');
+  perform "better_supabase".emit_event(
+    'invitation.accepted',
+    jsonb_build_object('invitationId', pinvite."id", 'organizationId', null, 'email', pinvite."email", 'role', pinvite."role_id"),
+    'invitations/' || pinvite."id"::text,
+    null,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.accepted',
     category => 'membership',
@@ -1081,7 +1248,14 @@ begin
         using invite."id", me;
     end if;
   end;
-  perform "better_supabase".emit_event('invitation.accepted', jsonb_build_object('invitationId', invite."id", 'organizationId', invite."organization_id"::text, 'email', invite."email", 'role', invite."role_id"), 'invitations/' || invite."id"::text, (invite."organization_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'invitation.accepted',
+    jsonb_build_object('invitationId', invite."id", 'organizationId', invite."organization_id"::text, 'email', invite."email", 'role', invite."role_id"),
+    'invitations/' || invite."id"::text,
+    (invite."organization_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'invitation.accepted',
     category => 'membership',
@@ -1090,7 +1264,14 @@ begin
     tenant => (invite."organization_id")::uuid,
     metadata => jsonb_build_object('invitationId', invite."id", 'organizationId', invite."organization_id"::text, 'email', invite."email", 'role', invite."role_id")
   );
-  perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', invite."organization_id"::text, 'userId', me, 'role', invite."role_id"), 'organizations/' || invite."organization_id"::text, (invite."organization_id")::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'organization.member_added',
+    jsonb_build_object('organizationId', invite."organization_id"::text, 'userId', me, 'role', invite."role_id"),
+    'organizations/' || invite."organization_id"::text,
+    (invite."organization_id")::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',
     category => 'membership',
@@ -1107,12 +1288,12 @@ $$;
 -- its token, its organization (id plus previewColumns) and the keys an
 -- invitation_preview_extra(invitation uuid) hook adds.
 create or replace function "better_supabase"."my_invitations"()
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   invitee_email text;
   result jsonb := '[]'::jsonb;
@@ -1167,51 +1348,117 @@ begin
 end;
 $$;
 
-revoke execute on function "better_supabase"."invite_member"(uuid, text, text, interval, jsonb) from public, anon;
-grant execute on function "better_supabase"."invite_member"(uuid, text, text, interval, jsonb) to authenticated, service_role;
-revoke execute on function "better_supabase"."invite_within_seats"(uuid, text, text, interval) from public, anon;
-grant execute on function "better_supabase"."invite_within_seats"(uuid, text, text, interval) to authenticated, service_role;
-revoke execute on function "better_supabase"."create_invitation"(uuid, text, text, interval) from public, anon;
-grant execute on function "better_supabase"."create_invitation"(uuid, text, text, interval) to authenticated, service_role;
+revoke execute
+  on function "better_supabase"."invite_member"(uuid, text, text, interval, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."invite_member"(uuid, text, text, interval, jsonb)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."invite_within_seats"(uuid, text, text, interval)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."invite_within_seats"(uuid, text, text, interval)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_invitation"(uuid, text, text, interval)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_invitation"(uuid, text, text, interval)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."resend_invitation"(uuid, interval) from public, anon;
-grant execute on function "better_supabase"."resend_invitation"(uuid, interval) to authenticated, service_role;
-revoke execute on function "better_supabase"."resend_invitations"(uuid[], interval) from public, anon;
-grant execute on function "better_supabase"."resend_invitations"(uuid[], interval) to authenticated, service_role;
-revoke execute on function "better_supabase"."update_invitation"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_invitation"(uuid, text, text, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."resend_invitation"(uuid, interval)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."resend_invitations"(uuid[], interval)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."resend_invitations"(uuid[], interval)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_invitation"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_invitation"(uuid, text, text, jsonb)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."revoke_invitation"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."revoke_invitation"(uuid) to authenticated, service_role;
+
 revoke execute on function "better_supabase"."decline_invitation"(text) from public;
-grant execute on function "better_supabase"."decline_invitation"(text) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."decline_invitation"(text)
+  to anon, authenticated, service_role;
+
 revoke execute on function "better_supabase"."invitation_preview"(text) from public;
-grant execute on function "better_supabase"."invitation_preview"(text) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."invitation_preview"(text)
+  to anon, authenticated, service_role;
+
 revoke execute on function "better_supabase"."accept_invitation"(text) from public, anon;
+
 grant execute on function "better_supabase"."accept_invitation"(text) to authenticated;
+
 revoke execute on function "better_supabase"."accept_invitation_by_id"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."accept_invitation_by_id"(uuid) to authenticated;
+
 revoke execute on function "better_supabase"."decline_invitation_by_id"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."decline_invitation_by_id"(uuid) to authenticated;
+
 revoke execute on function "better_supabase"."my_invitations"() from public, anon;
+
 grant execute on function "better_supabase"."my_invitations"() to authenticated;
+
 revoke execute on function "better_supabase"."accepting_invitation"() from public, anon;
+
 grant execute on function "better_supabase"."accepting_invitation"() to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "large_app"."organization_invitations" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "large_app"."organization_invitations"
+  as restrictive
+  for select
+  to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("organization_id" = any(array(select "better_supabase"."invitation_tenant_ids"())) or (select "better_supabase"."platform_invitations_readable"()))
+    or
+      ("organization_id" = any(array(select "better_supabase"."invitation_tenant_ids"())) or (select
+      "better_supabase"."platform_invitations_readable"()))
   );
-create policy bsb_tenant_scope_insert on "large_app"."organization_invitations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "large_app"."organization_invitations"
+  as restrictive
+  for insert
+  to public
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "large_app"."organization_invitations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "large_app"."organization_invitations"
+  as restrictive
+  for update
+  to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "large_app"."organization_invitations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "large_app"."organization_invitations"
+  as restrictive
+  for delete
+  to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));

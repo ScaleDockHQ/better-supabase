@@ -2,12 +2,13 @@ import type { SqlFormatOptions } from "@supabase/pg-delta/sql-format";
 import type { SupportedVersion } from "@supabase/pg-parser";
 
 import { formatSqlStatements } from "@supabase/pg-delta/sql-format";
-import { PgParser, isSupportedVersion } from "@supabase/pg-parser";
+import { PgParser } from "@supabase/pg-parser";
 import { createHash } from "node:crypto";
 
 import type { BlockSqlFile } from "../../sql/index.ts";
 
 import { extractSqlObjects, splitSqlWithComments } from "../../sql/index.ts";
+import { grammarFor } from "../schema-reader/index.ts";
 
 const BSB_HASH_LINE = /^-- @bsb-hash sha256:([0-9a-f]{64})$/m;
 
@@ -53,12 +54,10 @@ export interface FormatRenderedSqlOptions extends SqlFormatOptions {
   ) => string[];
 }
 
-const DEFAULT_VERSION: SupportedVersion = 17;
 const parsers = new Map<SupportedVersion, PgParser<SupportedVersion>>();
 
 function parserFor(major: number | undefined): PgParser<SupportedVersion> {
-  const version: SupportedVersion =
-    major !== undefined && isSupportedVersion(major) ? major : DEFAULT_VERSION;
+  const version = grammarFor(major);
 
   const existing = parsers.get(version);
 
@@ -299,6 +298,7 @@ export async function formatRenderedSql(
     ...formatOpts
   } = options;
 
+  const parser = parserFor(postgresMajor);
   const { header, body } = splitHeaderAndBody(sql);
 
   const resolvedOpts: SqlFormatOptions = {
@@ -343,8 +343,6 @@ export async function formatRenderedSql(
       "formatting altered a dollar-quoted opaque body",
     );
   }
-
-  const parser = parserFor(postgresMajor);
 
   const [beforeParsed, afterParsed] = await Promise.all([
     parser.parse(body),

@@ -648,7 +648,7 @@ async function runInit(
         casing,
         file: generated,
         ...designKeys(chosen.resolved, chosen.design),
-        ...(workflow === "pg-delta" ? {} : { sql: { workflow } }),
+        sql: workflow === "pg-delta" ? { layout: "structured" } : { workflow },
       }),
       root,
     );

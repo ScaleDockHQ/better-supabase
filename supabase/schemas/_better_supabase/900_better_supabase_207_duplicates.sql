@@ -1,6 +1,6 @@
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:bab70c517575a32d5c10bca3062c777af33ee2d3481dd1239c73d27266e3ea3e
+-- @bsb-hash sha256:74697adfd9de328eddf0483cdd95660d51fd28e34a2303d34dd47084a330e2eb
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,55 +11,76 @@
 -- Two records of one type that look like the same thing, found by scan_duplicates.
 -- record_a sorts before record_b. reasons holds the match keys that agree.
 create table "better_supabase"."duplicate_candidates" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "record_a" text not null,
-  "record_b" text not null,
-  "reasons" text[] not null,
-  "status" text not null default 'open' constraint bsb_duplicate_candidates_status_check check ("status" in ('open', 'rejected', 'merged', 'stale')),
-  "decided_by" uuid,
-  "decided_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "record_a"     text        not null,
+  "record_b"     text        not null,
+  "reasons"      text[]      not null,
+  "status"       text        not null default 'open'
+    constraint bsb_duplicate_candidates_status_check
+    check ("status" in ('open', 'rejected', 'merged', 'stale')),
+  "decided_by"   uuid,
+  "decided_at"   timestamptz,
+  "created_at"   timestamptz not null default now(),
   constraint bsb_duplicate_candidates_check check ("record_a" < "record_b"),
   unique ("tenant_id", "subject_type", "record_a", "record_b")
 );
-create index "duplicate_candidates_status_idx" on "better_supabase"."duplicate_candidates" ("tenant_id", "subject_type", "status");
-alter table "better_supabase"."duplicate_candidates" enable row level security;
+
+create index "duplicate_candidates_status_idx"
+  on "better_supabase"."duplicate_candidates" ("tenant_id", "subject_type", "status");
+
+alter table "better_supabase"."duplicate_candidates"
+  enable row level security;
+
 revoke all on "better_supabase"."duplicate_candidates" from public, anon, authenticated;
+
 grant select on "better_supabase"."duplicate_candidates" to authenticated;
+
 grant all on "better_supabase"."duplicate_candidates" to service_role;
+
 create policy bsb_duplicate_candidates_read on "better_supabase"."duplicate_candidates"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('duplicates.read'))));
 
 -- One row per merged record: the survivor it was folded into and the record as
 -- it was. resolve_merged_record follows these rows. Only the functions read it,
 -- because the snapshot holds the whole record.
 create table "better_supabase"."duplicate_merges" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "survivor_id" text not null,
-  "merged_id" text not null,
-  "snapshot" jsonb not null,
-  "merged_by" uuid default auth.uid(),
-  "merged_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "survivor_id"  text        not null,
+  "merged_id"    text        not null,
+  "snapshot"     jsonb       not null,
+  "merged_by"    uuid        default auth.uid(),
+  "merged_at"    timestamptz not null default now(),
   unique ("tenant_id", "subject_type", "merged_id")
 );
-create index "duplicate_merges_survivor_idx" on "better_supabase"."duplicate_merges" ("tenant_id", "subject_type", "survivor_id");
-alter table "better_supabase"."duplicate_merges" enable row level security;
+
+create index "duplicate_merges_survivor_idx"
+  on "better_supabase"."duplicate_merges" ("tenant_id", "subject_type", "survivor_id");
+
+alter table "better_supabase"."duplicate_merges"
+  enable row level security;
+
 revoke all on "better_supabase"."duplicate_merges" from public, anon, authenticated;
+
 grant all on "better_supabase"."duplicate_merges" to service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."duplicates_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."duplicates_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -76,19 +97,28 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."duplicates_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."duplicates_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."duplicates_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."duplicates_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Finds records of one type (all types when subject_type is null) that agree on
 -- a match key and queues each pair once. A pair already decided stays decided.
 -- max_pairs caps the pairs one key adds in one call (default 1000). Returns
 -- how many candidates it added or widened.
-create or replace function "better_supabase"."scan_duplicates"(tenant uuid, subject_type text default null, max_pairs integer default 1000)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scan_duplicates" (
+  tenant       uuid,
+  subject_type text    default null,
+  max_pairs    integer default 1000
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_type text;
@@ -112,19 +142,31 @@ begin
   return jsonb_build_object('added', v_total);
 end;
 $$;
-revoke execute on function "better_supabase"."scan_duplicates"(uuid, text, integer) from public, anon;
-grant execute on function "better_supabase"."scan_duplicates"(uuid, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."scan_duplicates"(uuid, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."scan_duplicates"(uuid, text, integer)
+  to authenticated, service_role;
 
 -- The candidate pairs of an organization, newest first, where the caller can
 -- read both records, a page at a time. status defaults to open. cursor is the
 -- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
-create or replace function "better_supabase"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, cursor text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_duplicate_candidates" (
+  tenant       uuid,
+  subject_type text    default null,
+  status       text    default 'open',
+  page_size    integer default 50,
+  cursor       text    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_size integer := least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200);
@@ -305,16 +347,24 @@ begin
       else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text)
+  to authenticated, service_role;
 
 -- Marks an open candidate as not a duplicate. A later scan does not queue it again.
-create or replace function "better_supabase"."dismiss_duplicate"(candidate_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."dismiss_duplicate" (
+  candidate_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."duplicate_candidates"%rowtype;
 begin
@@ -333,7 +383,14 @@ begin
   end if;
   update "better_supabase"."duplicate_candidates" x set "status" = 'rejected', "decided_by" = auth.uid(), "decided_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('duplicate_candidate.rejected', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."record_a", 'candidateId', v_row."id", 'otherId', v_row."record_b"), 'duplicate-candidates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/duplicates');
+  perform "better_supabase".emit_event(
+    'duplicate_candidate.rejected',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."record_a", 'candidateId', v_row."id", 'otherId', v_row."record_b"),
+    'duplicate-candidates/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/duplicates'
+  );
   perform better_supabase.audit_event(
     event_type => 'duplicate_candidate.rejected',
     category => 'data',
@@ -346,19 +403,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'recordA', v_row."record_a", 'recordB', v_row."record_b", 'reasons', to_jsonb(v_row."reasons"), 'status', v_row."status", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."dismiss_duplicate"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."dismiss_duplicate"(uuid) to authenticated, service_role;
 
 -- Folds record drop into record keep in one transaction: fill columns, the
 -- declared references and every installed module's rows (comments, attachments,
 -- tags and the rest) move to keep, the merge is recorded with a snapshot of drop,
 -- and drop is deleted unless the type sets drop to keep.
-create or replace function "better_supabase"."merge_duplicates"(tenant uuid, subject_type text, keep text, drop text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."merge_duplicates" (
+  tenant       uuid,
+  subject_type text,
+  keep         text,
+  drop         text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_snapshot jsonb;
@@ -1510,8 +1574,22 @@ begin
     and x."record_a" = least(merge_duplicates.keep, merge_duplicates.drop)
     and x."record_b" = greatest(merge_duplicates.keep, merge_duplicates.drop)
     and x."status" in ('open', 'stale');
-  perform "better_supabase".emit_event('duplicate_merge.created', jsonb_build_object('organizationId', v_merge."tenant_id", 'subjectType', v_merge."subject_type", 'subjectId', v_merge."survivor_id", 'mergedId', v_merge."merged_id", 'mergeId', v_merge."id"), 'duplicate-merges/' || v_merge."id"::text, (v_merge."tenant_id")::text, null, 'better-supabase/duplicates');
-  perform "better_supabase".emit_event('subject.merged', jsonb_build_object('organizationId', v_merge."tenant_id", 'subjectType', v_merge."subject_type", 'subjectId', v_merge."survivor_id", 'mergedId', v_merge."merged_id", 'mergeId', v_merge."id"), 'duplicate-merges/' || v_merge."id"::text, (v_merge."tenant_id")::text, null, 'better-supabase/duplicates');
+  perform "better_supabase".emit_event(
+    'duplicate_merge.created',
+    jsonb_build_object('organizationId', v_merge."tenant_id", 'subjectType', v_merge."subject_type", 'subjectId', v_merge."survivor_id", 'mergedId', v_merge."merged_id", 'mergeId', v_merge."id"),
+    'duplicate-merges/' || v_merge."id"::text,
+    (v_merge."tenant_id")::text,
+    null,
+    'better-supabase/duplicates'
+  );
+  perform "better_supabase".emit_event(
+    'subject.merged',
+    jsonb_build_object('organizationId', v_merge."tenant_id", 'subjectType', v_merge."subject_type", 'subjectId', v_merge."survivor_id", 'mergedId', v_merge."merged_id", 'mergeId', v_merge."id"),
+    'duplicate-merges/' || v_merge."id"::text,
+    (v_merge."tenant_id")::text,
+    null,
+    'better-supabase/duplicates'
+  );
   perform better_supabase.audit_event(
     event_type => 'subject.merged',
     category => 'data',
@@ -1532,17 +1610,26 @@ begin
   return jsonb_build_object('id', v_merge."id", 'organizationId', v_merge."tenant_id", 'subjectType', v_merge."subject_type", 'survivorId', v_merge."survivor_id", 'mergedId', v_merge."merged_id", 'snapshot', v_merge."snapshot", 'mergedBy', v_merge."merged_by", 'mergedAt', v_merge."merged_at");
 end;
 $$;
-revoke execute on function "better_supabase"."merge_duplicates"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."merge_duplicates"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."merge_duplicates"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."merge_duplicates"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Merges an open candidate: keep is one of its two records, the other is
 -- folded into it.
-create or replace function "better_supabase"."merge_duplicate_candidate"(candidate_id uuid, keep text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."merge_duplicate_candidate" (
+  candidate_id uuid,
+  keep         text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."duplicate_candidates"%rowtype;
 begin
@@ -1562,18 +1649,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."merge_duplicate_candidate"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."merge_duplicate_candidate"(uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."merge_duplicate_candidate"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."merge_duplicate_candidate"(uuid, text)
+  to authenticated, service_role;
 
 -- Follows a merged id to the record that survived, through any number of
 -- merges. An id that was never merged answers as itself.
-create or replace function "better_supabase"."resolve_merged_record"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_merged_record" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id text := resolve_merged_record.subject_id;
@@ -1594,19 +1691,30 @@ begin
   return jsonb_build_object('subjectType', resolve_merged_record.subject_type, 'subjectId', v_id, 'merged', v_hops > 0, 'requestedId', resolve_merged_record.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."resolve_merged_record"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."resolve_merged_record"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The merges of an organization, newest first, a page at a time. The snapshot
 -- of the merged record shows only to a caller who may merge. cursor is the
 -- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
-create or replace function "better_supabase"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, cursor text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_duplicate_merges" (
+  tenant       uuid,
+  subject_type text    default null,
+  page_size    integer default 50,
+  cursor       text    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_may boolean;
@@ -1645,99 +1753,192 @@ begin
       else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."duplicate_candidates" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."duplicate_candidates"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('duplicates.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."duplicate_candidates" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."duplicate_candidates"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."duplicate_candidates" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."duplicate_candidates"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.duplicate_candidates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"duplicate_candidate","event_prefix":"duplicate_candidate"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.duplicate_merges deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"duplicate_merge","event_prefix":"duplicate_merge"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.duplicate_candidates deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"duplicate_candidate","event_prefix":"duplicate_candidate"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.duplicate_merges deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"duplicate_merge","event_prefix":"duplicate_merge"}');
 
 -- blocks.duplicates.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."scan_duplicates"(tenant uuid, subject_type text default null, max_pairs integer default 1000)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scan_duplicates"($1, $2, $3) $$;
+create or replace function "api"."scan_duplicates" (
+  tenant       uuid,
+  subject_type text    default null,
+  max_pairs    integer default 1000
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scan_duplicates"($1, $2, $3) $$;
+
 revoke execute on function "api"."scan_duplicates"(uuid, text, integer) from public, anon;
-grant execute on function "api"."scan_duplicates"(uuid, text, integer) to authenticated, service_role;
 
-create or replace function "api"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, cursor text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_duplicate_candidates"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_duplicate_candidates"(uuid, text, text, integer, text) from public, anon;
-grant execute on function "api"."list_duplicate_candidates"(uuid, text, text, integer, text) to authenticated, service_role;
+grant execute
+  on function "api"."scan_duplicates"(uuid, text, integer)
+  to authenticated, service_role;
 
-create or replace function "api"."dismiss_duplicate"(candidate_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."dismiss_duplicate"($1) $$;
+create or replace function "api"."list_duplicate_candidates" (
+  tenant       uuid,
+  subject_type text    default null,
+  status       text    default 'open',
+  page_size    integer default 50,
+  cursor       text    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_duplicate_candidates"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."list_duplicate_candidates"(uuid, text, text, integer, text)
+  from public, anon;
+
+grant execute
+  on function "api"."list_duplicate_candidates"(uuid, text, text, integer, text)
+  to authenticated, service_role;
+
+create or replace function "api"."dismiss_duplicate" (
+  candidate_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."dismiss_duplicate"($1) $$;
+
 revoke execute on function "api"."dismiss_duplicate"(uuid) from public, anon;
+
 grant execute on function "api"."dismiss_duplicate"(uuid) to authenticated, service_role;
 
-create or replace function "api"."merge_duplicates"(tenant uuid, subject_type text, keep text, drop text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."merge_duplicates"($1, $2, $3, $4) $$;
+create or replace function "api"."merge_duplicates" (
+  tenant       uuid,
+  subject_type text,
+  keep         text,
+  drop         text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."merge_duplicates"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."merge_duplicates"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."merge_duplicates"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."merge_duplicate_candidate"(candidate_id uuid, keep text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."merge_duplicate_candidate"($1, $2) $$;
+grant execute
+  on function "api"."merge_duplicates"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."merge_duplicate_candidate" (
+  candidate_id uuid,
+  keep         text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."merge_duplicate_candidate"($1, $2) $$;
+
 revoke execute on function "api"."merge_duplicate_candidate"(uuid, text) from public, anon;
-grant execute on function "api"."merge_duplicate_candidate"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."resolve_merged_record"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resolve_merged_record"($1, $2, $3) $$;
+grant execute
+  on function "api"."merge_duplicate_candidate"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."resolve_merged_record" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resolve_merged_record"($1, $2, $3) $$;
+
 revoke execute on function "api"."resolve_merged_record"(uuid, text, text) from public, anon;
-grant execute on function "api"."resolve_merged_record"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, cursor text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_duplicate_merges"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_duplicate_merges"(uuid, text, integer, text) from public, anon;
-grant execute on function "api"."list_duplicate_merges"(uuid, text, integer, text) to authenticated, service_role;
+grant execute
+  on function "api"."resolve_merged_record"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_duplicate_merges" (
+  tenant       uuid,
+  subject_type text    default null,
+  page_size    integer default 50,
+  cursor       text    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_duplicate_merges"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."list_duplicate_merges"(uuid, text, integer, text)
+  from public, anon;
+
+grant execute
+  on function "api"."list_duplicate_merges"(uuid, text, integer, text)
+  to authenticated, service_role;

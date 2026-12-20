@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:fb20ea2646aca6d820b7dbf5b98c1719fb56c2297239b4c2d83b7270cb4d0e9f
+-- @bsb-hash sha256:70fc42ae329ba4f2735b8d89e7d05327483bc89c45ee4d578045222932e5e7b0
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1169,11 +1169,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'planId' then (x."plan_id")::text when 'inException' then (x."in_exception")::text end) as v
       from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1189,11 +1259,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1227,11 +1367,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1260,13 +1470,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1293,11 +1579,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1326,13 +1682,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1359,11 +1791,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."next_invoice_date", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."next_invoice_date" asc, x."id" asc
@@ -1392,13 +1894,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."next_invoice_date" <= (v_after ->> 0)::date and ((x."next_invoice_date" < (v_after ->> 0)::date) or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."next_invoice_date" <= (v_after ->> 0)::date
+          and (
+            (x."next_invoice_date" < (v_after ->> 0)::date)
+            or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."next_invoice_date" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1411,11 +1989,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2476,7 +3124,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:056b04154ebb645fa72dea82c17e54366fc8fc4f85922e378558d9c580ee59be
+-- @bsb-hash sha256:e1a06b029c8fd2d98750ceec01508dfc5bb58a327d10f9b7d6acfc1dd3cad264
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2779,7 +3427,14 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   if v_created then
-    perform "better_supabase".emit_event('subscription_plan.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'intervalUnit', v_row."interval_unit", 'intervalCount', v_row."interval_count", 'billingMode', v_row."billing_mode", 'currency', v_row."currency", 'price', v_row."price"::text, 'active', v_row."active"), 'subscription-plans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription_plan.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'intervalUnit', v_row."interval_unit", 'intervalCount', v_row."interval_count", 'billingMode', v_row."billing_mode", 'currency', v_row."currency", 'price', v_row."price"::text, 'active', v_row."active"),
+    'subscription-plans/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription_plan.created',
     category => 'billing',
@@ -2791,7 +3446,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'intervalUnit', v_row."interval_unit", 'intervalCount', v_row."interval_count", 'billingMode', v_row."billing_mode", 'currency', v_row."currency", 'price', v_row."price"::text, 'active', v_row."active")
   );
   else
-    perform "better_supabase".emit_event('subscription_plan.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'intervalUnit', v_row."interval_unit", 'intervalCount', v_row."interval_count", 'billingMode', v_row."billing_mode", 'currency', v_row."currency", 'price', v_row."price"::text, 'active', v_row."active"), 'subscription-plans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription_plan.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'intervalUnit', v_row."interval_unit", 'intervalCount', v_row."interval_count", 'billingMode', v_row."billing_mode", 'currency', v_row."currency", 'price', v_row."price"::text, 'active', v_row."active"),
+    'subscription-plans/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription_plan.updated',
     category => 'billing',
@@ -2962,7 +3624,14 @@ begin
   end loop;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'created', jsonb_build_object('planId', v_plan."id"), auth.uid());
-    perform "better_supabase".emit_event('subscription.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.created',
     category => 'billing',
@@ -3034,7 +3703,14 @@ begin
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_row."id";
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'activated', jsonb_build_object('startDate', v_row."start_date"), auth.uid());
-    perform "better_supabase".emit_event('subscription.activated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.activated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.activated',
     category => 'billing',
@@ -3087,7 +3763,14 @@ begin
     returning * into v_row;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'paused', jsonb_strip_nulls(jsonb_build_object('resumeOn', pause_subscription.resume_on, 'reason', nullif(trim(pause_subscription.reason), ''))), auth.uid());
-    perform "better_supabase".emit_event('subscription.paused', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.paused',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.paused',
     category => 'billing',
@@ -3143,7 +3826,14 @@ begin
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_row."id";
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'resumed', jsonb_build_object('resumeFrom', v_from), auth.uid());
-    perform "better_supabase".emit_event('subscription.resumed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.resumed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.resumed',
     category => 'billing',
@@ -3207,7 +3897,14 @@ begin
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_row."id";
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'end_scheduled', jsonb_build_object('endDate', terminate_subscription.end_date), auth.uid());
-    perform "better_supabase".emit_event('subscription.end_scheduled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_change."id", 'kind', 'termination', 'effectiveOn', terminate_subscription.end_date, 'amount', '0', 'currency', v_row."currency"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.end_scheduled',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_change."id", 'kind', 'termination', 'effectiveOn', terminate_subscription.end_date, 'amount', '0', 'currency', v_row."currency"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.end_scheduled',
     category => 'billing',
@@ -3315,7 +4012,14 @@ begin
     returning * into v_row;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'closed', jsonb_strip_nulls(jsonb_build_object('reason', v_row."close_reason")), auth.uid());
-    perform "better_supabase".emit_event('subscription.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.closed',
     category => 'billing',
@@ -3397,7 +4101,14 @@ begin
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_row."id";
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'renewed', jsonb_strip_nulls(jsonb_build_object('planId', v_row."plan_id", 'endDate', v_row."end_date")), auth.uid());
-    perform "better_supabase".emit_event('subscription.renewed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.renewed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.renewed',
     category => 'billing',
@@ -3478,7 +4189,14 @@ begin
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_row."id";
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'changed', jsonb_build_object('changeId', v_new."id", 'kind', v_kind, 'effectiveOn', v_on), auth.uid());
-    perform "better_supabase".emit_event('subscription.changed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', v_kind, 'effectiveOn', v_on, 'amount', v_new."amount"::text, 'currency', v_row."currency"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.changed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', v_kind, 'effectiveOn', v_on, 'amount', v_new."amount"::text, 'currency', v_row."currency"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.changed',
     category => 'billing',
@@ -3565,7 +4283,14 @@ begin
   returning * into v_new;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'expanded', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
-    perform "better_supabase".emit_event('subscription.expanded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', 'upsell', 'effectiveOn', v_on, 'amount', v_amount::text, 'currency', v_row."currency"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.expanded',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', 'upsell', 'effectiveOn', v_on, 'amount', v_amount::text, 'currency', v_row."currency"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.expanded',
     category => 'billing',
@@ -3666,7 +4391,14 @@ begin
     returning * into v_row;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'exception_cleared', '{}'::jsonb, auth.uid());
-    perform "better_supabase".emit_event('subscription.exception_cleared', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.exception_cleared',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.exception_cleared',
     category => 'billing',
@@ -3764,11 +4496,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'planId' then (x."plan_id")::text when 'inException' then (x."in_exception")::text end) as v
       from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3784,11 +4586,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3822,11 +4694,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3855,13 +4797,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3888,11 +4906,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3921,13 +5009,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3954,11 +5118,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."next_invoice_date", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."next_invoice_date" asc, x."id" asc
@@ -3987,13 +5221,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."next_invoice_date" <= (v_after ->> 0)::date and ((x."next_invoice_date" < (v_after ->> 0)::date) or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."next_invoice_date" <= (v_after ->> 0)::date
+          and (
+            (x."next_invoice_date" < (v_after ->> 0)::date)
+            or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."next_invoice_date" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4006,11 +5316,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4227,7 +5607,14 @@ begin
     returning * into v_row;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'closed', jsonb_strip_nulls(jsonb_build_object('reason', v_row."close_reason")), auth.uid());
-    perform "better_supabase".emit_event('subscription.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.closed',
     category => 'billing',
@@ -4456,7 +5843,14 @@ begin
         update "better_supabase"."subscription_changes" y set "billed_period_id" = v_inserted where y."id" = any(v_correction_ids);
         insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_sub."tenant_id", v_sub."id", 'invoiced', jsonb_build_object('periodId', v_inserted, 'invoiceId', v_inv.invoice_id, 'amount', v_inv.total::text), auth.uid());
-    perform "better_supabase".emit_event('subscription.invoiced', jsonb_build_object('organizationId', v_sub."tenant_id", 'id', v_sub."id", 'periodId', v_period."id", 'periodStart', v_period."period_start", 'periodEnd', v_period."period_end", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency"), 'subscriptions/' || v_sub."id"::text, (v_sub."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.invoiced',
+    jsonb_build_object('organizationId', v_sub."tenant_id", 'id', v_sub."id", 'periodId', v_period."id", 'periodStart', v_period."period_start", 'periodEnd', v_period."period_end", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency"),
+    'subscriptions/' || v_sub."id"::text,
+    (v_sub."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.invoiced',
     category => 'billing',
@@ -4638,7 +6032,14 @@ begin
     end if;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'charged', jsonb_build_object('periodId', v_period."id", 'amount', v_period."amount"::text), auth.uid());
-    perform "better_supabase".emit_event('subscription.charged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', null::text, 'nextAttemptAt', null::text), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.charged',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', null::text, 'nextAttemptAt', null::text),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.charged',
     category => 'billing',
@@ -4672,7 +6073,14 @@ begin
     end if;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'charge_failed', jsonb_strip_nulls(jsonb_build_object('periodId', v_period."id", 'reason', v_reason, 'attempt', v_period."attempts", 'nextAttemptAt', v_next)), auth.uid());
-    perform "better_supabase".emit_event('subscription.charge_failed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', v_reason, 'nextAttemptAt', v_next::text), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.charge_failed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', v_reason, 'nextAttemptAt', v_next::text),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.charge_failed',
     category => 'billing',
@@ -4706,7 +6114,14 @@ begin
       returning * into v_row;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'charge_failed', jsonb_build_object('periodId', v_period."id", 'reason', v_reason, 'reversed', true), auth.uid());
-    perform "better_supabase".emit_event('subscription.charge_failed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', v_reason, 'nextAttemptAt', null::text), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.charge_failed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'periodId', v_period."id", 'invoiceId', v_period."invoice_id", 'amount', v_period."amount"::text, 'currency', v_period."currency", 'attempt', v_period."attempts", 'reason', v_reason, 'nextAttemptAt', null::text),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.charge_failed',
     category => 'billing',
@@ -4785,7 +6200,14 @@ begin
     returning * into v_row;
     insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
     values (v_row."tenant_id", v_row."id", 'closed', jsonb_strip_nulls(jsonb_build_object('reason', v_row."close_reason")), auth.uid());
-    perform "better_supabase".emit_event('subscription.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    perform "better_supabase".emit_event(
+    'subscription.closed',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'planId', v_row."plan_id", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'currency', v_row."currency", 'inException', v_row."in_exception"),
+    'subscriptions/' || v_row."id"::text,
+    (v_row."tenant_id")::text,
+    null,
+    'better-supabase/subscriptions'
+  );
   perform better_supabase.audit_event(
     event_type => 'subscription.closed',
     category => 'billing',
@@ -5135,7 +6557,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:9286c587ba6c1b4e93228c5cbe9884b69759d37d944d9e9294ba444657d7bb99
+-- @bsb-hash sha256:cfb5259e7d9d5cc8543c670bc7484625b4f4fe7d41941b4048cae0053333aaa1
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6308,11 +7730,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'planId' then (x."plan_id")::text when 'inException' then (x."in_exception")::text end) as v
       from "app_private"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -6328,11 +7820,81 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6366,11 +7928,81 @@ begin
     from (
       select * from "app_private"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -6399,13 +8031,89 @@ begin
     from (
       select * from "app_private"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6432,11 +8140,81 @@ begin
     from (
       select * from "app_private"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -6465,13 +8243,89 @@ begin
     from (
       select * from "app_private"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6498,11 +8352,81 @@ begin
     from (
       select * from "app_private"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."next_invoice_date", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."next_invoice_date" asc, x."id" asc
@@ -6531,13 +8455,89 @@ begin
     from (
       select * from "app_private"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."next_invoice_date" <= (v_after ->> 0)::date and ((x."next_invoice_date" < (v_after ->> 0)::date) or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."next_invoice_date" <= (v_after ->> 0)::date
+          and (
+            (x."next_invoice_date" < (v_after ->> 0)::date)
+            or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."next_invoice_date" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6550,11 +8550,81 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7615,7 +9685,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:52a58d234721d4d700486a93fd9e7e8919eb2cb710fbfd81620e5351a58cbf32
+-- @bsb-hash sha256:0bc2b6cd117737ff024cfb57ce05e04eb0fb96a278d482a62a0fae285ccf3a65
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8783,11 +10853,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'planId' then (x."plan_id")::text when 'inException' then (x."in_exception")::text end) as v
       from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -8803,11 +10943,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8841,11 +11051,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -8874,13 +11154,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8907,11 +11263,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -8940,13 +11366,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8973,11 +11475,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."next_invoice_date", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."next_invoice_date" asc, x."id" asc
@@ -9006,13 +11578,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."next_invoice_date" <= (v_after ->> 0)::date and ((x."next_invoice_date" < (v_after ->> 0)::date) or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."next_invoice_date" <= (v_after ->> 0)::date
+          and (
+            (x."next_invoice_date" < (v_after ->> 0)::date)
+            or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."next_invoice_date" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9025,11 +11673,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -10347,7 +13065,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:bee199d747efeed3cd748b584ad34d6d695eecb02104420ffd39846f928baa50
+-- @bsb-hash sha256:3b0e15b92b6b60f498d354e402214a83f430b288e30cc7d81b145bbafc9ca5ed
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11487,11 +14205,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'planId' then (x."plan_id")::text when 'inException' then (x."in_exception")::text end) as v
       from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -11507,11 +14295,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -11545,11 +14403,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -11578,13 +14506,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11611,11 +14615,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -11644,13 +14718,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11677,11 +14827,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."next_invoice_date", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."next_invoice_date" asc, x."id" asc
@@ -11710,13 +14930,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."next_invoice_date" <= (v_after ->> 0)::date and ((x."next_invoice_date" < (v_after ->> 0)::date) or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."next_invoice_date" <= (v_after ->> 0)::date
+          and (
+            (x."next_invoice_date" < (v_after ->> 0)::date)
+            or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."next_invoice_date" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11729,11 +15025,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."tenant_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -12794,7 +16160,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:e1d6f446856ec3bc8b5c27e7a573f5cb1083ecb55bd3a5993620d6e2f404a25f
+-- @bsb-hash sha256:9eb5f0eb0b844cb19e051ce6e33b7cc1ea1e1c26fc51b611a465dc47a77d888d
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13962,11 +17328,81 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'planId' then (x."plan_id")::text when 'inException' then (x."in_exception")::text end) as v
       from "better_supabase"."subscriptions" x
       where x."org_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -13982,11 +17418,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."org_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -14020,11 +17526,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."org_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -14053,13 +17629,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."org_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -14086,11 +17738,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."org_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -14119,13 +17841,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."org_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -14152,11 +17950,81 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."org_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."next_invoice_date", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."next_invoice_date" asc, x."id" asc
@@ -14185,13 +18053,89 @@ begin
     from (
       select * from "better_supabase"."subscriptions" x
       where x."org_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."next_invoice_date" <= (v_after ->> 0)::date and ((x."next_invoice_date" < (v_after ->> 0)::date) or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."next_invoice_date" <= (v_after ->> 0)::date
+          and (
+            (x."next_invoice_date" < (v_after ->> 0)::date)
+            or (x."next_invoice_date" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."next_invoice_date" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -14204,11 +18148,81 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."subscriptions" x
       where x."org_id" = list_subscriptions.tenant
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
-        and (not (v_filters -> 'planId' is not null and jsonb_typeof(v_filters -> 'planId') <> 'null' and not (jsonb_typeof(v_filters -> 'planId') = 'array' and jsonb_array_length(v_filters -> 'planId') = 0)) or x."plan_id" = any((case when jsonb_typeof(v_filters -> 'planId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'planId')) else array[v_filters ->> 'planId'] end)::uuid[]))
-        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
-        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
-        and (not (v_filters -> 'inException' is not null and jsonb_typeof(v_filters -> 'inException') <> 'null' and not (jsonb_typeof(v_filters -> 'inException') = 'array' and jsonb_array_length(v_filters -> 'inException') = 0)) or x."in_exception" = any((case when jsonb_typeof(v_filters -> 'inException') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inException')) else array[v_filters ->> 'inException'] end)::boolean[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or (x."status")::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'planId' is not null
+        and jsonb_typeof(v_filters -> 'planId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'planId') = 'array'
+          and jsonb_array_length(v_filters -> 'planId') = 0
+        )
+      )
+      or x."plan_id" = any((case
+        when jsonb_typeof(v_filters -> 'planId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'planId'))
+        else array[v_filters ->> 'planId']
+      end)::uuid[])
+    )
+        and (
+      not (
+        v_filters -> 'partyType' is not null
+        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyType') = 'array'
+          and jsonb_array_length(v_filters -> 'partyType') = 0
+        )
+      )
+      or (x."party_type")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
+        else array[v_filters ->> 'partyType']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'partyId' is not null
+        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'partyId') = 'array'
+          and jsonb_array_length(v_filters -> 'partyId') = 0
+        )
+      )
+      or (x."party_id")::text = any((case
+        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
+        else array[v_filters ->> 'partyId']
+      end)::text[])
+    )
+        and (
+      not (
+        v_filters -> 'inException' is not null
+        and jsonb_typeof(v_filters -> 'inException') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'inException') = 'array'
+          and jsonb_array_length(v_filters -> 'inException') = 0
+        )
+      )
+      or x."in_exception" = any((case
+        when jsonb_typeof(v_filters -> 'inException') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'inException'))
+        else array[v_filters ->> 'inException']
+      end)::boolean[])
+    )
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;

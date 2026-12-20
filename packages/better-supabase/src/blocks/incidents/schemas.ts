@@ -1,7 +1,12 @@
 import type { EntitySchema } from "../entity-schema.ts";
 import type {
+  Incident,
   IncidentChanges,
+  IncidentImpact,
   IncidentInput,
+  IncidentUpdate,
+  Postmortem,
+  PostmortemAction,
   PostmortemInput,
   StatusComponentInput,
   StatusPageInput,
@@ -10,6 +15,87 @@ import type {
 import { entitySchema } from "../entity-schema.ts";
 
 const SEVERITIES = ["sev1", "sev2", "sev3", "sev4"] as const;
+
+const INCIDENT_STATUSES = [
+  "investigating",
+  "identified",
+  "monitoring",
+  "resolved",
+] as const;
+
+const COMPONENT_IMPACTS = [
+  "maintenance",
+  "degraded",
+  "partial_outage",
+  "major_outage",
+] as const;
+
+const POSTMORTEM_STATUSES = ["draft", "published"] as const;
+
+/** Public response payload of an incident (collection item or detail read). */
+export interface IncidentOutput<
+  F extends object = Record<never, never>,
+> extends Incident<F> {
+  readonly updates?: readonly IncidentUpdate[];
+  readonly postmortem?: Postmortem;
+}
+
+const incidentImpactSchema: EntitySchema<IncidentImpact> =
+  entitySchema<IncidentImpact>({
+    title: "IncidentImpact",
+    fields: {
+      componentId: { kind: "uuid" },
+      name: { kind: "string" },
+      impact: { kind: "enum", values: COMPONENT_IMPACTS },
+    },
+  });
+
+const incidentUpdateSchema: EntitySchema<IncidentUpdate> =
+  entitySchema<IncidentUpdate>({
+    title: "IncidentUpdate",
+    fields: {
+      id: { kind: "uuid" },
+      incidentId: { kind: "uuid" },
+      status: { kind: "enum", values: INCIDENT_STATUSES },
+      body: { kind: "string" },
+      public: { kind: "boolean" },
+      authorId: { kind: "uuid", optional: true },
+      createdAt: { kind: "instant" },
+    },
+  });
+
+const postmortemActionSchema: EntitySchema<PostmortemAction> =
+  entitySchema<PostmortemAction>({
+    title: "PostmortemAction",
+    fields: {
+      id: { kind: "uuid" },
+      postmortemId: { kind: "uuid" },
+      taskId: { kind: "uuid" },
+      title: { kind: "string" },
+      state: { kind: "string" },
+      dueAt: { kind: "instant", optional: true },
+      closedAt: { kind: "instant", optional: true },
+      createdAt: { kind: "instant", optional: true },
+    },
+  });
+
+const postmortemSchema: EntitySchema<Postmortem> = entitySchema<Postmortem>({
+  title: "Postmortem",
+  fields: {
+    id: { kind: "uuid" },
+    incidentId: { kind: "uuid" },
+    summary: { kind: "string", optional: true },
+    impact: { kind: "string", optional: true },
+    rootCause: { kind: "string", optional: true },
+    resolution: { kind: "string", optional: true },
+    actions: { kind: "custom", schema: postmortemActionSchema, array: true },
+    status: { kind: "enum", values: POSTMORTEM_STATUSES },
+    publishedAt: { kind: "instant", optional: true },
+    authorId: { kind: "uuid", optional: true },
+    createdAt: { kind: "instant" },
+    updatedAt: { kind: "instant" },
+  },
+});
 
 const fields = {
   kind: "json",
@@ -87,5 +173,39 @@ export const statusPageInputSchema: EntitySchema<StatusPageInput> =
       title: { kind: "string", minLength: 1, maxLength: 200 },
       description: { kind: "string", optional: true, maxLength: 2000 },
       published: { kind: "boolean", optional: true },
+    },
+  });
+
+/** What read and write endpoints return for an incident. */
+export const incidentOutputSchema: EntitySchema<IncidentOutput> =
+  entitySchema<IncidentOutput>({
+    title: "Incident",
+    description: "Public incident payload.",
+    fields: {
+      id: { kind: "uuid" },
+      organizationId: { kind: "uuid" },
+      title: { kind: "string" },
+      description: { kind: "string", optional: true },
+      severity: { kind: "enum", values: SEVERITIES },
+      status: { kind: "enum", values: INCIDENT_STATUSES },
+      public: { kind: "boolean" },
+      commanderId: { kind: "uuid", optional: true },
+      startedAt: { kind: "instant" },
+      resolvedAt: { kind: "instant", optional: true },
+      createdBy: { kind: "uuid", optional: true },
+      createdAt: { kind: "instant" },
+      updatedAt: { kind: "instant" },
+      impacts: { kind: "custom", schema: incidentImpactSchema, array: true },
+      fields: {
+        kind: "json",
+        description: "The extra columns, keyed by database name.",
+      },
+      updates: {
+        kind: "custom",
+        schema: incidentUpdateSchema,
+        array: true,
+        optional: true,
+      },
+      postmortem: { kind: "custom", schema: postmortemSchema, optional: true },
     },
   });

@@ -4,11 +4,10 @@ import type { GenOptions } from "../gen/run.ts";
 import type { IntrospectionSource } from "../introspect/source.ts";
 import type { Snapshot } from "../introspect/types.ts";
 
-import { failedResult } from "../core/errors.ts";
-import { runGen } from "../gen/run.ts";
+import { sqlOwnsReadSets, stageGen } from "../gen/run.ts";
 import { catalogFingerprint } from "../introspect/fingerprint.ts";
 import { plain } from "../style.ts";
-import { combineResults, runSteps } from "./gen-pipeline.ts";
+import { combineResults, runStagedPipeline } from "./gen-pipeline.ts";
 import { getSnapshot } from "./snapshot.ts";
 
 /**
@@ -43,8 +42,10 @@ export async function poll(
 }
 
 /**
- * Runs `tasks`: `types` through `runGen`, then the steps after it. Without
- * `types` in the list, `snapshot` is unused.
+ * Runs `tasks`: stages every selected artifact task (`types`, `sql`,
+ * `powersync`, `spec`, `seed`) so downstream imports read staged outputs, then
+ * preflights and commits all proposed files, removals and the ownership
+ * manifest in a single `FilePlan`. Keeps `env` writes separate.
  */
 export async function runTasks(
   tasks: readonly GenTask[],
@@ -52,17 +53,8 @@ export async function runTasks(
 ): Promise<CommandResult> {
   const staged = options.staged ?? new Map<string, string>();
 
-  const types = tasks.includes("types")
-    ? [
-        {
-          task: "types" as const,
-          result: await runGen({ ...options, staged }).catch(failedResult),
-        },
-      ]
-    : [];
-
   return combineResults(
-    await runSteps(
+    await runStagedPipeline(
       tasks,
       {
         config: options.config,
@@ -73,7 +65,15 @@ export async function runTasks(
         paint: options.paint ?? plain,
         staged,
       },
-      types,
+      tasks.includes("types")
+        ? () =>
+            stageGen({
+              ...options,
+              staged,
+              skipReadSets:
+                tasks.includes("sql") && sqlOwnsReadSets(options.config),
+            })
+        : undefined,
     ),
   );
 }

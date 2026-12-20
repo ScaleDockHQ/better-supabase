@@ -1,62 +1,81 @@
 -- better-supabase module: profiles
 -- @bsb-block profiles@4 managed
--- @bsb-hash sha256:6bf97099857879770dea3f6d31cb644604ae78773516d6de47a37ec523615133
+-- @bsb-hash sha256:c19ccb20f0031d3bd1fcdd6f1673e3996bfe8ea714b201dc25e52a4ccc44cb07
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."profiles" (
-  "id" uuid primary key references auth.users (id) on delete cascade,
-  "email" text,
-  "username" text,
-  "full_name" text,
-  "first_name" text,
-  "last_name" text,
-  "avatar_url" text,
-  "avatar_path" text,
-  "locale" text,
+  "id"                     uuid        primary key references auth.users (id) on delete cascade,
+  "email"                  text,
+  "username"               text,
+  "full_name"              text,
+  "first_name"             text,
+  "last_name"              text,
+  "avatar_url"             text,
+  "avatar_path"            text,
+  "locale"                 text,
   "active_organization_id" uuid,
-  "active_team_id" uuid,
-  "onboarding" jsonb not null default '{}',
-  "disabled_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "active_team_id"         uuid,
+  "onboarding"             jsonb       not null default '{}',
+  "disabled_at"            timestamptz,
+  "created_at"             timestamptz not null default now(),
+  "updated_at"             timestamptz not null default now()
 );
 
 create unique index profiles_username_idx on "better_supabase"."profiles" (lower("username"));
-alter table "better_supabase"."profiles" add constraint bsb_profiles_username_check check (
+
+alter table "better_supabase"."profiles"
+  add constraint bsb_profiles_username_check check (
   "username" is null or (
     length("username") >= 3
     and length("username") <= 32
     and "username" ~* '^[a-z][a-z0-9_]*$'
-    and lower("username") <> all (array['admin', 'administrator', 'api', 'app', 'auth', 'billing', 'help', 'login', 'logout', 'me', 'null', 'root', 'settings', 'signup', 'support', 'system', 'www'])
+    and lower("username") <> all
+      (array['admin', 'administrator', 'api', 'app', 'auth', 'billing', 'help', 'login', 'logout',
+      'me', 'null', 'root', 'settings', 'signup', 'support', 'system', 'www'])
   )
 ) not valid;
-alter table "better_supabase"."profiles" enable row level security;
+
+alter table "better_supabase"."profiles"
+  enable row level security;
+
 create policy bsb_profiles_read on "better_supabase"."profiles"
-  for select to authenticated
+  for select
+  to authenticated
   using ("id" = (select auth.uid()));
+
 create policy bsb_profiles_update on "better_supabase"."profiles"
-  for update to authenticated
+  for update
+  to authenticated
   using (("id" = (select auth.uid())) and (select better_supabase.actor_may_write()))
   with check (("id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
+
 grant select on "better_supabase"."profiles" to authenticated;
+
 grant all on "better_supabase"."profiles" to service_role;
-alter table "better_supabase"."profiles" add constraint "bsb_profiles_locale"
+
+alter table "better_supabase"."profiles"
+  add constraint "bsb_profiles_locale"
   check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- Users update only these columns; the rest go through the module's functions.
 revoke update on "better_supabase"."profiles" from authenticated;
-grant update ("full_name", "first_name", "last_name", "avatar_url", "avatar_path", "locale", "username", "onboarding", "updated_at") on "better_supabase"."profiles" to authenticated;
+
+grant update
+  ("full_name", "first_name", "last_name", "avatar_url", "avatar_path", "locale", "username",
+  "onboarding", "updated_at")
+  on "better_supabase"."profiles"
+  to authenticated;
 
 -- The API roles can't change the key or "email", "disabled_at", "active_organization_id", "active_team_id", "created_at". Security
 -- definer functions (the email mirror among them) run as their owner and
 -- pass.
 create or replace function "better_supabase"."guard_profile"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and (
     new."id" is distinct from old."id"
@@ -72,19 +91,26 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function "better_supabase"."guard_profile"() from public, anon, authenticated;
-create trigger "bsb_profile_guard" before update on "better_supabase"."profiles"
-  for each row execute function "better_supabase"."guard_profile"();
+
+create trigger "bsb_profile_guard"
+  before update on "better_supabase"."profiles"
+  for each row
+  execute function "better_supabase"."guard_profile"();
 
 -- A free username from base: lowercased, stripped to [a-z0-9_], starting
 -- with a letter, then suffixed with a number while it is reserved or
 -- another profile has it.
-create or replace function "better_supabase"."allocate_username"(base text, user_id uuid default null)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."allocate_username" (
+  base    text,
+  user_id uuid default null
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   stem text := left(regexp_replace(lower(coalesce(base, '')), '[^a-z0-9_]+', '', 'g'), 28);
@@ -108,18 +134,24 @@ begin
   return candidate;
 end;
 $$;
+
 revoke execute on function "better_supabase"."allocate_username"(text, uuid) from public, anon;
-grant execute on function "better_supabase"."allocate_username"(text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."allocate_username"(text, uuid)
+  to authenticated, service_role;
 
 -- Creates the user's profile from auth.users when it has none: metadata
 -- keys (blocks.profiles.options.metadata), the email and a username. The
 -- after_profile_sync hook runs only for a profile it created.
-create or replace function "better_supabase"."sync_profile"(user_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sync_profile" (
+  user_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   u auth.users;
@@ -161,39 +193,48 @@ begin
   return created;
 end;
 $$;
+
 revoke execute on function "better_supabase"."sync_profile"(uuid) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."sync_profile"(uuid) to service_role;
 
 -- Profiles for users that have none, after installing on an existing project.
 create or replace function "better_supabase"."backfill_profiles"()
-returns integer
-language sql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select count(*)::integer from auth.users u where "better_supabase"."sync_profile"(u.id)
 $$;
+
 revoke execute on function "better_supabase"."backfill_profiles"() from public, anon, authenticated;
+
 grant execute on function "better_supabase"."backfill_profiles"() to service_role;
+
 create or replace function "better_supabase"."my_profile"()
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select to_jsonb(p) from "better_supabase"."profiles" p where p."id" = (select auth.uid())
 $$;
+
 revoke execute on function "better_supabase"."my_profile"() from public, anon;
+
 grant execute on function "better_supabase"."my_profile"() to authenticated, service_role;
 
-create or replace function "better_supabase"."update_my_profile"(attrs jsonb)
-returns boolean
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_my_profile" (
+  attrs jsonb
+)
+  returns boolean
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 declare
   updated integer;
   v_caller uuid := (select auth.uid());
@@ -231,14 +272,19 @@ begin
   return updated > 0;
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_my_profile"(jsonb) from public, anon;
-grant execute on function "better_supabase"."update_my_profile"(jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_my_profile"(jsonb)
+  to authenticated, service_role;
+
 create or replace function "better_supabase"."on_auth_user_created"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   -- A failure here would abort the sign-up. The user gets an account
   -- without a profile instead, and backfill_profiles() creates it later.
@@ -251,22 +297,30 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."on_auth_user_created"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."on_auth_user_created"()
+  from public, anon, authenticated;
 
 -- Keeps the profile's email equal to the confirmed address in auth.users,
 -- lowercased so lookups and unique indexes match regardless of case.
 create or replace function "better_supabase"."mirror_profile_email"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   update "better_supabase"."profiles" set "email" = lower(new.email) where "id" = new.id and "email" is distinct from lower(new.email);
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."mirror_profile_email"() from public, anon, authenticated;
-create trigger bsb_updated_at before update on "better_supabase"."profiles"
+
+revoke execute
+  on function "better_supabase"."mirror_profile_email"()
+  from public, anon, authenticated;
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."profiles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');

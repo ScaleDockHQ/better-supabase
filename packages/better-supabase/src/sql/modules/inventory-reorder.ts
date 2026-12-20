@@ -272,9 +272,16 @@ export function supplierCheck(
     "P0002",
   );
 
+  const wrappedTypes = Array.from(
+    { length: Math.ceil(types.length / 6) },
+    (_, i) => types.slice(i * 6, (i + 1) * 6).join(", "),
+  ).join(",\n    ");
+
   // An id that isn't of the record type's key type names no record.
   return `
-  if ${type} in (${types.join(", ")}) then
+  if ${type} in (
+    ${wrappedTypes}
+  ) then
     begin
       if ${subjectTenant(ctx, type, id)} is distinct from ${tenant}::text then
         ${missing}

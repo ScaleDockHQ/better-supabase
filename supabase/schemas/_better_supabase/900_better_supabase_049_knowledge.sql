@@ -1,6 +1,6 @@
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:78922cee203006cf510986dab8505c2955672e1edb5a4285c5c618f74e188cd1
+-- @bsb-hash sha256:8f1ceb1b53cce0dd7314fecf6d9317d77a4003e428540c0496cf2788d5548d3f
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,47 +9,76 @@
 -- their tenant, restricted ones only for their grants and admins, disabled
 -- ones in no search. A collection without a tenant is a system collection.
 create table "better_supabase"."knowledge_collections" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "name" text not null constraint bsb_knowledge_collections_name_check check (length("name") >= 1 and length("name") <= 200),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid,
+  "name"        text        not null constraint bsb_knowledge_collections_name_check
+    check (length("name") >= 1 and length("name") <= 200),
   "description" text,
-  "visibility" text not null default 'automatic' constraint bsb_knowledge_collections_visibility_check check ("visibility" in ('automatic', 'restricted', 'disabled')),
-  "priority" integer not null default 0,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "visibility"  text        not null default 'automatic'
+    constraint bsb_knowledge_collections_visibility_check
+    check ("visibility" in ('automatic', 'restricted', 'disabled')),
+  "priority"    integer     not null default 0,
+  "created_by"  uuid        references auth.users (id) on delete set null,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now()
 );
-create unique index knowledge_collections_name_key on "better_supabase"."knowledge_collections" ("tenant_id", "name") nulls not distinct;
-create index knowledge_collections_created_by_idx on "better_supabase"."knowledge_collections" ("created_by");
-alter table "better_supabase"."knowledge_collections" enable row level security;
+
+create unique index knowledge_collections_name_key
+  on "better_supabase"."knowledge_collections" ("tenant_id", "name") nulls not distinct;
+
+create index knowledge_collections_created_by_idx
+  on "better_supabase"."knowledge_collections" ("created_by");
+
+alter table "better_supabase"."knowledge_collections"
+  enable row level security;
+
 revoke all on "better_supabase"."knowledge_collections" from public, anon, authenticated;
+
 grant select on "better_supabase"."knowledge_collections" to authenticated;
+
 grant all on "better_supabase"."knowledge_collections" to service_role;
 
 create table "better_supabase"."knowledge_collection_grants" (
-  "collection_id" uuid not null references "better_supabase"."knowledge_collections" ("id") on delete cascade,
-  "tenant_id" uuid,
-  "user_id" uuid references auth.users (id) on delete cascade,
-  "team_id" uuid,
-  "created_at" timestamptz not null default now(),
-  constraint bsb_knowledge_collection_grants_check check (("user_id" is null) <> ("team_id" is null))
+  "collection_id" uuid        not null references "better_supabase"."knowledge_collections" ("id")
+    on delete cascade,
+  "tenant_id"     uuid,
+  "user_id"       uuid        references auth.users (id) on delete cascade,
+  "team_id"       uuid,
+  "created_at"    timestamptz not null default now(),
+  constraint bsb_knowledge_collection_grants_check
+    check (("user_id" is null) <> ("team_id" is null))
 );
-create unique index knowledge_collection_grants_key on "better_supabase"."knowledge_collection_grants" ("collection_id", "user_id", "team_id") nulls not distinct;
-create index knowledge_collection_grants_user_idx on "better_supabase"."knowledge_collection_grants" ("user_id") where "user_id" is not null;
-create index knowledge_collection_grants_tenant_idx on "better_supabase"."knowledge_collection_grants" ("tenant_id") where "tenant_id" is not null;
-alter table "better_supabase"."knowledge_collection_grants" enable row level security;
+
+create unique index knowledge_collection_grants_key
+  on "better_supabase"."knowledge_collection_grants" ("collection_id", "user_id", "team_id") nulls
+  not distinct;
+
+create index knowledge_collection_grants_user_idx
+  on "better_supabase"."knowledge_collection_grants" ("user_id")
+  where "user_id" is not null;
+
+create index knowledge_collection_grants_tenant_idx
+  on "better_supabase"."knowledge_collection_grants" ("tenant_id")
+  where "tenant_id" is not null;
+
+alter table "better_supabase"."knowledge_collection_grants"
+  enable row level security;
+
 revoke all on "better_supabase"."knowledge_collection_grants" from public, anon, authenticated;
+
 grant all on "better_supabase"."knowledge_collection_grants" to service_role;
 
 -- Security definer, so the documents policy can check grants the caller
 -- can't select.
-create or replace function "better_supabase"."knowledge_collection_readable"(collection_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."knowledge_collection_readable" (
+  collection_id uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."knowledge_collections" c
     where c."id" = knowledge_collection_readable.collection_id
@@ -62,26 +91,32 @@ as $$
         ))
   )
 $$;
+
 revoke execute on function "better_supabase"."knowledge_collection_readable"(uuid) from public, anon;
-grant execute on function "better_supabase"."knowledge_collection_readable"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."knowledge_collection_readable"(uuid)
+  to authenticated, service_role;
+
 create policy bsb_knowledge_collections_read on "better_supabase"."knowledge_collections"
-  for select to authenticated
+  for select
+  to authenticated
   using ("better_supabase"."knowledge_collection_readable"("id"));
 
 -- Creates a collection. A tenant's admins create its collections; only the
 -- service role creates a system collection (tenant null).
-create or replace function "better_supabase"."create_knowledge_collection"(
-  tenant uuid,
-  name text,
-  description text default null,
-  visibility text default 'automatic',
-  priority integer default 0
+create or replace function "better_supabase"."create_knowledge_collection" (
+  tenant      uuid,
+  name        text,
+  description text    default null,
+  visibility  text    default 'automatic',
+  priority    integer default 0
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."knowledge_collections"%rowtype;
 begin
@@ -100,16 +135,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer)
+  to authenticated, service_role;
 
 -- Changes the name, description, visibility or priority a patch names.
-create or replace function "better_supabase"."update_knowledge_collection"(collection_id uuid, patch jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_knowledge_collection" (
+  collection_id uuid,
+  patch         jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."knowledge_collections"%rowtype;
   v_visibility text := coalesce(update_knowledge_collection.patch ->> 'visibility', 'automatic');
@@ -137,16 +181,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_knowledge_collection"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_knowledge_collection"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_knowledge_collection"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_knowledge_collection"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Deletes a collection; its documents stay, without a collection.
-create or replace function "better_supabase"."delete_knowledge_collection"(collection_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_knowledge_collection" (
+  collection_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."knowledge_collections"%rowtype;
 begin
@@ -161,37 +213,50 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_knowledge_collection"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_knowledge_collection"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_knowledge_collection"(uuid)
+  to authenticated, service_role;
 
 -- The collections the caller can read in a tenant, system ones included,
 -- highest priority first.
-create or replace function "better_supabase"."list_knowledge_collections"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_knowledge_collections" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
   from "better_supabase"."knowledge_collections" x
   where x."tenant_id" = list_knowledge_collections.tenant or x."tenant_id" is null
 $$;
+
 revoke execute on function "better_supabase"."list_knowledge_collections"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_knowledge_collections"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_knowledge_collections"(uuid)
+  to authenticated, service_role;
 
 -- The collections the caller can read in a tenant as a keyset page (ADR 1077),
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
 -- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
-create or replace function "better_supabase"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_knowledge_collections" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_knowledge_collections.filters, '{}'::jsonb);
@@ -222,7 +287,21 @@ begin
       select (case v_facet when 'visibility' then (x."visibility")::text end) as v
       from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'visibility' is not null
+        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'visibility') = 'array'
+          and jsonb_array_length(v_filters -> 'visibility') = 0
+        )
+      )
+      or (x."visibility")::text = any((case
+        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
+        else array[v_filters ->> 'visibility']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -238,7 +317,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'visibility' is not null
+        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'visibility') = 'array'
+          and jsonb_array_length(v_filters -> 'visibility') = 0
+        )
+      )
+      or (x."visibility")::text = any((case
+        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
+        else array[v_filters ->> 'visibility']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -263,7 +356,21 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'visibility' is not null
+        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'visibility') = 'array'
+          and jsonb_array_length(v_filters -> 'visibility') = 0
+        )
+      )
+      or (x."visibility")::text = any((case
+        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
+        else array[v_filters ->> 'visibility']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -283,9 +390,30 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'visibility' is not null
+        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'visibility') = 'array'
+          and jsonb_array_length(v_filters -> 'visibility') = 0
+        )
+      )
+      or (x."visibility")::text = any((case
+        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
+        else array[v_filters ->> 'visibility']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."priority" <= (v_after ->> 0)::integer
+          and (
+            (x."priority" < (v_after ->> 0)::integer)
+            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
+            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -303,7 +431,21 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'visibility' is not null
+        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'visibility') = 'array'
+          and jsonb_array_length(v_filters -> 'visibility') = 0
+        )
+      )
+      or (x."visibility")::text = any((case
+        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
+        else array[v_filters ->> 'visibility']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -323,9 +465,30 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'visibility' is not null
+        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'visibility') = 'array'
+          and jsonb_array_length(v_filters -> 'visibility') = 0
+        )
+      )
+      or (x."visibility")::text = any((case
+        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
+        else array[v_filters ->> 'visibility']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
+        and (v_after is null or (
+          x."priority" <= (v_after ->> 0)::integer
+          and (
+            (x."priority" < (v_after ->> 0)::integer)
+            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
+            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
+          )
+        ))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -343,7 +506,21 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'visibility' is not null
+        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'visibility') = 'array'
+          and jsonb_array_length(v_filters -> 'visibility') = 0
+        )
+      )
+      or (x."visibility")::text = any((case
+        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
+        else array[v_filters ->> 'visibility']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -363,9 +540,29 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'visibility' is not null
+        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'visibility') = 'array'
+          and jsonb_array_length(v_filters -> 'visibility') = 0
+        )
+      )
+      or (x."visibility")::text = any((case
+        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
+        else array[v_filters ->> 'visibility']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."name") <= (v_after ->> 0)::text
+          and (
+            (lower(x."name") < (v_after ->> 0)::text)
+            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -383,7 +580,21 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'visibility' is not null
+        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'visibility') = 'array'
+          and jsonb_array_length(v_filters -> 'visibility') = 0
+        )
+      )
+      or (x."visibility")::text = any((case
+        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
+        else array[v_filters ->> 'visibility']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -403,9 +614,29 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'visibility' is not null
+        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'visibility') = 'array'
+          and jsonb_array_length(v_filters -> 'visibility') = 0
+        )
+      )
+      or (x."visibility")::text = any((case
+        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
+        else array[v_filters ->> 'visibility']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -418,7 +649,21 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'visibility' is not null
+        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'visibility') = 'array'
+          and jsonb_array_length(v_filters -> 'visibility') = 0
+        )
+      )
+      or (x."visibility")::text = any((case
+        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
+        else array[v_filters ->> 'visibility']
+      end)::text[])
+    )
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -428,31 +673,48 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_knowledge_collections"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_knowledge_collections"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_knowledge_collections"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_knowledge_collections"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One collection the caller can read, or null.
-create or replace function "better_supabase"."get_knowledge_collection"(collection_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_knowledge_collection" (
+  collection_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
 $$;
+
 revoke execute on function "better_supabase"."get_knowledge_collection"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_knowledge_collection"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_knowledge_collection"(uuid)
+  to authenticated, service_role;
 
 -- Grants a user or a team a restricted collection, or revokes it. Returns
 -- whether anything changed. The grant keeps the collection's tenant.
 
-create or replace function "better_supabase"."set_knowledge_collection_grant"(collection_id uuid, user_id uuid default null, team_id uuid default null, granted boolean default true)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_knowledge_collection_grant" (
+  collection_id uuid,
+  user_id       uuid    default null,
+  team_id       uuid    default null,
+  granted       boolean default true
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."knowledge_collections"%rowtype;
@@ -482,17 +744,25 @@ begin
   return v_count > 0;
 end;
 $$;
-revoke execute on function "better_supabase"."set_knowledge_collection_grant"(uuid, uuid, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."set_knowledge_collection_grant"(uuid, uuid, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_knowledge_collection_grant"(uuid, uuid, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_knowledge_collection_grant"(uuid, uuid, uuid, boolean)
+  to authenticated, service_role;
 
 -- The grants of a collection, for its admins.
-create or replace function "better_supabase"."list_knowledge_collection_grants"(collection_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_knowledge_collection_grants" (
+  collection_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."knowledge_collections"%rowtype;
 begin
@@ -506,95 +776,200 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_knowledge_collection_grants"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_knowledge_collection_grants"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_knowledge_collection_grants"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_knowledge_collection_grants"(uuid)
+  to authenticated, service_role;
 
 -- Documents for retrieval: uploaded files, pasted text and synced rows, split
 -- into chunks with an embedding and a tsvector each. The app chunks and
 -- embeds; the database stores, scopes and searches.
 create table "better_supabase"."knowledge_documents" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "owner_id" uuid references auth.users (id) on delete cascade,
-  "scope" text not null default 'user' constraint bsb_knowledge_documents_scope_check check ("scope" in ('organization', 'agent', 'project', 'chat', 'user', 'subject')),
-  "scope_id" uuid,
-  "file_id" uuid references "better_supabase"."ai_files" ("id") on delete cascade,
-  "title" text not null constraint bsb_knowledge_documents_title_check check (length("title") >= 1 and length("title") <= 500),
-  "source" text,
-  "metadata" jsonb not null default '{}' constraint bsb_knowledge_documents_metadata_check check (jsonb_typeof("metadata") = 'object'),
-  "status" text not null default 'pending' constraint bsb_knowledge_documents_status_check check ("status" in ('pending', 'ready', 'failed')),
-  "error" text,
-  "chunk_count" integer not null default 0,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid,
+  "owner_id"        uuid        references auth.users (id) on delete cascade,
+  "scope"           text        not null default 'user'
+    constraint bsb_knowledge_documents_scope_check
+    check ("scope" in ('organization', 'agent', 'project', 'chat', 'user', 'subject')),
+  "scope_id"        uuid,
+  "file_id"         uuid        references "better_supabase"."ai_files" ("id") on delete cascade,
+  "title"           text        not null constraint bsb_knowledge_documents_title_check
+    check (length("title") >= 1 and length("title") <= 500),
+  "source"          text,
+  "metadata"        jsonb       not null default '{}'
+    constraint bsb_knowledge_documents_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "status"          text        not null default 'pending'
+    constraint bsb_knowledge_documents_status_check
+    check ("status" in ('pending', 'ready', 'failed')),
+  "error"           text,
+  "chunk_count"     integer     not null default 0,
   "embedding_model" text,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  constraint bsb_knowledge_documents_check check (("scope" in ('organization', 'subject')) = ("scope_id" is null)),
-  constraint bsb_knowledge_documents_system_check check ("tenant_id" is not null or ("scope" = 'organization' and "owner_id" is null))
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
+  constraint bsb_knowledge_documents_check
+    check (("scope" in ('organization', 'subject')) = ("scope_id" is null)),
+  constraint bsb_knowledge_documents_system_check check ("tenant_id" is
+    not null or ("scope" = 'organization' and "owner_id" is null))
 );
-alter table "better_supabase"."knowledge_documents" add column "collection_id" uuid references "better_supabase"."knowledge_collections" ("id") on delete set null;
-alter table "better_supabase"."knowledge_documents" add column "subject_type" text constraint bsb_knowledge_documents_subject_type_check check (length("subject_type") >= 1 and length("subject_type") <= 100);
-alter table "better_supabase"."knowledge_documents" add column "subject_id" text constraint bsb_knowledge_documents_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200);
-alter table "better_supabase"."knowledge_documents" add constraint bsb_knowledge_documents_subject_check check (("scope" = 'subject') = ("subject_type" is not null and "subject_id" is not null));
-create index knowledge_documents_subject_idx on "better_supabase"."knowledge_documents" ("subject_type", "subject_id") where "subject_type" is not null;
-create index knowledge_documents_tenant_idx on "better_supabase"."knowledge_documents" ("tenant_id", "scope", "scope_id");
-create index knowledge_documents_owner_idx on "better_supabase"."knowledge_documents" ("owner_id") where "owner_id" is not null;
-create index knowledge_documents_collection_idx on "better_supabase"."knowledge_documents" ("collection_id") where "collection_id" is not null;
-create index knowledge_documents_file_idx on "better_supabase"."knowledge_documents" ("file_id") where "file_id" is not null;
-create index knowledge_documents_pending_idx on "better_supabase"."knowledge_documents" ("updated_at") where "status" = 'pending';
-alter table "better_supabase"."knowledge_documents" enable row level security;
+
+alter table "better_supabase"."knowledge_documents"
+  add column "collection_id" uuid references "better_supabase"."knowledge_collections" ("id")
+    on delete set null;
+
+alter table "better_supabase"."knowledge_documents"
+  add column "subject_type" text constraint bsb_knowledge_documents_subject_type_check
+    check (length("subject_type") >= 1 and length("subject_type") <= 100);
+
+alter table "better_supabase"."knowledge_documents"
+  add column "subject_id" text constraint bsb_knowledge_documents_subject_id_check
+    check (length("subject_id") >= 1 and length("subject_id") <= 200);
+
+alter table "better_supabase"."knowledge_documents"
+  add constraint bsb_knowledge_documents_subject_check
+    check (("scope" = 'subject') = ("subject_type" is not null and "subject_id" is not null));
+
+create index knowledge_documents_subject_idx
+  on "better_supabase"."knowledge_documents" ("subject_type", "subject_id")
+  where "subject_type" is not null;
+
+create index knowledge_documents_tenant_idx
+  on "better_supabase"."knowledge_documents" ("tenant_id", "scope", "scope_id");
+
+create index knowledge_documents_owner_idx on "better_supabase"."knowledge_documents" ("owner_id")
+  where "owner_id" is not null;
+
+create index knowledge_documents_collection_idx
+  on "better_supabase"."knowledge_documents" ("collection_id")
+  where "collection_id" is not null;
+
+create index knowledge_documents_file_idx on "better_supabase"."knowledge_documents" ("file_id")
+  where "file_id" is not null;
+
+create index knowledge_documents_pending_idx
+  on "better_supabase"."knowledge_documents" ("updated_at")
+  where "status" = 'pending';
+
+alter table "better_supabase"."knowledge_documents"
+  enable row level security;
+
 revoke all on "better_supabase"."knowledge_documents" from public, anon, authenticated;
+
 grant select on "better_supabase"."knowledge_documents" to authenticated;
+
 grant all on "better_supabase"."knowledge_documents" to service_role;
+
 -- True when the caller can read the record subject knowledge is about.
-create or replace function "better_supabase"."knowledge_subject_readable"(subject_type text, subject_id text)
-returns boolean
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."knowledge_subject_readable" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return coalesce("better_supabase"."can_subject"(knowledge_subject_readable.subject_type, knowledge_subject_readable.subject_id, 'read'), false);
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_subject_readable"(text, text) from public, anon;
-grant execute on function "better_supabase"."knowledge_subject_readable"(text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."knowledge_subject_readable"(text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."knowledge_subject_readable"(text, text)
+  to authenticated, service_role;
 
 create policy bsb_knowledge_documents_read on "better_supabase"."knowledge_documents"
-  for select to authenticated
-  using (("tenant_id" is null or case when "scope" = 'subject' then case "better_supabase"."knowledge_documents"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id") and ("better_supabase"."knowledge_documents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."knowledge_documents"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."tenant_id" = "better_supabase"."knowledge_documents"."tenant_id" and (("better_supabase"."knowledge_documents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."knowledge_documents"."subject_id")))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."id" = "better_supabase"."knowledge_documents"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
-    else coalesce("better_supabase"."can_subject"("better_supabase"."knowledge_documents"."subject_type", "better_supabase"."knowledge_documents"."subject_id", 'read'), false)
-  end else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and ("scope_id" is not null and "better_supabase"."ai_chat_can_read"("scope_id")))) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
+  for select
+  to authenticated
+  using
+    (("tenant_id" is null or case when "scope" = 'subject' then case
+    "better_supabase"."knowledge_documents"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id") and
+      ("better_supabase"."knowledge_documents"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('customers.read'))) or
+      "better_supabase"."is_subject_member"('customer',
+      "better_supabase"."knowledge_documents"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."tenant_id"
+      = "better_supabase"."knowledge_documents"."tenant_id" and
+      (("better_supabase"."knowledge_documents"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or
+      "better_supabase"."is_subject_member"('drive_node',
+      "better_supabase"."knowledge_documents"."subject_id")))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."id" =
+      "better_supabase"."knowledge_documents"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
+    else
+      coalesce("better_supabase"."can_subject"("better_supabase"."knowledge_documents"."subject_type", "better_supabase"."knowledge_documents"."subject_id", 'read'), false)
+  end else
+    ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" =
+    any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" =
+    any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or
+    ("scope" = 'chat' and ("scope_id" is
+    not null and "better_supabase"."ai_chat_can_read"("scope_id")))) end) and
+    ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
 create table "better_supabase"."knowledge_chunks" (
-  "document_id" uuid not null references "better_supabase"."knowledge_documents" ("id") on delete cascade,
-  "idx" integer not null constraint bsb_knowledge_chunks_idx_check check ("idx" >= 0),
-  "content" text not null constraint bsb_knowledge_chunks_content_check check (length("content") > 0),
-  "token_count" integer,
-  "embedding" extensions.vector(1536),
+  "document_id"     uuid                    not null
+    references "better_supabase"."knowledge_documents" ("id") on delete cascade,
+  "idx"             integer                 not null constraint bsb_knowledge_chunks_idx_check
+    check ("idx" >= 0),
+  "content"         text                    not null constraint bsb_knowledge_chunks_content_check
+    check (length("content") > 0),
+  "token_count"     integer,
+  "embedding"       extensions.vector(1536),
   "embedding_model" text,
-  "embedding_hash" text,
-  "metadata" jsonb not null default '{}',
-  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
+  "embedding_hash"  text,
+  "metadata"        jsonb                   not null default '{}',
+  "tsv"             tsvector                generated always as
+    (to_tsvector('simple'::regconfig, "content")) stored,
   primary key ("document_id", "idx")
 );
-create index knowledge_chunks_embedding_idx on "better_supabase"."knowledge_chunks" using hnsw ("embedding" extensions.vector_cosine_ops);
+
+create index knowledge_chunks_embedding_idx on "better_supabase"."knowledge_chunks"
+  using hnsw ("embedding" extensions.vector_cosine_ops);
+
 create index knowledge_chunks_tsv_idx on "better_supabase"."knowledge_chunks" using gin ("tsv");
-create index knowledge_chunks_pending_idx on "better_supabase"."knowledge_chunks" ("document_id", "idx") where "embedding" is null;
-alter table "better_supabase"."knowledge_chunks" enable row level security;
+
+create index knowledge_chunks_pending_idx
+  on "better_supabase"."knowledge_chunks" ("document_id", "idx")
+  where "embedding" is null;
+
+alter table "better_supabase"."knowledge_chunks"
+  enable row level security;
+
 revoke all on "better_supabase"."knowledge_chunks" from public, anon, authenticated;
+
 grant select on "better_supabase"."knowledge_chunks" to authenticated;
+
 grant all on "better_supabase"."knowledge_chunks" to service_role;
+
 create policy bsb_knowledge_chunks_read on "better_supabase"."knowledge_chunks"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "document_id"));
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."knowledge_documents" doc
+    where doc."id" = "document_id"));
 
 -- Creates a document for the caller (or for owner, as the service role).
 -- Organization and agent knowledge needs the manage permission. Only the
@@ -603,24 +978,24 @@ create policy bsb_knowledge_chunks_read on "better_supabase"."knowledge_chunks"
 -- Subject knowledge names a record (subject_type, subject_id) of the tenant
 -- that the caller can read, and is read only by those who can read it.
 
-create or replace function "better_supabase"."create_knowledge_document"(
-  tenant uuid,
-  title text,
-  scope text default 'user',
-  scope_id uuid default null,
-  file_id uuid default null,
-  source text default null,
-  metadata jsonb default '{}',
-  owner uuid default null,
-  collection_id uuid default null,
-  subject_type text default null,
-  subject_id text default null
+create or replace function "better_supabase"."create_knowledge_document" (
+  tenant        uuid,
+  title         text,
+  scope         text  default 'user',
+  scope_id      uuid  default null,
+  file_id       uuid  default null,
+  source        text  default null,
+  metadata      jsonb default '{}',
+  owner         uuid  default null,
+  collection_id uuid  default null,
+  subject_type  text  default null,
+  subject_id    text  default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_owner uuid := case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then create_knowledge_document.owner else auth.uid() end;
   v_scope_id uuid := create_knowledge_document.scope_id;
@@ -753,18 +1128,32 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'scope_id', v_row."scope_id", 'file_id', v_row."file_id", 'title', v_row."title", 'source', v_row."source", 'metadata', v_row."metadata", 'status', v_row."status", 'error', v_row."error", 'chunk_count', v_row."chunk_count", 'embedding_model', v_row."embedding_model", 'collection_id', v_row."collection_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_knowledge_document"(uuid, text, text, uuid, uuid, text, jsonb, uuid, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."create_knowledge_document"(uuid, text, text, uuid, uuid, text, jsonb, uuid, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_knowledge_document"(uuid, text, text, uuid, uuid, text, jsonb, uuid,
+    uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_knowledge_document"(uuid, text, text, uuid, uuid, text, jsonb, uuid,
+    uuid, text, text)
+  to authenticated, service_role;
 
 -- Replaces a document's chunks. A chunk whose text is unchanged keeps its
 -- embedding unless the model changed; the rest wait for the embed job.
 -- chunks is a list of {content, tokens, metadata}, or {"items": list}.
-create or replace function "better_supabase"."write_knowledge_chunks"(document_id uuid, chunks jsonb, model text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."write_knowledge_chunks" (
+  document_id uuid,
+  chunks      jsonb,
+  model       text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."knowledge_documents"%rowtype;
@@ -809,40 +1198,52 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'scope_id', v_row."scope_id", 'file_id', v_row."file_id", 'title', v_row."title", 'source', v_row."source", 'metadata', v_row."metadata", 'status', v_row."status", 'error', v_row."error", 'chunk_count', v_row."chunk_count", 'embedding_model', v_row."embedding_model", 'collection_id', v_row."collection_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."write_knowledge_chunks"(uuid, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."write_knowledge_chunks"(uuid, jsonb, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_knowledge_document"(document_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."write_knowledge_chunks"(uuid, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."write_knowledge_chunks"(uuid, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_knowledge_document" (
+  document_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'scope_id', x."scope_id", 'file_id', x."file_id", 'title', x."title", 'source', x."source", 'metadata', x."metadata", 'status', x."status", 'error', x."error", 'chunk_count', x."chunk_count", 'embedding_model', x."embedding_model", 'collection_id', x."collection_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_documents" x where x."id" = get_knowledge_document.document_id
 $$;
+
 revoke execute on function "better_supabase"."get_knowledge_document"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_knowledge_document"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_knowledge_document"(uuid)
+  to authenticated, service_role;
 
 -- The documents the caller can read in a tenant, newest first. With a
 -- collection, its documents, system ones included. With a record, the
 -- subject knowledge about it.
 
-create or replace function "better_supabase"."list_knowledge_documents"(
-  tenant uuid,
-  scope text default null,
-  scope_id uuid default null,
-  max_rows integer default 100,
-  collection_id uuid default null,
-  subject_type text default null,
-  subject_id text default null
+create or replace function "better_supabase"."list_knowledge_documents" (
+  tenant        uuid,
+  scope         text    default null,
+  scope_id      uuid    default null,
+  max_rows      integer default 100,
+  collection_id uuid    default null,
+  subject_type  text    default null,
+  subject_id    text    default null
 )
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'scope_id', x."scope_id", 'file_id', x."file_id", 'title', x."title", 'source', x."source", 'metadata', x."metadata", 'status', x."status", 'error', x."error", 'chunk_count', x."chunk_count", 'embedding_model', x."embedding_model", 'collection_id', x."collection_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."created_at" desc), '[]')
   from (
     select * from "better_supabase"."knowledge_documents" y
@@ -856,21 +1257,32 @@ as $$
     limit least(greatest(list_knowledge_documents.max_rows, 1), 1000)
   ) x
 $$;
-revoke execute on function "better_supabase"."list_knowledge_documents"(uuid, text, uuid, integer, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."list_knowledge_documents"(uuid, text, uuid, integer, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_knowledge_documents"(uuid, text, uuid, integer, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_knowledge_documents"(uuid, text, uuid, integer, uuid, text, text)
+  to authenticated, service_role;
 
 -- The documents the caller can read in a tenant as a keyset page (ADR 1077).
 -- filters is { collectionId (one uuid), scopeId (one uuid), subjectType, subjectId,
 -- scope (a value or a list), status (a value or a list), search (title), sort
 -- (createdAt, title), direction, facet, count, limit, after, paged,
 -- total, totalCap }. With a collection, its documents, system ones included.
-create or replace function "better_supabase"."page_knowledge_documents"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_knowledge_documents" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_knowledge_documents.filters, '{}'::jsonb);
@@ -894,7 +1306,27 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
+  if exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId'
+          when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) or exists (
+      select 1
+      from jsonb_array_elements_text(
+        case
+          when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId'
+          when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId')
+          else '[]'::jsonb
+        end
+      ) s
+      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -909,9 +1341,37 @@ begin
       from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -930,9 +1390,37 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -960,9 +1448,37 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -985,13 +1501,47 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1010,9 +1560,37 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -1035,13 +1613,47 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          x."created_at" <= (v_after ->> 0)::timestamptz
+          and (
+            (x."created_at" < (v_after ->> 0)::timestamptz)
+            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1060,9 +1672,37 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -1085,13 +1725,47 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
+        and (v_after is null or (
+          lower(x."title") <= (v_after ->> 0)::text
+          and (
+            (lower(x."title") < (v_after ->> 0)::text)
+            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
+          )
+        ))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1105,9 +1779,37 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'scope' is not null
+        and jsonb_typeof(v_filters -> 'scope') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'scope') = 'array'
+          and jsonb_array_length(v_filters -> 'scope') = 0
+        )
+      )
+      or (x."scope")::text = any((case
+        when jsonb_typeof(v_filters -> 'scope') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'scope'))
+        else array[v_filters ->> 'scope']
+      end)::text[])
+    )
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (
+      not (
+        v_filters -> 'status' is not null
+        and jsonb_typeof(v_filters -> 'status') <> 'null'
+        and not (
+          jsonb_typeof(v_filters -> 'status') = 'array'
+          and jsonb_array_length(v_filters -> 'status') = 0
+        )
+      )
+      or x."status"::text = any((case
+        when jsonb_typeof(v_filters -> 'status') = 'array' then
+          array(select jsonb_array_elements_text(v_filters -> 'status'))
+        else array[v_filters ->> 'status']
+      end)::text[])
+    )
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -1119,15 +1821,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_knowledge_documents"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_knowledge_documents"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_knowledge_document"(document_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."page_knowledge_documents"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_knowledge_documents"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_knowledge_document" (
+  document_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."knowledge_documents"%rowtype;
 begin
@@ -1142,8 +1852,12 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_knowledge_document"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_knowledge_document"(uuid)
+  to authenticated, service_role;
 
 -- Hybrid search over the chunks the caller can read: the vector and the
 -- full-text rankings fused with reciprocal rank fusion (k = 60). Up to
@@ -1164,25 +1878,25 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- different spaces. ef_search sets hnsw.ef_search for this call: a higher value
 -- finds more of the true neighbours and takes longer.
 
-create or replace function "better_supabase"."knowledge_search"(
-  tenant uuid,
+create or replace function "better_supabase"."knowledge_search" (
+  tenant          uuid,
   query_embedding extensions.vector default null,
-  query_text text default null,
-  scopes jsonb default null,
-  k integer default 8,
-  filter jsonb default null,
-  collections uuid[] default null,
-  priority_order boolean default true,
-  model text default null,
-  ef_search integer default null
+  query_text      text              default null,
+  scopes          jsonb             default null,
+  k               integer           default 8,
+  filter          jsonb             default null,
+  collections     uuid[]            default null,
+  priority_order  boolean           default true,
+  model           text              default null,
+  ef_search       integer           default null
 )
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-set plan_cache_mode = force_custom_plan
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  set plan_cache_mode = force_custom_plan
+  as $$
 declare
   previous_scan text := current_setting('hnsw.iterative_scan', true);
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
@@ -1277,8 +1991,18 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb,
+    uuid[], boolean, text, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb,
+    uuid[], boolean, text, integer)
+  to authenticated, service_role;
 
 -- How much of the true result the approximate index finds: takes a random
 -- sample of stored chunks as queries, runs the vector part of
@@ -1288,13 +2012,18 @@ grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.
 -- for a tenant of up to 10000 chunks, which is searched exactly, and when
 -- Postgres chose an exact plan by itself.
 -- The exact half reads every chunk of the tenant, so run it off peak.
-create or replace function "better_supabase"."probe_knowledge_recall"(tenant uuid default null, sample integer default 50, k integer default 8, ef_search integer default null)
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."probe_knowledge_recall" (
+  tenant    uuid    default null,
+  sample    integer default 50,
+  k         integer default 8,
+  ef_search integer default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_k integer := least(greatest(coalesce(probe_knowledge_recall.k, 8), 1), 100);
@@ -1419,18 +2148,27 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer)
+  to service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
-create or replace function "better_supabase"."pending_knowledge_chunks"(document_id uuid, batch integer default 64)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pending_knowledge_chunks" (
+  document_id uuid,
+  batch       integer default 64
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', x."content", 'hash', md5(x."content")) order by x."idx"), '[]')
   from (
     select * from "better_supabase"."knowledge_chunks" y
@@ -1439,8 +2177,14 @@ as $$
     limit least(greatest(pending_knowledge_chunks.batch, 1), 2048)
   ) x
 $$;
-revoke execute on function "better_supabase"."pending_knowledge_chunks"(uuid, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."pending_knowledge_chunks"(uuid, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."pending_knowledge_chunks"(uuid, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."pending_knowledge_chunks"(uuid, integer)
+  to service_role;
 
 -- Stores embeddings ([{"idx", "hash", "embedding"}], or {"items": list}) and marks the
 -- document ready once no chunk is missing one. Returns how many chunks still wait.
@@ -1449,12 +2193,16 @@ grant execute on function "better_supabase"."pending_knowledge_chunks"(uuid, int
 -- embedding is pinned to a model: the call names it unless the document
 -- already has one, and a document keeps one model, so another model is
 -- refused while chunks still hold vectors of the first (reembed clears them).
-create or replace function "better_supabase"."set_knowledge_embeddings"(document_id uuid, embeddings jsonb, model text default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_knowledge_embeddings" (
+  document_id uuid,
+  embeddings  jsonb,
+  model       text  default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_remaining integer;
   v_model text;
@@ -1490,30 +2238,45 @@ begin
   return v_remaining;
 end;
 $$;
-revoke execute on function "better_supabase"."set_knowledge_embeddings"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_knowledge_embeddings"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."fail_knowledge_document"(document_id uuid, error text)
-returns boolean
-language sql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."set_knowledge_embeddings"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_knowledge_embeddings"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "better_supabase"."fail_knowledge_document" (
+  document_id uuid,
+  error       text
+)
+  returns boolean
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   update "better_supabase"."knowledge_documents" x set "status" = 'failed', "error" = left(fail_knowledge_document.error, 2000), "updated_at" = now()
   where x."id" = fail_knowledge_document.document_id
   returning true
 $$;
-revoke execute on function "better_supabase"."fail_knowledge_document"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."fail_knowledge_document"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."fail_knowledge_document"(uuid, text) to service_role;
 
 -- Documents waiting for embeddings, oldest first, for a drain without jobs.
-create or replace function "better_supabase"."pending_knowledge_documents"(batch integer default 10)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pending_knowledge_documents" (
+  batch integer default 10
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(x."id" order by x."updated_at"), '[]')
   from (
     select * from "better_supabase"."knowledge_documents" y where y."status" = 'pending'
@@ -1521,27 +2284,31 @@ as $$
     limit least(greatest(pending_knowledge_documents.batch, 1), 1000)
   ) x
 $$;
-revoke execute on function "better_supabase"."pending_knowledge_documents"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."pending_knowledge_documents"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."pending_knowledge_documents"(integer) to service_role;
 
 -- Creates a pending document for a ready ai-files file and enqueues its
 -- ingestion on options.ingestQueue: the job reads the file, extracts its
 -- text and writes the chunks, which enqueues their embedding.
-create or replace function "better_supabase"."queue_knowledge_file"(
-  tenant uuid,
-  file_id uuid,
-  title text default null,
-  scope text default 'user',
-  scope_id uuid default null,
-  source text default null,
+create or replace function "better_supabase"."queue_knowledge_file" (
+  tenant   uuid,
+  file_id  uuid,
+  title    text  default null,
+  scope    text  default 'user',
+  scope_id uuid  default null,
+  source   text  default null,
   metadata jsonb default '{}',
-  owner uuid default null
+  owner    uuid  default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_name text;
   v_document jsonb;
@@ -1556,17 +2323,28 @@ begin
   return v_document;
 end;
 $$;
-revoke execute on function "better_supabase"."queue_knowledge_file"(uuid, uuid, text, text, uuid, text, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."queue_knowledge_file"(uuid, uuid, text, text, uuid, text, jsonb, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."queue_knowledge_file"(uuid, uuid, text, text, uuid, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."queue_knowledge_file"(uuid, uuid, text, text, uuid, text, jsonb, uuid)
+  to authenticated, service_role;
 
 -- Clears the embeddings of a tenant's documents (all tenants when null)
 -- that another model embedded, so the worker embeds them again.
-create or replace function "better_supabase"."reembed_knowledge"(tenant uuid default null, model text default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reembed_knowledge" (
+  tenant uuid default null,
+  model  text default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_count integer := 0;
@@ -1585,18 +2363,24 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."reembed_knowledge"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."reembed_knowledge"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."reembed_knowledge"(uuid, text) to service_role;
 
 -- Counts distinct documents with at least one stored vector, grouped by
 -- embedding model.
-create or replace function "better_supabase"."count_knowledge_embedded_by_model"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."count_knowledge_embedded_by_model" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(
     jsonb_agg(jsonb_build_object('model', m.model, 'documents', m.documents) order by m.model nulls last),
     '[]'::jsonb
@@ -1611,22 +2395,28 @@ as $$
     group by 1
   ) m
 $$;
-revoke execute on function "better_supabase"."count_knowledge_embedded_by_model"(uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."count_knowledge_embedded_by_model"(uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."count_knowledge_embedded_by_model"(uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."count_knowledge_embedded_by_model"(uuid)
+  to service_role;
 
 -- Clears stored vectors matching source_model (or not matching target_model
 -- when source_model is null) in one transaction and returns { documents, chunks }.
 -- Retries are no-ops because only chunks with stored vectors are updated.
-create or replace function "better_supabase"."invalidate_knowledge_embeddings"(
-  tenant uuid default null,
+create or replace function "better_supabase"."invalidate_knowledge_embeddings" (
+  tenant       uuid default null,
   source_model text default null,
   target_model text default null
 )
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_ids uuid[];
   v_id uuid;
@@ -1666,66 +2456,120 @@ begin
   return jsonb_build_object('documents', v_documents, 'chunks', v_chunks);
 end;
 $$;
-revoke execute on function "better_supabase"."invalidate_knowledge_embeddings"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."invalidate_knowledge_embeddings"(uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."invalidate_knowledge_embeddings"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."invalidate_knowledge_embeddings"(uuid, text, text)
+  to service_role;
+
 -- When a document was last reviewed, by whom, and how often it should be.
 create table "better_supabase"."knowledge_document_reviews" (
-  "document_id" uuid primary key references "better_supabase"."knowledge_documents" ("id") on delete cascade,
-  "tenant_id" uuid,
-  "reviewed_at" timestamptz,
-  "reviewed_by" uuid references auth.users (id) on delete set null,
-  "review_every_days" integer constraint bsb_knowledge_document_reviews_review_every_days_check check ("review_every_days" >= 1 and "review_every_days" <= 3650),
-  "created_at" timestamptz not null default now()
+  "document_id"       uuid        primary key
+    references "better_supabase"."knowledge_documents" ("id") on delete cascade,
+  "tenant_id"         uuid,
+  "reviewed_at"       timestamptz,
+  "reviewed_by"       uuid        references auth.users (id) on delete set null,
+  "review_every_days" integer     constraint bsb_knowledge_document_reviews_review_every_days_check
+    check ("review_every_days" >= 1 and "review_every_days" <= 3650),
+  "created_at"        timestamptz not null default now()
 );
-create index "knowledge_document_reviews_tenant_idx" on "better_supabase"."knowledge_document_reviews" ("tenant_id");
-create index "knowledge_document_reviews_reviewed_by_idx" on "better_supabase"."knowledge_document_reviews" ("reviewed_by") where "reviewed_by" is not null;
-alter table "better_supabase"."knowledge_document_reviews" enable row level security;
+
+create index "knowledge_document_reviews_tenant_idx"
+  on "better_supabase"."knowledge_document_reviews" ("tenant_id");
+
+create index "knowledge_document_reviews_reviewed_by_idx"
+  on "better_supabase"."knowledge_document_reviews" ("reviewed_by")
+  where "reviewed_by" is not null;
+
+alter table "better_supabase"."knowledge_document_reviews"
+  enable row level security;
+
 revoke all on "better_supabase"."knowledge_document_reviews" from public, anon, authenticated;
+
 grant select on "better_supabase"."knowledge_document_reviews" to authenticated;
+
 grant all on "better_supabase"."knowledge_document_reviews" to service_role;
+
 create policy bsb_knowledge_document_reviews_read on "better_supabase"."knowledge_document_reviews"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_document_reviews"."document_id"));
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."knowledge_documents" doc
+    where doc."id" = "better_supabase"."knowledge_document_reviews"."document_id"));
 
 -- One vote per reader and document. A not helpful vote names a reason.
 create table "better_supabase"."knowledge_feedback" (
-  "document_id" uuid not null references "better_supabase"."knowledge_documents" ("id") on delete cascade,
-  "tenant_id" uuid,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "helpful" boolean not null,
-  "reason" text constraint bsb_knowledge_feedback_reason_check check ("reason" in ('outdated', 'incorrect', 'unclear', 'incomplete', 'not_relevant', 'other')),
-  "comment" text constraint bsb_knowledge_feedback_comment_check check (length("comment") <= 2000),
-  "created_at" timestamptz not null default now(),
+  "document_id" uuid        not null references "better_supabase"."knowledge_documents" ("id")
+    on delete cascade,
+  "tenant_id"   uuid,
+  "user_id"     uuid        not null references auth.users (id) on delete cascade,
+  "helpful"     boolean     not null,
+  "reason"      text        constraint bsb_knowledge_feedback_reason_check
+    check ("reason" in ('outdated', 'incorrect', 'unclear', 'incomplete', 'not_relevant', 'other')),
+  "comment"     text        constraint bsb_knowledge_feedback_comment_check
+    check (length("comment") <= 2000),
+  "created_at"  timestamptz not null default now(),
   primary key ("document_id", "user_id"),
   constraint bsb_knowledge_feedback_vote_check check ("helpful" or "reason" is not null)
 );
+
 create index "knowledge_feedback_tenant_idx" on "better_supabase"."knowledge_feedback" ("tenant_id");
+
 create index "knowledge_feedback_user_idx" on "better_supabase"."knowledge_feedback" ("user_id");
-alter table "better_supabase"."knowledge_feedback" enable row level security;
+
+alter table "better_supabase"."knowledge_feedback"
+  enable row level security;
+
 revoke all on "better_supabase"."knowledge_feedback" from public, anon, authenticated;
+
 grant select, insert, update on "better_supabase"."knowledge_feedback" to authenticated;
+
 grant all on "better_supabase"."knowledge_feedback" to service_role;
+
 create policy bsb_knowledge_feedback_read on "better_supabase"."knowledge_feedback"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id"));
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."knowledge_documents" doc
+    where doc."id" = "better_supabase"."knowledge_feedback"."document_id"));
+
 create policy bsb_knowledge_feedback_insert on "better_supabase"."knowledge_feedback"
-  for insert to authenticated
-  with check (("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id")) and (select better_supabase.actor_may_write()));
+  for insert
+  to authenticated
+  with
+    check
+    (("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1
+    from "better_supabase"."knowledge_documents" doc
+    where doc."id" = "better_supabase"."knowledge_feedback"."document_id")) and
+    (select better_supabase.actor_may_write()));
+
 create policy bsb_knowledge_feedback_update on "better_supabase"."knowledge_feedback"
-  for update to authenticated
-  using (("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()))
-  with check (("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id")) and (select better_supabase.actor_may_write()));
+  for update
+  to authenticated
+  using
+    (("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid())) and (select
+    better_supabase.actor_may_write()))
+  with
+    check
+    (("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1
+    from "better_supabase"."knowledge_documents" doc
+    where doc."id" = "better_supabase"."knowledge_feedback"."document_id")) and
+    (select better_supabase.actor_may_write()));
 
 -- The signals the client scores a document on: its status and chunks, when it
 -- was last reviewed and is next due, and the votes with their reasons. Runs as
 -- the caller, so a document the caller cannot read is not found.
-create or replace function "better_supabase"."knowledge_document_quality"(document_id uuid, default_days integer default 180)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."knowledge_document_quality" (
+  document_id  uuid,
+  default_days integer default 180
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_result jsonb;
 begin
@@ -1763,18 +2607,27 @@ begin
   return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_document_quality"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."knowledge_document_quality"(uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."knowledge_document_quality"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."knowledge_document_quality"(uuid, integer)
+  to authenticated, service_role;
 
 -- The caller's documents of a tenant that are past their review date, oldest
 -- first. A document without its own interval uses default_days.
-create or replace function "better_supabase"."stale_knowledge_documents"(tenant uuid, default_days integer default 180)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stale_knowledge_documents" (
+  tenant       uuid,
+  default_days integer default 180
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'documentId', s.id,
     'title', s.title,
@@ -1790,19 +2643,28 @@ as $$
   ) s
   where s.due_at < now();
 $$;
-revoke execute on function "better_supabase"."stale_knowledge_documents"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."stale_knowledge_documents"(uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."stale_knowledge_documents"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."stale_knowledge_documents"(uuid, integer)
+  to authenticated, service_role;
 
 -- Marks a document reviewed now, and optionally sets how often it should be.
 -- The owner, a manager of the tenant or the service role may review.
 -- @bsb-human-only
-create or replace function "better_supabase"."review_knowledge_document"(document_id uuid, every_days integer default null)
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."review_knowledge_document" (
+  document_id uuid,
+  every_days  integer default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc record;
@@ -1845,18 +2707,29 @@ begin
   return "better_supabase"."knowledge_document_quality"(v_doc.id);
 end;
 $$;
-revoke execute on function "better_supabase"."review_knowledge_document"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."review_knowledge_document"(uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."review_knowledge_document"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."review_knowledge_document"(uuid, integer)
+  to authenticated, service_role;
 
 -- Records the caller's vote on a document they can read, replacing an earlier
 -- one. A not helpful vote needs a reason.
-create or replace function "better_supabase"."rate_knowledge_document"(document_id uuid, helpful boolean, reason text default null, comment text default null)
-returns jsonb
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rate_knowledge_document" (
+  document_id uuid,
+  helpful     boolean,
+  reason      text    default null,
+  comment     text    default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -1899,389 +2772,743 @@ begin
   return "better_supabase"."knowledge_document_quality"(rate_knowledge_document.document_id);
 end;
 $$;
-revoke execute on function "better_supabase"."rate_knowledge_document"(uuid, boolean, text, text) from public, anon;
-grant execute on function "better_supabase"."rate_knowledge_document"(uuid, boolean, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rate_knowledge_document"(uuid, boolean, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."rate_knowledge_document"(uuid, boolean, text, text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."knowledge_documents" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."knowledge_documents"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" is null or case when "scope" = 'subject' then case "better_supabase"."knowledge_documents"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id") and ("better_supabase"."knowledge_documents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."knowledge_documents"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."tenant_id" = "better_supabase"."knowledge_documents"."tenant_id" and (("better_supabase"."knowledge_documents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."knowledge_documents"."subject_id")))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."id" = "better_supabase"."knowledge_documents"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
-    else coalesce("better_supabase"."can_subject"("better_supabase"."knowledge_documents"."subject_type", "better_supabase"."knowledge_documents"."subject_id", 'read'), false)
-  end else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and ("scope_id" is not null and "better_supabase"."ai_chat_can_read"("scope_id")))) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
+    or
+      (("tenant_id" is null or case when "scope" = 'subject' then case
+      "better_supabase"."knowledge_documents"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id") and
+      ("better_supabase"."knowledge_documents"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('customers.read'))) or
+      "better_supabase"."is_subject_member"('customer',
+      "better_supabase"."knowledge_documents"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."tenant_id"
+      = "better_supabase"."knowledge_documents"."tenant_id" and
+      (("better_supabase"."knowledge_documents"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or
+      "better_supabase"."is_subject_member"('drive_node',
+      "better_supabase"."knowledge_documents"."subject_id")))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and s."id" =
+      "better_supabase"."knowledge_documents"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."knowledge_documents"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."knowledge_documents"."tenant_id")
+    else
+      coalesce("better_supabase"."can_subject"("better_supabase"."knowledge_documents"."subject_type", "better_supabase"."knowledge_documents"."subject_id", 'read'), false)
+  end else
+    ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" =
+    any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" =
+    any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or
+    ("scope" = 'chat' and ("scope_id" is
+    not null and "better_supabase"."ai_chat_can_read"("scope_id")))) end) and
+    ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_documents" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_documents"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."knowledge_documents" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."knowledge_documents"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_documents" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_documents"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."knowledge_document_reviews" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."knowledge_document_reviews"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_document_reviews"."document_id"))
+    or (exists (select 1 from "better_supabase"."knowledge_documents" doc
+      where doc."id" = "better_supabase"."knowledge_document_reviews"."document_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_document_reviews" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_document_reviews"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."knowledge_document_reviews" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."knowledge_document_reviews"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_document_reviews" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_document_reviews"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."knowledge_feedback" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."knowledge_feedback"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id"))
+    or (exists (select 1 from "better_supabase"."knowledge_documents" doc
+      where doc."id" = "better_supabase"."knowledge_feedback"."document_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_feedback" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_feedback"
+  as restrictive
+  for insert
+  to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id"))
+    or
+      ("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1
+      from "better_supabase"."knowledge_documents" doc
+      where doc."id" = "better_supabase"."knowledge_feedback"."document_id"))
   );
-create policy bsb_tenant_scope_update on "better_supabase"."knowledge_feedback" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."knowledge_feedback"
+  as restrictive
+  for update
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()))
   )
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1 from "better_supabase"."knowledge_documents" doc where doc."id" = "better_supabase"."knowledge_feedback"."document_id"))
+    or
+      ("better_supabase"."knowledge_feedback"."user_id" = (select auth.uid()) and exists (select 1
+      from "better_supabase"."knowledge_documents" doc
+      where doc."id" = "better_supabase"."knowledge_feedback"."document_id"))
   );
-create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_feedback" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_feedback"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."knowledge_collections" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."knowledge_collections"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."knowledge_collection_readable"("id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_collections" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_collections"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."knowledge_collections" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."knowledge_collections"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collections" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collections"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."knowledge_documents"
+create trigger bsb_updated_at
+  before update on "better_supabase"."knowledge_documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."knowledge_collections"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."knowledge_collections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.knowledge_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"knowledge_document","event_prefix":"knowledge_document"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.knowledge_documents deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"knowledge_document","event_prefix":"knowledge_document"}');
 
 -- blocks.knowledge.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."knowledge_collection_readable"(collection_id uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."knowledge_collection_readable"($1) $$;
+create or replace function "api"."knowledge_collection_readable" (
+  collection_id uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."knowledge_collection_readable"($1) $$;
+
 revoke execute on function "api"."knowledge_collection_readable"(uuid) from public, anon;
+
 grant execute on function "api"."knowledge_collection_readable"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_knowledge_collection"(tenant uuid, name text, description text default null, visibility text default 'automatic', priority integer default 0)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_knowledge_collection"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_knowledge_collection"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "api"."create_knowledge_collection"(uuid, text, text, text, integer) to authenticated, service_role;
+create or replace function "api"."create_knowledge_collection" (
+  tenant      uuid,
+  name        text,
+  description text    default null,
+  visibility  text    default 'automatic',
+  priority    integer default 0
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_knowledge_collection"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."update_knowledge_collection"(collection_id uuid, patch jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_knowledge_collection"($1, $2) $$;
+revoke execute
+  on function "api"."create_knowledge_collection"(uuid, text, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."create_knowledge_collection"(uuid, text, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."update_knowledge_collection" (
+  collection_id uuid,
+  patch         jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_knowledge_collection"($1, $2) $$;
+
 revoke execute on function "api"."update_knowledge_collection"(uuid, jsonb) from public, anon;
-grant execute on function "api"."update_knowledge_collection"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_knowledge_collection"(collection_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_knowledge_collection"($1) $$;
+grant execute
+  on function "api"."update_knowledge_collection"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_knowledge_collection" (
+  collection_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_knowledge_collection"($1) $$;
+
 revoke execute on function "api"."delete_knowledge_collection"(uuid) from public, anon;
+
 grant execute on function "api"."delete_knowledge_collection"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_knowledge_collections"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_knowledge_collections"($1) $$;
+create or replace function "api"."list_knowledge_collections" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_knowledge_collections"($1) $$;
+
 revoke execute on function "api"."list_knowledge_collections"(uuid) from public, anon;
+
 grant execute on function "api"."list_knowledge_collections"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_knowledge_collections"($1, $2) $$;
-revoke execute on function "api"."page_knowledge_collections"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_knowledge_collections"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."page_knowledge_collections" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_knowledge_collections"($1, $2) $$;
 
-create or replace function "api"."get_knowledge_collection"(collection_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_knowledge_collection"($1) $$;
+revoke execute on function "api"."page_knowledge_collections"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."page_knowledge_collections"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_knowledge_collection" (
+  collection_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_knowledge_collection"($1) $$;
+
 revoke execute on function "api"."get_knowledge_collection"(uuid) from public, anon;
+
 grant execute on function "api"."get_knowledge_collection"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_knowledge_collection_grant"(collection_id uuid, user_id uuid default null, team_id uuid default null, granted boolean default true)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_knowledge_collection_grant"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_knowledge_collection_grant"(uuid, uuid, uuid, boolean) from public, anon;
-grant execute on function "api"."set_knowledge_collection_grant"(uuid, uuid, uuid, boolean) to authenticated, service_role;
+create or replace function "api"."set_knowledge_collection_grant" (
+  collection_id uuid,
+  user_id       uuid    default null,
+  team_id       uuid    default null,
+  granted       boolean default true
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_knowledge_collection_grant"($1, $2, $3, $4) $$;
 
-create or replace function "api"."list_knowledge_collection_grants"(collection_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_knowledge_collection_grants"($1) $$;
+revoke execute
+  on function "api"."set_knowledge_collection_grant"(uuid, uuid, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."set_knowledge_collection_grant"(uuid, uuid, uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."list_knowledge_collection_grants" (
+  collection_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_knowledge_collection_grants"($1) $$;
+
 revoke execute on function "api"."list_knowledge_collection_grants"(uuid) from public, anon;
-grant execute on function "api"."list_knowledge_collection_grants"(uuid) to authenticated, service_role;
 
-create or replace function "api"."knowledge_subject_readable"(subject_type text, subject_id text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."knowledge_subject_readable"($1, $2) $$;
+grant execute
+  on function "api"."list_knowledge_collection_grants"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."knowledge_subject_readable" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."knowledge_subject_readable"($1, $2) $$;
+
 revoke execute on function "api"."knowledge_subject_readable"(text, text) from public, anon;
-grant execute on function "api"."knowledge_subject_readable"(text, text) to authenticated, service_role;
 
-create or replace function "api"."create_knowledge_document"(tenant uuid, title text, scope text default 'user', scope_id uuid default null, file_id uuid default null, source text default null, metadata jsonb default '{}', owner uuid default null, collection_id uuid default null, subject_type text default null, subject_id text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_knowledge_document"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
-revoke execute on function "api"."create_knowledge_document"(uuid, text, text, uuid, uuid, text, jsonb, uuid, uuid, text, text) from public, anon;
-grant execute on function "api"."create_knowledge_document"(uuid, text, text, uuid, uuid, text, jsonb, uuid, uuid, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."knowledge_subject_readable"(text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."write_knowledge_chunks"(document_id uuid, chunks jsonb, model text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."write_knowledge_chunks"($1, $2, $3) $$;
+create or replace function "api"."create_knowledge_document" (
+  tenant        uuid,
+  title         text,
+  scope         text  default 'user',
+  scope_id      uuid  default null,
+  file_id       uuid  default null,
+  source        text  default null,
+  metadata      jsonb default '{}',
+  owner         uuid  default null,
+  collection_id uuid  default null,
+  subject_type  text  default null,
+  subject_id    text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_knowledge_document"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
+
+revoke execute
+  on function
+    "api"."create_knowledge_document"(uuid, text, text, uuid, uuid, text, jsonb, uuid, uuid, text,
+    text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."create_knowledge_document"(uuid, text, text, uuid, uuid, text, jsonb, uuid, uuid, text,
+    text)
+  to authenticated, service_role;
+
+create or replace function "api"."write_knowledge_chunks" (
+  document_id uuid,
+  chunks      jsonb,
+  model       text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."write_knowledge_chunks"($1, $2, $3) $$;
+
 revoke execute on function "api"."write_knowledge_chunks"(uuid, jsonb, text) from public, anon;
-grant execute on function "api"."write_knowledge_chunks"(uuid, jsonb, text) to authenticated, service_role;
 
-create or replace function "api"."get_knowledge_document"(document_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_knowledge_document"($1) $$;
+grant execute
+  on function "api"."write_knowledge_chunks"(uuid, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_knowledge_document" (
+  document_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_knowledge_document"($1) $$;
+
 revoke execute on function "api"."get_knowledge_document"(uuid) from public, anon;
+
 grant execute on function "api"."get_knowledge_document"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_knowledge_documents"(tenant uuid, scope text default null, scope_id uuid default null, max_rows integer default 100, collection_id uuid default null, subject_type text default null, subject_id text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_knowledge_documents"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."list_knowledge_documents"(uuid, text, uuid, integer, uuid, text, text) from public, anon;
-grant execute on function "api"."list_knowledge_documents"(uuid, text, uuid, integer, uuid, text, text) to authenticated, service_role;
+create or replace function "api"."list_knowledge_documents" (
+  tenant        uuid,
+  scope         text    default null,
+  scope_id      uuid    default null,
+  max_rows      integer default 100,
+  collection_id uuid    default null,
+  subject_type  text    default null,
+  subject_id    text    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_knowledge_documents"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."page_knowledge_documents"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_knowledge_documents"($1, $2) $$;
+revoke execute
+  on function "api"."list_knowledge_documents"(uuid, text, uuid, integer, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."list_knowledge_documents"(uuid, text, uuid, integer, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."page_knowledge_documents" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_knowledge_documents"($1, $2) $$;
+
 revoke execute on function "api"."page_knowledge_documents"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_knowledge_documents"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_knowledge_document"(document_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_knowledge_document"($1) $$;
+grant execute
+  on function "api"."page_knowledge_documents"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_knowledge_document" (
+  document_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_knowledge_document"($1) $$;
+
 revoke execute on function "api"."delete_knowledge_document"(uuid) from public, anon;
+
 grant execute on function "api"."delete_knowledge_document"(uuid) to authenticated, service_role;
 
-create or replace function "api"."knowledge_search"(tenant uuid, query_embedding extensions.vector default null, query_text text default null, scopes jsonb default null, k integer default 8, filter jsonb default null, collections uuid[] default null, priority_order boolean default true, model text default null, ef_search integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."knowledge_search"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
-grant execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+create or replace function "api"."knowledge_search" (
+  tenant          uuid,
+  query_embedding extensions.vector default null,
+  query_text      text              default null,
+  scopes          jsonb             default null,
+  k               integer           default 8,
+  filter          jsonb             default null,
+  collections     uuid[]            default null,
+  priority_order  boolean           default true,
+  model           text              default null,
+  ef_search       integer           default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."knowledge_search"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."probe_knowledge_recall"(tenant uuid default null, sample integer default 50, k integer default 8, ef_search integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."probe_knowledge_recall"($1, $2, $3, $4) $$;
-revoke execute on function "api"."probe_knowledge_recall"(uuid, integer, integer, integer) from public, anon, authenticated;
-grant execute on function "api"."probe_knowledge_recall"(uuid, integer, integer, integer) to service_role;
+revoke execute
+  on function
+    "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean,
+    text, integer)
+  from public, anon;
 
-create or replace function "api"."pending_knowledge_chunks"(document_id uuid, batch integer default 64)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pending_knowledge_chunks"($1, $2) $$;
-revoke execute on function "api"."pending_knowledge_chunks"(uuid, integer) from public, anon, authenticated;
+grant execute
+  on function
+    "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean,
+    text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."probe_knowledge_recall" (
+  tenant    uuid    default null,
+  sample    integer default 50,
+  k         integer default 8,
+  ef_search integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."probe_knowledge_recall"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."probe_knowledge_recall"(uuid, integer, integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."probe_knowledge_recall"(uuid, integer, integer, integer)
+  to service_role;
+
+create or replace function "api"."pending_knowledge_chunks" (
+  document_id uuid,
+  batch       integer default 64
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pending_knowledge_chunks"($1, $2) $$;
+
+revoke execute
+  on function "api"."pending_knowledge_chunks"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."pending_knowledge_chunks"(uuid, integer) to service_role;
 
-create or replace function "api"."set_knowledge_embeddings"(document_id uuid, embeddings jsonb, model text default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_knowledge_embeddings"($1, $2, $3) $$;
-revoke execute on function "api"."set_knowledge_embeddings"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."set_knowledge_embeddings" (
+  document_id uuid,
+  embeddings  jsonb,
+  model       text  default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_knowledge_embeddings"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."set_knowledge_embeddings"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."set_knowledge_embeddings"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."fail_knowledge_document"(document_id uuid, error text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."fail_knowledge_document"($1, $2) $$;
-revoke execute on function "api"."fail_knowledge_document"(uuid, text) from public, anon, authenticated;
+create or replace function "api"."fail_knowledge_document" (
+  document_id uuid,
+  error       text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."fail_knowledge_document"($1, $2) $$;
+
+revoke execute
+  on function "api"."fail_knowledge_document"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."fail_knowledge_document"(uuid, text) to service_role;
 
-create or replace function "api"."pending_knowledge_documents"(batch integer default 10)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pending_knowledge_documents"($1) $$;
-revoke execute on function "api"."pending_knowledge_documents"(integer) from public, anon, authenticated;
+create or replace function "api"."pending_knowledge_documents" (
+  batch integer default 10
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pending_knowledge_documents"($1) $$;
+
+revoke execute
+  on function "api"."pending_knowledge_documents"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."pending_knowledge_documents"(integer) to service_role;
 
-create or replace function "api"."queue_knowledge_file"(tenant uuid, file_id uuid, title text default null, scope text default 'user', scope_id uuid default null, source text default null, metadata jsonb default '{}', owner uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."queue_knowledge_file"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."queue_knowledge_file"(uuid, uuid, text, text, uuid, text, jsonb, uuid) from public, anon;
-grant execute on function "api"."queue_knowledge_file"(uuid, uuid, text, text, uuid, text, jsonb, uuid) to authenticated, service_role;
+create or replace function "api"."queue_knowledge_file" (
+  tenant   uuid,
+  file_id  uuid,
+  title    text  default null,
+  scope    text  default 'user',
+  scope_id uuid  default null,
+  source   text  default null,
+  metadata jsonb default '{}',
+  owner    uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."queue_knowledge_file"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."reembed_knowledge"(tenant uuid default null, model text default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reembed_knowledge"($1, $2) $$;
+revoke execute
+  on function "api"."queue_knowledge_file"(uuid, uuid, text, text, uuid, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."queue_knowledge_file"(uuid, uuid, text, text, uuid, text, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."reembed_knowledge" (
+  tenant uuid default null,
+  model  text default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reembed_knowledge"($1, $2) $$;
+
 revoke execute on function "api"."reembed_knowledge"(uuid, text) from public, anon, authenticated;
+
 grant execute on function "api"."reembed_knowledge"(uuid, text) to service_role;
 
-create or replace function "api"."count_knowledge_embedded_by_model"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."count_knowledge_embedded_by_model"($1) $$;
-revoke execute on function "api"."count_knowledge_embedded_by_model"(uuid) from public, anon, authenticated;
+create or replace function "api"."count_knowledge_embedded_by_model" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."count_knowledge_embedded_by_model"($1) $$;
+
+revoke execute
+  on function "api"."count_knowledge_embedded_by_model"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."count_knowledge_embedded_by_model"(uuid) to service_role;
 
-create or replace function "api"."invalidate_knowledge_embeddings"(tenant uuid default null, source_model text default null, target_model text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invalidate_knowledge_embeddings"($1, $2, $3) $$;
-revoke execute on function "api"."invalidate_knowledge_embeddings"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."invalidate_knowledge_embeddings" (
+  tenant       uuid default null,
+  source_model text default null,
+  target_model text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invalidate_knowledge_embeddings"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."invalidate_knowledge_embeddings"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."invalidate_knowledge_embeddings"(uuid, text, text) to service_role;
 
-create or replace function "api"."knowledge_document_quality"(document_id uuid, default_days integer default 180)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."knowledge_document_quality"($1, $2) $$;
+create or replace function "api"."knowledge_document_quality" (
+  document_id  uuid,
+  default_days integer default 180
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."knowledge_document_quality"($1, $2) $$;
+
 revoke execute on function "api"."knowledge_document_quality"(uuid, integer) from public, anon;
-grant execute on function "api"."knowledge_document_quality"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."stale_knowledge_documents"(tenant uuid, default_days integer default 180)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stale_knowledge_documents"($1, $2) $$;
+grant execute
+  on function "api"."knowledge_document_quality"(uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."stale_knowledge_documents" (
+  tenant       uuid,
+  default_days integer default 180
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stale_knowledge_documents"($1, $2) $$;
+
 revoke execute on function "api"."stale_knowledge_documents"(uuid, integer) from public, anon;
-grant execute on function "api"."stale_knowledge_documents"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."review_knowledge_document"(document_id uuid, every_days integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."review_knowledge_document"($1, $2) $$;
+grant execute
+  on function "api"."stale_knowledge_documents"(uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."review_knowledge_document" (
+  document_id uuid,
+  every_days  integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."review_knowledge_document"($1, $2) $$;
+
 revoke execute on function "api"."review_knowledge_document"(uuid, integer) from public, anon;
-grant execute on function "api"."review_knowledge_document"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."rate_knowledge_document"(document_id uuid, helpful boolean, reason text default null, comment text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rate_knowledge_document"($1, $2, $3, $4) $$;
-revoke execute on function "api"."rate_knowledge_document"(uuid, boolean, text, text) from public, anon;
-grant execute on function "api"."rate_knowledge_document"(uuid, boolean, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."review_knowledge_document"(uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."rate_knowledge_document" (
+  document_id uuid,
+  helpful     boolean,
+  reason      text    default null,
+  comment     text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rate_knowledge_document"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."rate_knowledge_document"(uuid, boolean, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."rate_knowledge_document"(uuid, boolean, text, text)
+  to authenticated, service_role;

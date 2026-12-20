@@ -1,6 +1,6 @@
 -- better-supabase module: comments
 -- @bsb-block comments@10 managed
--- @bsb-hash sha256:37cd1c789b226c375ab89c18b786c5948853434b7899102840ac5695742518f2
+-- @bsb-hash sha256:1998e4208ebf1adde8a37bb56720af1167574b6fe85b6f203ee317cbabcbae8b
 -- Comments on any record as its conversation on the messaging core: whoever reads the record reads them, with replies, mentions and mention groups, anchors, files, edits with history, pins, resolved threads and read markers. The author and the mentioned follow the record and its followers hear of new comments (with notifications), and a comment becomes a work item (with tasks).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,29 +15,41 @@
 
 -- The work item a comment was turned into (assign_comment).
 create table "better_supabase"."comment_tasks" (
-  "message_id" uuid primary key,
-  "tenant_id" uuid not null,
-  "task_id" uuid not null,
-  "created_by" uuid default auth.uid(),
+  "message_id" uuid        primary key,
+  "tenant_id"  uuid        not null,
+  "task_id"    uuid        not null,
+  "created_by" uuid        default auth.uid(),
   "created_at" timestamptz not null default now()
 );
+
 create index comment_tasks_task_idx on "better_supabase"."comment_tasks" ("task_id");
-alter table "better_supabase"."comment_tasks" enable row level security;
+
+alter table "better_supabase"."comment_tasks"
+  enable row level security;
+
 revoke all on "better_supabase"."comment_tasks" from public, anon, authenticated;
+
 grant select on "better_supabase"."comment_tasks" to authenticated;
-grant insert ("message_id", "tenant_id", "task_id") on "better_supabase"."comment_tasks" to authenticated;
+
+grant insert ("message_id", "tenant_id", "task_id")
+  on "better_supabase"."comment_tasks"
+  to authenticated;
+
 grant all on "better_supabase"."comment_tasks" to service_role;
 
 -- Whether the caller reads a message in this tenant: the messages policy
 -- decides.
 
-create or replace function "better_supabase"."comment_message_readable"(message uuid, tenant uuid)
-returns boolean
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."comment_message_readable" (
+  message uuid,
+  tenant  uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return exists (
     select 1 from "better_supabase"."messages" x
@@ -45,24 +57,41 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."comment_message_readable"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."comment_message_readable"(uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."comment_message_readable"(uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."comment_message_readable"(uuid, uuid)
+  to authenticated, service_role;
 
 create policy bsb_comment_tasks_read on "better_supabase"."comment_tasks"
-  for select to authenticated
+  for select
+  to authenticated
   using ("better_supabase"."comment_message_readable"("message_id", "tenant_id"));
+
 create policy bsb_comment_tasks_insert on "better_supabase"."comment_tasks"
-  for insert to authenticated
-  with check (("created_by" = (select auth.uid()) and "better_supabase"."comment_message_readable"("message_id", "tenant_id")) and (select large_app.authz_actor_may_write()));
+  for insert
+  to authenticated
+  with
+    check
+    (("created_by" = (select auth.uid()) and
+    "better_supabase"."comment_message_readable"("message_id", "tenant_id")) and
+    (select large_app.authz_actor_may_write()));
 
 -- A record's conversation, or null before its first comment.
-create or replace function "better_supabase"."comment_conversation"(tenant uuid, subject_type text, subject_id text)
-returns uuid
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."comment_conversation" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns uuid
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -72,17 +101,25 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."comment_conversation"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."comment_conversation"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."comment_conversation"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."comment_conversation"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Messages as comments: each with its record and the work item it became.
-create or replace function "better_supabase"."comments_json"(ids uuid[])
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."comments_json" (
+  ids uuid[]
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return (
     with e as materialized (
@@ -108,26 +145,28 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."comments_json"(uuid[]) from public, anon;
+
 grant execute on function "better_supabase"."comments_json"(uuid[]) to authenticated, service_role;
 
 -- A page of a record conversation's sent comment ids, as their owner, once
 -- the conversation passes the read check. after and after_id are the last
 -- comment's sent_at and id (keyset, no offset).
 
-create or replace function "better_supabase"."comment_page"(
-  conversation uuid,
-  after timestamptz default null,
-  max_rows integer default 100,
-  after_id uuid default null,
-  include_deleted boolean default true
+create or replace function "better_supabase"."comment_page" (
+  conversation    uuid,
+  after           timestamptz default null,
+  max_rows        integer     default 100,
+  after_id        uuid        default null,
+  include_deleted boolean     default true
 )
-returns uuid[]
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns uuid[]
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not exists (
     select 1 from "better_supabase"."conversations" c
@@ -155,22 +194,32 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."comment_page"(uuid, timestamptz, integer, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."comment_page"(uuid, timestamptz, integer, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."comment_page"(uuid, timestamptz, integer, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."comment_page"(uuid, timestamptz, integer, uuid, boolean)
+  to authenticated, service_role;
 
 -- One comment the caller reads, or null.
-create or replace function "better_supabase"."get_comment"(message uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_comment" (
+  message uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return "better_supabase"."comments_json"(array[get_comment.message]) -> 0;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_comment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_comment"(uuid) to authenticated, service_role;
 
 -- Comments on a record. attrs: parentId (a reply; one level, so a reply to
@@ -178,19 +227,19 @@ grant execute on function "better_supabase"."get_comment"(uuid) to authenticated
 -- mentions (user ids) and fields (the messaging extra
 -- columns). attachments: files the caller uploaded to the conversation.
 
-create or replace function "better_supabase"."create_comment"(
-  tenant uuid,
+create or replace function "better_supabase"."create_comment" (
+  tenant       uuid,
   subject_type text,
-  subject_id text,
-  body text,
-  attrs jsonb default '{}',
-  attachments uuid[] default '{}'
+  subject_id   text,
+  body         text,
+  attrs        jsonb  default '{}',
+  attachments  uuid[] default '{}'
 )
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_conv uuid;
   v_raw uuid[];
@@ -235,19 +284,27 @@ begin
   return "better_supabase"."comments_json"(array[(v_msg ->> 'id')::uuid]) -> 0;
 end;
 $$;
-revoke execute on function "better_supabase"."create_comment"(uuid, text, text, text, jsonb, uuid[]) from public, anon;
-grant execute on function "better_supabase"."create_comment"(uuid, text, text, text, jsonb, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_comment"(uuid, text, text, text, jsonb, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_comment"(uuid, text, text, text, jsonb, uuid[])
+  to authenticated, service_role;
 
 -- After create_comment sends: the author and the mentioned members follow
 -- the record (participating; a level they chose stays), and its followers
 -- hear of the comment. Only the author of a sent message on a record calls
 -- it with effect.
-create or replace function "better_supabase"."comment_sent"(message uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."comment_sent" (
+  message uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_msg record;
   v_conv record;
@@ -300,7 +357,9 @@ begin
   end if;
 end;
 $$;
+
 revoke execute on function "better_supabase"."comment_sent"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."comment_sent"(uuid) to authenticated, service_role;
 
 -- A record's comments and replies in one list, oldest first; deleted ones
@@ -308,21 +367,21 @@ grant execute on function "better_supabase"."comment_sent"(uuid) to authenticate
 -- is false. Page with after and after_id, the last comment's sent_at and id
 -- (keyset, no offset).
 
-create or replace function "better_supabase"."list_comments"(
-  tenant uuid,
-  subject_type text,
-  subject_id text,
-  after timestamptz default null,
-  max_rows integer default 100,
-  after_id uuid default null,
-  include_deleted boolean default true
+create or replace function "better_supabase"."list_comments" (
+  tenant          uuid,
+  subject_type    text,
+  subject_id      text,
+  after           timestamptz default null,
+  max_rows        integer     default 100,
+  after_id        uuid        default null,
+  include_deleted boolean     default true
 )
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_conv uuid := "better_supabase"."comment_conversation"(list_comments.tenant, list_comments.subject_type, list_comments.subject_id);
 begin
@@ -332,28 +391,36 @@ begin
   return "better_supabase"."comments_json"("better_supabase"."comment_page"(v_conv, list_comments.after, list_comments.max_rows, list_comments.after_id, list_comments.include_deleted));
 end;
 $$;
-revoke execute on function "better_supabase"."list_comments"(uuid, text, text, timestamptz, integer, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_comments"(uuid, text, text, timestamptz, integer, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_comments"(uuid, text, text, timestamptz, integer, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_comments"(uuid, text, text, timestamptz, integer, uuid, boolean)
+  to authenticated, service_role;
 
 -- list_comments without any check, as the owner. Only for the app's own
 -- security definer function after it checked that the caller reads the
 -- record and holds the comment read key in its tenant. Service role only.
 
-create or replace function "better_supabase"."list_comments_unchecked"(
-  tenant uuid,
-  subject_type text,
-  subject_id text,
-  after timestamptz default null,
-  max_rows integer default 100,
-  after_id uuid default null,
-  include_deleted boolean default true
+create or replace function "better_supabase"."list_comments_unchecked" (
+  tenant          uuid,
+  subject_type    text,
+  subject_id      text,
+  after           timestamptz default null,
+  max_rows        integer     default 100,
+  after_id        uuid        default null,
+  include_deleted boolean     default true
 )
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_conv uuid;
   v_ids uuid[];
@@ -397,18 +464,31 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_comments_unchecked"(uuid, text, text, timestamptz, integer, uuid, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_comments_unchecked"(uuid, text, text, timestamptz, integer, uuid, boolean) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_comments_unchecked"(uuid, text, text, timestamptz, integer, uuid,
+    boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."list_comments_unchecked"(uuid, text, text, timestamptz, integer, uuid,
+    boolean)
+  to service_role;
 
 -- The top-level comments anchored to a file, oldest first: on its pages,
 -- regions and moments, on any record the caller can read.
-create or replace function "better_supabase"."list_file_comments"(attachment uuid, max_rows integer default 100)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_file_comments" (
+  attachment uuid,
+  max_rows   integer default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return "better_supabase"."comments_json"(array(
     select x."id" from "better_supabase"."messages" x
@@ -421,26 +501,30 @@ begin
   ));
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_file_comments"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_file_comments"(uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_file_comments"(uuid, integer)
+  to authenticated, service_role;
 
 -- Comments per record as their owner: { subject_id: count }. A record
 -- conversation's subject branch counts only for ids in readable that pass
 -- can_subjects here too. As the owner the subject tables' policies (an ended
 -- session, say) don't apply, so comment_counts passes the records it read
 -- under them.
-create or replace function "better_supabase"."comment_count_keys"(
-  tenant uuid,
+create or replace function "better_supabase"."comment_count_keys" (
+  tenant       uuid,
   subject_type text,
-  subject_ids text[],
-  readable text[]
+  subject_ids  text[],
+  readable     text[]
 )
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_readable text[] := array(
@@ -477,20 +561,30 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."comment_count_keys"(uuid, text, text[], text[]) from public, anon;
-grant execute on function "better_supabase"."comment_count_keys"(uuid, text, text[], text[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."comment_count_keys"(uuid, text, text[], text[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."comment_count_keys"(uuid, text, text[], text[])
+  to authenticated, service_role;
 
 -- Comments per record the caller can read, for counters in a list:
 -- { subject_id: count }, deleted ones left out. One can_subjects call reads
 -- the records under the caller's policies, then comment_count_keys finds
 -- their conversations by key and counts the messages.
-create or replace function "better_supabase"."comment_counts"(tenant uuid, subject_type text, subject_ids text[])
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."comment_counts" (
+  tenant       uuid,
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return "better_supabase"."comment_count_keys"(
     comment_counts.tenant,
@@ -500,25 +594,29 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."comment_counts"(uuid, text, text[]) from public, anon;
-grant execute on function "better_supabase"."comment_counts"(uuid, text, text[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."comment_counts"(uuid, text, text[])
+  to authenticated, service_role;
 
 -- Copies a record's comments to another record in the same tenant (a quote
 -- duplicated into an invoice, say), keeping authors, times and replies.
 -- Service role only: call it from the code that duplicates the record,
 -- after it checked the caller may read both.
-create or replace function "better_supabase"."copy_comments"(
-  tenant uuid,
+create or replace function "better_supabase"."copy_comments" (
+  tenant    uuid,
   from_type text,
-  from_id text,
-  to_type text,
-  to_id text
+  from_id   text,
+  to_type   text,
+  to_id     text
 )
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from uuid;
   v_to uuid;
@@ -558,30 +656,49 @@ begin
   return v_copied;
 end;
 $$;
-revoke execute on function "better_supabase"."copy_comments"(uuid, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."copy_comments"(uuid, text, text, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."copy_comments"(uuid, text, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."copy_comments"(uuid, text, text, text, text)
+  to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."comment_tasks" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."comment_tasks"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."comment_message_readable"("message_id", "tenant_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."comment_tasks" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."comment_tasks"
+  as restrictive
+  for insert
+  to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("created_by" = (select auth.uid()) and "better_supabase"."comment_message_readable"("message_id", "tenant_id"))
+    or
+      ("created_by" = (select auth.uid()) and
+      "better_supabase"."comment_message_readable"("message_id", "tenant_id"))
   );
-create policy bsb_tenant_scope_update on "better_supabase"."comment_tasks" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."comment_tasks"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."comment_tasks" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."comment_tasks"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys

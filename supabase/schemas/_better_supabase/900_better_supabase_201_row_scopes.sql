@@ -1,6 +1,6 @@
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:71de8d532b218dda14de844221f2d765254bc874165167e04914147d32f855f8
+-- @bsb-hash sha256:bcbf286a555d85f78075223d0d3fe4421cb9fc61b2328faaae6c5d1dfa7f69ad
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,71 +9,111 @@
 -- or of their own records narrow the rows they see inside a tenant, through a
 -- restrictive policy on each scoped record type.
 create table "better_supabase"."row_scopes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "kind" text not null constraint bsb_row_scopes_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "value_id" uuid,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "user_id"    uuid        not null references auth.users (id) on delete cascade,
+  "kind"       text        not null constraint bsb_row_scopes_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "value_id"   uuid,
   "applies_to" text[],
-  "is_default" boolean not null default false constraint bsb_row_scopes_check check (not "is_default" or "value_id" is not null),
-  "created_by" uuid references auth.users (id) on delete set null,
+  "is_default" boolean     not null default false constraint bsb_row_scopes_check
+    check (not "is_default" or "value_id" is not null),
+  "created_by" uuid        references auth.users (id) on delete set null,
   "created_at" timestamptz not null default now()
 );
-create unique index row_scopes_unique_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind", (coalesce("value_id", '00000000-0000-0000-0000-000000000000'::uuid)));
-create unique index row_scopes_default_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind") where "is_default";
+
+create unique index row_scopes_unique_idx
+  on "better_supabase"."row_scopes"
+  ("tenant_id", "user_id", "kind", (coalesce("value_id",
+  '00000000-0000-0000-0000-000000000000'::uuid)));
+
+create unique index row_scopes_default_idx
+  on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind")
+  where "is_default";
+
 create index row_scopes_user_idx on "better_supabase"."row_scopes" ("user_id", "kind");
-create index row_scopes_created_by_idx on "better_supabase"."row_scopes" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."row_scopes" enable row level security;
+
+create index row_scopes_created_by_idx on "better_supabase"."row_scopes" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."row_scopes"
+  enable row level security;
+
 revoke all on "better_supabase"."row_scopes" from public, anon, authenticated;
+
 grant select on "better_supabase"."row_scopes" to authenticated;
+
 grant all on "better_supabase"."row_scopes" to service_role;
+
 create policy bsb_row_scopes_read on "better_supabase"."row_scopes"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('row_scopes.manage'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('row_scopes.manage'))));
+
 -- The tenants where the caller has an assignment of the kind (any kind when it
 -- is null) that applies to the record type. Policies call these in a subquery,
 -- so Postgres evaluates them once per statement.
-create or replace function "better_supabase"."row_scope_tenants"(kind text, subject_type text)
-returns setof uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."row_scope_tenants" (
+  kind         text,
+  subject_type text
+)
+  returns setof uuid
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select distinct x."tenant_id" from "better_supabase"."row_scopes" x
   where x."user_id" = auth.uid() and (row_scope_tenants.subject_type is null or x."applies_to" is null or row_scope_tenants.subject_type = any(x."applies_to"))
     and (row_scope_tenants.kind is null or x."kind" = row_scope_tenants.kind)
 $$;
+
 revoke execute on function "better_supabase"."row_scope_tenants"(text, text) from public, anon;
-grant execute on function "better_supabase"."row_scope_tenants"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."row_scope_tenants"(text, text)
+  to authenticated, service_role;
 
 -- The values the caller is assigned for the kind, across tenants: ids are
 -- unique, and a policy asks for the values only in a tenant the caller is
 -- restricted in.
-create or replace function "better_supabase"."row_scope_values"(kind text, subject_type text)
-returns setof uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."row_scope_values" (
+  kind         text,
+  subject_type text
+)
+  returns setof uuid
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."value_id" from "better_supabase"."row_scopes" x
   where x."user_id" = auth.uid()
     and x."kind" = row_scope_values.kind
     and x."value_id" is not null
     and (row_scope_values.subject_type is null or x."applies_to" is null or row_scope_values.subject_type = any(x."applies_to"))
 $$;
+
 revoke execute on function "better_supabase"."row_scope_values"(text, text) from public, anon;
-grant execute on function "better_supabase"."row_scope_values"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."row_scope_values"(text, text)
+  to authenticated, service_role;
 
 -- The caller's default value of the kind in a tenant, for a new record.
-create or replace function "better_supabase"."row_scope_default"(kind text, subject_type text, tenant uuid)
-returns uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."row_scope_default" (
+  kind         text,
+  subject_type text,
+  tenant       uuid
+)
+  returns uuid
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."value_id" from "better_supabase"."row_scopes" x
   where x."user_id" = auth.uid()
     and x."tenant_id" = row_scope_default.tenant
@@ -81,19 +121,31 @@ as $$
     and x."is_default"
     and (x."applies_to" is null or row_scope_default.subject_type = any(x."applies_to"))
 $$;
+
 revoke execute on function "better_supabase"."row_scope_default"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."row_scope_default"(text, text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."row_scope_default"(text, text, uuid)
+  to authenticated, service_role;
+
 -- Gives a user a scope in a tenant: kind is a scope of config, value the id
 -- the user is limited to (none for an owner scope), applies_to the record types
 -- it limits (all of the kind's types when null). is_default makes the value the
 -- user's default on new records of the kind. Assigning the same value again
 -- changes applies_to and is_default. Needs row_scopes.manage.
-create or replace function "better_supabase"."assign_row_scope"(tenant uuid, target_user uuid, kind text, value_id uuid default null, applies_to text[] default null, is_default boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assign_row_scope" (
+  tenant      uuid,
+  target_user uuid,
+  kind        text,
+  value_id    uuid    default null,
+  applies_to  text[]  default null,
+  is_default  boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_old "better_supabase"."row_scopes";
   v_row "better_supabase"."row_scopes";
@@ -151,7 +203,14 @@ begin
     returning * into v_row;
   end if;
   if v_old."id" is null then
-    perform "better_supabase".emit_event('row_scope.created', jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"), 'row-scopes/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/row-scopes');
+    perform "better_supabase".emit_event(
+    'row_scope.created',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"),
+    'row-scopes/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/row-scopes'
+  );
   perform better_supabase.audit_event(
     event_type => 'row_scope.created',
     category => 'access',
@@ -162,7 +221,14 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id")
   );
   else
-    perform "better_supabase".emit_event('row_scope.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"), 'row-scopes/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/row-scopes');
+    perform "better_supabase".emit_event(
+    'row_scope.updated',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"),
+    'row-scopes/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/row-scopes'
+  );
   perform better_supabase.audit_event(
     event_type => 'row_scope.updated',
     category => 'access',
@@ -176,16 +242,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id", 'appliesTo', to_jsonb(v_row."applies_to"), 'isDefault', v_row."is_default", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."assign_row_scope"(uuid, uuid, text, uuid, text[], boolean) from public, anon;
-grant execute on function "better_supabase"."assign_row_scope"(uuid, uuid, text, uuid, text[], boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."assign_row_scope"(uuid, uuid, text, uuid, text[], boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."assign_row_scope"(uuid, uuid, text, uuid, text[], boolean)
+  to authenticated, service_role;
 
 -- Takes an assignment away. Needs row_scopes.manage in its tenant.
-create or replace function "better_supabase"."revoke_row_scope"(scope uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_row_scope" (
+  scope uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."row_scopes";
 begin
@@ -203,7 +277,14 @@ begin
     raise exception 'You need row_scopes.manage to revoke a row scope' using errcode = '42501', hint = 'ROW_SCOPE_FORBIDDEN';
   end if;
   delete from "better_supabase"."row_scopes" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event('row_scope.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"), 'row-scopes/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/row-scopes');
+  perform "better_supabase".emit_event(
+    'row_scope.deleted',
+    jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"),
+    'row-scopes/' || v_row."id"::text,
+    (v_row."tenant_id"::text)::text,
+    null,
+    'better-supabase/row-scopes'
+  );
   perform better_supabase.audit_event(
     event_type => 'row_scope.deleted',
     category => 'access',
@@ -216,18 +297,23 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_row_scope"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."revoke_row_scope"(uuid) to authenticated, service_role;
 
 -- The assignments of a user in a tenant: the caller's own (target_user null),
 -- or anyone's with row_scopes.manage.
-create or replace function "better_supabase"."list_row_scopes"(tenant uuid, target_user uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_row_scopes" (
+  tenant      uuid,
+  target_user uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid := coalesce(list_row_scopes.target_user, auth.uid());
 begin
@@ -242,85 +328,136 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_row_scopes"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."list_row_scopes"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_row_scopes"(uuid, uuid)
+  to authenticated, service_role;
 
 -- The declared scopes: record type, kind, relation and column.
 create or replace function "better_supabase"."row_scope_kinds"()
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select '[]'::jsonb
 $$;
+
 revoke execute on function "better_supabase"."row_scope_kinds"() from public, anon;
+
 grant execute on function "better_supabase"."row_scope_kinds"() to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."row_scopes" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."row_scopes"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('row_scopes.manage'))))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('row_scopes.manage'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."row_scopes" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."row_scopes"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."row_scopes" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."row_scopes"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.row_scopes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"row_scope","event_prefix":"row_scope"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.row_scopes deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"row_scope","event_prefix":"row_scope"}');
 
 -- blocks.row-scopes.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."assign_row_scope"(tenant uuid, target_user uuid, kind text, value_id uuid default null, applies_to text[] default null, is_default boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."assign_row_scope"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."assign_row_scope"(uuid, uuid, text, uuid, text[], boolean) from public, anon;
-grant execute on function "api"."assign_row_scope"(uuid, uuid, text, uuid, text[], boolean) to authenticated, service_role;
+create or replace function "api"."assign_row_scope" (
+  tenant      uuid,
+  target_user uuid,
+  kind        text,
+  value_id    uuid    default null,
+  applies_to  text[]  default null,
+  is_default  boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."assign_row_scope"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."revoke_row_scope"(scope uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_row_scope"($1) $$;
+revoke execute
+  on function "api"."assign_row_scope"(uuid, uuid, text, uuid, text[], boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."assign_row_scope"(uuid, uuid, text, uuid, text[], boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."revoke_row_scope" (
+  scope uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_row_scope"($1) $$;
+
 revoke execute on function "api"."revoke_row_scope"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_row_scope"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_row_scopes"(tenant uuid, target_user uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_row_scopes"($1, $2) $$;
+create or replace function "api"."list_row_scopes" (
+  tenant      uuid,
+  target_user uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_row_scopes"($1, $2) $$;
+
 revoke execute on function "api"."list_row_scopes"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."list_row_scopes"(uuid, uuid) to authenticated, service_role;
 
 create or replace function "api"."row_scope_kinds"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."row_scope_kinds"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."row_scope_kinds"() $$;
+
 revoke execute on function "api"."row_scope_kinds"() from public, anon;
+
 grant execute on function "api"."row_scope_kinds"() to authenticated, service_role;

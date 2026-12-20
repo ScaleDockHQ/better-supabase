@@ -1,22 +1,38 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:6f76ae442e2f85edfa2b18d2949fb8ce17583b5a9120bc78846d0a8368756983
+-- @bsb-hash sha256:89aa60850961395e57e4fbdede9917ebe439ad1f34a48079f65bf99e51c48918
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- large_app.webhook_destinations is the app's table: this block adds only the columns it needs.
-alter table "large_app"."webhook_destinations" add column if not exists "owner_changed_at" timestamptz;
-create index if not exists webhook_endpoints_types_idx on "large_app"."webhook_destinations" using gin ("event_kinds");
-create index if not exists webhook_endpoints_tenant_idx on "large_app"."webhook_destinations" ("organization_id");
-create index if not exists webhook_endpoints_created_by_idx on "large_app"."webhook_destinations" ("created_by");
-alter table "large_app"."webhook_destinations" add column if not exists "updated_at" timestamptz not null default now();
-create trigger bsb_updated_at before update on "large_app"."webhook_destinations"
+alter table "large_app"."webhook_destinations"
+  add column if not exists "owner_changed_at" timestamptz;
+
+create index if not exists webhook_endpoints_types_idx on "large_app"."webhook_destinations"
+  using gin ("event_kinds");
+
+create index if not exists webhook_endpoints_tenant_idx
+  on "large_app"."webhook_destinations" ("organization_id");
+
+create index if not exists webhook_endpoints_created_by_idx
+  on "large_app"."webhook_destinations" ("created_by");
+
+alter table "large_app"."webhook_destinations"
+  add column if not exists "updated_at" timestamptz not null default now();
+
+create trigger bsb_updated_at
+  before update on "large_app"."webhook_destinations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-alter table "large_app"."webhook_destinations" enable row level security;
+
+alter table "large_app"."webhook_destinations"
+  enable row level security;
+
 grant all on "large_app"."webhook_destinations" to service_role;
+
 grant select, insert, update, delete on "large_app"."webhook_destinations" to authenticated;
+
 -- large_app.webhook_destinations: the app's policy webhook_destinations_select already allows what bsb_webhook_endpoints_read would, so the block adds none.
 -- large_app.webhook_destinations: the app's policy webhook_destinations_insert already allows what bsb_webhook_endpoints_insert would, so the block adds none.
 -- large_app.webhook_destinations: the app's policy webhook_destinations_update already allows what bsb_webhook_endpoints_update would, so the block adds none.
@@ -24,30 +40,62 @@ grant select, insert, update, delete on "large_app"."webhook_destinations" to au
 
 -- large_app.webhook_destination_secrets is the app's table, and it has every column this block needs.
 -- large_app.webhook_destination_secrets already has an index on (destination_id), so this block adds none.
-alter table "large_app"."webhook_destination_secrets" enable row level security;
+alter table "large_app"."webhook_destination_secrets"
+  enable row level security;
+
 grant all on "large_app"."webhook_destination_secrets" to service_role;
 
 -- large_app.webhook_deliveries is the app's table: this block adds only the columns it needs.
-alter table "large_app"."webhook_deliveries" add column if not exists "read_permission" text;
-create index if not exists webhook_deliveries_due_idx on "large_app"."webhook_deliveries" ("available_at", "leased_until") where "status" in ('pending', 'failed', 'processing');
-create index if not exists webhook_deliveries_endpoint_idx on "large_app"."webhook_deliveries" ("destination_id", "created_at" desc);
-create index if not exists webhook_deliveries_open_idx on "large_app"."webhook_deliveries" ("destination_id") where "status" in ('pending', 'failed');
-create index if not exists webhook_deliveries_finished_idx on "large_app"."webhook_deliveries" ("created_at") where "status" in ('completed', 'canceled', 'dead_lettered');
-create index if not exists webhook_deliveries_tenant_created_idx on "large_app"."webhook_deliveries" ("organization_id", "created_at" desc, "id" desc);
+alter table "large_app"."webhook_deliveries"
+  add column if not exists "read_permission" text;
+
+create index if not exists webhook_deliveries_due_idx
+  on "large_app"."webhook_deliveries" ("available_at", "leased_until")
+  where "status" in ('pending', 'failed', 'processing');
+
+create index if not exists webhook_deliveries_endpoint_idx
+  on "large_app"."webhook_deliveries" ("destination_id", "created_at" desc);
+
+create index if not exists webhook_deliveries_open_idx
+  on "large_app"."webhook_deliveries" ("destination_id")
+  where "status" in ('pending', 'failed');
+
+create index if not exists webhook_deliveries_finished_idx
+  on "large_app"."webhook_deliveries" ("created_at")
+  where "status" in ('completed', 'canceled', 'dead_lettered');
+
+create index if not exists webhook_deliveries_tenant_created_idx
+  on "large_app"."webhook_deliveries" ("organization_id", "created_at" desc, "id" desc);
+
 -- large_app.webhook_deliveries already has a unique key on (destination_id, event_id), so this block adds none.
-alter table "large_app"."webhook_deliveries" enable row level security;
+alter table "large_app"."webhook_deliveries"
+  enable row level security;
+
 grant all on "large_app"."webhook_deliveries" to service_role;
-grant select ("id", "organization_id", "destination_id", "event_id", "workflow_run_id", "event_kind", "read_permission", "status", "attempt", "available_at", "leased_until", "response_status", "response_body", "duration_ms", "last_error", "processed_at", "created_at", "updated_at") on "large_app"."webhook_deliveries" to authenticated;
+
+grant select
+  ("id", "organization_id", "destination_id", "event_id", "workflow_run_id", "event_kind",
+  "read_permission",
+  "status",
+  "attempt",
+  "available_at",
+  "leased_until",
+  "response_status",
+  "response_body", "duration_ms", "last_error", "processed_at", "created_at", "updated_at")
+  on "large_app"."webhook_deliveries"
+  to authenticated;
+
 create policy bsb_webhook_deliveries_read on "large_app"."webhook_deliveries"
-  for select to authenticated
+  for select
+  to authenticated
   using ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.view'))));
 
 create or replace function "better_supabase"."own_webhook_endpoint"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
     return new;
@@ -70,9 +118,16 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."own_webhook_endpoint"() from public, anon, authenticated;
-create trigger "bsb_webhook_endpoint_owner" before insert or update on "large_app"."webhook_destinations"
-  for each row execute function "better_supabase"."own_webhook_endpoint"();
+
+revoke execute
+  on function "better_supabase"."own_webhook_endpoint"()
+  from public, anon, authenticated;
+
+create trigger "bsb_webhook_endpoint_owner"
+  before insert or update on "large_app"."webhook_destinations"
+  for each row
+  execute function "better_supabase"."own_webhook_endpoint"();
+
 -- Queues the event for every enabled endpoint subscribed to its type:
 -- the exact type, '*', or a prefix pattern such as 'invoice.*'. The
 -- patterns that can match are built from the type, so && uses the GIN
@@ -83,12 +138,19 @@ create trigger "bsb_webhook_endpoint_owner" before insert or update on "large_ap
 -- tenant's default principal needs read_permission through its role when
 -- the service-accounts module is installed and the tenant has one, else
 -- the endpoint needs read_permission among its declared permissions.
-create or replace function "better_supabase"."publish_webhook_event"(event_type text, payload jsonb, tenant uuid default null, event_id text default null, subject text default null, read_permission text default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_webhook_event" (
+  event_type      text,
+  payload         jsonb,
+  tenant          uuid  default null,
+  event_id        text  default null,
+  subject         text  default null,
+  read_permission text  default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   inserted integer;
@@ -121,18 +183,26 @@ begin
   return inserted;
 end;
 $$;
-revoke execute on function "better_supabase"."publish_webhook_event"(text, jsonb, uuid, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."publish_webhook_event"(text, jsonb, uuid, text, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."publish_webhook_event"(text, jsonb, uuid, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."publish_webhook_event"(text, jsonb, uuid, text, text, text)
+  to service_role;
 
 -- publish_webhook_event for a batch of events in one call (the outbox
 -- sink): each element takes its argument names as keys, keeps its checks
 -- and returns {"count"} or {"error"} in order.
-create or replace function "better_supabase"."publish_webhook_events"(events jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_webhook_events" (
+  events jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   batch_event jsonb;
   results jsonb := '[]';
@@ -173,17 +243,27 @@ begin
   return results;
 end;
 $$;
-revoke execute on function "better_supabase"."publish_webhook_events"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."publish_webhook_events"(jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."publish_webhook_events"(jsonb) to service_role;
 
 -- Sends one event to one endpoint, outside its subscriptions, e.g. from a
 -- workflow step. With an event id, dispatching it again returns the first delivery.
-create or replace function "better_supabase"."dispatch_webhook"(endpoint uuid, event_type text, payload jsonb, run_id text default null, event_id text default null)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."dispatch_webhook" (
+  endpoint   uuid,
+  event_type text,
+  payload    jsonb,
+  run_id     text  default null,
+  event_id   text  default null
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -229,15 +309,21 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."dispatch_webhook"(uuid, text, jsonb, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."dispatch_webhook"(uuid, text, jsonb, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."dispatch_webhook"(uuid, text, jsonb, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."dispatch_webhook"(uuid, text, jsonb, text, text)
+  to authenticated, service_role;
 
 create or replace function "better_supabase"."webhook_deliveries_has_work"()
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$
+  returns boolean
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "large_app"."webhook_deliveries" v
     where v."status" in ('pending', 'failed', 'processing')
@@ -245,19 +331,28 @@ as $$
       and (v."leased_until" is null or v."leased_until" <= now())
   )
 $$;
-revoke execute on function "better_supabase"."webhook_deliveries_has_work"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."webhook_deliveries_has_work"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."webhook_deliveries_has_work"() to service_role;
+
 -- Leases due deliveries to one worker and counts the attempt, so a worker
 -- that dies mid-send still uses one up. The attempt is the lease token that
 -- complete_webhook_delivery checks. Deliveries of disabled endpoints are
 -- canceled instead, a lease that ran out is claimed again, and one that ran
 -- out on the last attempt is dead-lettered.
-create or replace function "better_supabase"."claim_webhook_deliveries"(max_items integer default 25, lease interval default '2 minutes', max_attempts integer default 8)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_webhook_deliveries" (
+  max_items    integer  default 25,
+  lease        interval default '2 minutes',
+  max_attempts integer  default 8
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   result jsonb;
@@ -309,20 +404,29 @@ begin
   return result;
 end;
 $$;
-revoke execute on function "better_supabase"."claim_webhook_deliveries"(integer, interval, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_webhook_deliveries"(integer, interval, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_webhook_deliveries"(integer, interval, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_webhook_deliveries"(integer, interval, integer)
+  to service_role;
 
 -- Records an attempt for the worker that holds the lease: outcome.attempt
 -- must be the attempt the claim returned, and a delivery claimed again in
 -- the meantime returns 'stale' unchanged. 'retrying' retries at retry_at, an
 -- endpoint that keeps failing for disableAfter is disabled, and one whose
 -- receiver answered 410 Gone (outcome.gone) is disabled at once.
-create or replace function "better_supabase"."complete_webhook_delivery"(delivery uuid, outcome jsonb)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_webhook_delivery" (
+  delivery uuid,
+  outcome  jsonb
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_status text := complete_webhook_delivery.outcome ->> 'status';
@@ -365,7 +469,14 @@ begin
     returning now(), d."organization_id" into v_since, v_tenant;
     if found then
       v_result := 'disabled';
-      perform "better_supabase".emit_event('webhook_endpoint.disabled', jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since), 'webhooks/' || v_endpoint::text, (v_tenant::text)::text, 'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text, 'domain');
+      perform "better_supabase".emit_event(
+    'webhook_endpoint.disabled',
+    jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since),
+    'webhooks/' || v_endpoint::text,
+    (v_tenant::text)::text,
+    'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'webhook_endpoint.disabled',
     category => 'integration',
@@ -388,16 +499,22 @@ begin
   return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."complete_webhook_delivery"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."complete_webhook_delivery"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."complete_webhook_delivery"(uuid, jsonb) to service_role;
 
 -- Queues a finished delivery again, e.g. after the receiver fixed a bug.
-create or replace function "better_supabase"."redeliver_webhook"(delivery uuid)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."redeliver_webhook" (
+  delivery uuid
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_endpoint uuid;
@@ -440,20 +557,26 @@ begin
   return redeliver_webhook.delivery;
 end;
 $$;
-revoke execute on function "better_supabase"."redeliver_webhook"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."redeliver_webhook"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."redeliver_webhook"(uuid) to authenticated, service_role;
 
 -- One delivery as the caller may read it (a member with the read permission, or
 -- the service), or null; the job source of dispatch_webhook and redeliver_webhook.
 -- The payload is in it only for a caller who may read what the event carries:
 -- the permission the event was published with.
-create or replace function "better_supabase"."get_webhook_delivery"(delivery uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_webhook_delivery" (
+  delivery uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_endpoint uuid;
@@ -477,19 +600,29 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."get_webhook_delivery"(uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."get_webhook_delivery"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."get_webhook_delivery"(uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."get_webhook_delivery"(uuid)
+  to authenticated, service_role;
 
 -- Deletes up to batch finished deliveries (and dead ones with include_dead)
 -- created before older_than. A purged event id can be queued again for the
 -- same endpoint, so keep older_than above the window you republish in.
 -- Nightly with pg_cron: select cron.schedule('purge-webhook-deliveries', '45 3 * * *', 'select "better_supabase"."purge_webhook_deliveries"()');
-create or replace function "better_supabase"."purge_webhook_deliveries"(older_than interval default '30 days', include_dead boolean default false, batch integer default 10000)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_webhook_deliveries" (
+  older_than   interval default '30 days',
+  include_dead boolean  default false,
+  batch        integer  default 10000
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_purged integer;
 begin
@@ -512,17 +645,27 @@ begin
   return v_purged;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_webhook_deliveries"(interval, boolean, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."purge_webhook_deliveries"(interval, boolean, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."purge_webhook_deliveries"(interval, boolean, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."purge_webhook_deliveries"(interval, boolean, integer)
+  to service_role;
 
 -- A new signing secret, returned once. Older secrets keep signing for
 -- overlap, so receivers can switch without dropping deliveries.
-create or replace function "better_supabase"."rotate_webhook_secret"(endpoint uuid, overlap interval default '24 hours', secret text default null)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rotate_webhook_secret" (
+  endpoint uuid,
+  overlap  interval default '24 hours',
+  secret   text     default null
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -552,7 +695,14 @@ begin
   delete from "large_app"."webhook_destination_secrets" s where s."destination_id" = rotate_webhook_secret.endpoint;
   insert into "large_app"."webhook_destination_secrets" ("destination_id", "secret", "organization_id")
   values (rotate_webhook_secret.endpoint, v_secret, v_tenant);
-  perform "better_supabase".emit_event('webhook_endpoint.secret_rotated', jsonb_build_object('endpointId', rotate_webhook_secret.endpoint, 'organizationId', v_tenant::text), 'webhooks/' || rotate_webhook_secret.endpoint::text, (v_tenant)::text, null, 'domain');
+  perform "better_supabase".emit_event(
+    'webhook_endpoint.secret_rotated',
+    jsonb_build_object('endpointId', rotate_webhook_secret.endpoint, 'organizationId', v_tenant::text),
+    'webhooks/' || rotate_webhook_secret.endpoint::text,
+    (v_tenant)::text,
+    null,
+    'domain'
+  );
   perform better_supabase.audit_event(
     event_type => 'webhook_endpoint.secret_rotated',
     category => 'security',
@@ -564,17 +714,25 @@ begin
   return v_secret;
 end;
 $$;
-revoke execute on function "better_supabase"."rotate_webhook_secret"(uuid, interval, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."rotate_webhook_secret"(uuid, interval, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rotate_webhook_secret"(uuid, interval, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."rotate_webhook_secret"(uuid, interval, text)
+  to authenticated, service_role;
 
 -- The secrets that sign an endpoint's deliveries: the current one first, then by age.
-create or replace function "better_supabase"."webhook_secrets"(endpoint uuid)
-returns text[]
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."webhook_secrets" (
+  endpoint uuid
+)
+  returns text[]
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(array_agg(x.secret order by x.expires desc nulls first, x.created desc), '{}')
   from (
     select s."secret" as secret, null::timestamptz as expires, s."created_at" as created
@@ -582,17 +740,24 @@ as $$
     where s."destination_id" = webhook_secrets.endpoint
   ) x
 $$;
-revoke execute on function "better_supabase"."webhook_secrets"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."webhook_secrets"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."webhook_secrets"(uuid) to service_role;
 
 -- Adds an endpoint to tenant, from fields such as {"url", "eventTypes",
 -- "name"}; returns it. A field it leaves out gets the column default.
-create or replace function "better_supabase"."create_webhook_endpoint"(tenant uuid, fields jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_webhook_endpoint" (
+  tenant uuid,
+  fields jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid := create_webhook_endpoint.tenant;
@@ -622,17 +787,26 @@ begin
   return v_endpoint;
 end;
 $$;
-revoke execute on function "better_supabase"."create_webhook_endpoint"(uuid, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_webhook_endpoint"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_webhook_endpoint"(uuid, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."create_webhook_endpoint"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes the fields of an endpoint that fields names; returns it. Turning
 -- enabled back on clears the failure streak.
-create or replace function "better_supabase"."update_webhook_endpoint"(endpoint uuid, fields jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_webhook_endpoint" (
+  endpoint uuid,
+  fields   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -670,17 +844,25 @@ begin
   return v_endpoint;
 end;
 $$;
-revoke execute on function "better_supabase"."update_webhook_endpoint"(uuid, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."update_webhook_endpoint"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_webhook_endpoint"(uuid, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."update_webhook_endpoint"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The tenant's endpoints, newest first, without their secrets.
-create or replace function "better_supabase"."list_webhook_endpoints"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_webhook_endpoints" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid := list_webhook_endpoints.tenant;
@@ -696,16 +878,24 @@ begin
   return v_endpoints;
 end;
 $$;
-revoke execute on function "better_supabase"."list_webhook_endpoints"(uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_webhook_endpoints"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_webhook_endpoints"(uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."list_webhook_endpoints"(uuid)
+  to authenticated, service_role;
 
 -- Deletes an endpoint with its secrets and deliveries.
-create or replace function "better_supabase"."delete_webhook_endpoint"(endpoint uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_webhook_endpoint" (
+  endpoint uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -729,26 +919,40 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_webhook_endpoint"(uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."delete_webhook_endpoint"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delete_webhook_endpoint"(uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."delete_webhook_endpoint"(uuid)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "large_app"."webhook_destinations" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "large_app"."webhook_destinations"
+  as restrictive
+  for select
+  to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.view'))))
   );
-create policy bsb_tenant_scope_insert on "large_app"."webhook_destinations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "large_app"."webhook_destinations"
+  as restrictive
+  for insert
+  to public
   with check (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.manage'))))
   );
-create policy bsb_tenant_scope_update on "large_app"."webhook_destinations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "large_app"."webhook_destinations"
+  as restrictive
+  for update
+  to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.manage'))))
@@ -757,29 +961,45 @@ create policy bsb_tenant_scope_update on "large_app"."webhook_destinations" as r
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.manage'))))
   );
-create policy bsb_tenant_scope_delete on "large_app"."webhook_destinations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "large_app"."webhook_destinations"
+  as restrictive
+  for delete
+  to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.manage'))))
   );
-create policy bsb_tenant_scope_select on "large_app"."webhook_deliveries" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "large_app"."webhook_deliveries"
+  as restrictive
+  for select
+  to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.view'))))
   );
-create policy bsb_tenant_scope_insert on "large_app"."webhook_deliveries" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "large_app"."webhook_deliveries"
+  as restrictive
+  for insert
+  to public
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "large_app"."webhook_deliveries" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "large_app"."webhook_deliveries"
+  as restrictive
+  for update
+  to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "large_app"."webhook_deliveries" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "large_app"."webhook_deliveries"
+  as restrictive
+  for delete
+  to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "large_app"."webhook_deliveries"
+create trigger bsb_updated_at
+  before update on "large_app"."webhook_deliveries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');

@@ -4384,7 +4384,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:5808f6bdd3f559752970c5ba1fc9d81fe383e36d5faab17e09d59ebdb789c99a
+-- @bsb-hash sha256:42c13ff6a19c614bf3ab74978e1831ed184b14c55add24f5f8e0815291ee2338
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4968,9 +4968,23 @@ begin
     where x."id" = v_id;
   end if;
   if v_created then
-    perform "better_supabase".emit_event('product.created', jsonb_build_object('organizationId', upsert_product.tenant, 'id', v_id, 'slug', v_slug, 'kind', coalesce(upsert_product.kind, 'physical')), 'products/' || v_id::text, (upsert_product.tenant)::text, null, 'better-supabase/catalog');
+    perform "better_supabase".emit_event(
+    'product.created',
+    jsonb_build_object('organizationId', upsert_product.tenant, 'id', v_id, 'slug', v_slug, 'kind', coalesce(upsert_product.kind, 'physical')),
+    'products/' || v_id::text,
+    (upsert_product.tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   else
-    perform "better_supabase".emit_event('product.updated', jsonb_build_object('organizationId', upsert_product.tenant, 'id', v_id, 'slug', v_slug), 'products/' || v_id::text, (upsert_product.tenant)::text, null, 'better-supabase/catalog');
+    perform "better_supabase".emit_event(
+    'product.updated',
+    jsonb_build_object('organizationId', upsert_product.tenant, 'id', v_id, 'slug', v_slug),
+    'products/' || v_id::text,
+    (upsert_product.tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_product_save"(uuid, boolean)');
@@ -5030,11 +5044,32 @@ begin
   end if;
   update "better_supabase"."products" x set "status" = set_product_status.status, "updated_at" = now()
   where x."id" = set_product_status.product;
-  perform "better_supabase".emit_event('product.status_changed', jsonb_build_object('organizationId', v_tenant, 'id', set_product_status.product, 'from', v_from, 'to', v_to), 'products/' || set_product_status.product::text, (v_tenant)::text, null, 'better-supabase/catalog');
+  perform "better_supabase".emit_event(
+    'product.status_changed',
+    jsonb_build_object('organizationId', v_tenant, 'id', set_product_status.product, 'from', v_from, 'to', v_to),
+    'products/' || set_product_status.product::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   if v_to = 'archived' then
-    perform "better_supabase".emit_event('product.archived', jsonb_build_object('organizationId', v_tenant, 'id', set_product_status.product), 'products/' || set_product_status.product::text, (v_tenant)::text, null, 'better-supabase/catalog');
+    perform "better_supabase".emit_event(
+    'product.archived',
+    jsonb_build_object('organizationId', v_tenant, 'id', set_product_status.product),
+    'products/' || set_product_status.product::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   elsif v_from = 'archived' then
-    perform "better_supabase".emit_event('product.restored', jsonb_build_object('organizationId', v_tenant, 'id', set_product_status.product), 'products/' || set_product_status.product::text, (v_tenant)::text, null, 'better-supabase/catalog');
+    perform "better_supabase".emit_event(
+    'product.restored',
+    jsonb_build_object('organizationId', v_tenant, 'id', set_product_status.product),
+    'products/' || set_product_status.product::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   end if;
   return jsonb_build_object('id', set_product_status.product, 'status', v_to, 'from', v_from);
 end;
@@ -5109,7 +5144,14 @@ begin
     raise exception 'the stock ledger has movements for this record; archive it instead' using errcode = '23503', hint = 'CATALOG_PRODUCT_IN_USE';
   end if;
   delete from "better_supabase"."products" x where x."id" = purge_product.product;
-  perform "better_supabase".emit_event('product.purged', jsonb_build_object('organizationId', v_tenant, 'id', purge_product.product), 'products/' || purge_product.product::text, (v_tenant)::text, null, 'better-supabase/catalog');
+  perform "better_supabase".emit_event(
+    'product.purged',
+    jsonb_build_object('organizationId', v_tenant, 'id', purge_product.product),
+    'products/' || purge_product.product::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   return true;
 end;
 $$;
@@ -5239,9 +5281,23 @@ begin
   on conflict do nothing;
   end if;
   if v_created then
-    perform "better_supabase".emit_event('product_variant.created', jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'productId', upsert_variant.product, 'sku', v_sku), 'variants/' || v_id::text, (v_tenant)::text, null, 'better-supabase/catalog');
+    perform "better_supabase".emit_event(
+    'product_variant.created',
+    jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'productId', upsert_variant.product, 'sku', v_sku),
+    'variants/' || v_id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   else
-    perform "better_supabase".emit_event('product_variant.updated', jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'productId', upsert_variant.product, 'sku', v_sku), 'variants/' || v_id::text, (v_tenant)::text, null, 'better-supabase/catalog');
+    perform "better_supabase".emit_event(
+    'product_variant.updated',
+    jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'productId', upsert_variant.product, 'sku', v_sku),
+    'variants/' || v_id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_variant_save"(uuid, boolean)');
@@ -5319,7 +5375,14 @@ begin
     raise exception 'the stock ledger has movements for this record; archive it instead' using errcode = '23503', hint = 'CATALOG_VARIANT_IN_USE';
   end if;
   delete from "better_supabase"."product_variants" x where x."id" = purge_variant.variant;
-  perform "better_supabase".emit_event('product_variant.purged', jsonb_build_object('organizationId', v_tenant, 'id', purge_variant.variant, 'productId', v_product), 'variants/' || purge_variant.variant::text, (v_tenant)::text, null, 'better-supabase/catalog');
+  perform "better_supabase".emit_event(
+    'product_variant.purged',
+    jsonb_build_object('organizationId', v_tenant, 'id', purge_variant.variant, 'productId', v_product),
+    'variants/' || purge_variant.variant::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   return true;
 end;
 $$;
@@ -5645,7 +5708,14 @@ begin
     end if;
     begin
       delete from "better_supabase"."product_variants" x where x."id" = v_variant;
-      perform "better_supabase".emit_event('product_variant.purged', jsonb_build_object('organizationId', v_tenant, 'id', v_variant, 'productId', upsert_product_option.product), 'variants/' || v_variant::text, (v_tenant)::text, null, 'better-supabase/catalog');
+      perform "better_supabase".emit_event(
+        'product_variant.purged',
+        jsonb_build_object('organizationId', v_tenant, 'id', v_variant, 'productId', upsert_product_option.product),
+        'variants/' || v_variant::text,
+        (v_tenant)::text,
+        null,
+        'better-supabase/catalog'
+      );
     exception when foreign_key_violation then
       raise exception 'a variant this list removes is still in use' using errcode = '23503', hint = 'CATALOG_OPTION_VALUE_IN_USE';
     end;
@@ -5832,7 +5902,14 @@ begin
     end if;
     begin
       delete from "better_supabase"."product_variants" x where x."id" = v_variant;
-      perform "better_supabase".emit_event('product_variant.purged', jsonb_build_object('organizationId', v_tenant, 'id', v_variant, 'productId', set_product_options.product), 'variants/' || v_variant::text, (v_tenant)::text, null, 'better-supabase/catalog');
+      perform "better_supabase".emit_event(
+        'product_variant.purged',
+        jsonb_build_object('organizationId', v_tenant, 'id', v_variant, 'productId', set_product_options.product),
+        'variants/' || v_variant::text,
+        (v_tenant)::text,
+        null,
+        'better-supabase/catalog'
+      );
     exception when foreign_key_violation then
       raise exception 'a variant this list removes is still in use' using errcode = '23503', hint = 'CATALOG_OPTION_VALUE_IN_USE';
     end;
@@ -6041,7 +6118,14 @@ begin
     where x."id" = v_id;
   end if;
   if v_previous is distinct from v_amount then
-    perform "better_supabase".emit_event('catalog.price_changed', jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'variantId', set_price.variant, 'priceListId', set_price.price_list, 'currency', set_price.currency, 'amount', v_amount::text, 'previousAmount', v_previous::text), 'prices/' || v_id::text, (v_tenant)::text, null, 'better-supabase/catalog');
+    perform "better_supabase".emit_event(
+    'catalog.price_changed',
+    jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'variantId', set_price.variant, 'priceListId', set_price.price_list, 'currency', set_price.currency, 'amount', v_amount::text, 'previousAmount', v_previous::text),
+    'prices/' || v_id::text,
+    (v_tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_price_set"(uuid, bigint)');
@@ -6555,9 +6639,23 @@ begin
   on conflict ("tenant_id") do update
     set "published_at" = case when publish_storefront.published then coalesce(x."published_at", now()) end;
   if publish_storefront.published then
-    perform "better_supabase".emit_event('storefront.published', jsonb_build_object('organizationId', publish_storefront.tenant), 'storefronts/' || publish_storefront.tenant::text, (publish_storefront.tenant)::text, null, 'better-supabase/catalog');
+    perform "better_supabase".emit_event(
+    'storefront.published',
+    jsonb_build_object('organizationId', publish_storefront.tenant),
+    'storefronts/' || publish_storefront.tenant::text,
+    (publish_storefront.tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   else
-    perform "better_supabase".emit_event('storefront.unpublished', jsonb_build_object('organizationId', publish_storefront.tenant), 'storefronts/' || publish_storefront.tenant::text, (publish_storefront.tenant)::text, null, 'better-supabase/catalog');
+    perform "better_supabase".emit_event(
+    'storefront.unpublished',
+    jsonb_build_object('organizationId', publish_storefront.tenant),
+    'storefronts/' || publish_storefront.tenant::text,
+    (publish_storefront.tenant)::text,
+    null,
+    'better-supabase/catalog'
+  );
   end if;
   return publish_storefront.published;
 end;
@@ -7637,8 +7735,22 @@ begin
   insert into "better_supabase"."product_identifiers" ("tenant_id", "variant_id", "type", "value", "party_id")
   values (v_item."tenant_id", v_variant, 'supplier', v_item."code", v_item."supplier_id")
   on conflict do nothing;
-  perform "better_supabase".emit_event('product.created', jsonb_build_object('organizationId', v_item."tenant_id", 'id', v_product, 'slug', v_slug, 'kind', null), 'products/' || v_product::text, (v_item."tenant_id")::text, null, 'better-supabase/catalog');
-  perform "better_supabase".emit_event('product_variant.created', jsonb_build_object('organizationId', v_item."tenant_id", 'id', v_variant, 'productId', v_product, 'sku', v_sku), 'variants/' || v_variant::text, (v_item."tenant_id")::text, null, 'better-supabase/catalog');
+  perform "better_supabase".emit_event(
+    'product.created',
+    jsonb_build_object('organizationId', v_item."tenant_id", 'id', v_product, 'slug', v_slug, 'kind', null),
+    'products/' || v_product::text,
+    (v_item."tenant_id")::text,
+    null,
+    'better-supabase/catalog'
+  );
+  perform "better_supabase".emit_event(
+    'product_variant.created',
+    jsonb_build_object('organizationId', v_item."tenant_id", 'id', v_variant, 'productId', v_product, 'sku', v_sku),
+    'variants/' || v_variant::text,
+    (v_item."tenant_id")::text,
+    null,
+    'better-supabase/catalog'
+  );
   return jsonb_build_object('productId', v_product, 'variantId', v_variant, 'created', true);
 end;
 $$;
